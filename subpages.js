@@ -17,6 +17,8 @@ import {
 import {
   Host,
   buildCombinedCharNameMap,
+  canStartGreetingChat,
+  getCurrentGreetingIndex,
   getOrganizerSettings,
 } from './api.js';
 import { ICONS } from './drawer.js';
@@ -33,6 +35,10 @@ function subHeadHtml(title, rightHtml = '') {
     <div class="snap-sub-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
     ${rightHtml}
   `;
+}
+
+function greetingLabel(index) {
+  return index === 0 ? '主开场白' : `备选开场白 ${index}`;
 }
 
 function healthIssueList(health) {
@@ -114,9 +120,12 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         <div class="snap-section-title">快照信息</div>
         <div class="snap-note">分组：${escapeHtml(snap.group || '无')} · 备注：${escapeHtml(snap.note || '无')}</div>
         ${snap.scope.reasoning && snap.reasoning ? `<div class="snap-note">推理格式 · ${escapeHtml(snap.reasoning)}</div>` : ''}
+        ${snap.scope.theme && snap.theme ? `<div class="snap-note">主题美化 · ${escapeHtml(snap.theme)}</div>` : ''}
+        ${snap.scope.greeting ? `<div class="snap-note">开场白 · ${greetingLabel(snap.greeting)}</div>` : ''}
         <div class="snap-row">
           <button type="button" class="snap-btn compact" id="snap-vs-edit-meta">${ICONS.edit}<span>改名 / 范围</span></button>
           <button type="button" class="snap-btn compact" id="snap-vs-bind-btn">${ICONS.link}<span>远程绑定</span></button>
+          ${canStartGreetingChat(snap) ? '<button type="button" class="snap-btn compact" id="snap-vs-greeting-chat">用此开场白新建对话</button>' : ''}
         </div>
       </div>
       <div class="snap-card">
@@ -135,10 +144,11 @@ export function renderViewSnapshotSubpage(shell, state, d) {
       const globalList = Array.isArray(wb.global) ? wb.global : [];
       body += `
         <div class="snap-card">
-          <div class="snap-section-title">挂载关系</div>
+          <div class="snap-section-title">收录来源</div>
           <div class="snap-note">全局：${globalList.length ? escapeHtml(globalList.join('、')) : '无'}</div>
           <div class="snap-note">角色主书：${escapeHtml(wb.char?.primary || '无')}</div>
           <div class="snap-note">角色附加书：${(wb.char?.additional || []).length ? escapeHtml(wb.char.additional.join('、')) : '无'}</div>
+          <div class="snap-note">User：${escapeHtml(wb.persona?.book || '无')}</div>
           <div class="snap-note">聊天书：${escapeHtml(wb.chat || '无')}</div>
         </div>
       `;
@@ -319,6 +329,7 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
   const q = normalizeText(d.bookQuery || '');
   const allBooks = state.worldbooks.filter(bk => !q || normalizeText(bk).includes(q));
   const selected = new Set(d.selectedBooks || []);
+  const greeting = getCurrentGreetingIndex();
 
   const body = `
     <div class="snap-card">
@@ -350,11 +361,13 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
       <div class="snap-section-title">包含内容</div>
       ${[
         ['persona', 'User 人设与内部版本'],
-        ['worldbooks', '世界书开关与挂载关系'],
+        ['worldbooks', '世界书条目开关'],
         ['preset', '预设条目与分组开关'],
         ['regex', '正则脚本开关'],
         ['api', 'API 配置与模型'],
         ['reasoning', '推理格式'],
+        ['theme', '酒馆主题美化'],
+        ...(greeting === null ? [] : [['greeting', `开场白 · ${greetingLabel(greeting)}`]]),
       ].map(([k, lbl]) => `
         <label class="snap-check-item">
           <input type="checkbox" data-ss-scope="${k}" ${d.scope[k] ? 'checked' : ''} />
@@ -366,6 +379,8 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
     ${d.scope.worldbooks ? `
       <div class="snap-card">
         <div class="snap-section-title"><span>收录世界书条目开关</span><span class="snap-badge accent">已选 ${selected.size}</span></div>
+        <label class="snap-check-item"><input type="checkbox" data-ss-scope="worldbookBindings" ${d.scope.worldbookBindings ? 'checked' : ''} /><span>应用时同时恢复挂载关系</span></label>
+        <label class="snap-check-item"><input type="checkbox" data-ss-scope="worldbookStrategies" ${d.scope.worldbookStrategies ? 'checked' : ''} /><span>同时记录条目触发模式</span></label>
         <div class="snap-input-wrap">
           ${ICONS.search}
           <input type="text" id="snap-ss-book-search" spellcheck="false" placeholder="筛选世界书…" value="${escapeHtml(d.bookQuery || '')}" />
@@ -413,6 +428,10 @@ export function renderEditSnapshotMetaSubpage(shell, d) {
         ['regex', '正则', !!d.snapshot.regex],
         ['api', 'API 配置', !!d.snapshot.api],
         ['reasoning', '推理格式', !!d.snapshot.reasoning],
+        ['theme', '酒馆主题美化', !!d.snapshot.theme],
+        ['greeting', '开场白', Number.isInteger(d.snapshot.greeting)],
+        ['worldbookBindings', '恢复世界书挂载关系', !!d.snapshot.worldbooks],
+        ['worldbookStrategies', '世界书触发模式', !!d.snapshot.worldbooks?.strategies],
       ].filter(([, , hasData]) => hasData).map(([k, lbl]) => `
         <label class="snap-check-item">
           <input type="checkbox" data-em-scope="${k}" ${d.scope[k] ? 'checked' : ''} />
@@ -566,6 +585,7 @@ export function renderBindingsConfirmSubpage(shell, d) {
       ${diff.changedPrimary ? `<div class="snap-note">• 角色主书：${escapeHtml(diff.curPrimary || '无')} → <strong>${escapeHtml(diff.snapPrimary || '无')}</strong></div>` : ''}
       ${diff.changedAdditional ? `<div class="snap-note">• 角色附加书 → <strong>${escapeHtml((diff.snapAdditional || []).join('、') || '无')}</strong></div>` : ''}
       ${diff.changedChat ? `<div class="snap-note">• 聊天书：${escapeHtml(diff.curChat || '无')} → <strong>${escapeHtml(diff.snapChat || '无')}</strong></div>` : ''}
+      ${diff.changedPersona ? `<div class="snap-note">• User 世界书 → <strong>${escapeHtml(diff.snapPersona)}</strong></div>` : ''}
       <label class="snap-check-item">
         <input type="checkbox" id="snap-bc-remember" />
         <span>记住我的选择</span>

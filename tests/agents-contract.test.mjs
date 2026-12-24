@@ -24,6 +24,10 @@ test('fixed Snapshot UI requirements stay in sync across canonical and frozen co
     '首页底栏左侧常驻「版本迁移」',
     '预设换新版和角色卡换新版',
     '迁移前快照备份',
+    '统一 150ms 防抖',
+    '酒馆主题名称和开场白索引',
+    '默认只恢复条目开关，始终保留关键词与正文',
+    '柏宝箱分组与 PT 分组结构',
   ]) {
     assert.ok(canonical.includes(requirement), `canonical contract is missing ${requirement}`);
     assert.ok(frozen.includes(requirement), `frozen contract is missing ${requirement}`);

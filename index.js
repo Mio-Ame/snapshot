@@ -26,6 +26,7 @@ import {
 import { createCardTabState, bindCardTabEvents, movePersonaToTrash, restorePersonaFromTrash } from './card-actions.js';
 import { bindListTabEvents } from './list-tab-actions.js';
 import { bindVersionMigrationEvents, renderVersionMigration } from './version-migration-view.js';
+import { createLiveHostSync } from './live-host-sync.js';
 import { bindPersonaDiffSubpageEvents, renderPersonaDiffSubpage } from './persona-diff-subpage.js';
 
 import {
@@ -43,6 +44,7 @@ import {
   persistStore,
   readCurrentCharInfo,
   readCurrentChatId,
+  startSnapshotGreetingChat,
   setApplyConfirmHooks,
   setToastHandler,
   getIsApplyingSnapshot,
@@ -301,6 +303,7 @@ function initExtension() {
   }
 
   function syncPresetViewData() {
+    state.currentPresetNorm = Host.getLiveNormalizedPreset();
     if (state.viewPresetName
       && (state.viewPresetName === state.loadedPresetName || !state.presets.includes(state.viewPresetName))) {
       state.viewPresetName = '';
@@ -313,15 +316,21 @@ function initExtension() {
       }
       state.viewPresetName = '';
     }
-    state.livePresetNorm = Host.getLiveNormalizedPreset();
+    state.livePresetNorm = state.currentPresetNorm;
   }
 
-  async function updateDashboardRegexCount() {
+  async function updateDashboardRegexCount(isCurrent = () => true) {
     const lists = await Promise.all(['global', 'character', 'preset'].map(scope => Host.getRegexes(scope)));
-    state.dashboardRegexCount = lists.reduce((sum, list) => sum + list.filter(regex => regex.enabled).length, 0);
+    if (isCurrent()) state.dashboardRegexCount = lists.reduce((sum, list) => sum + list.filter(regex => regex.enabled).length, 0);
   }
 
-  async function refreshAll(forceBookReload = false) {
+  let refreshRevision = 0;
+  const liveSync = createLiveHostSync(eventSource, event_types, isCurrent =>
+    refreshAll(true, { live: true, isCurrent }));
+
+  async function refreshAll(forceBookReload = false, { live = false, isCurrent = () => state.open } = {}) {
+    const revision = ++refreshRevision;
+    const canRender = () => revision === refreshRevision && isCurrent();
     state.store = loadStore();
     state.charInfo = readCurrentCharInfo();
     state.chatId = readCurrentChatId();
@@ -351,16 +360,37 @@ function initExtension() {
     syncPresetViewData();
 
     if (state.tab === 'worldbook' && state.activeBook) {
-      await ensureBookEntries(state.activeBook, forceBookReload);
+      const activeBook = state.activeBook;
+      const entries = forceBookReload ? await Host.getWorldbookEntries(activeBook) : await ensureBookEntries(activeBook);
+      if (forceBookReload && canRender()) setCachedBookEntries(activeBook, entries);
     }
     if (state.tab === 'regex') {
-      state.regexList = await Host.getRegexes(state.regexScope);
+      const scope = state.regexScope;
+      const list = await Host.getRegexes(scope);
+      if (canRender() && state.regexScope === scope) state.regexList = list;
     }
-    if (state.tab === 'snapshots') await updateDashboardRegexCount();
+    if (state.tab === 'snapshots') await updateDashboardRegexCount(canRender);
+    if (!canRender()) return;
 
     applySkinNow();
     updateHandleConfig();
-    renderAll();
+    if (!live) renderAll();
+    else renderLiveStatus();
+  }
+
+  function renderLiveStatus() {
+    const focused = shell.shadow.activeElement;
+    const toolbarInput = focused?.matches('input[type="text"]') && shell.elToolbar.contains(focused);
+    const caret = toolbarInput ? [focused.selectionStart, focused.selectionEnd] : null;
+    renderHeader(shell, state);
+    // WHY: native notifications must not discard text currently being edited in a card or subpage.
+    if (!shell.elBody.contains(focused) || !focused.matches('input,textarea,select')) renderActiveTab();
+    renderFooter(shell, state);
+    if (toolbarInput && focused.id && !focused.isConnected) {
+      const input = shell.shadow.getElementById(focused.id);
+      input?.focus({ preventScroll: true });
+      if (caret[0] !== null) input?.setSelectionRange(...caret);
+    }
   }
 
   function renderActiveTab() {
@@ -399,16 +429,20 @@ function initExtension() {
   }
 
   async function openDrawer(initialSubpage = null) {
+    const session = liveSync.open();
     state.open = true;
     shell.setOpen(true);
-    await refreshAll(false);
-    if (initialSubpage) {
+    await refreshAll(false, { isCurrent: () => liveSync.isOpenSession(session) });
+    if (initialSubpage && liveSync.isOpenSession(session)) {
       shell.openSubpage(initialSubpage);
     }
   }
 
   function closeDrawer() {
     state.open = false;
+    liveSync.close();
+    refreshRevision++;
+    if (themeTimer) { window.clearTimeout(themeTimer); themeTimer = null; }
     // Resolve any pending confirm subpage as cancelled
     while (shell.hasSubpage()) {
       const top = shell.closeSubpage();
@@ -1276,7 +1310,12 @@ function initExtension() {
     if (prgToggle) {
       const gid = prgToggle.dataset.prgToggle;
       const on = prgToggle.getAttribute('aria-checked') !== 'true';
-      await Host.togglePresetGroup(gid, on);
+      if (state.livePresetNorm.groupsById[gid]?.managedByMembers) {
+        const members = state.livePresetNorm.prompts.filter(prompt => state.livePresetNorm.promptGroupMap[prompt.id] === gid);
+        await Host.batchTogglePresetStates(Object.fromEntries(members.map(prompt => [prompt.id, on])), {});
+      } else {
+        await Host.togglePresetGroup(gid, on);
+      }
       syncPresetViewData();
       renderPresetTab(shell, state);
       return;
@@ -1344,17 +1383,18 @@ function initExtension() {
     const rgGroupFold = t.closest('[data-rg-group-fold]');
     if (rgGroupFold) {
       const key = `${state.regexScope}:${rgGroupFold.dataset.rgGroupFold}`;
-      state.regexGroupCollapsed[key] = !state.regexGroupCollapsed[key];
+      state.regexGroupCollapsed[key] = rgGroupFold.getAttribute('aria-expanded') === 'true';
       renderRegexTab(shell, state);
       return;
     }
     const rgGroupToggle = t.closest('[data-rg-group-toggle]');
     if (rgGroupToggle) {
       const groupId = rgGroupToggle.dataset.rgGroupToggle;
-      const definition = getRegexGroupDefinition(state.regexScope, state.loadedPresetName);
+      const definition = getRegexGroupDefinition(state.regexScope, state.loadedPresetName, state.regexList);
+      if (!definition) return;
       const groupScripts = (state.regexList || []).filter(script => isRegexScriptInGroup(script, definition, groupId));
       const enabled = !groupScripts.every(script => script.enabled);
-      for (const script of groupScripts) await Host.toggleRegex(state.regexScope, script.id, enabled);
+      await Host.batchToggleRegexes(state.regexScope, Object.fromEntries(groupScripts.map(script => [script.id, enabled])));
       state.regexList = await Host.getRegexes(state.regexScope);
       renderRegexTab(shell, state);
       return;
@@ -1679,10 +1719,13 @@ function initExtension() {
         target.name = (shell.shadow.getElementById('snap-em-name')?.value || target.name).trim().slice(0, 60) || target.name;
         target.group = (shell.shadow.getElementById('snap-em-group')?.value || '').trim().slice(0, 30);
         target.note = (shell.shadow.getElementById('snap-em-note')?.value || '').trim().slice(0, 120);
-        ['persona', 'worldbooks', 'preset', 'regex', 'api', 'reasoning'].forEach(k => {
-          target.scope[k] = !!d.scope[k] && !!target[k];
+        ['persona', 'worldbooks', 'preset', 'regex', 'api', 'reasoning', 'theme', 'greeting'].forEach(k => {
+          target.scope[k] = !!d.scope[k] && target[k] != null;
           if (!target.scope[k]) target[k] = null;
         });
+        target.scope.worldbookBindings = !!target.scope.worldbooks && !!d.scope.worldbookBindings;
+        target.scope.worldbookStrategies = !!target.scope.worldbooks && !!d.scope.worldbookStrategies;
+        if (target.worldbooks && !target.scope.worldbookStrategies) delete target.worldbooks.strategies;
         target.updatedAt = Date.now();
         persistStore(state.store);
         shell.toast('已更新快照信息', 'success');
@@ -1694,6 +1737,19 @@ function initExtension() {
 
     // Snapshot detail subpage
     if (d.type === 'viewSnapshot') {
+      const newGreeting = t.closest('#snap-vs-greeting-chat');
+      if (newGreeting) {
+        newGreeting.disabled = true;
+        try {
+          const ok = await startSnapshotGreetingChat(d.draft);
+          shell.toast(ok ? '已用快照开场白新建对话' : '未能选择快照开场白', ok ? 'success' : 'warning');
+        } catch (err) {
+          shell.toast(`新建对话失败：${err?.message || err}`, 'error');
+        } finally {
+          if (newGreeting.isConnected) newGreeting.disabled = false;
+        }
+        return;
+      }
       const vsTab = t.closest('[data-vs-tab]');
       if (vsTab) { d.subTab = vsTab.dataset.vsTab; renderSubpage(); return; }
       if (t.closest('#snap-vs-open-audit')) {
@@ -2117,10 +2173,11 @@ function initExtension() {
 
   let themeTimer = null;
   function scheduleThemeRefresh() {
+    if (!state.open) return;
     if (themeTimer) return;
     themeTimer = window.setTimeout(() => {
       themeTimer = null;
-      applySkinNow();
+      if (state.open) applySkinNow();
     }, 150);
   }
   window.addEventListener('resize', scheduleThemeRefresh, { signal: ac.signal });
@@ -2153,23 +2210,7 @@ function initExtension() {
     }, 350);
   }
 
-  let presetTimer = null;
-  function handleHostPresetChanged() {
-    if (!state.open || getIsApplyingSnapshot()) return;
-    if (presetTimer) window.clearTimeout(presetTimer);
-    presetTimer = window.setTimeout(() => {
-      presetTimer = null;
-      if (!state.open || getIsApplyingSnapshot()) return;
-      state.presets = Host.listPresets();
-      state.loadedPresetName = Host.getLoadedPresetName();
-      syncPresetViewData();
-      if (state.tab === 'preset') renderPresetTab(shell, state);
-      renderFooter(shell, state);
-    }, 250);
-  }
-
   eventSource.on(event_types.CHAT_CHANGED, scheduleAutoApply);
-  eventSource.on(event_types.OAI_PRESET_CHANGED_AFTER, handleHostPresetChanged);
 
   // Decoupled worldbook-organizer CustomEvent bridge
   window.addEventListener('wbo:worldbook-renamed', ev => {
@@ -2331,8 +2372,9 @@ function initExtension() {
 
   activeCleanup = () => {
     ac.abort();
+    liveSync.close();
+    state.open = false;
     if (autoTimer) { window.clearTimeout(autoTimer); autoTimer = null; }
-    if (presetTimer) { window.clearTimeout(presetTimer); presetTimer = null; }
     if (themeTimer) { window.clearTimeout(themeTimer); themeTimer = null; }
     if (state.bgObjectUrl) { URL.revokeObjectURL(state.bgObjectUrl); state.bgObjectUrl = ''; }
     document.getElementById(MENU_ENTRY_ID)?.remove();
@@ -2340,10 +2382,8 @@ function initExtension() {
     shell.destroy();
     try {
       eventSource.removeListener?.(event_types.CHAT_CHANGED, scheduleAutoApply);
-      eventSource.removeListener?.(event_types.OAI_PRESET_CHANGED_AFTER, handleHostPresetChanged);
       eventSource.removeListener?.(event_types.APP_READY, onAppReady);
       eventSource.off?.(event_types.CHAT_CHANGED, scheduleAutoApply);
-      eventSource.off?.(event_types.OAI_PRESET_CHANGED_AFTER, handleHostPresetChanged);
       eventSource.off?.(event_types.APP_READY, onAppReady);
     } catch (_) {}
     state.bookEntriesCache.clear();

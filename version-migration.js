@@ -53,13 +53,14 @@ export function migrationSnapshots(store, mode, source) {
 }
 
 export function planPresetUpgrade(snapshot, sourcePreset, targetName, targetPreset) {
-  const analysis = analyzePresetMigration([snapshot], sourcePreset, targetPreset);
+  const target = { ...targetPreset, groups: (targetPreset.groups || []).filter(group => !group.managedByMembers) };
+  const analysis = analyzePresetMigration([snapshot], sourcePreset, target);
   const defaults = Object.fromEntries(analysis.newPrompts.map(prompt => [
     prompt.id, { include: true, enabled: prompt.enabled },
   ]));
   const [updated] = applyPresetMigrationToSnapshots([snapshot], {
     targetPresetName: targetName,
-    targetPresetNorm: targetPreset,
+    targetPresetNorm: target,
     analysis,
     newPromptDecisions: defaults,
   });

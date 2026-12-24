@@ -3,13 +3,9 @@ import { extension_settings } from '../../../extensions.js';
 import { characters, this_chid } from '../../../../script.js';
 import { getPresetManager } from '../../../preset-manager.js';
 import { groupRegexScripts, isRegexScriptInGroup } from './regex-group-model.js';
+import { normalizeRegexGrouping, scopedGroupLayout } from './group-compat.js';
 
 export { groupRegexScripts, isRegexScriptInGroup };
-
-function activeRegexExtensionData() {
-  const ctx = getContext();
-  return ctx?.extensionSettings?.baiBaiToolkit || extension_settings?.baiBaiToolkit || null;
-}
 
 export function getCurrentRegexScopeKey(scope, presetName = '') {
   if (scope === 'character') {
@@ -23,27 +19,38 @@ export function getCurrentRegexScopeKey(scope, presetName = '') {
   return 'global';
 }
 
-export function getRegexGroupDefinition(scope, presetName = '') {
-  const scopes = activeRegexExtensionData()?.regexListGroups?.scopes;
+export function getRegexGroupDefinition(scope, presetName = '', scripts = []) {
+  const settings = getContext()?.extensionSettings || extension_settings || {};
+  const ids = scripts.map(script => String(script.id));
   const scopeKey = getCurrentRegexScopeKey(scope, presetName);
-  let candidate = scopes && typeof scopes === 'object' ? (scopes[scopeKey] || scopes[scope]) : null;
-  if (!candidate && scope === 'preset' && presetName) {
+  const baiRuntime = scopedGroupLayout(settings.baiBaiToolkit?.regexListGroups, scopeKey, scope);
+  const nativeRuntime = normalizeRegexGrouping(baiRuntime, ids);
+  if (nativeRuntime) return nativeRuntime;
+  let preset;
+  if (scope === 'preset' && presetName) {
     try {
       const manager = getPresetManager(getContext()?.mainApi || 'openai');
-      const preset = manager?.getCompletionPresetByName?.(presetName);
-      const portable = preset?.extensions?.baibaiToolkit?.regexGroups;
-      candidate = portable?.scopes?.[scopeKey]
-        || portable?.scopes?.[scope]
-        || portable?.[scopeKey]
-        || portable;
+      preset = manager?.getCompletionPresetByName?.(presetName);
     } catch (_) {}
   }
-  if (!candidate || typeof candidate !== 'object' || !Array.isArray(candidate.groups)) return null;
-  const groups = candidate.groups
-    .filter(group => group && group.id)
-    .map(group => ({ id: String(group.id), name: String(group.name || '未命名分组'), order: Number(group.order) || 0, collapsed: !!group.collapsed }))
-    .sort((a, b) => a.order - b.order);
-  const scripts = candidate.scripts && typeof candidate.scripts === 'object' ? candidate.scripts : {};
-  if (!groups.length || !Object.keys(scripts).length) return null;
-  return { groups, scripts, ungroupedName: String(candidate.ungrouped?.name || '未分组') };
+  const portable = preset?.extensions?.baibaiToolkit?.regexGroups;
+  const nativePortable = normalizeRegexGrouping(scopedGroupLayout(portable, scopeKey, scope, true), ids);
+  if (nativePortable) return nativePortable;
+
+  const characterExtensions = scope === 'character' ? characters?.[this_chid]?.data?.extensions : null;
+  const sources = [
+    ...Object.values(settings).map(data => [data, scope === 'global']),
+    ...[preset?.extensions, characterExtensions].filter(Boolean)
+      .flatMap(data => [data, ...Object.values(data)].map(bucket => [bucket, true])),
+  ];
+  for (const [source, allowDirect] of sources) {
+    for (const root of [
+      source?.regexListGroups, source?.regexGroups, source?.regexEntryGrouping, source?.regexGrouping,
+      source?.entryGrouping,
+    ]) {
+      const definition = normalizeRegexGrouping(scopedGroupLayout(root, scopeKey, scope, allowDirect), ids);
+      if (definition) return definition;
+    }
+  }
+  return null;
 }

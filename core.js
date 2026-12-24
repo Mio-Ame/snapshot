@@ -1,6 +1,8 @@
 // Pure core logic for 快照管家 (Native SillyTavern Extension v1.0.0)
 // Zero DOM / host dependencies — 100% unit-testable in Node ESM.
 
+import { presetGroupLayout } from './group-compat.js';
+
 export const APP_VERSION = '1.0.0';
 
 export function clampHandleY(ratio, fallback = 0.38) {
@@ -140,6 +142,10 @@ export function sanitizeStore(raw) {
     regex: ds.regex !== false,
     api: ds.api !== false,
     reasoning: ds.reasoning !== false,
+    ...(ds.theme === true ? { theme: true } : {}),
+    ...(ds.greeting === true ? { greeting: true } : {}),
+    ...(ds.worldbookBindings === true ? { worldbookBindings: true } : {}),
+    ...(ds.worldbookStrategies === true ? { worldbookStrategies: true } : {}),
   };
   base.settings.globalBooksMode = ['ask', 'merge', 'replace'].includes(st.globalBooksMode) ? st.globalBooksMode : 'ask';
   base.settings.bindingRestoreMode = ['ask', 'restore', 'keep'].includes(st.bindingRestoreMode) ? st.bindingRestoreMode : 'ask';
@@ -231,6 +237,14 @@ export function sanitizeStore(raw) {
               : null,
             chat: typeof wbRaw.chat === 'string' ? wbRaw.chat : null,
             entries: entriesOut,
+            ...(typeof wbRaw.persona?.avatarId === 'string' && typeof wbRaw.persona?.book === 'string'
+              ? { persona: { avatarId: wbRaw.persona.avatarId, book: wbRaw.persona.book } }
+              : {}),
+            ...(sc.worldbookStrategies === true ? {
+              strategies: Object.fromEntries(Object.entries(sanitizePlainMap(wbRaw.strategies))
+                .map(([book, modes]) => [book, Object.fromEntries(Object.entries(sanitizePlainMap(modes))
+                  .filter(([, mode]) => ['selective', 'constant', 'vectorized'].includes(mode)))])),
+            } : {}),
             deletedBooks: Array.isArray(wbRaw.deletedBooks)
               ? normBookList(wbRaw.deletedBooks)
               : [],
@@ -241,6 +255,8 @@ export function sanitizeStore(raw) {
         const psRaw = s.persona && typeof s.persona === 'object' ? s.persona : null;
         const apiRaw = s.api && typeof s.api === 'object' ? s.api : null;
         const reasoning = typeof s.reasoning === 'string' ? s.reasoning.trim().slice(0, 200) : '';
+        const theme = typeof s.theme === 'string' ? s.theme.trim().slice(0, 200) : '';
+        const greeting = Number.isInteger(s.greeting) && s.greeting >= 0 ? s.greeting : null;
         return {
           id: String(s.id || uid('snap')),
           name: String(s.name || '未命名快照').slice(0, 60),
@@ -256,8 +272,14 @@ export function sanitizeStore(raw) {
             regex: sc.regex !== false && !!rgRaw,
             api: sc.api !== false && !!apiRaw,
             ...(reasoning ? { reasoning: sc.reasoning !== false } : {}),
+            ...(theme ? { theme: sc.theme !== false } : {}),
+            ...(greeting !== null ? { greeting: sc.greeting !== false } : {}),
+            ...(cleanWb && sc.worldbookBindings === true ? { worldbookBindings: true } : {}),
+            ...(cleanWb && sc.worldbookStrategies === true ? { worldbookStrategies: true } : {}),
           },
           ...(reasoning ? { reasoning } : {}),
+          ...(theme ? { theme } : {}),
+          ...(greeting !== null ? { greeting } : {}),
           persona: psRaw
             ? {
                 avatarId: String(psRaw.avatarId || ''),
@@ -368,33 +390,14 @@ export function pickActivePromptOrder(promptOrderArr) {
   return block ? block.order : [];
 }
 
-function findPresetPromptGroups(presetObj) {
-  const exts = presetObj && typeof presetObj === 'object' ? presetObj.extensions : null;
-  if (!exts || typeof exts !== 'object') return null;
-  let fallbackEmpty = null;
-  if (exts.presetPromptGroups && typeof exts.presetPromptGroups === 'object' && Array.isArray(exts.presetPromptGroups.groups)) {
-    if (exts.presetPromptGroups.groups.length > 0) return exts.presetPromptGroups;
-    fallbackEmpty = exts.presetPromptGroups;
-  }
-  const vals = Object.values(exts);
-  for (let i = 0; i < vals.length; i++) {
-    const v = vals[i];
-    const pg = v && typeof v === 'object' ? v.presetPromptGroups : null;
-    if (pg && typeof pg === 'object' && Array.isArray(pg.groups)) {
-      if (pg.groups.length > 0) return pg;
-      if (!fallbackEmpty) fallbackEmpty = pg;
-    }
-  }
-  return fallbackEmpty;
-}
-
-export function extractPresetGroups(rawPreset, runtimeState, fallbackPreset) {
+export function extractPresetGroups(rawPreset, runtimeState, fallbackPreset, orderedIds = []) {
   const candidates = [
     runtimeState,
-    findPresetPromptGroups(rawPreset),
-    findPresetPromptGroups(fallbackPreset),
+    presetGroupLayout(rawPreset, orderedIds),
+    presetGroupLayout(fallbackPreset, orderedIds),
   ];
-  const src = candidates.find(c => c && typeof c === 'object' && Array.isArray(c.groups) && c.groups.length) || null;
+  const groupsFound = candidates.filter(c => Array.isArray(c?.groups) && c.groups.length);
+  const src = groupsFound.find(c => c.groups.some(group => !group?.managedByMembers)) || groupsFound[0];
 
   if (!src) {
     return { groups: [], groupsById: {}, promptGroupMap: {} };
@@ -409,6 +412,7 @@ export function extractPresetGroups(rawPreset, runtimeState, fallbackPreset) {
       order: typeof g.order === 'number' ? g.order : idx,
       collapsed: g.collapsed === true,
       enabled: g.enabled !== false,
+      ...(g.managedByMembers === true ? { managedByMembers: true } : {}),
     }));
 
   const groupsById = {};
@@ -484,7 +488,7 @@ export function normalizeNativePreset(rawPreset, runtimeGroupState, fallbackDisk
     });
   }
 
-  const { groups, groupsById, promptGroupMap } = extractPresetGroups(rawPreset, runtimeGroupState, fallbackDiskPreset);
+  const { groups, groupsById, promptGroupMap } = extractPresetGroups(rawPreset, runtimeGroupState, fallbackDiskPreset, prompts.map(prompt => prompt.id));
   return { prompts, groups, groupsById, promptGroupMap };
 }
 
@@ -1237,9 +1241,14 @@ export function migrateStoreOnWorldbookRename(store, oldName, newName) {
         }
       }
       if (wb.chat === from) { wb.chat = to; snapHit = true; }
+      if (wb.persona?.book === from) { wb.persona.book = to; snapHit = true; }
       if (wb.entries && Object.prototype.hasOwnProperty.call(wb.entries, from)) {
         wb.entries[to] = wb.entries[from];
         delete wb.entries[from];
+        snapHit = true;
+      }
+      if (wb.strategies && Object.hasOwn(wb.strategies, from)) {
+        wb.strategies = Object.fromEntries(Object.entries(wb.strategies).map(([book, modes]) => [book === from ? to : book, modes]));
         snapHit = true;
       }
       if (Array.isArray(wb.deletedBooks) && wb.deletedBooks.includes(from)) {
@@ -1279,6 +1288,7 @@ export function markStoreOnWorldbookDeleted(store, deletedNames) {
         || wb.char?.primary === name
         || (Array.isArray(wb.char?.additional) && wb.char.additional.includes(name))
         || wb.chat === name
+        || wb.persona?.book === name
         || (wb.entries && Object.prototype.hasOwnProperty.call(wb.entries, name));
       if (refsBook && !hitBooks.has(name)) {
         hitBooks.add(name);
@@ -1340,6 +1350,9 @@ export function inspectSnapshotHealth(snap, liveEnv = {}) {
     }
     if (snap.worldbooks.chat && !liveBooks.has(snap.worldbooks.chat)) {
       missingSet.add(snap.worldbooks.chat);
+    }
+    if (snap.worldbooks.persona?.book && !liveBooks.has(snap.worldbooks.persona.book)) {
+      missingSet.add(snap.worldbooks.persona.book);
     }
     const entriesMap = snap.worldbooks.entries && typeof snap.worldbooks.entries === 'object'
       ? snap.worldbooks.entries

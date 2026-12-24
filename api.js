@@ -1,6 +1,7 @@
 // Native SillyTavern / TauriTavern API wrapper, store persistence,
 // and snapshot capture/apply engine for 快照管家.
 
+import * as Tavern from '../../../../script.js';
 import {
   characters,
   chat_metadata,
@@ -44,6 +45,8 @@ import {
 } from './core.js';
 import { sanitizeSkinSettings } from './skin.js';
 import { getActiveReasoningTemplate, restoreReasoningTemplate } from './reasoning-format.js';
+import { getGreetingSwipe, hasGreetingIndex, readGreetingIndex, restoreHostTheme } from './host-snapshot-options.js';
+import { applyEntryState, captureEntryState } from './worldbook-snapshot-state.js';
 
 export { eventSource, event_types };
 
@@ -303,6 +306,41 @@ export function readCurrentChatId() {
   } catch (_) {
     return '';
   }
+}
+
+export function getCurrentGreetingIndex() {
+  if (getContext()?.groupId || Tavern.isChatLoading) return null;
+  return readGreetingIndex(readCurrentCharInfo().raw, Tavern.chat?.[0]);
+}
+
+export function canStartGreetingChat(snap) {
+  const current = readCurrentCharInfo();
+  return !!(snap.scope?.greeting && current.id && current.id === snap.charId && hasGreetingIndex(current.raw, snap.greeting)
+    && !getContext()?.groupId && typeof Tavern.doNewChat === 'function'
+    && typeof Tavern.swipe === 'function' && typeof Tavern.syncSwipeToMes === 'function');
+}
+
+async function restoreSnapshotGreeting(snap) {
+  const current = readCurrentCharInfo();
+  if (!current.id || current.id !== snap.charId || getContext()?.groupId
+    || Tavern.is_send_press || Tavern.isChatLoading || chat_metadata?.tainted) return false;
+  const message = Tavern.chat?.[0];
+  const swipe = getGreetingSwipe(current.raw, Tavern.chat, snap.greeting);
+  if (swipe === null) return false;
+  const activeSwipe = message.swipe_id ?? 0;
+  if (swipe === activeSwipe) return true;
+  if (typeof Tavern.swipe !== 'function' || typeof Tavern.syncSwipeToMes !== 'function') return false;
+  // Upstream swipe selects a pre-existing greeting and handles macros, rendering and chat persistence.
+  await Tavern.swipe(null, swipe > activeSwipe ? 'right' : 'left', { message, forceMesId: 0, forceSwipeId: swipe });
+  return message.swipe_id === swipe;
+}
+
+export async function startSnapshotGreetingChat(snap) {
+  if (!canStartGreetingChat(snap) || Tavern.is_send_press || Tavern.isChatLoading || isApplyingSnapshot) return false;
+  const previousChatId = readCurrentChatId();
+  await Tavern.doNewChat();
+  if (!readCurrentChatId() || readCurrentChatId() === previousChatId) return false;
+  return restoreSnapshotGreeting(snap);
 }
 
 export function getCharaFileNameSafe(ch) {
@@ -733,25 +771,14 @@ export const Host = {
     entry.disable = !enabled;
     await saveWorldInfo(bookName, data, true);
   },
-  async batchToggleWorldbookEntries(bookName, uidMap) {
-    if (!world_names.includes(bookName)) return { changed: 0, skipped: Object.keys(uidMap || {}).length };
-    const data = await loadWorldInfo(bookName);
-    if (!data?.entries) return { changed: 0, skipped: Object.keys(uidMap || {}).length };
-    let changed = 0;
-    let skipped = 0;
-    const byUid = new Map();
-    Object.values(data.entries).forEach(e => { byUid.set(String(e.uid), e); });
-    Object.keys(uidMap || {}).forEach(k => {
-      const entry = byUid.get(String(k));
-      if (!entry) { skipped++; return; }
-      const targetEnabled = !!uidMap[k];
-      if ((!entry.disable) !== targetEnabled) {
-        entry.disable = !targetEnabled;
-        changed++;
-      }
-    });
-    if (changed > 0) await saveWorldInfo(bookName, data, true);
-    return { changed, skipped };
+  async batchToggleWorldbookEntries(bookName, uidMap, { fresh = false, strategies = {} } = {}) {
+    const count = new Set([...Object.keys(uidMap || {}), ...Object.keys(strategies)]).size;
+    if (!world_names.includes(bookName)) return { changed: 0, skipped: count };
+    const data = fresh ? await this.fetchWorldInfoUncached(bookName) : await loadWorldInfo(bookName);
+    if (!data?.entries) return { changed: 0, skipped: count };
+    const result = applyEntryState(data.entries, uidMap || {}, strategies);
+    if (result.changed > 0) await saveWorldInfo(bookName, data, true);
+    return result;
   },
   async updateWorldbookEntry(bookName, uidNum, name, content, strategyType, metadata = {}) {
     const data = await loadWorldInfo(bookName);
@@ -1369,6 +1396,17 @@ export async function captureLiveSnapshot(opts, store) {
     snap.scope.reasoning = true;
     snap.reasoning = reasoning;
   }
+  if (opts.scope.theme && typeof power_user?.theme === 'string' && power_user.theme.trim()) {
+    snap.scope.theme = true;
+    snap.theme = power_user.theme;
+  }
+  if (opts.scope.greeting) {
+    const greeting = getCurrentGreetingIndex();
+    if (greeting !== null) {
+      snap.scope.greeting = true;
+      snap.greeting = greeting;
+    }
+  }
 
   if (scope.persona) {
     const p = Host.getCurrentPersona();
@@ -1388,18 +1426,24 @@ export async function captureLiveSnapshot(opts, store) {
   }
 
   if (scope.worldbooks) {
-    const booksToCapture = Array.isArray(opts.selectedBooks) ? opts.selectedBooks : getDefaultSnapshotBooks(store);
-    const entries = {};
-    await runWithConcurrency(booksToCapture, 2, async bk => {
-      const map = await Host.getWorldbookToggleStates(bk);
-      if (map && Object.keys(map).length) entries[bk] = map;
-    });
+    const booksToCapture = [...new Set(Array.isArray(opts.selectedBooks) ? opts.selectedBooks : getDefaultSnapshotBooks(store))];
+    const persona = Host.getCurrentPersona();
+    const books = new Map();
+    const captureStrategy = opts.scope.worldbookStrategies === true;
+    snap.scope.worldbookBindings = opts.scope.worldbookBindings === true;
+    snap.scope.worldbookStrategies = captureStrategy;
     snap.worldbooks = {
       global: Host.getGlobalWorldbooks(),
-      char: readCurrentCharInfo().name ? Host.getCharWorldbooks() : null,
+      char: curChar.name ? Host.getCharWorldbooks() : null,
       chat: readCurrentChatId() ? Host.getChatWorldbook() : null,
-      entries,
+      ...(persona?.lorebook ? { persona: { avatarId: persona.avatar_id, book: persona.lorebook } } : {}),
     };
+    await runWithConcurrency(booksToCapture, 2, async bk => {
+      const data = await Host.fetchWorldInfoUncached(bk);
+      if (data?.entries) books.set(bk, captureEntryState(data.entries, captureStrategy));
+    });
+    snap.worldbooks.entries = Object.fromEntries([...books].map(([book, entry]) => [book, entry.toggles]));
+    if (captureStrategy) snap.worldbooks.strategies = Object.fromEntries([...books].map(([book, entry]) => [book, entry.strategies]));
   }
 
   if (scope.preset) {
@@ -1415,6 +1459,7 @@ export async function captureLiveSnapshot(opts, store) {
       const grpMap = {};
       const groupNames = {};
       norm.groups.forEach(g => {
+        if (g.managedByMembers) return;
         grpMap[g.id] = g.enabled !== false;
         if (g.name) groupNames[g.id] = String(g.name).slice(0, 60);
       });
@@ -1471,7 +1516,7 @@ export function resolveGlobalBooksMode(store) {
   return ['ask', 'replace', 'merge'].includes(mode) ? mode : 'ask';
 }
 
-export function diffSnapshotBindings(snap) {
+export function diffSnapshotBindings(snap, persona = Host.getCurrentPersona()) {
   const allBooks = new Set(Host.listWorldbooks());
   const rawChar = snap?.worldbooks?.char;
   const rawChat = snap?.worldbooks?.chat;
@@ -1480,6 +1525,9 @@ export function diffSnapshotBindings(snap) {
   const snapPrimary = pick(rawChar?.primary);
   const snapAdditional = (Array.isArray(rawChar?.additional) ? rawChar.additional : []).filter(b => allBooks.has(b));
   const snapChat = pick(rawChat);
+  const snapPersona = persona?.avatar_id === snap.worldbooks?.persona?.avatarId
+    ? pick(snap.worldbooks?.persona?.book) : null;
+  const changedPersona = !!snapPersona && snapPersona !== persona.lorebook;
   const curChar = Host.getCharWorldbooks();
   const curPrimary = pick(curChar.primary);
   const curAdditional = (Array.isArray(curChar.additional) ? curChar.additional : []).filter(b => allBooks.has(b));
@@ -1503,7 +1551,10 @@ export function diffSnapshotBindings(snap) {
     changedPrimary,
     changedAdditional,
     changedChat,
-    changed: changedPrimary || changedAdditional || changedChat,
+    changedPersona,
+    snapPersona,
+    personaId: persona?.avatar_id,
+    changed: changedPrimary || changedAdditional || changedChat || changedPersona,
   };
 }
 
@@ -1526,6 +1577,11 @@ export async function restoreSnapshotBindings(diff) {
     const ok = await Host.setChatWorldbook(diff.snapChat);
     notes.push(`聊天书 → ${diff.snapChat || '未绑定'}${ok ? '' : '（失败）'}`);
   }
+  const currentPersona = Host.getCurrentPersona();
+  if (diff.changedPersona && currentPersona?.avatar_id === diff.personaId) {
+    await Host.updatePersonaInPlace(currentPersona.avatar_id, currentPersona.description, diff.snapPersona);
+    notes.push(`User 世界书 → ${diff.snapPersona}`);
+  }
   return notes;
 }
 
@@ -1542,9 +1598,10 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       await new Promise(r => window.setTimeout(r, 120));
     }
 
+    const restoreMounts = snap.scope?.worldbooks && snap.scope?.worldbookBindings;
     let globalDecision = 'replace';
     let globalDiff = null;
-    if (snap.scope?.worldbooks && snap.worldbooks && Array.isArray(snap.worldbooks.global)) {
+    if (restoreMounts && Array.isArray(snap.worldbooks?.global)) {
       globalDiff = diffSnapshotGlobalBooks(snap);
       const mode = resolveGlobalBooksMode(store);
       if (!globalDiff.stray.length) {
@@ -1564,8 +1621,11 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
 
     let bindingDecision = 'keep';
     let bindingDiff = null;
-    if (snap.scope?.worldbooks && snap.worldbooks) {
-      bindingDiff = diffSnapshotBindings(snap);
+    const personas = snap.scope?.persona && snap.persona?.avatarId ? Host.listPersonas() : [];
+    const targetPersona = personas.find(p => p.avatar_id === snap.persona.avatarId)
+      || personas.find(p => p.name === snap.persona.name);
+    if (restoreMounts && snap.worldbooks) {
+      bindingDiff = diffSnapshotBindings(snap, targetPersona || Host.getCurrentPersona());
       if (bindingDiff.recorded && bindingDiff.changed) {
         const bidMode = resolveBindingRestoreMode(store);
         if (opts.bindingDecision === 'restore' || opts.bindingDecision === 'keep') {
@@ -1585,31 +1645,27 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
     }
 
     if (snap.scope.persona && snap.persona && snap.persona.avatarId) {
-      const personas = Host.listPersonas();
-      const target = personas.find(p => p.avatar_id === snap.persona.avatarId)
-        || personas.find(p => p.name === snap.persona.name);
+      const target = targetPersona;
       if (target) {
         await Host.switchPersona(target.avatar_id);
         let desc = snap.persona.description;
-        let lorebook = snap.persona.lorebook;
         let desiredName = String(snap.persona.name || '').trim();
         if (snap.persona.versionId) {
           const verList = (store.personaVersions && store.personaVersions[target.avatar_id]) || [];
           const foundVer = verList.find(v => v.id === snap.persona.versionId);
           if (foundVer) {
             desc = foundVer.description;
-            lorebook = foundVer.lorebook;
             if (foundVer.displayName) desiredName = foundVer.displayName;
           }
         }
         const needRename = !!desiredName && target.name !== desiredName;
-        const needBody = target.description !== desc || (typeof lorebook === 'string' && target.lorebook !== lorebook);
+        const needBody = target.description !== desc;
         if (needRename || needBody) {
           autoBackupPersonaBeforeOverwrite(store, target);
           persistStore(store);
         }
         if (needRename) await Host.renamePersonaInPlace(target.avatar_id, desiredName);
-        if (needBody) await Host.updatePersonaInPlace(target.avatar_id, desc, lorebook);
+        if (needBody) await Host.updatePersonaInPlace(target.avatar_id, desc, target.lorebook);
       } else {
         totalSkipped++;
       }
@@ -1617,7 +1673,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
 
     if (snap.scope.worldbooks && snap.worldbooks) {
       const allBooks = new Set(Host.listWorldbooks());
-      if (Array.isArray(snap.worldbooks.global)) {
+      if (restoreMounts && Array.isArray(snap.worldbooks.global)) {
         const diff = globalDiff || diffSnapshotGlobalBooks(snap);
         totalSkipped += diff.invalid;
         const finalGlobals = globalDecision === 'merge'
@@ -1626,9 +1682,10 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
         await Host.setGlobalWorldbooks(finalGlobals);
       }
       const entriesMap = snap.worldbooks.entries || {};
-      for (const bk of Object.keys(entriesMap)) {
+      const strategies = snap.scope.worldbookStrategies ? snap.worldbooks.strategies || {} : {};
+      for (const bk of new Set([...Object.keys(entriesMap), ...Object.keys(strategies)])) {
         if (!allBooks.has(bk)) { totalSkipped++; continue; }
-        const res = await Host.batchToggleWorldbookEntries(bk, entriesMap[bk]);
+        const res = await Host.batchToggleWorldbookEntries(bk, entriesMap[bk], { fresh: true, strategies: strategies[bk] });
         totalSkipped += res.skipped;
       }
       if (bindingDiff && bindingDecision === 'restore') {
@@ -1656,6 +1713,10 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       }
     }
 
+    if (snap.scope.theme && snap.theme) {
+      restoreHostTheme(snap.theme, power_user, document, saveSettingsDebounced);
+    }
+
     if (snap.scope.reasoning && snap.reasoning) {
       restoreReasoningTemplate(snap.reasoning, power_user?.reasoning, document.getElementById('reasoning_select'));
     }
@@ -1672,6 +1733,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
     if (regexChanged && readCurrentChatId()) {
       try { await reloadCurrentChat?.(); } catch (_) {}
     }
+    if (snap.scope.greeting && opts.interactive) await restoreSnapshotGreeting(snap);
 
     const prefix = silentPrefix || '已应用快照';
     notify(totalSkipped > 0

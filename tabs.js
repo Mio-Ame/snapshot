@@ -500,7 +500,8 @@ export function renderPresetTab(shell, state) {
     const gid = escapeHtml(g.id);
     return `
       <div class="snap-group-box snap-preset-group-box ${collapsed ? 'is-collapsed' : ''} ${g.enabled ? '' : 'is-disabled'}">
-        ${renderGroupHead('prg', gid, g.name, node.enabledCount, node.totalCount, collapsed, !!g.enabled, foreign)}
+        ${renderGroupHead('prg', gid, g.name, node.enabledCount, node.totalCount, collapsed,
+          g.managedByMembers ? node.enabledCount === node.totalCount : !!g.enabled, foreign)}
         <div class="snap-group-items snap-preset-group-items">
           ${node.items.map(item => `<div class="snap-preset-member">${renderPresetPromptRowHtml(state, item)}</div>`).join('')}
         </div>
@@ -558,7 +559,7 @@ export function renderRegexTab(shell, state) {
     return;
   }
 
-  const groupDefinition = getRegexGroupDefinition(state.regexScope, state.loadedPresetName);
+  const groupDefinition = getRegexGroupDefinition(state.regexScope, state.loadedPresetName, list);
   const grouped = groupRegexScripts(filtered, groupDefinition);
   const renderRow = r => {
     const rid = escapeHtml(r.id);

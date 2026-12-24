@@ -10,15 +10,15 @@ export function getDashboardRows(state) {
     state.currentPersona?.lorebook,
   ].filter(Boolean));
   const names = [...mounted];
-  const enabledPrompts = (state.livePresetNorm?.prompts || []).filter(prompt => prompt.enabled).length;
+  const enabledPrompts = ((state.currentPresetNorm || state.livePresetNorm)?.prompts || []).filter(prompt => prompt.enabled).length;
   const regexCount = Math.max(0, Number(state.dashboardRegexCount) || 0);
   const hasConversation = !!(state.charInfo?.name && state.chatId);
   return [
     { id: 'char', label: '角色', value: hasConversation ? state.charInfo.name : '未选择角色', detail: hasConversation ? '当前对话' : '点击查看角色卡' },
     { id: 'user', label: 'User', value: state.currentPersona?.name || '未选择 User', detail: state.currentPersona?.name ? '酒馆当前生效人设' : '点击查看人设' },
     { id: 'worldbook', label: '世界书', value: `${names.length} 本`, detail: names.length ? `已启用 · ${names.slice(0, 2).join('、')}` : '当前没有挂载世界书' },
-    { id: 'preset', label: '预设', value: state.loadedPresetName || '未读取预设', detail: `已启用 ${enabledPrompts} 个条目` },
-    { id: 'regex', label: '正则', value: `${regexCount} 个已启用`, detail: '全局、当前角色与当前预设范围' },
+    { id: 'preset', label: '预设', value: state.loadedPresetName || '未读取预设', detail: `已启用 ${enabledPrompts} 个条目`, count: enabledPrompts },
+    { id: 'regex', label: '正则', value: `${regexCount} 个已启用`, detail: '全局、当前角色与当前预设范围', count: regexCount },
   ];
 }
 
@@ -55,8 +55,8 @@ export function renderDashboard(state) {
       </div>
       <div class="snap-dashboard-stats">
         ${statTile('worldbook', '世界书', worldbook.value, worldbook.detail, ICONS.book)}
-        ${statTile('preset', '预设', preset.value, `已开 ${((state.livePresetNorm?.prompts || []).filter(prompt => prompt.enabled)).length} 条`, ICONS.layers)}
-        ${statTile('regex', '正则', `${regex.value.replace(' 个已启用', '')} 条启用`, '当前范围', ICONS.code)}
+        ${statTile('preset', '预设', preset.value, `已开 ${preset.count} 条`, ICONS.layers)}
+        ${statTile('regex', '正则', `${regex.count} 条启用`, '当前范围', ICONS.code)}
       </div>
     </section>
   `;
