@@ -568,12 +568,9 @@ export function renderRegexBody(shell, state) {
           <button type="button" class="snap-switch" role="switch" aria-checked="${!!r.enabled}" data-rg-toggle="${rid}"></button>
         </div>
         ${expanded ? `
-          <div class="snap-inline-panel">
-            <pre class="snap-pre">${escapeHtml(detailText)}</pre>
-            <div class="snap-inline-foot">
-              <button type="button" class="snap-btn compact" data-rg-copy="${rid}">${ICONS.copy}<span>复制</span></button>
-              <button type="button" class="snap-btn compact" data-rg-close="${rid}">收起</button>
-            </div>
+          <div class="snap-inline-panel is-regex-panel">
+            <button type="button" class="snap-icon-btn compact snap-rg-copy-btn" data-rg-copy="${rid}" title="复制正则" aria-label="复制正则">${ICONS.copy}</button>
+            <pre class="snap-pre snap-rg-pre">${escapeHtml(detailText)}</pre>
           </div>
         ` : ''}
       </div>

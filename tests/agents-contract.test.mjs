@@ -7,9 +7,10 @@ const frozen = readFileSync(new URL('../docs/用户需求-冻结-v1.md', import.
 
 test('fixed Snapshot UI requirements stay in sync across canonical and frozen contracts', () => {
   for (const requirement of [
-    '440px',
-    '顶部、底部和贴边侧均留 14px',
+    '480px',
+    '最小 360×460px，最大 90vw×90vh',
     '四角半径 26px',
+    '侧边贴边条 / 悬浮球 / 隐藏入口',
     '非模态穿透侧边栏',
     'rgba(244, 245, 242, 0.42)',
     'blur(28px) saturate(165%)',
@@ -23,6 +24,9 @@ test('fixed Snapshot UI requirements stay in sync across canonical and frozen co
     '隐藏外层裸露回收站图标',
     '完整编辑 User',
     '全局移除各页底部纯文字冗余统计/状态栏',
+    '全站折叠箭头统一',
+    '2 列玻璃勾选磁贴',
+    '不硬截断的完整快速组合命名',
     '角色世界书独立分组筛选',
     '按角色名显示',
     '按世界书原名显示',

@@ -1,7 +1,19 @@
-// Shadow DOM drawer shell, liquid glass styles, edge ear handle, sub-page slide-over router,
+// Shadow DOM independent floating panel shell, liquid glass styles,
+// 3-way collapsed launcher (edge strip / floating ball / hidden),
+// drag-to-move, edge/corner resize, double-click reset, sub-page slide-over router,
 // toast layer, and two-click confirm controller for 快照管家.
 
 import { clampHandleY, computeHandleTopPx, escapeHtml } from './core.js';
+import {
+  clampPanelRect,
+  clearPanelGeometry,
+  computeDefaultPanelRect,
+  computeResizedPanelRect,
+  isMobileViewport,
+  loadPanelGeometry,
+  normalizeLauncherMode,
+  savePanelGeometry,
+} from './floating-panel.js';
 
 export const HOST_ID = 'snapshot-ext-host';
 export const MENU_ENTRY_ID = 'snapshot-menu-entry';
@@ -34,7 +46,7 @@ export const ICONS = Object.freeze({
   palette: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".9" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".9" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".9" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".9" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-4.9-4.5-8.6-10-8.6z"/></svg>',
   settings: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
   code: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
-  earGrip: '<svg width="10" height="22" viewBox="0 0 10 22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5 3v16"/></svg>',
+  earGrip: '<svg width="6" height="24" viewBox="0 0 6 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 4v16"/></svg>',
   check: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
   layers: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
   shield: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
@@ -46,6 +58,10 @@ export const ICONS = Object.freeze({
   book: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22z"/><path d="M4 5.5v14A2.5 2.5 0 0 1 6.5 17H20"/><path d="M8 7h8"/></svg>',
   enterChat: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>',
   archive: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>',
+  spark: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>',
+  globe: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+  cpu: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>',
+  message: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
 });
 
 import { DRAWER_BASE_STYLE } from './drawer-base-style.js';
@@ -54,6 +70,7 @@ import { DRAWER_CONTROL_STYLE } from './drawer-control-style.js';
 import { DRAWER_DESKTOP_STYLE } from './drawer-desktop-style.js';
 
 const DRAWER_BASE_CSS = DRAWER_BASE_STYLE + DRAWER_CARD_STYLE + DRAWER_CONTROL_STYLE + DRAWER_DESKTOP_STYLE;
+const DRAG_IGNORE_SELECTOR = 'button, a, input, select, textarea, summary, label, [role="button"]';
 
 export function createDrawerShell({
   onToggleOpen,
@@ -76,7 +93,7 @@ export function createDrawerShell({
   const root = document.createElement('div');
   root.className = 'snap-root';
   root.innerHTML = `
-    <button type="button" class="snap-ear" id="snap-ear" title="打开快照管家（可上下拖动贴边）" aria-label="打开快照管家">
+    <button type="button" class="snap-ear is-mode-edge" id="snap-ear" title="打开快照管家（可拖动）" aria-label="打开快照管家">
       ${ICONS.earGrip}
     </button>
     <aside class="snap-drawer" id="snap-drawer" role="dialog" aria-modal="false" aria-label="快照管家">
@@ -93,6 +110,11 @@ export function createDrawerShell({
         <div class="snap-sub-body" id="snap-sub-body"></div>
         <div class="snap-sub-foot" id="snap-sub-foot"></div>
       </section>
+      <div class="snap-resize-handle is-left" data-resize-edge="left" aria-hidden="true"></div>
+      <div class="snap-resize-handle is-right" data-resize-edge="right" aria-hidden="true"></div>
+      <div class="snap-resize-handle is-bottom" data-resize-edge="bottom" aria-hidden="true"></div>
+      <div class="snap-resize-handle is-bl" data-resize-edge="bottom-left" aria-hidden="true"></div>
+      <div class="snap-resize-handle is-br" data-resize-edge="bottom-right" aria-hidden="true"></div>
     </aside>
     <div class="snap-toast-stack" id="snap-toast-stack" aria-live="polite"></div>
   `;
@@ -124,7 +146,8 @@ export function createDrawerShell({
   }, { capture: true, signal });
 
   let drawerOpen = false;
-  let handleCfg = { showHandle: true, handleSide: 'left', handleY: 0.38 };
+  let handleCfg = { showHandle: true, launcherMode: 'edge', handleSide: 'left', handleY: 0.38 };
+  let panelRect = loadPanelGeometry();
   const subpageStack = [];
   const confirmTimers = new Map();
 
@@ -184,29 +207,79 @@ export function createDrawerShell({
     };
   }
 
+  function applyPanelGeometry() {
+    const m = getViewportMetrics();
+    const mobile = isMobileViewport(m);
+    elDrawer.classList.toggle('is-mobile-sheet', mobile);
+    if (mobile) {
+      elDrawer.style.left = '';
+      elDrawer.style.top = '';
+      elDrawer.style.width = '';
+      elDrawer.style.height = '';
+      return;
+    }
+    const rect = panelRect
+      ? clampPanelRect(panelRect, m)
+      : computeDefaultPanelRect(m, handleCfg.handleSide);
+    if (panelRect) panelRect = rect;
+    elDrawer.style.left = `${rect.x}px`;
+    elDrawer.style.top = `${rect.y}px`;
+    elDrawer.style.width = `${rect.width}px`;
+    elDrawer.style.height = `${rect.height}px`;
+  }
+
+  function resetPanelGeometry({ notify = true } = {}) {
+    clearPanelGeometry();
+    panelRect = null;
+    applyPanelGeometry();
+    if (notify) toast('已复位悬浮面板位置与尺寸', 'info');
+  }
+
   function syncViewport() {
     const m = getViewportMetrics();
     root.style.setProperty('--snap-vv-h', `${m.height}px`);
     root.style.setProperty('--snap-vv-top', `${m.offsetTop}px`);
+    applyPanelGeometry();
     syncEarPosition();
   }
 
   function syncEarPosition() {
     const m = getViewportMetrics();
+    const mode = normalizeLauncherMode(handleCfg.launcherMode, handleCfg.showHandle);
     const side = handleCfg.handleSide === 'right' ? 'right' : 'left';
-    const topPx = computeHandleTopPx(handleCfg.handleY, m.height, 46) + m.offsetTop;
+    const isBall = mode === 'ball';
+    const earH = isBall ? 44 : 56;
+    const topPx = computeHandleTopPx(handleCfg.handleY, m.height, earH) + m.offsetTop;
+
     elEar.classList.toggle('is-right', side === 'right');
+    elEar.classList.toggle('is-mode-edge', mode === 'edge');
+    elEar.classList.toggle('is-mode-ball', isBall);
     elDrawer.classList.toggle('is-right', side === 'right');
+
+    const expectedIcon = isBall ? ICONS.camera : ICONS.earGrip;
+    if (elEar.dataset.iconMode !== mode) {
+      elEar.innerHTML = expectedIcon;
+      elEar.dataset.iconMode = mode;
+    }
+    elEar.title = isBall ? '打开快照管家（可拖拽并自动贴边）' : '打开快照管家（可上下拖动贴边）';
     elEar.style.top = `${topPx}px`;
-    elEar.classList.toggle('is-hidden', drawerOpen || handleCfg.showHandle === false);
+    elEar.style.left = '';
+    elEar.style.right = '';
+    elEar.classList.toggle('is-hidden', drawerOpen || mode === 'hidden');
   }
 
   function setHandleConfig(next = {}) {
+    const nextShow = next.showHandle !== undefined ? next.showHandle !== false : handleCfg.showHandle;
+    const nextMode = next.launcherMode !== undefined
+      ? normalizeLauncherMode(next.launcherMode, nextShow)
+      : normalizeLauncherMode(handleCfg.launcherMode, nextShow);
     handleCfg = {
-      showHandle: next.showHandle !== undefined ? next.showHandle !== false : handleCfg.showHandle,
+      showHandle: nextMode !== 'hidden',
+      launcherMode: nextMode,
       handleSide: next.handleSide === 'right' ? 'right' : (next.handleSide === 'left' ? 'left' : handleCfg.handleSide),
       handleY: next.handleY !== undefined ? clampHandleY(next.handleY, 0.38) : handleCfg.handleY,
     };
+    if (!panelRect) applyPanelGeometry();
     syncEarPosition();
   }
 
@@ -214,6 +287,7 @@ export function createDrawerShell({
     drawerOpen = !!open;
     root.classList.toggle('is-open', drawerOpen);
     elDrawer.setAttribute('aria-hidden', drawerOpen ? 'false' : 'true');
+    if (drawerOpen) applyPanelGeometry();
     syncEarPosition();
     if (!drawerOpen) {
       clearConfirm();
@@ -262,7 +336,7 @@ export function createDrawerShell({
     syncSubpageVisual();
   }
 
-  // Prevent events inside drawer from leaking into SillyTavern hotkeys or scroll
+  // Prevent events inside panel from leaking into SillyTavern hotkeys or scroll
   function stopBubbleToHost(el) {
     const evListenerOpts = { signal };
     ['keydown', 'keyup', 'keypress'].forEach(type => {
@@ -282,8 +356,115 @@ export function createDrawerShell({
   }
   stopBubbleToHost(elDrawer);
 
-  // Non-modal pass-through sidebar: clicks outside the drawer go straight to SillyTavern.
-  // Edge Ear Handle drag & tap
+  // Header drag-to-move & double-click reset (desktop only)
+  let panelDrag = null;
+  function bindHeaderDrag(headerEl) {
+    headerEl.addEventListener('pointerdown', ev => {
+      if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+      const m = getViewportMetrics();
+      if (isMobileViewport(m)) return;
+      if (ev.target?.closest?.(DRAG_IGNORE_SELECTOR)) return;
+      const startRect = panelRect
+        ? clampPanelRect(panelRect, m)
+        : computeDefaultPanelRect(m, handleCfg.handleSide);
+      panelDrag = {
+        pointerId: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        startRect,
+        moved: false,
+        captureEl: headerEl,
+      };
+      try { headerEl.setPointerCapture(ev.pointerId); } catch (_) {}
+    }, { signal });
+
+    headerEl.addEventListener('pointermove', ev => {
+      if (!panelDrag || ev.pointerId !== panelDrag.pointerId) return;
+      const dx = ev.clientX - panelDrag.startX;
+      const dy = ev.clientY - panelDrag.startY;
+      if (!panelDrag.moved && Math.hypot(dx, dy) < 4) return;
+      panelDrag.moved = true;
+      elDrawer.classList.add('is-dragging-panel');
+      const m = getViewportMetrics();
+      panelRect = clampPanelRect({
+        ...panelDrag.startRect,
+        x: panelDrag.startRect.x + dx,
+        y: panelDrag.startRect.y + dy,
+      }, m);
+      applyPanelGeometry();
+    }, { signal });
+
+    function finishPanelDrag(ev) {
+      if (!panelDrag || ev.pointerId !== panelDrag.pointerId) return;
+      const finished = panelDrag;
+      panelDrag = null;
+      elDrawer.classList.remove('is-dragging-panel');
+      try { finished.captureEl?.releasePointerCapture?.(ev.pointerId); } catch (_) {}
+      if (finished.moved && panelRect) {
+        savePanelGeometry(panelRect);
+      }
+    }
+    headerEl.addEventListener('pointerup', finishPanelDrag, { signal });
+    headerEl.addEventListener('pointercancel', finishPanelDrag, { signal });
+
+    headerEl.addEventListener('dblclick', ev => {
+      if (isMobileViewport(getViewportMetrics())) return;
+      if (ev.target?.closest?.(DRAG_IGNORE_SELECTOR)) return;
+      resetPanelGeometry({ notify: true });
+    }, { signal });
+  }
+  bindHeaderDrag(elHeader);
+  bindHeaderDrag(elSubHead);
+
+  // Edge & corner resize handles (desktop only)
+  let panelResize = null;
+  elDrawer.addEventListener('pointerdown', ev => {
+    const handle = ev.target?.closest?.('[data-resize-edge]');
+    if (!handle) return;
+    if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+    const m = getViewportMetrics();
+    if (isMobileViewport(m)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const startRect = panelRect
+      ? clampPanelRect(panelRect, m)
+      : computeDefaultPanelRect(m, handleCfg.handleSide);
+    panelResize = {
+      pointerId: ev.pointerId,
+      edge: handle.dataset.resizeEdge,
+      startX: ev.clientX,
+      startY: ev.clientY,
+      startRect,
+      handle,
+      moved: false,
+    };
+    elDrawer.classList.add('is-resizing-panel');
+    try { handle.setPointerCapture(ev.pointerId); } catch (_) {}
+  }, { signal });
+
+  elDrawer.addEventListener('pointermove', ev => {
+    if (!panelResize || ev.pointerId !== panelResize.pointerId) return;
+    panelResize.moved = true;
+    const dx = ev.clientX - panelResize.startX;
+    const dy = ev.clientY - panelResize.startY;
+    panelRect = computeResizedPanelRect(panelResize.startRect, panelResize.edge, dx, dy, getViewportMetrics());
+    applyPanelGeometry();
+  }, { signal });
+
+  function finishPanelResize(ev) {
+    if (!panelResize || ev.pointerId !== panelResize.pointerId) return;
+    const finished = panelResize;
+    panelResize = null;
+    elDrawer.classList.remove('is-resizing-panel');
+    try { finished.handle?.releasePointerCapture?.(ev.pointerId); } catch (_) {}
+    if (finished.moved && panelRect) {
+      savePanelGeometry(panelRect);
+    }
+  }
+  elDrawer.addEventListener('pointerup', finishPanelResize, { signal });
+  elDrawer.addEventListener('pointercancel', finishPanelResize, { signal });
+
+  // Collapsed Launcher (Edge Strip / Floating Ball) drag & tap
   let earDrag = null;
   elEar.addEventListener('pointerdown', ev => {
     if (ev.button !== 0 && ev.pointerType === 'mouse') return;
@@ -293,7 +474,10 @@ export function createDrawerShell({
       pointerId: ev.pointerId,
       startX: ev.clientX,
       startY: ev.clientY,
+      origLeft: rect.left,
       origTop: rect.top,
+      width: rect.width || 44,
+      height: rect.height || 44,
       moved: false,
       side: handleCfg.handleSide,
       ratio: handleCfg.handleY,
@@ -309,12 +493,18 @@ export function createDrawerShell({
     earDrag.moved = true;
     elEar.classList.add('is-dragging');
     const m = getViewportMetrics();
-    const nextTop = Math.min(m.offsetTop + m.height - 58, Math.max(m.offsetTop + 12, earDrag.origTop + dy));
+    const isBall = handleCfg.launcherMode === 'ball';
+    const nextTop = Math.min(m.offsetTop + m.height - earDrag.height - 10, Math.max(m.offsetTop + 10, earDrag.origTop + dy));
     const nextSide = ev.clientX > m.width / 2 ? 'right' : 'left';
     earDrag.side = nextSide;
-    earDrag.ratio = clampHandleY((nextTop - m.offsetTop + 23) / Math.max(1, m.height), 0.38);
+    earDrag.ratio = clampHandleY((nextTop - m.offsetTop + earDrag.height / 2) / Math.max(1, m.height), 0.38);
     elEar.classList.toggle('is-right', nextSide === 'right');
     elEar.style.top = `${Math.round(nextTop)}px`;
+    if (isBall) {
+      const nextLeft = Math.min(m.width - earDrag.width - 4, Math.max(4, earDrag.origLeft + dx));
+      elEar.style.left = `${Math.round(nextLeft)}px`;
+      elEar.style.right = 'auto';
+    }
   }, { signal });
 
   function finishEarDrag(ev) {
@@ -364,6 +554,7 @@ export function createDrawerShell({
     setOpen,
     isOpen: () => drawerOpen,
     setHandleConfig,
+    resetPanelGeometry,
     syncViewport,
     getSubpage,
     openSubpage,

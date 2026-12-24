@@ -1351,8 +1351,9 @@ test('drawer UI CSS keeps the scrim transparent and controls precise', () => {
   assert.match(backdropRule, /background: transparent !important/);
   assert.match(backdropRule, /backdrop-filter: none !important/);
   assert.doesNotMatch(backdropRule, /rgba\(/);
-  assert.match(DRAWER_BASE_STYLE, /\.snap-drawer\.is-right[\s\S]*?transform: translateX\(104%\)/);
-  assert.match(DRAWER_BASE_STYLE, /\.snap-root\.is-open \.snap-drawer\.is-right[\s\S]*?transform: translateX\(0\)/);
+  assert.match(DRAWER_BASE_STYLE, /\.snap-drawer\.is-mobile-sheet/);
+  assert.match(DRAWER_BASE_STYLE, /\.snap-ear\.is-mode-ball/);
+  assert.match(DRAWER_BASE_STYLE, /\.snap-ear\.is-mode-edge/);
   assert.match(DRAWER_CONTROL_STYLE, /\.snap-btn\.primary:hover:not\(:disabled\)[\s\S]*?color: var\(--snap-cta-ink\)/);
   assert.match(DRAWER_CONTROL_STYLE, /\.snap-switch \{[\s\S]*?width: 36px;[\s\S]*?height: 20px;/);
   assert.match(moreButtonRule, /width: 30px;[\s\S]*?height: 30px/);

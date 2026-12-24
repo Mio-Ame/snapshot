@@ -110,23 +110,19 @@ export const DRAWER_BASE_STYLE = `:host {
   pointer-events: none !important;
 }
 
-/* Frosted Glass Edge Ear Handle (22px x 46px) */
+/* Collapsed Launcher: Edge Strip or Floating Glass Ball */
 .snap-ear {
   position: fixed;
   top: 38vh;
   left: 0;
-  width: 22px;
-  height: 46px;
   padding: 0;
   margin: 0;
   border: 1px solid var(--snap-glass-border);
-  border-left: none;
-  border-radius: 0 12px 12px 0;
   background: var(--snap-glass);
   color: var(--snap-ink);
   backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: var(--snap-glass-filter);
-  box-shadow: inset 0 1px 0 var(--snap-specular), inset -1px 0 0 var(--snap-specular), 2px 6px 18px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--snap-glass-shadow);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -135,10 +131,11 @@ export const DRAWER_BASE_STYLE = `:host {
   touch-action: none;
   user-select: none;
   z-index: 2;
-  opacity: 0.9;
-  transition: opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease, border-radius 0.18s ease;
+  opacity: 0.88;
+  transition: opacity 0.2s ease, background-color 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), width 0.18s ease, border-radius 0.18s ease;
 }
-.snap-ear:hover {
+.snap-ear:hover,
+.snap-ear:focus-visible {
   opacity: 1;
   background: var(--snap-card-strong);
 }
@@ -148,14 +145,53 @@ export const DRAWER_BASE_STYLE = `:host {
   opacity: 1;
   transition: none;
 }
-.snap-ear.is-right {
+
+/* Mode 1: Edge Strip */
+.snap-ear.is-mode-edge {
+  width: 14px;
+  height: 56px;
+  border-left: none;
+  border-radius: 0 10px 10px 0;
+}
+.snap-ear.is-mode-edge:hover,
+.snap-ear.is-mode-edge:focus-visible {
+  width: 20px;
+}
+.snap-ear.is-mode-edge.is-right {
   left: auto;
   right: 0;
   border-left: 1px solid var(--snap-glass-border);
   border-right: none;
-  border-radius: 12px 0 0 12px;
-  box-shadow: inset 0 1px 0 var(--snap-specular), inset 1px 0 0 var(--snap-specular), -2px 6px 18px rgba(0, 0, 0, 0.2);
+  border-radius: 10px 0 0 10px;
 }
+
+/* Mode 2: Floating Glass Ball (half-hidden at screen edge when idle) */
+.snap-ear.is-mode-ball {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  transform: translateX(-42%);
+  background-image: var(--snap-glass-glow);
+}
+.snap-ear.is-mode-ball.is-right {
+  left: auto;
+  right: 0;
+  transform: translateX(42%);
+}
+.snap-ear.is-mode-ball:hover,
+.snap-ear.is-mode-ball:focus-visible,
+.snap-ear.is-mode-ball.is-dragging {
+  transform: translateX(6px);
+}
+.snap-ear.is-mode-ball.is-right:hover,
+.snap-ear.is-mode-ball.is-right:focus-visible,
+.snap-ear.is-mode-ball.is-right.is-dragging {
+  transform: translateX(-6px);
+}
+.snap-ear.is-mode-ball.is-dragging {
+  transform: none;
+}
+
 .snap-ear.is-hidden,
 .snap-root.is-open .snap-ear {
   opacity: 0 !important;
@@ -164,19 +200,19 @@ export const DRAWER_BASE_STYLE = `:host {
   transform: scale(0.85);
 }
 
-/* Main Slide-Out Drawer */
+/* Independent Non-Modal Floating Panel */
 .snap-drawer {
   position: fixed;
-  top: var(--snap-vv-top, 0px);
-  left: 0;
-  width: min(430px, 96vw);
-  max-width: 96vw;
-  height: 100vh;
-  height: 100dvh;
-  height: var(--snap-vv-h, 100dvh);
-  border-radius: 0 22px 22px 0;
+  top: calc(var(--snap-vv-top, 0px) + 14px);
+  left: 14px;
+  width: 480px;
+  height: calc(var(--snap-vv-h, 100dvh) - 28px);
+  max-width: 90vw;
+  max-height: 90vh;
+  min-width: 360px;
+  min-height: 460px;
+  border-radius: 26px;
   border: 1px solid var(--snap-glass-border);
-  border-left: none;
   background-color: var(--snap-glass);
   background-image: var(--snap-glass-glow);
   backdrop-filter: var(--snap-glass-filter);
@@ -185,62 +221,91 @@ export const DRAWER_BASE_STYLE = `:host {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  transform: translateX(-104%);
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  container-type: inline-size;
+  container-name: snap-panel;
+  opacity: 0;
+  transform: translate3d(0, 8px, 0) scale(0.975);
+  transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
   z-index: 3;
 }
 .snap-root.is-open .snap-drawer {
-  transform: translateX(0);
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
   pointer-events: auto;
 }
-.snap-drawer.is-right {
-  left: auto;
+.snap-drawer.is-dragging-panel,
+.snap-drawer.is-resizing-panel {
+  transition: none !important;
+  user-select: none;
+}
+
+/* Resize Handles (desktop only) */
+.snap-resize-handle {
+  position: absolute;
+  z-index: 25;
+  touch-action: none;
+}
+.snap-resize-handle.is-left {
+  top: 22px;
+  bottom: 18px;
+  left: 0;
+  width: 7px;
+  cursor: ew-resize;
+}
+.snap-resize-handle.is-right {
+  top: 22px;
+  bottom: 18px;
   right: 0;
-  border-left: 1px solid var(--snap-glass-border);
-  border-right: none;
-  border-radius: 22px 0 0 22px;
-  box-shadow: var(--snap-glass-shadow);
-  transform: translateX(104%);
+  width: 7px;
+  cursor: ew-resize;
 }
-.snap-root.is-open .snap-drawer.is-right {
-  transform: translateX(0);
+.snap-resize-handle.is-bottom {
+  left: 18px;
+  right: 18px;
+  bottom: 0;
+  height: 7px;
+  cursor: ns-resize;
 }
-
-@media (min-width: 681px) and (max-width: 1023px) {
-  .snap-drawer {
-    top: calc(var(--snap-vv-top, 0px) + 10px);
-    bottom: 10px;
-    height: auto;
-    border: 1px solid var(--snap-glass-border);
-    border-radius: 24px;
-    transform: translateX(calc(-100% - 10px));
-  }
-  .snap-drawer.is-right {
-    right: 10px;
-    border: 1px solid var(--snap-glass-border);
-    border-radius: 24px;
-    transform: translateX(calc(100% + 10px));
-  }
+.snap-resize-handle.is-bl {
+  left: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nesw-resize;
+}
+.snap-resize-handle.is-br {
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
 }
 
-@media (max-width: 680px) {
-  .snap-drawer {
-    width: 82vw;
-    max-width: 340px;
-    top: calc(var(--snap-vv-top, 0px) + 8px);
-    bottom: auto;
-    height: calc(var(--snap-vv-h, 100dvh) - 16px);
-    border: 1px solid var(--snap-glass-border);
-    border-radius: 22px;
-    transform: translateX(calc(-100% - 8px));
-  }
-  .snap-drawer.is-right {
-    right: 8px;
-    border: 1px solid var(--snap-glass-border);
-    border-radius: 22px;
-    transform: translateX(calc(100% + 8px));
-  }
+/* Mobile centered floating sheet (< 640px) */
+.snap-drawer.is-mobile-sheet {
+  left: 50%;
+  right: auto;
+  top: calc(var(--snap-vv-top, 0px) + 12px);
+  bottom: auto;
+  width: min(94vw, 440px);
+  min-width: 0;
+  max-width: 94vw;
+  height: calc(var(--snap-vv-h, 100dvh) - 24px);
+  min-height: 0;
+  max-height: calc(var(--snap-vv-h, 100dvh) - 24px);
+  border-radius: 22px;
+  transform: translate3d(-50%, 10px, 0) scale(0.98);
+}
+.snap-root.is-open .snap-drawer.is-mobile-sheet {
+  transform: translate3d(-50%, 0, 0) scale(1);
+}
+.snap-drawer.is-mobile-sheet .snap-resize-handle {
+  display: none !important;
+}
+.snap-drawer.is-mobile-sheet .snap-header,
+.snap-drawer.is-mobile-sheet .snap-sub-head {
+  cursor: default;
 }
 
 /* Optional User Background Image Layer */
@@ -280,7 +345,7 @@ export const DRAWER_BASE_STYLE = `:host {
   pointer-events: none;
 }
 
-/* Header */
+/* Header (draggable handle area on desktop) */
 .snap-header {
   display: flex;
   align-items: center;
@@ -289,6 +354,17 @@ export const DRAWER_BASE_STYLE = `:host {
   padding: 13px 14px 9px;
   border-bottom: 1px solid var(--snap-line);
   flex-shrink: 0;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.snap-drawer.is-dragging-panel .snap-header,
+.snap-drawer.is-dragging-panel .snap-sub-head {
+  cursor: grabbing;
+}
+.snap-header button,
+.snap-sub-head button {
+  cursor: pointer;
 }
 .snap-brand {
   min-width: 0;

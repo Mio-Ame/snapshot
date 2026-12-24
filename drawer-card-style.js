@@ -347,6 +347,9 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   padding: 12px 14px 10px;
   border-bottom: 1px solid var(--snap-line);
   flex-shrink: 0;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
 }
 .snap-sub-title {
   flex: 1;
@@ -410,6 +413,182 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
 }
 .snap-confirm-box > .snap-row-nowrap {
   align-self: flex-end;
+}
+
+/* Save Snapshot Overhaul: Micro Scene Tags, 2-Column Scope Grid & Grouped Worldbooks */
+.snap-ss-caption {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--snap-muted);
+  letter-spacing: 0.01em;
+}
+.snap-ss-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.snap-micro-strip {
+  gap: 5px;
+  flex-wrap: wrap;
+  overflow: visible;
+}
+.snap-micro-chip {
+  appearance: none;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--snap-muted);
+  background: var(--snap-row-bg);
+  border: 1px solid var(--snap-line);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.snap-micro-chip:hover {
+  color: var(--snap-ink);
+  background: var(--snap-tile);
+}
+.snap-micro-chip.active {
+  background: var(--snap-accent-soft);
+  color: var(--snap-accent);
+  border-color: color-mix(in srgb, var(--snap-accent) 34%, transparent);
+  font-weight: 600;
+}
+.snap-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.snap-scope-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.snap-scope-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 9px 10px;
+  border-radius: 13px;
+  background: var(--snap-row-bg);
+  border: 1px solid var(--snap-line);
+  color: var(--snap-muted);
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.snap-scope-tile:hover {
+  background: var(--snap-tile);
+  color: var(--snap-ink);
+}
+.snap-scope-tile.is-checked {
+  background: var(--snap-accent-soft);
+  border-color: color-mix(in srgb, var(--snap-accent) 38%, transparent);
+  color: var(--snap-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.snap-scope-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: inherit;
+  flex-shrink: 0;
+}
+.snap-scope-tile.is-checked .snap-scope-icon {
+  color: var(--snap-accent);
+}
+.snap-scope-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-scope-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--snap-line);
+  background: var(--snap-tile);
+  color: transparent;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.snap-scope-tile.is-checked .snap-scope-check {
+  background: var(--snap-cta-bg);
+  border-color: transparent;
+  color: #ffffff;
+}
+.snap-ss-opt-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.snap-ss-wb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 290px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.snap-ss-wb-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background-color 0.13s ease;
+}
+.snap-ss-wb-item:hover {
+  background: var(--snap-inset);
+}
+.snap-ss-wb-copy {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+.snap-ss-wb-copy strong {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--snap-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-ss-wb-copy small {
+  font-size: 11px;
+  color: var(--snap-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-sub-foot #snap-ss-confirm-btn {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 /* Layered Cards & Notice Strips */

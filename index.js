@@ -37,11 +37,13 @@ import {
   MAX_BOOK_CACHE,
   applySnapshotLive,
   autoBackupPersonaBeforeOverwrite,
+  buildCombinedCharNameMap,
   captureLiveSnapshot,
   emitWindowEvent,
   eventSource,
   event_types,
   getDefaultSnapshotBooks,
+  getOrganizerSettings,
   isNativePersonaBarEnabled,
   loadStore,
   persistStore,
@@ -52,6 +54,8 @@ import {
   setToastHandler,
   getIsApplyingSnapshot,
 } from './api.js';
+import { getWorldbookDisplayMode, resolveWorldbookDisplayLabel } from './worldbook-display.js';
+import { normalizeLauncherMode } from './floating-panel.js';
 
 import {
   CUSTOM_CSS_TEMPLATE,
@@ -174,6 +178,8 @@ function initExtension() {
     regexList: [],
     regexGroupCollapsed: {},
     dashboardRegexCount: 0,
+    dashboardRegexBreakdown: { global: 0, character: 0, preset: 0 },
+    dashboardWorldbookNames: [],
 
     // Snapshots tab
     snapGroup: '',
@@ -216,8 +222,10 @@ function initExtension() {
 
   function updateHandleConfig() {
     if (!shell) return;
+    const mode = normalizeLauncherMode(state.store.settings.launcherMode, state.store.settings.showHandle !== false);
     shell.setHandleConfig({
-      showHandle: state.store.settings.showHandle !== false,
+      launcherMode: mode,
+      showHandle: mode !== 'hidden',
       handleSide: state.store.settings.handleSide === 'right' ? 'right' : 'left',
       handleY: clampHandleY(state.store.settings.handleY, 0.38),
     });
@@ -386,8 +394,19 @@ function initExtension() {
   }
 
   async function updateDashboardRegexCount(isCurrent = () => true) {
-    const lists = await Promise.all(['global', 'character', 'preset'].map(scope => Host.getRegexes(scope)));
-    if (isCurrent()) state.dashboardRegexCount = lists.reduce((sum, list) => sum + list.filter(regex => regex.enabled).length, 0);
+    const [globalList, charList, presetList] = await Promise.all([
+      Host.getRegexes('global'),
+      Host.getRegexes('character'),
+      Host.getRegexes('preset'),
+    ]);
+    if (!isCurrent()) return;
+    const breakdown = {
+      global: globalList.filter(regex => regex.enabled).length,
+      character: charList.filter(regex => regex.enabled).length,
+      preset: presetList.filter(regex => regex.enabled).length,
+    };
+    state.dashboardRegexBreakdown = breakdown;
+    state.dashboardRegexCount = breakdown.global + breakdown.character + breakdown.preset;
   }
 
   let refreshRevision = 0;
@@ -413,6 +432,19 @@ function initExtension() {
     state.globalWorldbooks = Host.getGlobalWorldbooks();
     state.charWorldbooks = Host.getCharWorldbooks();
     state.chatWorldbook = Host.getChatWorldbook();
+    {
+      const org = getOrganizerSettings();
+      const mode = getWorldbookDisplayMode();
+      const charNameMap = buildCombinedCharNameMap(org);
+      const mounted = Array.from(new Set([
+        ...(state.globalWorldbooks || []),
+        state.charWorldbooks?.primary,
+        ...(state.charWorldbooks?.additional || []),
+        state.chatWorldbook,
+        state.currentPersona?.lorebook,
+      ].filter(Boolean)));
+      state.dashboardWorldbookNames = mounted.map(name => resolveWorldbookDisplayLabel(name, charNameMap, mode, org).primary || name);
+    }
     if (!state.activeBook || !state.worldbooks.includes(state.activeBook)) {
       state.activeBook = state.charWorldbooks.primary
         || state.chatWorldbook
@@ -548,6 +580,8 @@ function initExtension() {
       scope,
       selectedBooks: getDefaultSnapshotBooks(state.store),
       bookQuery: '',
+      bookFilter: '',
+      bookGroupOpen: { __mounted__: true },
     });
   }
 
@@ -1560,14 +1594,28 @@ function initExtension() {
 
     if (d.type === 'saveSnapshot') {
       if (el.dataset.ssScope) {
-        d.scope[el.dataset.ssScope] = !!el.checked;
-        renderSubpage();
+        const key = el.dataset.ssScope;
+        d.scope[key] = !!el.checked;
+        if (key === 'worldbooks') {
+          renderSubpage();
+          return;
+        }
+        const label = el.closest?.('.snap-scope-tile, .snap-micro-chip');
+        if (label) {
+          label.classList.toggle(label.classList.contains('snap-scope-tile') ? 'is-checked' : 'active', !!el.checked);
+        }
         return;
       }
       if (el.dataset.ssBook) {
         const bk = el.dataset.ssBook;
         if (el.checked && !d.selectedBooks.includes(bk)) d.selectedBooks.push(bk);
         if (!el.checked) d.selectedBooks = d.selectedBooks.filter(x => x !== bk);
+        const cntEl = shell.shadow.getElementById('snap-ss-book-count');
+        if (cntEl) cntEl.textContent = `已选 ${d.selectedBooks.length}`;
+        // Sync duplicate checkboxes when a book appears in multiple groups (e.g., Mounted + Character).
+        shell.elSubBody.querySelectorAll('[data-ss-book]').forEach(cb => {
+          if (cb.dataset.ssBook === bk) cb.checked = !!el.checked;
+        });
         return;
       }
     }
@@ -1730,6 +1778,29 @@ function initExtension() {
         const nextRt = rtBtn.dataset.ssRoute;
         d.name = nameWithSnapshotRoute(cur.base, cur.route === nextRt ? '' : nextRt);
         renderSubpage();
+        return;
+      }
+      const wbFilterBtn = t.closest('[data-ss-book-filter]');
+      if (wbFilterBtn) {
+        d.bookFilter = wbFilterBtn.dataset.ssBookFilter || '';
+        shell.elSubBody.querySelectorAll('[data-ss-book-filter]').forEach(b => {
+          b.classList.toggle('active', b.dataset.ssBookFilter === d.bookFilter);
+        });
+        renderSaveSnapshotBookList(shell, state, d);
+        return;
+      }
+      const wbGroupFold = t.closest('[data-ss-wb-group-fold]');
+      if (wbGroupFold) {
+        const gid = wbGroupFold.dataset.ssWbGroupFold;
+        if (!d.bookGroupOpen || typeof d.bookGroupOpen !== 'object') d.bookGroupOpen = { __mounted__: true };
+        d.bookGroupOpen[gid] = !d.bookGroupOpen[gid];
+        const box = wbGroupFold.closest('.snap-group-box');
+        if (box) {
+          box.classList.toggle('is-collapsed', !d.bookGroupOpen[gid]);
+          wbGroupFold.setAttribute('aria-expanded', String(!!d.bookGroupOpen[gid]));
+        } else {
+          renderSaveSnapshotBookList(shell, state, d);
+        }
         return;
       }
       if (t.closest('#snap-ss-confirm-btn')) {
@@ -1981,6 +2052,18 @@ function initExtension() {
       }
     }
 
+    // Shared 3-way launcher mode switch (Appearance & Settings)
+    const launcherModeBtn = t.closest('[data-launcher-mode]');
+    if (launcherModeBtn && (d.type === 'appearance' || d.type === 'settings')) {
+      const nextMode = normalizeLauncherMode(launcherModeBtn.dataset.launcherMode);
+      state.store.settings.launcherMode = nextMode;
+      state.store.settings.showHandle = nextMode !== 'hidden';
+      persistStore(state.store);
+      updateHandleConfig();
+      renderSubpage();
+      return;
+    }
+
     // Appearance / DIY glass skin subpage
     if (d.type === 'appearance') {
       if (t.closest('#snap-app-show-handle')) {
@@ -2134,6 +2217,10 @@ function initExtension() {
 
     // Settings subpage
     if (d.type === 'settings') {
+      if (t.closest('#snap-set-reset-panel-btn')) {
+        shell.resetPanelGeometry({ notify: true });
+        return;
+      }
       if (t.closest('#snap-set-show-handle')) {
         state.store.settings.showHandle = state.store.settings.showHandle === false;
         persistStore(state.store);

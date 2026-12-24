@@ -466,11 +466,12 @@ input[type="checkbox"] {
 .snap-entry-chev {
   display: inline-flex;
   color: var(--snap-muted);
+  transform: rotate(-90deg);
   transition: transform 0.16s ease;
   flex-shrink: 0;
 }
 .snap-entry-wrap.is-expanded .snap-entry-chev {
-  transform: rotate(180deg);
+  transform: rotate(0deg);
 }
 .snap-entry-text {
   flex: 1;
@@ -502,6 +503,27 @@ input[type="checkbox"] {
   flex-direction: column;
   gap: 6px;
   background: var(--snap-inset);
+}
+.snap-inline-panel.is-regex-panel {
+  position: relative;
+  padding: 8px;
+}
+.snap-rg-copy-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 24px;
+  height: 24px;
+  z-index: 2;
+  opacity: 0.72;
+  background: var(--snap-tile);
+  border-color: var(--snap-line);
+}
+.snap-rg-copy-btn:hover {
+  opacity: 1;
+}
+.snap-rg-pre {
+  padding-right: 36px;
 }
 .snap-inline-meta {
   display: flex;
@@ -602,6 +624,7 @@ input[type="checkbox"] {
 .snap-group-chev {
   display: inline-flex;
   color: var(--snap-muted);
+  transform: rotate(0deg);
   transition: transform 0.16s ease;
   flex-shrink: 0;
 }

@@ -26,8 +26,11 @@ test('dashboard summarizes effective status and deduplicates mounted worldbooks'
   });
   assert.deepEqual(rows.map(row => row.id), ['char', 'user', 'worldbook', 'preset', 'regex']);
   assert.equal(rows[2].value, '5 本');
-  assert.equal(rows[3].detail, '已启用 2 个条目');
-  assert.equal(rows[4].value, '4 个已启用');
+  assert.equal(rows[3].value, '2 条已开');
+  assert.equal(rows[3].detail, 'Current Preset');
+  assert.equal(rows[4].value, '4 条');
+  assert.doesNotMatch(rows[2].detail, /已启用/);
+  assert.doesNotMatch(rows[4].detail, /当前范围/);
   const dashboard = renderDashboard({});
   assert.equal((dashboard.match(/data-dashboard-tab=/g) || []).length, 5);
   assert.equal((dashboard.match(/snap-dashboard-persona snap-dashboard-tile/g) || []).length, 2);
@@ -192,16 +195,18 @@ test('User lock is an accessible direct button with the required protection mean
   assert.match(shell.elBody.innerHTML, /已锁定：防误删与防覆盖保护（仍可正常切换使用）/);
 });
 
-test('desktop layout sets 440px width, readable type and independent worldbook scroll', () => {
-  assert.match(DRAWER_DESKTOP_STYLE, /width: 440px/);
-  assert.match(DRAWER_DESKTOP_STYLE, /top: calc\(var\(--snap-vv-top, 0px\) \+ 14px\)/);
-  assert.match(DRAWER_DESKTOP_STYLE, /bottom: 14px/);
-  assert.match(DRAWER_DESKTOP_STYLE, /right: 14px/);
-  assert.match(DRAWER_DESKTOP_STYLE, /border-radius: 26px/);
+test('desktop floating panel sets 480px default width, readable type and independent worldbook scroll', () => {
+  const baseSrc = readFileSync(new URL('../drawer-base-style.js', import.meta.url), 'utf8');
+  assert.match(baseSrc, /width: 480px/);
+  assert.match(baseSrc, /min-width: 360px/);
+  assert.match(baseSrc, /min-height: 460px/);
+  assert.match(baseSrc, /max-width: 90vw/);
+  assert.match(baseSrc, /max-height: 90vh/);
+  assert.match(baseSrc, /border-radius: 26px/);
+  assert.match(baseSrc, /container-type: inline-size/);
   assert.match(DRAWER_DESKTOP_STYLE, /font-size: 17px/);
   assert.match(DRAWER_DESKTOP_STYLE, /font-size: 14\.5px/);
   assert.match(DRAWER_DESKTOP_STYLE, /font-size: 12\.5px/);
   assert.match(DRAWER_DESKTOP_STYLE, /snap-bp-list \{ flex: 1 1 auto; min-height: 0; overflow-y: auto/);
   assert.match(DRAWER_DESKTOP_STYLE, /snap-subpage\.is-book-picker \.snap-sub-body/);
-  assert.match(DRAWER_DESKTOP_STYLE, /\.snap-bp-list \{ flex: 1 1 auto; min-height: 0; overflow-y: auto/);
 });

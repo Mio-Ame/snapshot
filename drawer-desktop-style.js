@@ -1,26 +1,5 @@
 export const DRAWER_DESKTOP_STYLE = `
 @media (min-width: 1024px) {
-  .snap-drawer {
-    width: 440px;
-    max-width: 440px;
-    top: calc(var(--snap-vv-top, 0px) + 14px);
-    bottom: 14px;
-    height: auto;
-    left: 14px;
-    right: auto;
-    border: 1px solid var(--snap-glass-border);
-    border-radius: 26px;
-    transform: translateX(calc(-100% - 14px));
-  }
-  .snap-drawer.is-right {
-    left: auto;
-    right: 14px;
-    border: 1px solid var(--snap-glass-border);
-    border-radius: 26px;
-    transform: translateX(calc(100% + 14px));
-  }
-  .snap-root.is-open .snap-drawer,
-  .snap-root.is-open .snap-drawer.is-right { transform: translateX(0); }
   .snap-root :not(svg) { font-size: max(12px, 1em); }
   .snap-title { font-size: 17px !important; line-height: 1.6; }
   .snap-tab, .snap-group-name, .snap-dashboard-heading, .snap-bp-section-title { font-size: 14.5px !important; font-weight: 650; }
@@ -62,12 +41,80 @@ export const DRAWER_DESKTOP_STYLE = `
 .snap-dashboard-persona-copy small { display: flex; align-items: center; gap: 5px; color: var(--snap-muted); font-size: 12px; line-height: 1.3; }
 .snap-dashboard-persona-copy small.is-current { color: var(--snap-ok); }
 .snap-dashboard-persona-copy small i { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--snap-ok); box-shadow: 0 0 0 3px var(--snap-ok-soft); }
-.snap-dashboard-stat { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-height: 92px; padding: 11px 11px 10px; text-align: left; }
-.snap-dashboard-stat-icon { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; color: var(--snap-muted); margin-bottom: 1px; }
-.snap-dashboard-stat-icon svg { width: 17px; height: 17px; }
-.snap-dashboard-stat > strong { width: 100%; overflow: hidden; color: var(--snap-ink); font-size: 15px; line-height: 1.25; font-weight: 680; text-overflow: ellipsis; white-space: nowrap; }
-.snap-dashboard-stat-title { color: var(--snap-muted); font-size: 12px; line-height: 1.3; }
-.snap-dashboard-stat > small { display: block; width: 100%; overflow: hidden; color: var(--snap-muted); opacity: 0.85; font-size: 11.5px; line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
+.snap-dashboard-stat {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: start;
+  gap: 4px;
+  min-height: 92px;
+  padding: 11px 12px 10px;
+  text-align: left;
+}
+.snap-dashboard-stat-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--snap-muted);
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.snap-dashboard-stat-eyebrow svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.snap-dashboard-stat-value {
+  align-self: center;
+  width: 100%;
+  overflow: hidden;
+  color: var(--snap-ink);
+  font-size: 18px;
+  line-height: 1.2;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-dashboard-stat-sub {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  color: var(--snap-muted);
+  opacity: 0.88;
+  font-size: 11.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@container snap-panel (min-width: 580px) {
+  .snap-scope-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .snap-dashboard-stat-value {
+    font-size: 20px;
+  }
+}
+@container snap-panel (max-width: 390px) {
+  .snap-dashboard-stat {
+    padding: 10px 9px 9px;
+  }
+  .snap-dashboard-stat-value {
+    font-size: 15.5px;
+  }
+  .snap-dashboard-persona {
+    padding: 10px;
+    gap: 8px;
+  }
+  .snap-dashboard-avatar {
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+  }
+}
 .snap-entry-list:has(> .snap-preset-group-box) { gap: 7px; }
 .snap-preset-group-box { border: 0; border-radius: 0; background: transparent; overflow: visible; }
 .snap-preset-group-box > .snap-group-head { padding: 7px 10px; background: var(--snap-inset); border: 1px solid var(--snap-line); border-radius: 11px; }

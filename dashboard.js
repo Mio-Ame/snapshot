@@ -1,6 +1,19 @@
 import { escapeHtml } from './core.js';
 import { ICONS } from './drawer.js';
 
+function formatRegexSub(state, totalCount) {
+  const b = state.dashboardRegexBreakdown;
+  if (b && typeof b === 'object') {
+    const parts = [];
+    if (Number(b.global) > 0) parts.push(`全局 ${Number(b.global)}`);
+    if (Number(b.character) > 0) parts.push(`角色 ${Number(b.character)}`);
+    if (Number(b.preset) > 0) parts.push(`预设 ${Number(b.preset)}`);
+    if (parts.length) return parts.join(' · ');
+    return totalCount > 0 ? `${totalCount} 条` : '全局 0 · 角色 0';
+  }
+  return totalCount > 0 ? '全局 / 角色 / 预设' : '暂无启用';
+}
+
 export function getDashboardRows(state) {
   const mounted = new Set([
     ...(state.globalWorldbooks || []),
@@ -9,16 +22,22 @@ export function getDashboardRows(state) {
     state.chatWorldbook,
     state.currentPersona?.lorebook,
   ].filter(Boolean));
-  const names = [...mounted];
+  const rawNames = [...mounted];
+  const displayNames = Array.isArray(state.dashboardWorldbookNames) && state.dashboardWorldbookNames.length
+    ? state.dashboardWorldbookNames
+    : rawNames;
   const enabledPrompts = ((state.currentPresetNorm || state.livePresetNorm)?.prompts || []).filter(prompt => prompt.enabled).length;
   const regexCount = Math.max(0, Number(state.dashboardRegexCount) || 0);
   const hasConversation = !!(state.charInfo?.name && state.chatId);
+  const wbSub = displayNames.length ? displayNames.join('、') : '未挂载';
+  const presetSub = state.loadedPresetName || '未选择预设';
+  const regexSub = formatRegexSub(state, regexCount);
   return [
     { id: 'char', label: '角色', value: hasConversation ? state.charInfo.name : '未选择角色', detail: hasConversation ? '当前对话' : '点击查看角色卡' },
-    { id: 'user', label: 'User', value: state.currentPersona?.name || '未选择 User', detail: state.currentPersona?.name ? '酒馆当前生效人设' : '点击查看人设' },
-    { id: 'worldbook', label: '世界书', value: `${names.length} 本`, detail: names.length ? `已启用 · ${names.slice(0, 2).join('、')}` : '当前没有挂载世界书' },
-    { id: 'preset', label: '预设', value: state.loadedPresetName || '未读取预设', detail: `已启用 ${enabledPrompts} 个条目`, count: enabledPrompts },
-    { id: 'regex', label: '正则', value: `${regexCount} 个已启用`, detail: '全局、当前角色与当前预设范围', count: regexCount },
+    { id: 'user', label: 'User', value: state.currentPersona?.name || '未选择 User', detail: state.currentPersona?.name ? '当前人设' : '点击查看人设' },
+    { id: 'worldbook', label: '世界书', value: `${rawNames.length} 本`, detail: wbSub, count: rawNames.length },
+    { id: 'preset', label: '预设', value: `${enabledPrompts} 条已开`, detail: presetSub, count: enabledPrompts },
+    { id: 'regex', label: '正则', value: `${regexCount} 条`, detail: regexSub, count: regexCount },
   ];
 }
 
@@ -41,12 +60,11 @@ export function renderDashboard(state) {
       <span class="snap-dashboard-avatar">${avatar ? `<img class="snap-thumb-img" src="${escapeHtml(avatar)}" alt="" loading="lazy" decoding="async" />` : icon}</span>
       <span class="snap-dashboard-persona-copy"><strong>${escapeHtml(title)}</strong><small class="${current ? 'is-current' : ''}">${current && showDot ? '<i aria-hidden="true"></i>' : ''}${escapeHtml(status)}</small></span>
     </button>`;
-  const statTile = (id, title, main, detail, icon) => `
+  const statTile = (id, title, metric, sub, icon) => `
     <button type="button" class="snap-dashboard-stat snap-dashboard-tile" data-dashboard-tab="${id}" aria-label="查看${escapeHtml(title)}">
-      <span class="snap-dashboard-stat-icon">${icon}</span>
-      <strong>${escapeHtml(main)}</strong>
-      <span class="snap-dashboard-stat-title">${escapeHtml(title)}</span>
-      <small>${escapeHtml(detail)}</small>
+      <span class="snap-dashboard-stat-eyebrow">${icon}<span>${escapeHtml(title)}</span></span>
+      <strong class="snap-dashboard-stat-value">${escapeHtml(metric)}</strong>
+      <small class="snap-dashboard-stat-sub" title="${escapeHtml(sub)}">${escapeHtml(sub)}</small>
     </button>`;
   return `
     <section class="snap-dashboard" aria-label="当前生效状态">
@@ -56,8 +74,8 @@ export function renderDashboard(state) {
       </div>
       <div class="snap-dashboard-stats">
         ${statTile('worldbook', '世界书', worldbook.value, worldbook.detail, ICONS.book)}
-        ${statTile('preset', '预设', preset.value, `已开 ${preset.count} 条`, ICONS.layers)}
-        ${statTile('regex', '正则', `${regex.count} 条启用`, '当前范围', ICONS.code)}
+        ${statTile('preset', '预设', preset.value, preset.detail, ICONS.layers)}
+        ${statTile('regex', '正则', regex.value, regex.detail, ICONS.code)}
       </div>
     </section>
   `;

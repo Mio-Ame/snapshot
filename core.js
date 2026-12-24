@@ -2,6 +2,7 @@
 // Zero DOM / host dependencies — 100% unit-testable in Node ESM.
 
 import { presetGroupLayout } from './group-compat.js';
+import { normalizeLauncherMode } from './floating-panel.js';
 
 export const APP_VERSION = '1.0.0';
 
@@ -43,6 +44,7 @@ export function createEmptyStore() {
     settings: {
       autoApplyBindings: true,
       showHandle: true,
+      launcherMode: 'edge',
       handleSide: 'left',
       handleY: 0.38,
       showNativePersonaBar: true,
@@ -129,7 +131,8 @@ export function sanitizeStore(raw) {
 
   const st = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
   base.settings.autoApplyBindings = st.autoApplyBindings !== false;
-  base.settings.showHandle = st.showHandle !== false;
+  base.settings.launcherMode = normalizeLauncherMode(st.launcherMode, st.showHandle !== false);
+  base.settings.showHandle = base.settings.launcherMode !== 'hidden';
   base.settings.handleSide = st.handleSide === 'right' ? 'right' : 'left';
   base.settings.handleY = clampHandleY(st.handleY, 0.38);
   base.settings.showNativePersonaBar = st.showNativePersonaBar !== false;
@@ -1400,16 +1403,15 @@ export function suggestSnapshotNames(ctx = {}) {
   const charName = normalizeText(character) === normalizeText(ctx.group) ? '' : character;
   const personaName = String(ctx.personaName || '').trim();
   const presetName = String(ctx.presetName || '').trim();
-  const shortPreset = presetName.length > 18 ? presetName.slice(0, 18) : presetName;
   const existing = new Set((Array.isArray(ctx.existingNames) ? ctx.existingNames : []).map(x => String(x || '').trim()));
 
   const rawCandidates = [];
   if (charName && personaName) rawCandidates.push(`${charName} · ${personaName}`);
   if (charName) rawCandidates.push(charName);
-  if (charName && shortPreset) rawCandidates.push(`${charName} · ${shortPreset}`);
-  if (personaName && shortPreset) rawCandidates.push(`${personaName} · ${shortPreset}`);
+  if (charName && presetName) rawCandidates.push(`${charName} · ${presetName}`);
+  if (personaName && presetName) rawCandidates.push(`${personaName} · ${presetName}`);
   if (personaName) rawCandidates.push(personaName);
-  if (shortPreset) rawCandidates.push(shortPreset);
+  if (presetName) rawCandidates.push(presetName);
 
   const unique = Array.from(new Set(rawCandidates.map(s => s.trim().slice(0, 60)).filter(Boolean)));
   const dedupName = base => {

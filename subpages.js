@@ -28,6 +28,9 @@ import {
 } from './skin.js';
 import { renderSnapshotCharSwitchOption } from './snapshot-char-switch.js';
 import { renderWorldbookPickerSubpage as renderPickerPage } from './worldbook-picker.js';
+import { getWorldbookDisplayMode } from './worldbook-display.js';
+import { buildSaveSnapshotWorldbookGroups } from './worldbook-groups.js';
+import { normalizeLauncherMode } from './floating-panel.js';
 
 function subHeadHtml(title, rightHtml = '') {
   return `
@@ -326,20 +329,65 @@ export function renderViewSnapshotSubpage(shell, state, d) {
 // 2. Save Snapshot (saveSnapshot)
 // =========================
 
-function buildSaveSnapshotBookListHtml(state, d) {
+function computeSaveSnapshotWbModel(state, d) {
   const org = getOrganizerSettings();
-  const q = normalizeText(d.bookQuery || '');
-  const allBooks = state.worldbooks.filter(bk => !q || normalizeText(bk).includes(q));
+  const displayMode = getWorldbookDisplayMode();
+  const charNameMap = buildCombinedCharNameMap(org);
+  const mountedBooks = [
+    ...(state.globalWorldbooks || []),
+    state.charWorldbooks?.primary,
+    ...(state.charWorldbooks?.additional || []),
+    state.chatWorldbook,
+    state.currentPersona?.lorebook,
+  ].filter(Boolean);
+  return buildSaveSnapshotWorldbookGroups({
+    worldbooks: state.worldbooks || [],
+    mountedBooks,
+    charNameMap,
+    globalBooks: state.globalWorldbooks || [],
+    pinnedBooks: [...new Set([...(state.store.settings.pinnedWorldbooks || []), ...(Array.isArray(org?.pinnedBooks) ? org.pinnedBooks : [])])],
+    organizerSettings: org,
+    displayMode,
+    search: d.bookQuery || '',
+    filter: d.bookFilter || '',
+  });
+}
+
+function buildSaveSnapshotBookListHtml(state, d) {
+  const model = computeSaveSnapshotWbModel(state, d);
   const selected = new Set(d.selectedBooks || []);
-  return allBooks.length ? allBooks.map(bk => {
-    const fmt = formatWorldbookDisplay(bk, org, buildCombinedCharNameMap(org));
+  const openMap = d.bookGroupOpen || { __mounted__: true };
+  const autoExpandAll = !!(d.bookQuery && d.bookQuery.trim()) || !!d.bookFilter;
+
+  if (!model.sections.length) {
+    return '<div class="snap-note" style="padding:8px 4px;">没有匹配的世界书</div>';
+  }
+  return model.sections.map(sec => {
+    const gid = escapeHtml(sec.id);
+    const isExpanded = autoExpandAll || !!openMap[sec.id];
     return `
-      <label class="snap-check-item">
-        <input type="checkbox" data-ss-book="${escapeHtml(bk)}" ${selected.has(bk) ? 'checked' : ''} />
-        <span>${escapeHtml(fmt.primary)}</span>
-      </label>
+      <div class="snap-group-box snap-preset-group-box ${isExpanded ? '' : 'is-collapsed'}">
+        <div class="snap-group-head">
+          <button type="button" class="snap-group-toggle" data-ss-wb-group-fold="${gid}" aria-expanded="${isExpanded}">
+            <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
+            <span class="snap-group-name">${escapeHtml(sec.name)}</span>
+          </button>
+          <span class="snap-badge">${sec.items.length}</span>
+        </div>
+        <div class="snap-group-items">
+          ${sec.items.map(item => `
+            <label class="snap-ss-wb-item">
+              <input type="checkbox" data-ss-book="${escapeHtml(item.name)}" ${selected.has(item.name) ? 'checked' : ''} />
+              <span class="snap-ss-wb-copy">
+                <strong title="${escapeHtml(item.display.primary)}">${escapeHtml(item.display.primary)}</strong>
+                ${item.display.subtitle ? `<small title="${escapeHtml(item.display.subtitle)}">${escapeHtml(item.display.subtitle)}</small>` : ''}
+              </span>
+            </label>
+          `).join('')}
+        </div>
+      </div>
     `;
-  }).join('') : '<div class="snap-note">没有匹配的世界书</div>';
+  }).join('');
 }
 
 export function renderSaveSnapshotBookList(shell, state, d) {
@@ -348,23 +396,41 @@ export function renderSaveSnapshotBookList(shell, state, d) {
   listEl.innerHTML = buildSaveSnapshotBookListHtml(state, d);
 }
 
+const SCOPE_ITEMS = [
+  ['persona', 'User 人设', 'user'],
+  ['worldbooks', '世界书开关', 'book'],
+  ['preset', '预设开关', 'layers'],
+  ['regex', '正则开关', 'code'],
+  ['api', 'API 配置', 'cpu'],
+  ['reasoning', '推理格式', 'spark'],
+  ['theme', '酒馆主题', 'globe'],
+];
+
 export function renderSaveSnapshotSubpage(shell, state, d) {
   shell.elSubHead.innerHTML = subHeadHtml('保存新快照');
   const routeSplit = splitSnapshotRoute(d.name || '');
-  const shortName = value => Array.from(String(value || '').trim()).slice(0, 11).join('');
   const suggested = suggestSnapshotNames({
-    charName: shortName(state.charInfo?.name),
-    personaName: shortName(state.currentPersona?.name),
-    presetName: shortName(state.loadedPresetName),
+    charName: state.charInfo?.name,
+    personaName: state.currentPersona?.name,
+    presetName: state.loadedPresetName,
     group: d.group,
     existingNames: state.store.snapshots.map(s => s.name),
   });
   const names = suggested.suggestions.filter(name => normalizeText(name) !== normalizeText(routeSplit.base));
-  const org = getOrganizerSettings();
-  const q = normalizeText(d.bookQuery || '');
-  const allBooks = state.worldbooks.filter(bk => !q || normalizeText(bk).includes(q));
   const selected = new Set(d.selectedBooks || []);
   const greeting = getCurrentGreetingIndex();
+  const scopeEntries = greeting === null
+    ? SCOPE_ITEMS
+    : [...SCOPE_ITEMS, ['greeting', `开场白·${greetingLabel(greeting)}`, 'message']];
+  const wbModel = d.scope.worldbooks ? computeSaveSnapshotWbModel(state, d) : null;
+  const wbFilter = d.bookFilter || '';
+  const wbFilters = wbModel ? [
+    ['', `全部 ${wbModel.counts.all}`],
+    ['__mounted__', `已挂载 ${wbModel.counts.__mounted__}`],
+    ['__character__', `角色 ${wbModel.counts.__character__}`],
+    ['__global__', `全局 ${wbModel.counts.__global__}`],
+    ['__favorites__', `收藏 ${wbModel.counts.__favorites__}`],
+  ].filter(([id], idx) => idx === 0 || wbModel.counts[id] > 0) : [];
 
   const body = `
     <div class="snap-card">
@@ -373,12 +439,18 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
         <input type="text" class="snap-input" id="snap-ss-name" spellcheck="false" value="${escapeHtml(d.name || '')}" placeholder="输入快照标题…" />
       </label>
       ${names.length ? `
-        <div class="snap-chip-strip snap-name-suggestions">
-          ${names.map(n => `<button type="button" class="snap-chip" title="${escapeHtml(n)}" data-ss-fill-name="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join('')}
+        <div class="snap-ss-section">
+          <span class="snap-ss-caption">快速组合</span>
+          <div class="snap-chip-strip snap-name-suggestions">
+            ${names.map(n => `<button type="button" class="snap-chip" title="${escapeHtml(n)}" data-ss-fill-name="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join('')}
+          </div>
         </div>
       ` : ''}
-      <div class="snap-chip-strip">
-        ${SNAPSHOT_ROUTES.map(rt => `<button type="button" class="snap-chip ${routeSplit.route === rt ? 'active' : ''}" data-ss-route="${escapeHtml(rt)}">${escapeHtml(rt)}</button>`).join('')}
+      <div class="snap-ss-section">
+        <span class="snap-ss-caption">快捷场景标签</span>
+        <div class="snap-chip-strip snap-micro-strip">
+          ${SNAPSHOT_ROUTES.map(rt => `<button type="button" class="snap-micro-chip ${routeSplit.route === rt ? 'active' : ''}" data-ss-route="${escapeHtml(rt)}">${escapeHtml(rt)}</button>`).join('')}
+        </div>
       </div>
       <div class="snap-row">
         <label class="snap-field" style="flex:1;">
@@ -394,33 +466,45 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
 
     <div class="snap-card">
       <div class="snap-section-title">包含内容</div>
-      ${[
-        ['persona', 'User 人设与内部版本'],
-        ['worldbooks', '世界书条目开关'],
-        ['preset', '预设条目与分组开关'],
-        ['regex', '正则脚本开关'],
-        ['api', 'API 配置与模型'],
-        ['reasoning', '推理格式'],
-        ['theme', '酒馆主题美化'],
-        ...(greeting === null ? [] : [['greeting', `开场白 · ${greetingLabel(greeting)}`]]),
-      ].map(([k, lbl]) => `
-        <label class="snap-check-item">
-          <input type="checkbox" data-ss-scope="${k}" ${d.scope[k] ? 'checked' : ''} />
-          <span>${lbl}</span>
-        </label>
-      `).join('')}
+      <div class="snap-scope-grid">
+        ${scopeEntries.map(([k, lbl, iconKey]) => {
+          const checked = !!d.scope[k];
+          return `
+            <label class="snap-scope-tile ${checked ? 'is-checked' : ''}">
+              <input type="checkbox" class="snap-sr-only" data-ss-scope="${k}" ${checked ? 'checked' : ''} />
+              <span class="snap-scope-icon" aria-hidden="true">${ICONS[iconKey] || ICONS.layers}</span>
+              <span class="snap-scope-label" title="${escapeHtml(lbl)}">${escapeHtml(lbl)}</span>
+              <span class="snap-scope-check" aria-hidden="true">${ICONS.check}</span>
+            </label>
+          `;
+        }).join('')}
+      </div>
     </div>
 
     ${d.scope.worldbooks ? `
       <div class="snap-card">
-        <div class="snap-section-title"><span>收录世界书条目开关</span><span class="snap-badge accent">已选 ${selected.size}</span></div>
-        <label class="snap-check-item"><input type="checkbox" data-ss-scope="worldbookBindings" ${d.scope.worldbookBindings ? 'checked' : ''} /><span>应用时同时恢复挂载关系</span></label>
-        <label class="snap-check-item"><input type="checkbox" data-ss-scope="worldbookStrategies" ${d.scope.worldbookStrategies ? 'checked' : ''} /><span>同时记录条目触发模式</span></label>
+        <div class="snap-section-title">
+          <span>收录世界书条目开关</span>
+          <span class="snap-badge accent" id="snap-ss-book-count">已选 ${selected.size}</span>
+        </div>
+        <div class="snap-ss-opt-row">
+          <label class="snap-micro-chip ${d.scope.worldbookBindings ? 'active' : ''}">
+            <input type="checkbox" class="snap-sr-only" data-ss-scope="worldbookBindings" ${d.scope.worldbookBindings ? 'checked' : ''} />
+            恢复挂载关系
+          </label>
+          <label class="snap-micro-chip ${d.scope.worldbookStrategies ? 'active' : ''}">
+            <input type="checkbox" class="snap-sr-only" data-ss-scope="worldbookStrategies" ${d.scope.worldbookStrategies ? 'checked' : ''} />
+            记录触发模式
+          </label>
+        </div>
         <div class="snap-input-wrap">
           ${ICONS.search}
-          <input type="text" id="snap-ss-book-search" spellcheck="false" placeholder="筛选世界书…" value="${escapeHtml(d.bookQuery || '')}" />
+          <input type="text" id="snap-ss-book-search" spellcheck="false" placeholder="筛选世界书或角色名…" value="${escapeHtml(d.bookQuery || '')}" />
         </div>
-        <div class="snap-scroll-list" id="snap-ss-book-list">
+        <div class="snap-chip-strip snap-bp-filters">
+          ${wbFilters.map(([fid, flbl]) => `<button type="button" class="snap-chip ${wbFilter === fid ? 'active' : ''}" data-ss-book-filter="${escapeHtml(fid)}">${escapeHtml(flbl)}</button>`).join('')}
+        </div>
+        <div class="snap-ss-wb-list" id="snap-ss-book-list">
           ${buildSaveSnapshotBookListHtml(state, d)}
         </div>
       </div>
@@ -664,20 +748,27 @@ export function renderAppearanceSubpage(shell, state, d) {
 
   shell.elSubHead.innerHTML = subHeadHtml('外观 / DIY 皮肤');
 
+  const launcherMode = normalizeLauncherMode(st.launcherMode, st.showHandle !== false);
   shell.elSubBody.innerHTML = `
     <div class="snap-card">
-      <div class="snap-section-title">贴边把手与快捷键</div>
-      <div class="snap-row" style="justify-content:space-between;">
-        <span>显示贴边毛玻璃小耳朵</span>
-        <button type="button" class="snap-switch" id="snap-app-show-handle" role="switch" aria-checked="${st.showHandle !== false}"></button>
-      </div>
+      <div class="snap-section-title">收起入口与快捷键</div>
       <div class="snap-field">
-        <span>贴边方向</span>
+        <span>收起后的唤起入口</span>
         <div class="snap-seg">
-          <button type="button" data-app-handle-side="left" class="${st.handleSide !== 'right' ? 'active' : ''}">贴左</button>
-          <button type="button" data-app-handle-side="right" class="${st.handleSide === 'right' ? 'active' : ''}">贴右</button>
+          <button type="button" data-launcher-mode="edge" class="${launcherMode === 'edge' ? 'active' : ''}">侧边贴边条</button>
+          <button type="button" data-launcher-mode="ball" class="${launcherMode === 'ball' ? 'active' : ''}">悬浮球</button>
+          <button type="button" data-launcher-mode="hidden" class="${launcherMode === 'hidden' ? 'active' : ''}">隐藏入口</button>
         </div>
       </div>
+      ${launcherMode !== 'hidden' ? `
+        <div class="snap-field">
+          <span>贴边方向</span>
+          <div class="snap-seg">
+            <button type="button" data-app-handle-side="left" class="${st.handleSide !== 'right' ? 'active' : ''}">贴左</button>
+            <button type="button" data-app-handle-side="right" class="${st.handleSide === 'right' ? 'active' : ''}">贴右</button>
+          </div>
+        </div>
+      ` : ''}
       <div class="snap-note">快捷键：<strong>Alt + S</strong> 切换面板显隐 · <strong>Alt + Shift + R</strong> 紧急关闭自定义 CSS。</div>
     </div>
 
@@ -786,25 +877,33 @@ export function renderAppearanceSubpage(shell, state, d) {
 
 export function renderSettingsSubpage(shell, state) {
   const st = state.store.settings;
+  const launcherMode = normalizeLauncherMode(st.launcherMode, st.showHandle !== false);
   shell.elSubHead.innerHTML = subHeadHtml('设置与备份');
   shell.elSubBody.innerHTML = `
     <div class="snap-card">
-      <div class="snap-section-title">贴边把手与入口</div>
-      <div class="snap-row" style="justify-content:space-between;">
-        <span>显示贴边毛玻璃小耳朵</span>
-        <button type="button" class="snap-switch" id="snap-set-show-handle" role="switch" aria-checked="${st.showHandle !== false}"></button>
-      </div>
+      <div class="snap-section-title">悬浮面板与收起入口</div>
       <div class="snap-field">
-        <span>贴边方向</span>
+        <span>收起后的唤起入口</span>
         <div class="snap-seg">
-          <button type="button" data-set-handle-side="left" class="${st.handleSide !== 'right' ? 'active' : ''}">贴左</button>
-          <button type="button" data-set-handle-side="right" class="${st.handleSide === 'right' ? 'active' : ''}">贴右</button>
+          <button type="button" data-launcher-mode="edge" class="${launcherMode === 'edge' ? 'active' : ''}">侧边贴边条</button>
+          <button type="button" data-launcher-mode="ball" class="${launcherMode === 'ball' ? 'active' : ''}">悬浮球</button>
+          <button type="button" data-launcher-mode="hidden" class="${launcherMode === 'hidden' ? 'active' : ''}">隐藏入口</button>
         </div>
       </div>
+      ${launcherMode !== 'hidden' ? `
+        <div class="snap-field">
+          <span>贴边方向</span>
+          <div class="snap-seg">
+            <button type="button" data-set-handle-side="left" class="${st.handleSide !== 'right' ? 'active' : ''}">贴左</button>
+            <button type="button" data-set-handle-side="right" class="${st.handleSide === 'right' ? 'active' : ''}">贴右</button>
+          </div>
+        </div>
+      ` : ''}
       <div class="snap-row">
-        <button type="button" class="snap-btn compact" id="snap-set-reset-handle-y">重置把手高度 (38vh)</button>
+        <button type="button" class="snap-btn compact" id="snap-set-reset-panel-btn">复位面板位置与尺寸</button>
+        ${launcherMode !== 'hidden' ? '<button type="button" class="snap-btn compact" id="snap-set-reset-handle-y">重置入口高度</button>' : ''}
       </div>
-      <div class="snap-note">快捷键：<strong>Alt + S</strong> 切换面板显隐 · <strong>Alt + Shift + R</strong> 紧急关闭自定义 CSS。</div>
+      <div class="snap-note">桌面端可拖动顶部标题栏移动面板、拖动边缘/底角缩放，双击标题栏空白处快速复位。快捷键：<strong>Alt + S</strong> 显隐 · <strong>Alt + Shift + R</strong> 紧急关闭自定义 CSS。</div>
       <div class="snap-row" style="justify-content:space-between;">
         <span>原生 User 界面显示内部版本栏</span>
         <button type="button" class="snap-switch" id="snap-set-native-bar" role="switch" aria-checked="${st.showNativePersonaBar !== false}"></button>

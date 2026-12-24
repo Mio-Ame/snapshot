@@ -1,0 +1,132 @@
+// Independent floating panel geometry, resize math, viewport clamping,
+// and 3-way collapsed launcher mode helpers.
+// Zero SillyTavern host or DOM-global dependencies — unit-testable in Node ESM.
+
+export const PANEL_GEO_STORAGE_KEY = 'snapshot.floating-panel.geometry.v1';
+export const DEFAULT_PANEL_WIDTH = 480;
+export const MIN_PANEL_WIDTH = 360;
+export const MIN_PANEL_HEIGHT = 460;
+export const MAX_VIEWPORT_RATIO = 0.9;
+export const MOBILE_BREAKPOINT = 640;
+export const LAUNCHER_MODES = Object.freeze(['edge', 'ball', 'hidden']);
+
+export function normalizeLauncherMode(raw, legacyShowHandle = true) {
+  if (raw === 'edge' || raw === 'ball' || raw === 'hidden') return raw;
+  return legacyShowHandle === false ? 'hidden' : 'edge';
+}
+
+export function isMobileViewport(viewport) {
+  const w = Number(viewport?.width || 0);
+  return w > 0 && w < MOBILE_BREAKPOINT;
+}
+
+function getViewportBounds(viewport) {
+  const vw = Math.max(320, Math.round(Number(viewport?.width) || 1280));
+  const vh = Math.max(360, Math.round(Number(viewport?.height) || 800));
+  const offsetTop = Math.max(0, Math.round(Number(viewport?.offsetTop) || 0));
+  const maxW = Math.max(MIN_PANEL_WIDTH, Math.floor(vw * MAX_VIEWPORT_RATIO));
+  const maxH = Math.max(MIN_PANEL_HEIGHT, Math.floor(vh * MAX_VIEWPORT_RATIO));
+  return { vw, vh, offsetTop, maxW, maxH };
+}
+
+export function computeDefaultPanelRect(viewport, side = 'left') {
+  const { vw, vh, offsetTop, maxW, maxH } = getViewportBounds(viewport);
+  const width = Math.min(maxW, Math.max(MIN_PANEL_WIDTH, DEFAULT_PANEL_WIDTH));
+  const height = Math.min(maxH, Math.max(MIN_PANEL_HEIGHT, vh - 28));
+  const x = side === 'right' ? Math.max(14, vw - width - 14) : 14;
+  const y = offsetTop + 14;
+  return clampPanelRect({ x, y, width, height }, viewport);
+}
+
+export function clampPanelRect(rect, viewport) {
+  const { vw, vh, offsetTop, maxW, maxH } = getViewportBounds(viewport);
+  const rawW = Number(rect?.width);
+  const rawH = Number(rect?.height);
+  const width = Math.round(Math.min(maxW, Math.max(MIN_PANEL_WIDTH, Number.isFinite(rawW) ? rawW : DEFAULT_PANEL_WIDTH)));
+  const height = Math.round(Math.min(maxH, Math.max(MIN_PANEL_HEIGHT, Number.isFinite(rawH) ? rawH : vh - 28)));
+
+  const minHeaderVisible = Math.min(120, width);
+  const minX = Math.min(8, minHeaderVisible - width);
+  const maxX = Math.max(8, vw - minHeaderVisible);
+  const minY = offsetTop + 8;
+  const maxY = Math.max(minY, offsetTop + vh - 56);
+
+  const rawX = Number(rect?.x);
+  const rawY = Number(rect?.y);
+  const x = Math.round(Math.min(maxX, Math.max(minX, Number.isFinite(rawX) ? rawX : 14)));
+  const y = Math.round(Math.min(maxY, Math.max(minY, Number.isFinite(rawY) ? rawY : minY)));
+
+  return { x, y, width, height };
+}
+
+export function computeResizedPanelRect(startRect, edge, dx, dy, viewport) {
+  const { maxW, maxH } = getViewportBounds(viewport);
+  const base = {
+    x: Number(startRect?.x) || 0,
+    y: Number(startRect?.y) || 0,
+    width: Number(startRect?.width) || DEFAULT_PANEL_WIDTH,
+    height: Number(startRect?.height) || MIN_PANEL_HEIGHT,
+  };
+  const ddx = Number(dx) || 0;
+  const ddy = Number(dy) || 0;
+  let { x, y, width, height } = base;
+
+  if (edge === 'right' || edge === 'bottom-right') {
+    width = Math.min(maxW, Math.max(MIN_PANEL_WIDTH, base.width + ddx));
+  }
+  if (edge === 'left' || edge === 'bottom-left') {
+    const rightEdge = base.x + base.width;
+    width = Math.min(maxW, Math.max(MIN_PANEL_WIDTH, base.width - ddx));
+    x = rightEdge - width;
+  }
+  if (edge === 'bottom' || edge === 'bottom-left' || edge === 'bottom-right') {
+    height = Math.min(maxH, Math.max(MIN_PANEL_HEIGHT, base.height + ddy));
+  }
+
+  return clampPanelRect({ x, y, width, height }, viewport);
+}
+
+export function loadPanelGeometry(storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+  if (!storage || typeof storage.getItem !== 'function') return null;
+  try {
+    const raw = storage.getItem(PANEL_GEO_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const { x, y, width, height } = parsed;
+    if (![x, y, width, height].every(n => Number.isFinite(Number(n)))) return null;
+    return {
+      x: Math.round(Number(x)),
+      y: Math.round(Number(y)),
+      width: Math.round(Number(width)),
+      height: Math.round(Number(height)),
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+export function savePanelGeometry(rect, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+  if (!storage || typeof storage.setItem !== 'function' || !rect) return false;
+  try {
+    storage.setItem(PANEL_GEO_STORAGE_KEY, JSON.stringify({
+      x: Math.round(Number(rect.x) || 0),
+      y: Math.round(Number(rect.y) || 0),
+      width: Math.round(Number(rect.width) || DEFAULT_PANEL_WIDTH),
+      height: Math.round(Number(rect.height) || MIN_PANEL_HEIGHT),
+    }));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+export function clearPanelGeometry(storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+  if (!storage || typeof storage.removeItem !== 'function') return false;
+  try {
+    storage.removeItem(PANEL_GEO_STORAGE_KEY);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
