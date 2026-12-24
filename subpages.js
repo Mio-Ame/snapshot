@@ -736,7 +736,8 @@ export function renderBookPickerSubpage(shell, state, d) {
 // =========================
 
 export function renderAppearanceSubpage(shell, state, d) {
-  const skin = sanitizeSkinSettings(state.store.settings.skin);
+  const st = state.store.settings;
+  const skin = sanitizeSkinSettings(st.skin);
   const profiles = skin.cssProfiles || [];
   const activeProfile = profiles.find(p => p.id === (d.editingProfileId || skin.activeCssProfileId)) || null;
   const draftName = d.cssDraftName !== undefined ? d.cssDraftName : (activeProfile?.name || '我的样式');
@@ -747,6 +748,22 @@ export function renderAppearanceSubpage(shell, state, d) {
   shell.elSubHead.innerHTML = subHeadHtml('外观 / DIY 皮肤');
 
   shell.elSubBody.innerHTML = `
+    <div class="snap-card">
+      <div class="snap-section-title">贴边把手与快捷键</div>
+      <div class="snap-row" style="justify-content:space-between;">
+        <span>显示贴边毛玻璃小耳朵</span>
+        <button type="button" class="snap-switch" id="snap-app-show-handle" role="switch" aria-checked="${st.showHandle !== false}"></button>
+      </div>
+      <div class="snap-field">
+        <span>贴边方向</span>
+        <div class="snap-seg">
+          <button type="button" data-app-handle-side="left" class="${st.handleSide !== 'right' ? 'active' : ''}">贴左</button>
+          <button type="button" data-app-handle-side="right" class="${st.handleSide === 'right' ? 'active' : ''}">贴右</button>
+        </div>
+      </div>
+      <div class="snap-note">快捷键：<strong>Alt + S</strong> 切换面板显隐 · <strong>Alt + Shift + R</strong> 紧急关闭自定义 CSS。</div>
+    </div>
+
     <div class="snap-card">
       <div class="snap-section-title">预设材质一键切换</div>
       <div class="snap-preset-grid">
@@ -876,6 +893,7 @@ export function renderSettingsSubpage(shell, state) {
       <div class="snap-row">
         <button type="button" class="snap-btn compact" id="snap-set-reset-handle-y">重置把手高度 (38vh)</button>
       </div>
+      <div class="snap-note">快捷键：<strong>Alt + S</strong> 切换面板显隐 · <strong>Alt + Shift + R</strong> 紧急关闭自定义 CSS。</div>
       <div class="snap-row" style="justify-content:space-between;">
         <span>原生 User 界面显示内部版本栏</span>
         <button type="button" class="snap-switch" id="snap-set-native-bar" role="switch" aria-checked="${st.showNativePersonaBar !== false}"></button>

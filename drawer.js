@@ -5,7 +5,6 @@ import { clampHandleY, computeHandleTopPx, escapeHtml } from './core.js';
 
 export const HOST_ID = 'snapshot-ext-host';
 export const MENU_ENTRY_ID = 'snapshot-menu-entry';
-export const SETTINGS_BOX_ID = 'snapshot-ext-settings';
 export const NATIVE_PERSONA_BAR_ID = 'snapshot-native-persona-bar';
 
 export const ICONS = Object.freeze({
@@ -1433,6 +1432,7 @@ export function createDrawerShell({
       el.addEventListener(type, ev => {
         if (ev.key === 'Escape') return;
         if (ev.altKey && ev.shiftKey && String(ev.key || '').toLowerCase() === 'r') return;
+        if (ev.altKey && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey && String(ev.key || '').toLowerCase() === 's') return;
         ev.stopPropagation();
       }, evListenerOpts);
     });

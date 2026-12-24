@@ -5,31 +5,19 @@
   gap: 8px;
 }
 
-#snapshot-ext-settings .snap-ext-settings-body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 4px;
-}
-
-#snapshot-ext-settings .snap-ext-row {
-  display: flex;
+#snapshot-menu-entry .snap-menu-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+  justify-content: center;
 }
 
-#snapshot-ext-settings .snap-ext-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-#snapshot-ext-settings .snap-ext-hint {
-  font-size: 12px;
-  opacity: 0.72;
-  line-height: 1.4;
+#snapshot-menu-entry .snap-menu-icon svg {
+  width: 15px;
+  height: 15px;
+  display: block;
 }
 
 .snap-native-persona-bar {

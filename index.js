@@ -57,9 +57,9 @@ import {
 } from './skin.js';
 
 import {
+  ICONS,
   MENU_ENTRY_ID,
   NATIVE_PERSONA_BAR_ID,
-  SETTINGS_BOX_ID,
   createDrawerShell,
 } from './drawer.js';
 
@@ -133,7 +133,6 @@ function initExtension() {
   }
   document.getElementById('snapshot-ext-host')?.remove();
   document.getElementById(MENU_ENTRY_ID)?.remove();
-  document.getElementById(SETTINGS_BOX_ID)?.remove();
   document.getElementById(NATIVE_PERSONA_BAR_ID)?.remove();
 
   const ac = new AbortController();
@@ -209,7 +208,6 @@ function initExtension() {
       handleSide: state.store.settings.handleSide === 'right' ? 'right' : 'left',
       handleY: clampHandleY(state.store.settings.handleY, 0.38),
     });
-    syncSettingsBox();
   }
 
   shell = createDrawerShell({
@@ -222,7 +220,6 @@ function initExtension() {
       state.store.settings.handleSide = handleSide;
       state.store.settings.handleY = handleY;
       persistStore(state.store);
-      syncSettingsBox();
     },
     onSubpageChange: () => {
       renderSubpage();
@@ -1964,6 +1961,21 @@ function initExtension() {
 
     // Appearance / DIY glass skin subpage
     if (d.type === 'appearance') {
+      if (t.closest('#snap-app-show-handle')) {
+        state.store.settings.showHandle = state.store.settings.showHandle === false;
+        persistStore(state.store);
+        updateHandleConfig();
+        renderSubpage();
+        return;
+      }
+      const appSideBtn = t.closest('[data-app-handle-side]');
+      if (appSideBtn) {
+        state.store.settings.handleSide = appSideBtn.dataset.appHandleSide === 'right' ? 'right' : 'left';
+        persistStore(state.store);
+        updateHandleConfig();
+        renderSubpage();
+        return;
+      }
       const presetCard = t.closest('[data-skin-preset]');
       if (presetCard) {
         state.store.settings.skin = applyPresetToSkin(state.store.settings.skin, presetCard.dataset.skinPreset);
@@ -2148,13 +2160,19 @@ function initExtension() {
   }, { signal: ac.signal });
 
   // =========================
-  // Global Keyboard Shortcuts (Escape & Alt+Shift+R)
+  // Global Keyboard Shortcuts (Alt+S, Alt+Shift+R, Escape)
   // =========================
 
   document.addEventListener('keydown', ev => {
     if (ev.altKey && ev.shiftKey && String(ev.key || '').toLowerCase() === 'r') {
       ev.preventDefault();
       emergencyDisableCustomCss();
+      return;
+    }
+    if (ev.altKey && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey && String(ev.key || '').toLowerCase() === 's') {
+      ev.preventDefault();
+      if (state.open) closeDrawer();
+      else void openDrawer();
       return;
     }
     if (ev.key === 'Escape' && state.open) {
@@ -2280,7 +2298,7 @@ function initExtension() {
     item.className = 'list-group-item flex-container flexGap5 interactable';
     item.tabIndex = 0;
     item.setAttribute('role', 'button');
-    item.innerHTML = '<i class="fa-solid fa-camera-retro extensionsMenuExtensionButton"></i><span>Snapshot · 快照管家</span>';
+    item.innerHTML = `<span class="snap-menu-icon" aria-hidden="true">${ICONS.camera}</span><span>Snapshot</span>`;
     const toggle = ev => {
       ev.preventDefault();
       if (state.open) closeDrawer();
@@ -2291,71 +2309,6 @@ function initExtension() {
       if (ev.key === 'Enter' || ev.key === ' ') toggle(ev);
     }, { signal: ac.signal });
     menu.appendChild(item);
-  }
-
-  function syncSettingsBox() {
-    const box = document.getElementById(SETTINGS_BOX_ID);
-    if (!box) return;
-    const showChk = box.querySelector('#snap-ext-show-handle');
-    if (showChk) showChk.checked = state.store.settings.showHandle !== false;
-    const sideSel = box.querySelector('#snap-ext-handle-side');
-    if (sideSel) sideSel.value = state.store.settings.handleSide === 'right' ? 'right' : 'left';
-  }
-
-  function mountExtensionSettings() {
-    const container = document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
-    if (!container || document.getElementById(SETTINGS_BOX_ID)) return;
-    const wrap = document.createElement('div');
-    wrap.id = SETTINGS_BOX_ID;
-    wrap.innerHTML = `
-      <div class="inline-drawer">
-        <div class="inline-drawer-toggle inline-drawer-header">
-          <b>Snapshot · 快照管家</b>
-          <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
-        </div>
-        <div class="inline-drawer-content snap-ext-settings-body">
-          <div class="snap-ext-actions">
-            <button type="button" class="menu_button" id="snap-ext-open-btn">打开抽屉</button>
-            <button type="button" class="menu_button" id="snap-ext-skin-btn">外观 / DIY</button>
-            <button type="button" class="menu_button" id="snap-ext-panic-css-btn">关闭自定义 CSS</button>
-          </div>
-          <label class="snap-ext-row">
-            <span>显示贴边毛玻璃把手</span>
-            <input type="checkbox" id="snap-ext-show-handle" ${state.store.settings.showHandle !== false ? 'checked' : ''} />
-          </label>
-          <label class="snap-ext-row">
-            <span>把手贴边方向</span>
-            <select class="text_pole" id="snap-ext-handle-side" style="width:auto;min-width:90px;">
-              <option value="left" ${state.store.settings.handleSide !== 'right' ? 'selected' : ''}>贴左</option>
-              <option value="right" ${state.store.settings.handleSide === 'right' ? 'selected' : ''}>贴右</option>
-            </select>
-          </label>
-          <div class="snap-ext-hint">快捷键 <b>Alt + Shift + R</b> 可随时紧急关闭自定义 CSS。</div>
-        </div>
-      </div>
-    `;
-    wrap.addEventListener('click', ev => {
-      if (ev.target.closest('#snap-ext-open-btn')) {
-        void openDrawer();
-      } else if (ev.target.closest('#snap-ext-skin-btn')) {
-        const skin = sanitizeSkinSettings(state.store.settings.skin);
-        void openDrawer({ type: 'appearance', editingProfileId: skin.activeCssProfileId || '' });
-      } else if (ev.target.closest('#snap-ext-panic-css-btn')) {
-        emergencyDisableCustomCss();
-      }
-    }, { signal: ac.signal });
-    wrap.addEventListener('change', ev => {
-      if (ev.target.id === 'snap-ext-show-handle') {
-        state.store.settings.showHandle = !!ev.target.checked;
-        persistStore(state.store);
-        updateHandleConfig();
-      } else if (ev.target.id === 'snap-ext-handle-side') {
-        state.store.settings.handleSide = ev.target.value === 'right' ? 'right' : 'left';
-        persistStore(state.store);
-        updateHandleConfig();
-      }
-    }, { signal: ac.signal });
-    container.appendChild(wrap);
   }
 
   function syncNativePersonaBar() {
@@ -2429,7 +2382,6 @@ function initExtension() {
   applySkinNow();
   updateHandleConfig();
   mountWandMenu();
-  mountExtensionSettings();
   syncNativePersonaBar();
 
   loadBgImageUrl().then(url => {
@@ -2448,7 +2400,6 @@ function initExtension() {
 
   function onAppReady() {
     mountWandMenu();
-    mountExtensionSettings();
     syncNativePersonaBar();
     applySkinNow();
   }
@@ -2461,7 +2412,6 @@ function initExtension() {
     if (themeTimer) { window.clearTimeout(themeTimer); themeTimer = null; }
     if (state.bgObjectUrl) { URL.revokeObjectURL(state.bgObjectUrl); state.bgObjectUrl = ''; }
     document.getElementById(MENU_ENTRY_ID)?.remove();
-    document.getElementById(SETTINGS_BOX_ID)?.remove();
     document.getElementById(NATIVE_PERSONA_BAR_ID)?.remove();
     shell.destroy();
     try {
