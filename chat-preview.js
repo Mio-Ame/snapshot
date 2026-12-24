@@ -1,0 +1,63 @@
+// Chat filename cleaner, HTML/thinking/status tag stripper, and preview extractor.
+// Zero SillyTavern host or DOM dependencies — unit-testable in Node ESM.
+
+export function cleanChatDisplayName(fileNameOrId) {
+  return String(fileNameOrId || '').trim().replace(/\.jsonl$/i, '').trim();
+}
+
+const HIDDEN_BLOCK_PATTERNS = [
+  /<!--[\s\S]*?-->/g,
+  /<(think|thinking|cot|thought|reasoning|bbs_start|bbs|UpdateVariable|VariableEdit|style|script)\b[^>]*>[\s\S]*?<\/\1>/gi,
+  /<(status|status_[a-z0-9_-]*|stat|stats|memory|summary|details|variable|variables|meta|state|info_box)\b[^>]*>[\s\S]*?<\/\1>/gi,
+  /<(think|thinking|cot|thought|reasoning|bbs_start|UpdateVariable|VariableEdit|status(?:_[a-z0-9_-]*)?)\b[^>]*>[\s\S]*$/gi,
+];
+
+export function cleanChatSnippetText(rawText, maxLen = 140) {
+  let text = String(rawText ?? '');
+  if (!text) return '';
+  for (const re of HIDDEN_BLOCK_PATTERNS) {
+    text = text.replace(re, ' ');
+  }
+  // Remove any remaining bare XML/HTML angle-bracket tags (<content>, </content>, <br>, <div ...>, etc.)
+  text = text.replace(/<\/?[a-zA-Z\u4e00-\u9fa5][a-zA-Z0-9_\u4e00-\u9fa5:-]*(?:\s+[^<>]*)?\/?>/g, ' ');
+  // Normalize whitespace & collapse repeated spaces/newlines
+  text = text.replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!maxLen || text.length <= maxLen) return text;
+  return `${text.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`;
+}
+
+export function extractChatPreviewData(rawMessages, { charName = '角色', userName = 'User' } = {}) {
+  const list = Array.isArray(rawMessages) ? rawMessages : [];
+  const realMessages = list.filter(item =>
+    item
+    && typeof item === 'object'
+    && typeof item.mes === 'string'
+    && item.is_system !== true,
+  );
+  const toEntry = item => {
+    const isUser = !!item.is_user;
+    const speaker = String(item.name || (isUser ? userName : charName) || (isUser ? 'User' : '角色')).trim();
+    const cleaned = cleanChatSnippetText(item.mes, isUser ? 160 : 180);
+    return {
+      speaker,
+      isUser,
+      text: cleaned || '（无可显示的纯文本内容）',
+    };
+  };
+
+  if (!realMessages.length) {
+    return { totalMessages: 0, opening: null, recent: [] };
+  }
+
+  const opening = toEntry(realMessages[0]);
+  const recentSlice = realMessages.length > 1
+    ? realMessages.slice(Math.max(1, realMessages.length - 3))
+    : [];
+  const recent = recentSlice.map(toEntry);
+
+  return {
+    totalMessages: realMessages.length,
+    opening,
+    recent,
+  };
+}

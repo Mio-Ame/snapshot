@@ -688,4 +688,213 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   font-size: 12.5px;
 }
 
+/* Snapshot detail resolved regex names & read-only role-book badge */
+.snap-rg-resolved-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.snap-rg-resolved-name > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-wb-role-badge {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+/* Version migration stacked selector layout */
+.snap-migration-versions-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.snap-migration-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  color: var(--snap-muted);
+  font-size: 14px;
+  opacity: 0.72;
+}
+
+/* Bind character rows & expandable cleaned chat previews */
+.snap-bind-char-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--snap-line);
+  background: var(--snap-row-bg);
+  min-width: 0;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.snap-bind-char-row:hover {
+  background: var(--snap-tile-hover);
+}
+.snap-bind-char-row.is-bound {
+  border-color: color-mix(in srgb, var(--snap-accent) 42%, var(--snap-line));
+  background: var(--snap-accent-soft);
+}
+.snap-bind-char-copy {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.snap-bind-char-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.snap-bind-char-title strong {
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--snap-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.snap-bind-char-copy small {
+  font-size: 11.5px;
+  color: var(--snap-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.snap-chat-card {
+  border-radius: 13px;
+  border: 1px solid var(--snap-line);
+  background: var(--snap-row-bg);
+  overflow: hidden;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.snap-chat-card:hover {
+  background: var(--snap-tile);
+}
+.snap-chat-card.is-bound {
+  border-color: color-mix(in srgb, var(--snap-accent) 40%, var(--snap-line));
+}
+.snap-chat-card.is-expanded {
+  background: var(--snap-card-strong);
+  border-color: color-mix(in srgb, var(--snap-accent) 36%, var(--snap-line));
+}
+.snap-chat-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 9px;
+}
+.snap-chat-toggle {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.snap-chat-toggle .snap-entry-chev {
+  margin-top: 3px;
+}
+.snap-chat-card.is-expanded .snap-entry-chev {
+  transform: rotate(0deg);
+}
+.snap-chat-copy {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+.snap-chat-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.snap-chat-title-row strong {
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--snap-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.snap-chat-meta {
+  font-size: 11px;
+  color: var(--snap-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.snap-chat-snippet {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--snap-muted);
+  word-break: break-word;
+}
+.snap-chat-preview-box {
+  border-top: 1px solid var(--snap-line);
+  background: var(--snap-inset);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.snap-chat-msg {
+  padding: 6px 9px;
+  border-radius: 10px;
+  background: var(--snap-tile);
+  border: 1px solid var(--snap-line);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.snap-chat-msg.is-user {
+  border-left: 2px solid var(--snap-accent);
+}
+.snap-chat-msg.is-char {
+  border-left: 2px solid var(--snap-ok);
+}
+.snap-chat-speaker {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--snap-muted);
+}
+.snap-chat-msg p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--snap-ink);
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
 `;

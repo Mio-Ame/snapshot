@@ -21,7 +21,8 @@ import { ICONS } from './drawer.js';
 import { renderDashboard } from './dashboard.js';
 import { getRegexGroupDefinition } from './regex-groups.js';
 import { groupRegexScripts } from './regex-group-model.js';
-import { getWorldbookDisplayMode, resolveWorldbookDisplayLabel } from './worldbook-display.js';
+import { resolveWorldbookDisplayLabel } from './worldbook-display.js';
+import { renderGlassSelectTrigger } from './glass-selector.js';
 import { renderCardBatchFooter, renderCharTab, renderUserTab } from './card-tabs.js';
 import { findBrokenSnapshotReferences } from './version-migration.js';
 
@@ -71,14 +72,19 @@ export function presetNodeCollapsed(state, node) {
 export function renderHeader(shell, state) {
   const onHome = state.tab === 'snapshots';
   shell.elHeader.innerHTML = `
-    ${onHome ? '' : `<button type="button" class="snap-dashboard-back" data-dashboard-back title="返回快照首页">${ICONS.back}<span>返回</span></button>`}
-    <div class="snap-brand">
-      <div class="snap-title">${onHome ? '快照管家' : escapeHtml(MAIN_TABS.find(tab => tab.id === state.tab)?.label || '快照管家')}</div>
+    ${onHome ? '' : `<button type="button" class="snap-dashboard-back" data-dashboard-back title="返回首页">${ICONS.back}<span>返回</span></button>`}
+    <div class="snap-brand ${onHome ? 'snap-brand-home' : ''}">
+      ${onHome ? `
+        <span class="snap-brand-icon" aria-hidden="true">${ICONS.brand}</span>
+        <span class="snap-brand-name">时匣</span>
+        <span class="snap-brand-sep" aria-hidden="true">·</span>
+        <span class="snap-brand-en">Chrono</span>
+      ` : `<div class="snap-title">${escapeHtml(MAIN_TABS.find(tab => tab.id === state.tab)?.label || '时匣')}</div>`}
     </div>
     <div class="snap-head-actions">
       <button type="button" class="snap-icon-btn" id="snap-open-skin-btn" title="外观 / DIY 皮肤">${ICONS.palette}</button>
       <button type="button" class="snap-icon-btn" id="snap-open-settings-btn" title="设置与备份">${ICONS.settings}</button>
-      <button type="button" class="snap-icon-btn" id="snap-close-btn" title="收起抽屉">${ICONS.close}</button>
+      <button type="button" class="snap-icon-btn" id="snap-close-btn" title="收起面板">${ICONS.close}</button>
     </div>
   `;
 }
@@ -369,7 +375,13 @@ export function renderWorldbookTab(shell, state, entries = []) {
   const isGlobal = activeBook && state.globalWorldbooks.includes(activeBook);
   const org = getOrganizerSettings();
   const hasOrg = hasActiveOrganizer();
-  const fmt = activeBook ? resolveWorldbookDisplayLabel(activeBook, buildCombinedCharNameMap(org), getWorldbookDisplayMode(), org) : null;
+  const charNameMap = buildCombinedCharNameMap(org);
+  const fmt = activeBook ? resolveWorldbookDisplayLabel(activeBook, charNameMap, 'role', org) : null;
+  const isCharBook = !!(activeBook && (
+    charNameMap.has(activeBook)
+    || activeBook === state.charWorldbooks?.primary
+    || (state.charWorldbooks?.additional || []).includes(activeBook)
+  ));
   const label = fmt ? fmt.primary : '选择世界书';
   const allOffArmed = shell.isConfirmArmed('wb-all-off');
 
@@ -381,10 +393,13 @@ export function renderWorldbookTab(shell, state, entries = []) {
         <span class="snap-wb-active-label"><strong>${escapeHtml(label)}</strong>${fmt?.subtitle ? `<small>${escapeHtml(fmt.subtitle)}</small>` : ''}</span>
         ${ICONS.chevron}
       </button>
-      <button type="button" class="snap-chip snap-wb-mount-chip ${isGlobal ? 'active' : ''}" id="snap-wb-global-btn" aria-pressed="${!!isGlobal}" title="切换当前世界书是否全局挂载" ${activeBook ? '' : 'disabled'}>${isGlobal ? '已挂载' : '未挂载'}</button>
+      ${isCharBook
+        ? '<span class="snap-badge accent snap-wb-role-badge" title="此世界书已绑定角色，无需全局挂载">角色绑定</span>'
+        : `<button type="button" class="snap-chip snap-wb-mount-chip ${isGlobal ? 'active' : ''}" id="snap-wb-global-btn" aria-pressed="${!!isGlobal}" title="切换当前世界书是否全局挂载" ${activeBook ? '' : 'disabled'}>${isGlobal ? '已挂载' : '未挂载'}</button>`}
       <details class="snap-more">
         <summary aria-label="世界书更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
+          ${isCharBook && isGlobal ? '<button type="button" id="snap-wb-global-btn">取消全局挂载</button>' : ''}
           <button type="button" id="snap-pin-book-btn" ${activeBook ? '' : 'disabled'}>${isPinned ? '取消置顶' : '置顶常用'}</button>
           ${hasOrg ? '<button type="button" id="snap-open-wbo-btn">整理分组</button>' : ''}
           <button type="button" id="snap-wb-new-btn" ${activeBook ? '' : 'disabled'}>新建条目</button>
@@ -481,9 +496,6 @@ export function renderPresetBody(shell, state) {
 export function renderPresetTab(shell, state) {
   const viewName = viewingPresetName(state);
   const foreign = isViewingForeignPreset(state);
-  const presetOpts = state.presets.map(name =>
-    `<option value="${escapeHtml(name)}" ${name === viewName ? 'selected' : ''}>${escapeHtml(name)}</option>`
-  ).join('');
   const groupNodes = visiblePresetGroupNodes(state);
   const anyExpanded = groupNodes.some(n => !presetNodeCollapsed(state, n));
   const defFoldOn = state.store.settings.presetGroupsDefaultCollapsed !== false;
@@ -493,7 +505,14 @@ export function renderPresetTab(shell, state) {
 
   shell.elToolbar.innerHTML = `
     <div class="snap-tb-row">
-      <select class="snap-select" id="snap-preset-select" style="flex:1;" title="浏览不会切换酒馆当前预设">${presetOpts || '<option value="">无可用预设</option>'}</select>
+      ${renderGlassSelectTrigger({
+        id: 'snap-preset-picker-btn',
+        valueLabel: viewName,
+        placeholder: '无可用预设',
+        badge: foreign ? '预览中' : (viewName ? '当前' : ''),
+        disabled: !state.presets.length,
+        className: 'is-toolbar-picker',
+      })}
       <details class="snap-more">
         <summary aria-label="预设更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">

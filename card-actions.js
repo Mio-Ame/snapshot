@@ -14,6 +14,7 @@ import { createPersonaEditorSubpageData } from './persona-editor-subpage.js';
 import { deleteTrashAvatar, loadTrashAvatar, saveTrashAvatar } from './persona-trash-assets.js';
 import { togglePersonaCardSelection } from './persona-card-selection.js';
 import { bindImeSearchRoot } from './ime-search.js';
+import { buildPersonaSelectorItems, buildSnapshotSelectorItems } from './selector-model.js';
 
 export function createCardTabState() {
   return {
@@ -130,7 +131,7 @@ function activeBatchMode(state) {
 }
 
 export function bindCardTabEvents(shell, state, services, signal) {
-  const { Host, applySnapshotLive, persistStore, refreshAll } = services;
+  const { Host, applySnapshotLive, persistStore, refreshAll, glassSelector } = services;
 
   // IME-safe non-destructive search binding: updates ONLY the list body, never the toolbar/<input>.
   const toolbarSearchCtrl = bindImeSearchRoot(shell.elToolbar, {
@@ -516,6 +517,51 @@ export function bindCardTabEvents(shell, state, services, signal) {
         persistStore(state.store);
         renderCharTab(shell, state);
         shell.toast('已保存角色卡标注', 'success');
+        return;
+      }
+      const bindSnapBtn = target.closest('[data-char-bind-snap-btn]');
+      if (bindSnapBtn && glassSelector) {
+        const charId = bindSnapBtn.dataset.charBindSnapBtn;
+        const currentSnapId = state.store.bindings.characters[charId] || '';
+        glassSelector.open({
+          title: '绑定默认快照',
+          items: buildSnapshotSelectorItems(state.store.snapshots),
+          selectedId: currentSnapId,
+          showAvatar: false,
+          alwaysSearch: state.store.snapshots.length > 6,
+          allowEmpty: true,
+          emptyLabel: '未绑定默认快照',
+          placeholder: '搜索快照名称、分组或备注…',
+          onSelect: item => {
+            if (item?.id) state.store.bindings.characters[charId] = item.id;
+            else delete state.store.bindings.characters[charId];
+            persistStore(state.store);
+            renderCharTab(shell, state);
+          },
+        });
+        return;
+      }
+      if (target.closest('#snap-merge-keep-btn') && glassSelector) {
+        glassSelector.open({
+          title: '选择保留的主 User',
+          items: buildPersonaSelectorItems(state.personas, state.store.personaMeta, {
+            activePersonaId: state.currentPersona?.avatar_id || '',
+            avatarCacheBust: state.avatarCacheBust,
+          }),
+          tags: state.store.personaTags,
+          includeUngrouped: true,
+          selectedId: state.userMerge.keepId,
+          showAvatar: true,
+          alwaysSearch: true,
+          allowEmpty: false,
+          placeholder: '搜索 User 名称、标签或简介…',
+          onSelect: item => {
+            if (!item) return;
+            state.userMerge.keepId = item.id;
+            state.userMerge.absorbIds = state.userMerge.absorbIds.filter(id => id !== item.id);
+            renderUserTab(shell, state);
+          },
+        });
         return;
       }
       const charEnter = target.closest('[data-char-enter]');

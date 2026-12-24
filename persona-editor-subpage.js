@@ -2,11 +2,14 @@
 // Supports avatar upload/replace, name, title, description, injection position/depth/role,
 // lorebook binding, default persona toggle, current char/chat bindings, and safe delete.
 
-import { Host, autoBackupPersonaBeforeOverwrite, getPersonaDescriptionPositions } from './api.js';
+import { Host, autoBackupPersonaBeforeOverwrite, buildCombinedCharNameMap, getOrganizerSettings, getPersonaDescriptionPositions } from './api.js';
 import { PERSONA_DESCRIPTION_ROLES, escapeHtml } from './core.js';
 import { ICONS } from './drawer.js';
 import { isEventComposing } from './ime-search.js';
 import { movePersonaToTrash } from './card-actions.js';
+import { renderGlassSelectTrigger } from './glass-selector.js';
+import { buildWorldbookSelectorItems } from './selector-model.js';
+import { resolveWorldbookDisplayLabel } from './worldbook-display.js';
 
 function revokePreviewUrl(d) {
   if (d?.previewAvatarUrl) {
@@ -125,13 +128,20 @@ export function renderPersonaEditorSubpage(shell, state, d) {
           </select>
         </label>
       </div>
-      <label class="snap-field">
+      <div class="snap-field">
         <span>绑定世界书</span>
-        <select class="snap-select" id="snap-pe-lorebook">
-          <option value="">不绑定世界书</option>
-          ${worldbooks.map(bk => `<option value="${escapeHtml(bk)}" ${d.lorebook === bk ? 'selected' : ''}>${escapeHtml(bk)}</option>`).join('')}
-        </select>
-      </label>
+        ${(() => {
+          const org = getOrganizerSettings();
+          const charMap = buildCombinedCharNameMap(org);
+          const fmt = d.lorebook ? resolveWorldbookDisplayLabel(d.lorebook, charMap, 'role', org) : null;
+          return renderGlassSelectTrigger({
+            id: 'snap-pe-lorebook-btn',
+            valueLabel: fmt?.primary || d.lorebook || '',
+            subtitle: fmt?.subtitle || '',
+            placeholder: '不绑定世界书',
+          });
+        })()}
+      </div>
     </div>
 
     <div class="snap-card">
@@ -175,7 +185,7 @@ export function renderPersonaEditorSubpage(shell, state, d) {
   `;
 }
 
-export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll, syncNativePersonaBar, signal }) {
+export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll, syncNativePersonaBar, glassSelector, signal }) {
   const composing = new WeakSet();
   const posEnum = getPersonaDescriptionPositions();
 
@@ -239,6 +249,40 @@ export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll
 
     if (t.closest('#snap-sub-back-btn') || t.closest('#snap-sub-cancel-btn')) {
       revokePreviewUrl(d);
+      return;
+    }
+    if (t.closest('#snap-pe-lorebook-btn') && glassSelector) {
+      const org = getOrganizerSettings();
+      const charNameMap = buildCombinedCharNameMap(org);
+      const mountedSet = new Set([
+        ...(state.globalWorldbooks || []),
+        state.charWorldbooks?.primary,
+        ...(state.charWorldbooks?.additional || []),
+        state.chatWorldbook,
+        state.currentPersona?.lorebook,
+      ].filter(Boolean));
+      const items = buildWorldbookSelectorItems(state.worldbooks || [], {
+        charNameMap,
+        mountedSet,
+        globalSet: new Set(state.globalWorldbooks || []),
+        pinnedSet: new Set(state.store.settings.pinnedWorldbooks || []),
+        organizerSettings: org,
+      });
+      glassSelector.open({
+        title: '选择绑定世界书',
+        items,
+        tags: ['已挂载', '角色世界书', '全局', '收藏'],
+        selectedId: d.lorebook || '',
+        showAvatar: false,
+        alwaysSearch: true,
+        allowEmpty: true,
+        emptyLabel: '不绑定世界书',
+        placeholder: '搜索世界书或角色名…',
+        onSelect: item => {
+          d.lorebook = item?.id || '';
+          renderPersonaEditorSubpage(shell, state, d);
+        },
+      });
       return;
     }
     if (t.closest('#snap-pe-avatar-btn')) {

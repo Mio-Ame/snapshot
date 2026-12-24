@@ -11,6 +11,7 @@ import {
   normalizeText,
 } from './core.js';
 import { ICONS } from './drawer.js';
+import { renderGlassSelectTrigger } from './glass-selector.js';
 
 function avatarInitial(name) {
   const s = String(name || '?').trim();
@@ -211,13 +212,15 @@ function renderCharCardHtml(shell, state, c) {
               </button>
             </div>
           ` : ''}
-          <label class="snap-field">
+          <div class="snap-field">
             <span>绑定默认快照</span>
-            <select class="snap-select" data-char-bind-snap="${cid}">
-              <option value="">未绑定默认快照</option>
-              ${state.store.snapshots.map(s => `<option value="${escapeHtml(s.id)}" ${c.defaultSnapshotId === s.id ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('')}
-            </select>
-          </label>
+            ${renderGlassSelectTrigger({
+              attr: `data-char-bind-snap-btn="${cid}"`,
+              valueLabel: defaultSnap?.name || '',
+              badge: defaultSnap?.group || '',
+              placeholder: '未绑定默认快照',
+            })}
+          </div>
           <details class="snap-details">
             <summary>版本分组、备注与标签</summary>
             <div class="snap-field" style="gap:6px;">
@@ -615,9 +618,14 @@ export function renderUserBody(shell, state) {
             ${dupGroups.map((g, i) => `<button type="button" class="snap-chip" data-merge-group="${i}">${escapeHtml(g.baseName)} (${g.items.length})</button>`).join('')}
           </div>
         ` : ''}
-        <select class="snap-select" id="snap-merge-keep" style="width:100%;">
-          ${state.personas.map(p => `<option value="${escapeHtml(p.avatar_id)}" ${p.avatar_id === keepId ? 'selected' : ''}>${escapeHtml(p.name)} (${String(p.description || '').length} 字)</option>`).join('')}
-        </select>
+        ${renderGlassSelectTrigger({
+          id: 'snap-merge-keep-btn',
+          valueLabel: keepObj?.name || '',
+          subtitle: keepObj ? `${String(keepObj.description || '').length} 字` : '',
+          avatarUrl: keepObj ? userAvatarUrl(state, keepObj.avatar_id) : '',
+          initial: keepObj ? avatarInitial(keepObj.name) : '',
+          placeholder: '选择保留的主 User…',
+        })}
       </div>
       <div class="snap-card">
         <div class="snap-section-title">2. 勾选待收纳分身</div>

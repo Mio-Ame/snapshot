@@ -31,6 +31,8 @@ import { bindPersonaDiffSubpageEvents, renderPersonaDiffSubpage } from './person
 import { bindPersonaEditorEvents, renderPersonaEditorSubpage } from './persona-editor-subpage.js';
 import { bindImeSearchRoot, isEventComposing } from './ime-search.js';
 import { createPopoverManager } from './popover-manager.js';
+import { createGlassSelector } from './glass-selector.js';
+import { buildCharacterSelectorItems, buildPersonaSelectorItems, buildPresetSelectorItems } from './selector-model.js';
 
 import {
   Host,
@@ -101,6 +103,7 @@ import { isRegexScriptInGroup } from './regex-group-model.js';
 import {
   renderAppearanceSubpage,
   renderBindSnapshotCharList,
+  renderBindSnapshotChatList,
   renderBindSnapshotSubpage,
   renderBindingsConfirmSubpage,
   renderBookPickerSubpage,
@@ -191,6 +194,8 @@ function initExtension() {
 
     // Worldbook tab
     activeBook: '',
+    wbManualSelectedBook: '',
+    wbLastCharId: '',
     wbEntrySearch: '',
     wbOnlyOn: false,
     expandedWbUids: new Set(),
@@ -276,12 +281,15 @@ function initExtension() {
     }),
   });
 
+  const glassSelector = createGlassSelector(shell, { signal: ac.signal });
+
   bindCardTabEvents(shell, state, {
     Host,
     applySnapshotLive,
     persistStore,
     refreshAll,
     syncNativePersonaBar,
+    glassSelector,
   }, ac.signal);
   const listSearchCtrl = bindListTabEvents(shell, state, {
     Host,
@@ -293,6 +301,7 @@ function initExtension() {
     persistStore,
     refreshAll,
     syncNativePersonaBar,
+    glassSelector,
     signal: ac.signal,
   });
 
@@ -413,11 +422,72 @@ function initExtension() {
   const liveSync = createLiveHostSync(eventSource, event_types, isCurrent =>
     refreshAll(true, { live: true, isCurrent }));
 
+  function resolveDefaultActiveWorldbook() {
+    return state.charWorldbooks?.primary
+      || state.chatWorldbook
+      || state.globalWorldbooks?.[0]
+      || state.charWorldbooks?.additional?.[0]
+      || state.currentPersona?.lorebook
+      || state.store.settings.pinnedWorldbooks.find(b => state.worldbooks.includes(b))
+      || state.worldbooks[0]
+      || '';
+  }
+
+  async function loadBindSnapshotChats(d) {
+    if (!d || d.type !== 'bindSnapshot') return;
+    if (!d.selectedCharAvatar) {
+      d.chats = [];
+      d.scanning = false;
+      renderBindSnapshotChatList(shell, state, d);
+      return;
+    }
+    const targetAvatar = d.selectedCharAvatar;
+    d.scanning = true;
+    d.expandedChatId = '';
+    renderBindSnapshotChatList(shell, state, d);
+    try {
+      const list = await Host.listCharacterChats(targetAvatar);
+      if (shell.getSubpage() === d && d.selectedCharAvatar === targetAvatar) {
+        d.chats = list;
+      }
+    } catch (err) {
+      shell.toast(`读取聊天档失败：${err?.message || err}`, 'error');
+      if (shell.getSubpage() === d && d.selectedCharAvatar === targetAvatar) {
+        d.chats = [];
+      }
+    }
+    if (shell.getSubpage() === d && d.selectedCharAvatar === targetAvatar) {
+      d.scanning = false;
+      renderSubpage();
+    }
+  }
+
+  function openBindSnapshotSubpage(snap) {
+    const d = {
+      type: 'bindSnapshot',
+      snapshot: snap,
+      charQuery: '',
+      charTag: '',
+      selectedCharAvatar: state.charInfo?.avatar || '',
+      chats: [],
+      chatPreviews: {},
+      expandedChatId: '',
+      scanning: false,
+    };
+    shell.openSubpage(d);
+    if (d.selectedCharAvatar) void loadBindSnapshotChats(d);
+  }
+
   async function refreshAll(forceBookReload = false, { live = false, isCurrent = () => state.open } = {}) {
     const revision = ++refreshRevision;
     const canRender = () => revision === refreshRevision && isCurrent();
     state.store = loadStore();
+    const prevCharId = state.wbLastCharId;
     state.charInfo = readCurrentCharInfo();
+    if (state.charInfo.id !== prevCharId) {
+      state.wbLastCharId = state.charInfo.id;
+      state.wbManualSelectedBook = '';
+    }
     state.chatId = readCurrentChatId();
     state.personas = Host.listPersonas();
     state.currentPersona = Host.getCurrentPersona();
@@ -443,15 +513,13 @@ function initExtension() {
         state.chatWorldbook,
         state.currentPersona?.lorebook,
       ].filter(Boolean)));
-      state.dashboardWorldbookNames = mounted.map(name => resolveWorldbookDisplayLabel(name, charNameMap, mode, org).primary || name);
+      state.dashboardWorldbookNames = mounted.map(name => resolveWorldbookDisplayLabel(name, charNameMap, 'role', org).primary || name);
     }
-    if (!state.activeBook || !state.worldbooks.includes(state.activeBook)) {
-      state.activeBook = state.charWorldbooks.primary
-        || state.chatWorldbook
-        || state.globalWorldbooks[0]
-        || state.store.settings.pinnedWorldbooks.find(b => state.worldbooks.includes(b))
-        || state.worldbooks[0]
-        || '';
+    if (!state.wbManualSelectedBook) {
+      state.activeBook = resolveDefaultActiveWorldbook();
+    } else if (!state.activeBook || !state.worldbooks.includes(state.activeBook)) {
+      state.wbManualSelectedBook = '';
+      state.activeBook = resolveDefaultActiveWorldbook();
     }
     state.presets = Host.listPresets();
     state.loadedPresetName = Host.getLoadedPresetName();
@@ -511,6 +579,7 @@ function initExtension() {
     if (!d) return;
     popoverManager.closeAll();
     shell.elSubpage.classList.remove('is-book-picker');
+    shell.elSubFoot.hidden = false;
     if (d.type === 'viewSnapshot') renderViewSnapshotSubpage(shell, state, d);
     else if (d.type === 'personaDiff') renderPersonaDiffSubpage(shell, state, d);
     else if (d.type === 'editPersona') renderPersonaEditorSubpage(shell, state, d);
@@ -546,6 +615,7 @@ function initExtension() {
 
   function closeDrawer() {
     state.open = false;
+    glassSelector.close();
     popoverManager.closeAll();
     snapSearchCtrl.cancelAll();
     listSearchCtrl?.cancelAll?.();
@@ -595,6 +665,7 @@ function initExtension() {
       subTab: 'overview',
       foldMap: {},
       wbDetails: {},
+      liveRegexNames: { global: new Map(), character: new Map(), preset: new Map() },
       query: '',
       switchChar: false,
       switchCharId: '',
@@ -606,6 +677,19 @@ function initExtension() {
         d.wbDetails[bk] = await ensureBookEntries(bk, false);
       }
     }
+    try {
+      const [gList, cList, pList] = await Promise.all([
+        Host.getRegexes('global'),
+        Host.getRegexes('character'),
+        Host.getRegexes('preset'),
+      ]);
+      const toMap = list => new Map((list || []).filter(r => r?.id).map(r => [r.id, String(r.script_name || r.scriptName || '').trim()]));
+      d.liveRegexNames = {
+        global: toMap(gList),
+        character: toMap(cList),
+        preset: toMap(pList),
+      };
+    } catch (_) {}
     if (shell.getSubpage() === d) renderSubpage();
   }
 
@@ -723,7 +807,10 @@ function initExtension() {
     state.tab = nextTab;
     shell.clearConfirm();
     renderTabs(shell, state);
-    if (nextTab === 'worldbook' && state.activeBook) await ensureBookEntries(state.activeBook, false);
+    if (nextTab === 'worldbook') {
+      if (!state.wbManualSelectedBook) state.activeBook = resolveDefaultActiveWorldbook();
+      if (state.activeBook) await ensureBookEntries(state.activeBook, false);
+    }
     if (nextTab === 'regex') state.regexList = await Host.getRegexes(state.regexScope);
     if (nextTab === 'preset') syncPresetViewData();
     renderActiveTab();
@@ -732,6 +819,7 @@ function initExtension() {
 
   bindVersionMigrationEvents(shell, state, {
     renderHome: () => renderSnapshotsTab(shell, state),
+    glassSelector,
     signal: ac.signal,
   });
 
@@ -767,10 +855,35 @@ function initExtension() {
       listSearchCtrl?.cancelAll?.();
       state.tab = dashboardTab.dataset.dashboardTab;
       if (state.tab === 'user') state.userView = 'main';
-      if (state.tab === 'worldbook' && state.activeBook) await ensureBookEntries(state.activeBook, false);
+      if (state.tab === 'worldbook') {
+        if (!state.wbManualSelectedBook) state.activeBook = resolveDefaultActiveWorldbook();
+        if (state.activeBook) await ensureBookEntries(state.activeBook, false);
+      }
       if (state.tab === 'regex') state.regexList = await Host.getRegexes(state.regexScope);
       if (state.tab === 'preset') syncPresetViewData();
       renderAll();
+      return;
+    }
+
+    if (t.closest('#snap-preset-picker-btn')) {
+      glassSelector.open({
+        title: '浏览预设',
+        items: buildPresetSelectorItems(state.presets, { loadedPresetName: state.loadedPresetName }),
+        selectedId: state.viewPresetName || state.loadedPresetName,
+        showAvatar: false,
+        alwaysSearch: state.presets.length > 6,
+        allowEmpty: false,
+        placeholder: '搜索预设名称…',
+        onSelect: item => {
+          if (!item) return;
+          state.viewPresetName = item.id === state.loadedPresetName ? '' : item.id;
+          state.expandedPresetIds.clear();
+          shell.clearConfirm('preset-switch');
+          syncPresetViewData();
+          renderPresetTab(shell, state);
+          renderFooter(shell, state);
+        },
+      });
       return;
     }
 
@@ -1042,16 +1155,7 @@ function initExtension() {
     const bindBtn = t.closest('[data-snap-bind]');
     if (bindBtn) {
       const snap = state.store.snapshots.find(s => s.id === bindBtn.dataset.snapBind);
-      if (snap) {
-        shell.openSubpage({
-          type: 'bindSnapshot',
-          snapshot: snap,
-          charQuery: '',
-          selectedCharAvatar: state.charInfo?.avatar || '',
-          chats: [],
-          scanning: false,
-        });
-      }
+      if (snap) openBindSnapshotSubpage(snap);
       return;
     }
     const delBtn = t.closest('[data-snap-del]');
@@ -1886,14 +1990,7 @@ function initExtension() {
         return;
       }
       if (t.closest('#snap-vs-bind-btn')) {
-        shell.openSubpage({
-          type: 'bindSnapshot',
-          snapshot: d.snapshot,
-          charQuery: '',
-          selectedCharAvatar: state.charInfo?.avatar || '',
-          chats: [],
-          scanning: false,
-        });
+        openBindSnapshotSubpage(d.snapshot);
         return;
       }
       const wbFold = t.closest('[data-vs-wb-fold]');
@@ -1964,26 +2061,85 @@ function initExtension() {
 
     // Remote binding subpage
     if (d.type === 'bindSnapshot') {
+      const tagBtn = t.closest('[data-bind-char-tag]');
+      if (tagBtn) {
+        d.charTag = tagBtn.dataset.bindCharTag || '';
+        shell.elSubBody.querySelectorAll('[data-bind-char-tag]').forEach(btn => {
+          btn.classList.toggle('active', (btn.dataset.bindCharTag || '') === d.charTag);
+        });
+        renderBindSnapshotCharList(shell, state, d);
+        return;
+      }
       const bindCharBtn = t.closest('[data-bind-char]');
       if (bindCharBtn) {
         const cid = bindCharBtn.dataset.bindChar;
         if (state.store.bindings.characters[cid] === d.snapshot.id) delete state.store.bindings.characters[cid];
         else state.store.bindings.characters[cid] = d.snapshot.id;
         persistStore(state.store);
-        renderSubpage();
+        renderBindSnapshotCharList(shell, state, d);
         renderSnapshotsTab(shell, state);
         return;
       }
+      if (t.closest('#snap-bind-chat-char-btn')) {
+        const chars = Host.listAllCharacters();
+        const items = buildCharacterSelectorItems(chars, state.store.charMeta, {
+          bindings: state.store.bindings,
+          snapshots: state.store.snapshots,
+          activeCharId: state.charInfo?.id || '',
+        });
+        const selectedChar = items.find(c => c.avatar === d.selectedCharAvatar);
+        glassSelector.open({
+          title: '选择角色查看聊天档',
+          items,
+          tags: state.store.charTags,
+          includeUngrouped: true,
+          selectedId: selectedChar?.id || '',
+          showAvatar: true,
+          alwaysSearch: true,
+          allowEmpty: false,
+          placeholder: '搜索角色名、版本、标签或世界书…',
+          onSelect: item => {
+            if (!item) return;
+            d.selectedCharAvatar = item.avatar || '';
+            d.chats = [];
+            d.chatPreviews = {};
+            d.expandedChatId = '';
+            renderSubpage();
+            void loadBindSnapshotChats(d);
+          },
+        });
+        return;
+      }
       if (t.closest('#snap-bind-scan-btn') && d.selectedCharAvatar) {
-        d.scanning = true;
-        renderSubpage();
-        try {
-          d.chats = await Host.listCharacterChats(d.selectedCharAvatar);
-        } catch (err) {
-          shell.toast(`扫描失败：${err?.message || err}`, 'error');
+        d.chatPreviews = {};
+        await loadBindSnapshotChats(d);
+        return;
+      }
+      const previewBtn = t.closest('[data-bind-chat-preview]');
+      if (previewBtn) {
+        const chatId = previewBtn.dataset.bindChatPreview;
+        if (d.expandedChatId === chatId) {
+          d.expandedChatId = '';
+          renderBindSnapshotChatList(shell, state, d);
+          return;
         }
-        d.scanning = false;
-        renderSubpage();
+        d.expandedChatId = chatId;
+        if (!d.chatPreviews) d.chatPreviews = {};
+        if (!d.chatPreviews[chatId]) {
+          const targetAvatar = d.selectedCharAvatar;
+          const charObj = Host.listAllCharacters().find(c => c.avatar === targetAvatar);
+          d.chatPreviews[chatId] = { loading: true };
+          renderBindSnapshotChatList(shell, state, d);
+          try {
+            const data = await Host.fetchChatPreview(targetAvatar, chatId, charObj?.name || '');
+            d.chatPreviews[chatId] = { loading: false, ...data };
+          } catch (err) {
+            d.chatPreviews[chatId] = { loading: false, error: `预览读取失败：${err?.message || err}` };
+          }
+        }
+        if (shell.getSubpage() === d && d.expandedChatId === chatId) {
+          renderBindSnapshotChatList(shell, state, d);
+        }
         return;
       }
       const bindChatBtn = t.closest('[data-bind-chat]');
@@ -1992,32 +2148,73 @@ function initExtension() {
         if (state.store.bindings.chats[chatId] === d.snapshot.id) delete state.store.bindings.chats[chatId];
         else state.store.bindings.chats[chatId] = d.snapshot.id;
         persistStore(state.store);
-        renderSubpage();
+        renderBindSnapshotChatList(shell, state, d);
         renderSnapshotsTab(shell, state);
         return;
       }
     }
 
     // Missing audit subpage
-    if (d.type === 'missingAudit' && t.closest('#snap-ma-apply-btn')) {
-      const altPreset = shell.shadow.getElementById('snap-ma-preset-sel')?.value || '';
-      const altPersona = shell.shadow.getElementById('snap-ma-persona-sel')?.value || '';
-      const patched = structuredClone(d.snapshot);
-      if (altPreset && patched.preset) patched.preset.name = altPreset;
-      if (altPersona && patched.persona) {
-        const pObj = state.personas.find(p => p.avatar_id === altPersona);
-        if (pObj) {
-          patched.persona.avatarId = pObj.avatar_id;
-          patched.persona.name = pObj.name;
-        }
+    if (d.type === 'missingAudit') {
+      if (t.closest('#snap-ma-preset-btn')) {
+        glassSelector.open({
+          title: '选择替代预设',
+          items: buildPresetSelectorItems(state.presets, { loadedPresetName: state.loadedPresetName }),
+          selectedId: d.altPreset || '',
+          showAvatar: false,
+          alwaysSearch: state.presets.length > 6,
+          allowEmpty: true,
+          emptyLabel: '跳过预设切换',
+          placeholder: '搜索预设名称…',
+          onSelect: item => {
+            d.altPreset = item?.id || '';
+            renderSubpage();
+          },
+        });
+        return;
       }
-      shell.closeSubpage();
-      await applySnapshotLive(patched, state.store, '已应用快照', {
-        interactive: true,
-        switchCharacterId: d.switchChar ? d.switchCharId : '',
-      });
-      await refreshAll(true);
-      return;
+      if (t.closest('#snap-ma-persona-btn')) {
+        glassSelector.open({
+          title: '选择替代 User',
+          items: buildPersonaSelectorItems(state.personas, state.store.personaMeta, {
+            activePersonaId: state.currentPersona?.avatar_id || '',
+            avatarCacheBust: state.avatarCacheBust,
+          }),
+          tags: state.store.personaTags,
+          includeUngrouped: true,
+          selectedId: d.altPersona || '',
+          showAvatar: true,
+          alwaysSearch: true,
+          allowEmpty: true,
+          emptyLabel: '跳过 User 切换',
+          placeholder: '搜索 User 名称或标签…',
+          onSelect: item => {
+            d.altPersona = item?.id || '';
+            renderSubpage();
+          },
+        });
+        return;
+      }
+      if (t.closest('#snap-ma-apply-btn')) {
+        const altPreset = d.altPreset || '';
+        const altPersona = d.altPersona || '';
+        const patched = structuredClone(d.snapshot);
+        if (altPreset && patched.preset) patched.preset.name = altPreset;
+        if (altPersona && patched.persona) {
+          const pObj = state.personas.find(p => p.avatar_id === altPersona);
+          if (pObj) {
+            patched.persona.avatarId = pObj.avatar_id;
+            patched.persona.name = pObj.name;
+          }
+        }
+        shell.closeSubpage();
+        await applySnapshotLive(patched, state.store, '已应用快照', {
+          interactive: true,
+          switchCharacterId: d.switchChar ? d.switchCharId : '',
+        });
+        await refreshAll(true);
+        return;
+      }
     }
 
     // Book picker subpage
@@ -2042,6 +2239,7 @@ function initExtension() {
       const pick = t.closest('[data-bp-pick]');
       if (pick) {
         state.activeBook = pick.dataset.bpPick;
+        state.wbManualSelectedBook = state.activeBook;
         recordRecentWorldbook(state.activeBook);
         state.expandedWbUids.clear();
         shell.closeSubpage();
@@ -2285,6 +2483,10 @@ function initExtension() {
       return;
     }
     if (ev.key === 'Escape' && state.open) {
+      if (glassSelector.isOpen()) {
+        glassSelector.close();
+        return;
+      }
       if (popoverManager.hasOpenPopover()) {
         popoverManager.closeAll();
         return;

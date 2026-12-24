@@ -370,6 +370,50 @@ export const DRAWER_BASE_STYLE = `:host {
   min-width: 0;
   flex: 1;
 }
+.snap-brand-home {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.snap-brand-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--snap-accent);
+  flex-shrink: 0;
+}
+.snap-brand-icon svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+.snap-brand-name {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--snap-ink);
+  line-height: 1.25;
+}
+.snap-brand-sep {
+  font-size: 13px;
+  color: var(--snap-muted);
+  opacity: 0.5;
+  flex-shrink: 0;
+}
+.snap-brand-en {
+  font-size: 12px;
+  font-weight: 450;
+  letter-spacing: 0.06em;
+  color: var(--snap-muted);
+  opacity: 0.85;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .snap-title {
   font-size: 14.5px;
   font-weight: 700;

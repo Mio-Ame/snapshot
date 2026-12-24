@@ -125,6 +125,7 @@ test('home header removes duplicate subtitle, worldbook cleans duplicate footer 
   assert.doesNotMatch(footerFn, /范围:/);
 
   const wbFn = tabsSrc.match(/export function renderWorldbookTab[\s\S]*?\n\}/)?.[0] || '';
+  assert.match(wbFn, /角色绑定/);
   assert.match(wbFn, /id="snap-wb-global-btn"[^>]*>\$\{isGlobal \? '已挂载' : '未挂载'\}/);
   assert.match(wbFn, /id="snap-wb-onlyon-btn"[^>]*>\$\{state\.wbOnlyOn \? `已开 \$\{onCount\}` : '只看已开'\}/);
   const wbToolbar = wbFn.match(/shell\.elToolbar\.innerHTML = `[\s\S]*?`;/)?.[0] || '';

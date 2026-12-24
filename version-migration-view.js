@@ -1,6 +1,8 @@
 import { Host, persistStore } from './api.js';
 import { escapeHtml } from './core.js';
 import { ICONS } from './drawer.js';
+import { renderGlassSelectTrigger } from './glass-selector.js';
+import { buildCharacterSelectorItems, buildPresetSelectorItems } from './selector-model.js';
 import {
   applyMigration,
   characterVersionLabels,
@@ -18,12 +20,6 @@ function resetSelection(state, page, mode, source = '') {
   page.target = '';
   page.excluded = new Set();
   page.result = '';
-}
-
-function selectOptions(items, selected, placeholder) {
-  return `<option value="">${placeholder}</option>` + Array.from(items, ([value, label]) =>
-    `<option value="${escapeHtml(value)}" ${selected === value ? 'selected' : ''}>${escapeHtml(label)}</option>`,
-  ).join('');
 }
 
 function preview(state, page) {
@@ -49,9 +45,50 @@ function preview(state, page) {
   };
 }
 
+function buildVersionItems(state, page, { includeSources = false, excludeId = '' } = {}) {
+  if (page.mode === 'character') {
+    const sources = includeSources ? migrationSources(state.store, 'character', state.characters) : null;
+    const allItems = buildCharacterSelectorItems(state.characters, state.store.charMeta, {
+      bindings: state.store.bindings,
+      snapshots: state.store.snapshots,
+      activeCharId: state.charInfo?.id || '',
+      extraSources: sources,
+    });
+    if (includeSources && sources) {
+      return allItems.filter(it => sources.has(it.id));
+    }
+    return allItems.filter(it => it.id !== excludeId);
+  }
+  const sources = includeSources ? migrationSources(state.store, 'preset', state.characters) : null;
+  const allItems = buildPresetSelectorItems(state.presets, {
+    loadedPresetName: state.loadedPresetName,
+    extraSources: sources,
+  });
+  if (includeSources && sources) {
+    return allItems.filter(it => sources.has(it.id));
+  }
+  return allItems.filter(it => it.id !== excludeId);
+}
+
+function describeTriggerItem(items, selectedId, placeholder) {
+  const found = items.find(it => it.id === selectedId);
+  if (!found) return { valueLabel: '', subtitle: '', avatarUrl: '', initial: '', badge: '', placeholder };
+  return {
+    valueLabel: found.name,
+    subtitle: found.subtitle || found.disambig || '',
+    avatarUrl: found.avatarUrl || '',
+    initial: found.initial || '',
+    badge: found.deleted ? '已失效' : (found.versionLabel || ''),
+    placeholder,
+  };
+}
+
 export function renderVersionMigration(shell, state, page) {
   const view = preview(state, page);
-  const sources = migrationSources(state.store, page.mode, state.characters);
+  const sourceItems = buildVersionItems(state, page, { includeSources: true });
+  const targetItems = buildVersionItems(state, page, { includeSources: false, excludeId: page.source });
+  const srcTrigger = describeTriggerItem(sourceItems, page.source, '选择旧版本');
+  const dstTrigger = describeTriggerItem(targetItems, view.target, '选择新版本');
   const targetDefault = page.mode === 'character' && view.target
     ? state.store.bindings.characters[view.target]
     : '';
@@ -70,14 +107,16 @@ export function renderVersionMigration(shell, state, page) {
     ${result}
     <section class="snap-card snap-migration-step">
       <h3>1. 选择版本</h3>
-      <div class="snap-migration-versions">
-        <label class="snap-field"><span>旧版本</span><select class="snap-select" id="snap-vm-source">
-          ${selectOptions(sources, page.source, '选择旧版本')}
-        </select></label>
-        <span aria-hidden="true">→</span>
-        <label class="snap-field"><span>新版本</span><select class="snap-select" id="snap-vm-target">
-          ${selectOptions(view.targets, view.target, '选择新版本')}
-        </select></label>
+      <div class="snap-migration-versions-stack">
+        <div class="snap-field">
+          <span>旧版本</span>
+          ${renderGlassSelectTrigger({ id: 'snap-vm-source-btn', ...srcTrigger })}
+        </div>
+        <div class="snap-migration-arrow" aria-hidden="true">↓</div>
+        <div class="snap-field">
+          <span>新版本</span>
+          ${renderGlassSelectTrigger({ id: 'snap-vm-target-btn', ...dstTrigger })}
+        </div>
       </div>
     </section>
     <section class="snap-card snap-migration-step">
@@ -107,7 +146,7 @@ export function renderVersionMigration(shell, state, page) {
     <button type="button" class="snap-btn primary" id="snap-vm-apply" ${view.ready ? '' : 'disabled'}>更新这 ${view.selected.length} 份快照</button>`;
 }
 
-export function bindVersionMigrationEvents(shell, state, { renderHome, signal }) {
+export function bindVersionMigrationEvents(shell, state, { renderHome, glassSelector, signal }) {
   function refreshVersions() {
     state.presets = Host.listPresets();
     state.characters = Host.listAllCharacters();
@@ -129,35 +168,74 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, signal })
     const page = shell.getSubpage();
     if (page?.type !== 'versionMigration') return;
     const input = event.target;
-    if (input.id === 'snap-vm-source') {
-      resetSelection(state, page, page.mode, input.value);
-      if (!input.value) page.source = '';
-    } else if (input.id === 'snap-vm-target') {
-      page.target = input.value;
-      page.result = '';
-    } else if (input.hasAttribute('data-vm-snapshot')) {
+    if (input.hasAttribute('data-vm-snapshot')) {
       if (input.checked) page.excluded.delete(input.dataset.vmSnapshot);
       else page.excluded.add(input.dataset.vmSnapshot);
     } else return;
     renderVersionMigration(shell, state, page);
-    if (input.id) shell.shadow.getElementById(input.id)?.focus({ preventScroll: true });
-    else Array.from(shell.elSubBody.querySelectorAll('[data-vm-snapshot]'))
+    Array.from(shell.elSubBody.querySelectorAll('[data-vm-snapshot]'))
       .find(control => control.dataset.vmSnapshot === input.dataset.vmSnapshot)?.focus({ preventScroll: true });
   }, { signal });
+
   shell.elSubpage.addEventListener('click', event => {
     const page = shell.getSubpage();
     if (page?.type !== 'versionMigration') return;
-    const tab = event.target.closest('[data-vm-mode]');
+    const target = event.target;
+
+    if (target.closest('#snap-vm-source-btn') && glassSelector) {
+      refreshVersions();
+      const isChar = page.mode === 'character';
+      glassSelector.open({
+        title: isChar ? '选择旧版本角色卡' : '选择旧版本预设',
+        items: buildVersionItems(state, page, { includeSources: true }),
+        tags: isChar ? state.store.charTags : [],
+        includeUngrouped: isChar,
+        selectedId: page.source,
+        showAvatar: isChar,
+        alwaysSearch: true,
+        allowEmpty: false,
+        placeholder: isChar ? '搜索角色名、版本、标签或世界书…' : '搜索预设名称…',
+        onSelect: item => {
+          resetSelection(state, page, page.mode, item?.id || '');
+          renderVersionMigration(shell, state, page);
+        },
+      });
+      return;
+    }
+
+    if (target.closest('#snap-vm-target-btn') && glassSelector) {
+      refreshVersions();
+      const isChar = page.mode === 'character';
+      glassSelector.open({
+        title: isChar ? '选择新版本角色卡' : '选择新版本预设',
+        items: buildVersionItems(state, page, { includeSources: false, excludeId: page.source }),
+        tags: isChar ? state.store.charTags : [],
+        includeUngrouped: isChar,
+        selectedId: page.target,
+        showAvatar: isChar,
+        alwaysSearch: true,
+        allowEmpty: false,
+        placeholder: isChar ? '搜索角色名、版本、标签或世界书…' : '搜索预设名称…',
+        onSelect: item => {
+          page.target = item?.id || '';
+          page.result = '';
+          renderVersionMigration(shell, state, page);
+        },
+      });
+      return;
+    }
+
+    const tab = target.closest('[data-vm-mode]');
     if (tab) {
       if (tab.dataset.vmMode === page.mode) return;
       resetSelection(state, page, tab.dataset.vmMode);
-    } else if (event.target.closest('#snap-vm-undo') && state.store.migrationBackup) {
+    } else if (target.closest('#snap-vm-undo') && state.store.migrationBackup) {
       const { restored, skipped } = undoMigration(state.store);
       persistStore(state.store);
       resetSelection(state, page, page.mode, page.source);
       page.result = `已撤销 ${restored} 份快照的迁移${skipped ? `，跳过 ${skipped} 项已变更或删除的引用` : ''}`;
       renderHome();
-    } else if (event.target.closest('#snap-vm-apply')) {
+    } else if (target.closest('#snap-vm-apply')) {
       refreshVersions();
       const view = preview(state, page);
       if (view.ready) {

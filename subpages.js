@@ -10,6 +10,7 @@ import {
   groupWorldbooksByOrganizer,
   inspectSnapshotHealth,
   normalizeText,
+  resolveSnapshotRegexDisplay,
   resolveSnapshotTargetCharId,
   splitSnapshotRoute,
   suggestSnapshotNames,
@@ -31,6 +32,8 @@ import { renderWorldbookPickerSubpage as renderPickerPage } from './worldbook-pi
 import { getWorldbookDisplayMode } from './worldbook-display.js';
 import { buildSaveSnapshotWorldbookGroups } from './worldbook-groups.js';
 import { normalizeLauncherMode } from './floating-panel.js';
+import { renderGlassSelectTrigger } from './glass-selector.js';
+import { buildCharacterSelectorItems, filterSelectorItems } from './selector-model.js';
 
 function subHeadHtml(title, rightHtml = '') {
   return `
@@ -284,15 +287,26 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         const map = snap.regex[sc] || {};
         const ids = Object.keys(map);
         const onCnt = ids.filter(k => map[k]).length;
+        const liveMap = d.liveRegexNames?.[sc] || null;
+        const cachedNames = snap.regex?.names?.[sc] || null;
         return `
           <div class="snap-card">
             <div class="snap-section-title"><span>${label}正则</span><span class="snap-badge">${onCnt}/${ids.length}</span></div>
-            ${ids.length ? ids.map(id => `
-              <div class="snap-entry-row ${map[id] ? 'is-on' : ''}">
-                <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(id)}</div></div>
-                <button type="button" class="snap-switch" role="switch" aria-checked="${!!map[id]}" data-vs-rg-toggle="${sc}::${escapeHtml(id)}"></button>
-              </div>
-            `).join('') : '<div class="snap-note">无记录</div>'}
+            ${ids.length ? ids.map(id => {
+              const info = resolveSnapshotRegexDisplay(id, liveMap, cachedNames);
+              const tip = info.deleted ? `原 ID: ${id}` : info.name;
+              return `
+                <div class="snap-entry-row ${map[id] ? 'is-on' : ''}">
+                  <div class="snap-entry-text">
+                    <div class="snap-entry-name snap-rg-resolved-name" title="${escapeHtml(tip)}">
+                      <span>${escapeHtml(info.name)}</span>
+                      ${info.deleted ? '<span class="snap-badge warn">已删除</span>' : ''}
+                    </div>
+                  </div>
+                  <button type="button" class="snap-switch" role="switch" aria-checked="${!!map[id]}" data-vs-rg-toggle="${sc}::${escapeHtml(id)}"></button>
+                </div>
+              `;
+            }).join('') : '<div class="snap-note">无记录</div>'}
           </div>
         `;
       }).join('');
@@ -561,21 +575,104 @@ export function renderEditSnapshotMetaSubpage(shell, d) {
 // 4. Remote Binding (bindSnapshot)
 // =========================
 
+function getBindCharItems(state) {
+  const chars = Host.listAllCharacters();
+  return buildCharacterSelectorItems(chars, state.store.charMeta, {
+    bindings: state.store.bindings,
+    snapshots: state.store.snapshots,
+    activeCharId: state.charInfo?.id || '',
+  });
+}
+
 function buildBindSnapshotCharListHtml(state, d) {
   const snap = d.snapshot;
-  const chars = Host.listAllCharacters();
-  const q = normalizeText(d.charQuery || '');
-  const filteredChars = chars.filter(c => !q || normalizeText(c.name).includes(q));
-  return filteredChars.length ? filteredChars.map(c => {
-    const boundId = state.store.bindings.characters[c.id];
-    const isMine = boundId === snap.id;
+  const allItems = getBindCharItems(state);
+  const filtered = filterSelectorItems(allItems, {
+    query: d.charQuery || '',
+    tag: d.charTag || '',
+  });
+  return filtered.length ? filtered.map(c => {
+    const isMine = state.store.bindings.characters[c.id] === snap.id;
+    const badges = (c.badges || []).map(b => `<span class="snap-badge ${b.tone || ''}">${escapeHtml(b.label)}</span>`).join('');
+    const tagBadges = (c.tags || []).slice(0, 2).map(tg => `<span class="snap-badge">${escapeHtml(tg)}</span>`).join('');
     return `
-      <div class="snap-entry-row is-on">
-        <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(c.name)}</div></div>
+      <div class="snap-bind-char-row ${isMine ? 'is-bound' : ''}">
+        <span class="snap-selector-avatar" aria-hidden="true">
+          ${escapeHtml(c.initial)}
+          ${c.avatarUrl ? `<img class="snap-thumb-img" src="${escapeHtml(c.avatarUrl)}" alt="" loading="lazy" decoding="async" />` : ''}
+        </span>
+        <div class="snap-bind-char-copy">
+          <div class="snap-bind-char-title">
+            <strong title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</strong>
+            ${badges}
+          </div>
+          ${c.subtitle ? `<small title="${escapeHtml(c.subtitle)}">${escapeHtml(c.subtitle)}</small>` : ''}
+          ${tagBadges ? `<span class="snap-selector-tags">${tagBadges}</span>` : ''}
+        </div>
         <button type="button" class="snap-btn compact ${isMine ? 'soft' : ''}" data-bind-char="${escapeHtml(c.id)}">${isMine ? '已绑定' : '绑定'}</button>
       </div>
     `;
-  }).join('') : '<div class="snap-note">未找到角色</div>';
+  }).join('') : '<div class="snap-note" style="padding:8px 4px;">未找到匹配的角色</div>';
+}
+
+function buildBindSnapshotChatListHtml(state, d) {
+  const snap = d.snapshot;
+  if (d.scanning) return '<div class="snap-note" style="padding:10px 4px;">正在加载聊天档…</div>';
+  if (!d.selectedCharAvatar) return '<div class="snap-note" style="padding:10px 4px;">先在上方选择角色</div>';
+  const chats = Array.isArray(d.chats) ? d.chats : [];
+  if (!chats.length) return '<div class="snap-note" style="padding:10px 4px;">该角色暂无聊天档</div>';
+  const expandedId = d.expandedChatId || '';
+  const previews = d.chatPreviews || {};
+
+  return chats.map(ch => {
+    const cidEsc = escapeHtml(ch.chatId);
+    const isMine = state.store.bindings.chats[ch.chatId] === snap.id;
+    const isOpen = expandedId === ch.chatId;
+    const pv = previews[ch.chatId];
+    const metaRight = [ch.count ? `${ch.count} 条` : '', ch.lastMes ? ch.lastMes : ''].filter(Boolean).join(' · ');
+
+    let previewBody = '';
+    if (isOpen) {
+      if (!pv || pv.loading) {
+        previewBody = '<div class="snap-chat-preview-box"><div class="snap-note">正在读取对话预览…</div></div>';
+      } else if (pv.error) {
+        previewBody = `<div class="snap-chat-preview-box"><div class="snap-note">${escapeHtml(pv.error)}</div></div>`;
+      } else {
+        const openingHtml = pv.opening ? `
+          <div class="snap-chat-msg ${pv.opening.isUser ? 'is-user' : 'is-char'}">
+            <span class="snap-chat-speaker">开场白 · ${escapeHtml(pv.opening.speaker)}</span>
+            <p>${escapeHtml(pv.opening.text)}</p>
+          </div>
+        ` : '';
+        const recentHtml = (pv.recent || []).map(msg => `
+          <div class="snap-chat-msg ${msg.isUser ? 'is-user' : 'is-char'}">
+            <span class="snap-chat-speaker">${escapeHtml(msg.speaker)}</span>
+            <p>${escapeHtml(msg.text)}</p>
+          </div>
+        `).join('');
+        previewBody = `<div class="snap-chat-preview-box">${openingHtml}${recentHtml || (!openingHtml ? '<div class="snap-note">暂无可预览的文本消息</div>' : '')}</div>`;
+      }
+    }
+
+    return `
+      <div class="snap-chat-card ${isOpen ? 'is-expanded' : ''} ${isMine ? 'is-bound' : ''}">
+        <div class="snap-chat-card-head">
+          <button type="button" class="snap-chat-toggle" data-bind-chat-preview="${cidEsc}" aria-expanded="${isOpen}">
+            <span class="snap-entry-chev" aria-hidden="true">${ICONS.chevron}</span>
+            <span class="snap-chat-copy">
+              <span class="snap-chat-title-row">
+                <strong title="${cidEsc}">${cidEsc}</strong>
+                ${metaRight ? `<span class="snap-chat-meta">${escapeHtml(metaRight)}</span>` : ''}
+              </span>
+              <span class="snap-chat-snippet">${escapeHtml(ch.preview || '暂无可显示的纯文本摘要')}</span>
+            </span>
+          </button>
+          <button type="button" class="snap-btn compact ${isMine ? 'soft' : ''}" data-bind-chat="${cidEsc}">${isMine ? '已绑定' : '绑定'}</button>
+        </div>
+        ${previewBody}
+      </div>
+    `;
+  }).join('');
 }
 
 export function renderBindSnapshotCharList(shell, state, d) {
@@ -584,48 +681,59 @@ export function renderBindSnapshotCharList(shell, state, d) {
   listEl.innerHTML = buildBindSnapshotCharListHtml(state, d);
 }
 
+export function renderBindSnapshotChatList(shell, state, d) {
+  const listEl = shell.shadow?.getElementById?.('snap-bind-chat-list');
+  if (!listEl) return;
+  listEl.innerHTML = buildBindSnapshotChatListHtml(state, d);
+}
+
 export function renderBindSnapshotSubpage(shell, state, d) {
   const snap = d.snapshot;
   shell.elSubHead.innerHTML = subHeadHtml(`绑定 · ${snap.name}`);
-  const chars = Host.listAllCharacters();
-  const q = normalizeText(d.charQuery || '');
-  const filteredChars = chars.filter(c => !q || normalizeText(c.name).includes(q));
-  const chats = Array.isArray(d.chats) ? d.chats : [];
+  const allCharItems = getBindCharItems(state);
+  const selectedChar = allCharItems.find(c => c.avatar === d.selectedCharAvatar) || null;
+  const charTags = Array.isArray(state.store.charTags) ? state.store.charTags : [];
+  const activeTag = d.charTag || '';
 
   shell.elSubBody.innerHTML = `
     <div class="snap-card">
       <div class="snap-section-title">绑定到角色</div>
       <div class="snap-input-wrap">
         ${ICONS.search}
-        <input type="text" id="snap-bind-char-search" spellcheck="false" placeholder="搜索角色…" value="${escapeHtml(d.charQuery || '')}" />
+        <input type="text" id="snap-bind-char-search" spellcheck="false" placeholder="搜索角色、版本、标签或世界书…" value="${escapeHtml(d.charQuery || '')}" />
       </div>
-      <div class="snap-scroll-list" id="snap-bind-char-list" style="max-height:170px;">
+      ${charTags.length ? `
+        <div class="snap-chip-strip snap-bp-filters">
+          <button type="button" class="snap-chip ${activeTag === '' ? 'active' : ''}" data-bind-char-tag="">全部</button>
+          <button type="button" class="snap-chip ${activeTag === '__ungrouped__' ? 'active' : ''}" data-bind-char-tag="__ungrouped__">未分组</button>
+          ${charTags.map(tg => `<button type="button" class="snap-chip ${activeTag === tg ? 'active' : ''}" data-bind-char-tag="${escapeHtml(tg)}">${escapeHtml(tg)}</button>`).join('')}
+        </div>
+      ` : ''}
+      <div class="snap-scroll-list snap-bind-char-list" id="snap-bind-char-list" style="max-height:220px;">
         ${buildBindSnapshotCharListHtml(state, d)}
       </div>
     </div>
 
     <div class="snap-card">
-      <div class="snap-section-title">免进聊天绑定聊天档</div>
-      <div class="snap-row">
-        <select class="snap-select" id="snap-bind-chat-char" style="flex:1;">
-          <option value="">选择角色扫描聊天档…</option>
-          ${chars.map(c => `<option value="${escapeHtml(c.avatar)}" ${d.selectedCharAvatar === c.avatar ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
-        </select>
-        <button type="button" class="snap-btn compact" id="snap-bind-scan-btn" ${d.selectedCharAvatar ? '' : 'disabled'}>${d.scanning ? '扫描中…' : '扫描'}</button>
+      <div class="snap-section-title">
+        <span>绑定到聊天档</span>
+        ${selectedChar ? `<span class="snap-badge">${(d.chats || []).length} 个</span>` : ''}
       </div>
-      <div class="snap-scroll-list" style="max-height:200px;">
-        ${chats.length ? chats.map(ch => {
-          const isMine = state.store.bindings.chats[ch.chatId] === snap.id;
-          return `
-            <div class="snap-entry-row is-on">
-              <div class="snap-entry-text">
-                <div class="snap-entry-name">${escapeHtml(ch.chatId)}</div>
-                <div class="snap-entry-preview">${escapeHtml(ch.preview || `${ch.count} 条消息`)}</div>
-              </div>
-              <button type="button" class="snap-btn compact ${isMine ? 'soft' : ''}" data-bind-chat="${escapeHtml(ch.chatId)}">${isMine ? '已绑定' : '绑定'}</button>
-            </div>
-          `;
-        }).join('') : `<div class="snap-note">${d.selectedCharAvatar ? '点击「扫描」读取该角色聊天记录' : '先在上方选择角色'}</div>`}
+      <div class="snap-row-nowrap">
+        ${renderGlassSelectTrigger({
+          id: 'snap-bind-chat-char-btn',
+          valueLabel: selectedChar?.name || '',
+          subtitle: selectedChar?.subtitle || selectedChar?.disambig || '',
+          avatarUrl: selectedChar?.avatarUrl || '',
+          initial: selectedChar?.initial || '',
+          badge: selectedChar?.versionLabel || '',
+          placeholder: '选择角色查看聊天档…',
+          className: 'is-flex-picker',
+        })}
+        <button type="button" class="snap-icon-btn" id="snap-bind-scan-btn" title="刷新聊天档列表" aria-label="刷新聊天档列表" ${d.selectedCharAvatar ? '' : 'disabled'}>${ICONS.refresh}</button>
+      </div>
+      <div class="snap-scroll-list snap-bind-chat-list" id="snap-bind-chat-list" style="max-height:300px;">
+        ${buildBindSnapshotChatListHtml(state, d)}
       </div>
     </div>
   `;
@@ -652,22 +760,23 @@ export function renderMissingAuditSubpage(shell, state, d) {
     : null;
   const switchCharHtml = renderSnapshotCharSwitchOption(targetChar, 'snap-ma-switch-char', d.switchChar);
 
+  const altPersonaObj = d.altPersona ? state.personas.find(p => p.avatar_id === d.altPersona) : null;
   shell.elSubBody.innerHTML = (issues.length ? issues.map(it => `
     <div class="snap-card">
       <div class="snap-card-title">${ICONS.warn} ${escapeHtml(it.title)}</div>
       <div class="snap-note">${escapeHtml(it.detail)}</div>
-      ${it.type === 'preset' ? `
-        <select class="snap-select" id="snap-ma-preset-sel">
-          <option value="">跳过或选择替代预设…</option>
-          ${state.presets.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('')}
-        </select>
-      ` : ''}
-      ${it.type === 'persona' ? `
-        <select class="snap-select" id="snap-ma-persona-sel">
-          <option value="">跳过或选择替代 User…</option>
-          ${state.personas.map(p => `<option value="${escapeHtml(p.avatar_id)}">${escapeHtml(p.name)}</option>`).join('')}
-        </select>
-      ` : ''}
+      ${it.type === 'preset' ? renderGlassSelectTrigger({
+        id: 'snap-ma-preset-btn',
+        valueLabel: d.altPreset || '',
+        placeholder: '跳过或选择替代预设…',
+      }) : ''}
+      ${it.type === 'persona' ? renderGlassSelectTrigger({
+        id: 'snap-ma-persona-btn',
+        valueLabel: altPersonaObj?.name || '',
+        avatarUrl: altPersonaObj ? `/User Avatars/${encodeURIComponent(altPersonaObj.avatar_id)}` : '',
+        initial: altPersonaObj?.name?.slice(0, 1) || '',
+        placeholder: '跳过或选择替代 User…',
+      }) : ''}
     </div>
   `).join('') : '<div class="snap-strip is-ok"><span>所有引用均完好，可直接应用。</span></div>') + switchCharHtml;
 

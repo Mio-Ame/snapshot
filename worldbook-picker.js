@@ -1,10 +1,9 @@
 import { escapeHtml, groupWorldbooksByOrganizer } from './core.js';
 import { buildCombinedCharNameMap, buildLiveCharBookMap, getOrganizerSettings } from './api.js';
 import { ICONS } from './drawer.js';
-import { getWorldbookDisplayMode, resolveWorldbookDisplayLabel, setWorldbookDisplayMode } from './worldbook-display.js';
+import { resolveWorldbookDisplayLabel } from './worldbook-display.js';
 
 const RECENTS_KEY = 'snapshot.worldbook-picker.recents.v1';
-const MODE_HANDLERS = new WeakSet();
 
 export function getRecentWorldbooks() {
   try {
@@ -26,11 +25,11 @@ function subHeadHtml(title) {
 }
 
 export function renderWorldbookPickerList(shell, state, d) {
-  const { filters, allItems, shownSections, displayMode, org, charNameMap, favoriteSet, localPinned, organizerPinned } = computePickerModel(state, d);
+  const { filters, allItems, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned } = computePickerModel(state, d);
   const countEl = shell.elSubBody.querySelector?.('.snap-bp-count');
   const listEl = shell.elSubBody.querySelector?.('.snap-bp-list');
   if (countEl) countEl.textContent = `${allItems.length} 本世界书`;
-  if (listEl) listEl.innerHTML = buildPickerListHtml(state, shownSections, displayMode, org, charNameMap, favoriteSet, localPinned, organizerPinned);
+  if (listEl) listEl.innerHTML = buildPickerListHtml(state, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned);
   return { filters, allItems };
 }
 
@@ -40,7 +39,6 @@ function computePickerModel(state, d) {
   const localPinned = new Set(state.store.settings.pinnedWorldbooks || []);
   const organizerPinned = new Set(Array.isArray(org?.pinnedBooks) ? org.pinnedBooks : []);
   const recent = getRecentWorldbooks();
-  const displayMode = getWorldbookDisplayMode();
   const charNameMap = buildCombinedCharNameMap(org);
   const grouped = groupWorldbooksByOrganizer(state.worldbooks, org, {
     pinned,
@@ -93,10 +91,10 @@ function computePickerModel(state, d) {
   } else if (activeFilter) {
     shownSections = displaySections.filter(section => section.id === activeFilter);
   }
-  return { org, displayMode, charNameMap, favoriteSet, localPinned, organizerPinned, filters, activeFilter, allItems, shownSections };
+  return { org, charNameMap, favoriteSet, localPinned, organizerPinned, filters, activeFilter, allItems, shownSections };
 }
 
-function buildPickerListHtml(state, shownSections, displayMode, org, charNameMap, favoriteSet, localPinned, organizerPinned) {
+function buildPickerListHtml(state, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned) {
   return shownSections.map(section => {
     const items = section.items || [];
     if (!items.length) return '';
@@ -107,7 +105,8 @@ function buildPickerListHtml(state, shownSections, displayMode, org, charNameMap
       const isOrganizerFavorite = organizerPinned.has(item.name);
       const favoriteAction = isOrganizerFavorite ? '' : `data-bp-favorite="${escapeHtml(item.name)}"`;
       const favoriteTitle = isOrganizerFavorite ? '已收藏 · 由分组数据维护' : (isLocalFavorite ? '取消收藏' : '收藏常用世界书');
-      const display = resolveWorldbookDisplayLabel(item.name, charNameMap, displayMode, org);
+      // Unified 2-line display: role name primary + original worldbook name subtitle (unbound shows original name).
+      const display = resolveWorldbookDisplayLabel(item.name, charNameMap, 'role', org);
       return `<div class="snap-bp-item ${isCur ? 'is-current' : ''}"><button type="button" class="snap-bp-pick" data-bp-pick="${escapeHtml(item.name)}"><span class="snap-bp-name"><span class="snap-bp-primary">${escapeHtml(display.primary || item.name)}</span>${display.subtitle ? `<small>${escapeHtml(display.subtitle)}</small>` : ''}</span>${isCur ? '<span class="snap-badge ok">当前</span>' : ''}</button><button type="button" class="snap-bp-favorite ${isFavorite ? 'is-favorite' : ''}" ${favoriteAction} ${isOrganizerFavorite ? 'disabled' : ''} title="${favoriteTitle}" aria-label="${favoriteTitle}">${isFavorite ? ICONS.starFill : ICONS.star}</button></div>`;
     }).join('')}</div></section>`;
   }).join('') || '<div class="snap-empty">没有匹配的世界书</div>';
@@ -115,29 +114,19 @@ function buildPickerListHtml(state, shownSections, displayMode, org, charNameMap
 
 export function renderWorldbookPickerSubpage(shell, state, d) {
   shell.elSubpage.classList.add('is-book-picker');
-  if (!MODE_HANDLERS.has(shell.elSubpage)) {
-    MODE_HANDLERS.add(shell.elSubpage);
-    shell.elSubpage.addEventListener('click', event => {
-      const button = event.target?.closest?.('[data-bp-mode]');
-      if (!button) return;
-      setWorldbookDisplayMode(button.dataset.bpMode);
-      const current = shell.getSubpage?.();
-      if (current?.type === 'bookPicker') renderWorldbookPickerSubpage(shell, state, current);
-    });
-  }
   shell.elSubHead.innerHTML = subHeadHtml('选择世界书');
-  const { org, displayMode, charNameMap, favoriteSet, localPinned, organizerPinned, filters, activeFilter, allItems, shownSections } = computePickerModel(state, d);
+  const { org, charNameMap, favoriteSet, localPinned, organizerPinned, filters, activeFilter, allItems, shownSections } = computePickerModel(state, d);
 
   shell.elSubBody.innerHTML = `
     <div class="snap-bp-fixed">
       <div class="snap-input-wrap">${ICONS.search}<input type="text" id="snap-bp-search" spellcheck="false" placeholder="搜索世界书或角色名…" value="${escapeHtml(d.query || '')}" /></div>
-      <div class="snap-bp-mode"><span>名称</span><button type="button" data-bp-mode="role" class="${displayMode === 'role' ? 'active' : ''}" aria-pressed="${displayMode === 'role'}">按角色名显示</button><button type="button" data-bp-mode="original" class="${displayMode === 'original' ? 'active' : ''}" aria-pressed="${displayMode === 'original'}">按世界书原名显示</button></div>
       <div class="snap-chip-strip snap-bp-filters">${filters.map(filter => `<button type="button" class="snap-chip ${activeFilter === filter.id ? 'active' : ''}" data-bp-grp="${escapeHtml(filter.id)}">${escapeHtml(filter.name)}</button>`).join('')}</div>
       <div class="snap-bp-count">${allItems.length} 本世界书</div>
     </div>
     <div class="snap-bp-list">
-      ${buildPickerListHtml(state, shownSections, displayMode, org, charNameMap, favoriteSet, localPinned, organizerPinned)}
+      ${buildPickerListHtml(state, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned)}
     </div>
   `;
-  shell.elSubFoot.innerHTML = '<button type="button" class="snap-btn" id="snap-sub-cancel-btn">关闭</button>';
+  shell.elSubFoot.innerHTML = '';
+  shell.elSubFoot.hidden = true;
 }

@@ -308,6 +308,15 @@ export function sanitizeStore(raw) {
                 global: sanitizeBoolMap(rgRaw.global),
                 character: sanitizeBoolMap(rgRaw.character),
                 preset: sanitizeBoolMap(rgRaw.preset),
+                ...(rgRaw.names && typeof rgRaw.names === 'object' && !Array.isArray(rgRaw.names)
+                  ? {
+                      names: {
+                        global: sanitizeStringMap(rgRaw.names.global, 100),
+                        character: sanitizeStringMap(rgRaw.names.character, 100),
+                        preset: sanitizeStringMap(rgRaw.names.preset, 100),
+                      },
+                    }
+                  : {}),
               }
             : null,
           api: apiRaw
@@ -2249,4 +2258,23 @@ export function updatePersonaConnections(existingConnections, charAvatar, should
     filtered.push({ type: 'character', id: target });
   }
   return filtered;
+}
+
+export function resolveSnapshotRegexDisplay(id, liveMap = null, cachedNames = null) {
+  const key = String(id || '');
+  let liveName = '';
+  if (liveMap instanceof Map) {
+    liveName = String(liveMap.get(key) || '').trim();
+  } else if (liveMap && typeof liveMap === 'object' && Object.prototype.hasOwnProperty.call(liveMap, key)) {
+    liveName = String(liveMap[key] || '').trim();
+  }
+  if (liveName) return { name: liveName, deleted: false };
+
+  let cachedName = '';
+  if (cachedNames && typeof cachedNames === 'object' && Object.prototype.hasOwnProperty.call(cachedNames, key)) {
+    cachedName = String(cachedNames[key] || '').trim();
+  }
+  if (cachedName) return { name: cachedName, deleted: true };
+
+  return { name: '已删除正则', deleted: true, fallbackId: key };
 }

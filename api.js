@@ -51,6 +51,7 @@ import { sanitizeSkinSettings } from './skin.js';
 import { getActiveReasoningTemplate, restoreReasoningTemplate } from './reasoning-format.js';
 import { getGreetingSwipe, hasGreetingIndex, readGreetingIndex, restoreHostTheme } from './host-snapshot-options.js';
 import { applyEntryState, captureEntryState } from './worldbook-snapshot-state.js';
+import { cleanChatDisplayName, cleanChatSnippetText, extractChatPreviewData } from './chat-preview.js';
 
 export { eventSource, event_types };
 
@@ -726,6 +727,10 @@ export const Host = {
         id,
         name: String(ch.name),
         avatar: String(ch.avatar || ''),
+        primaryWorldbook: String(ch?.data?.extensions?.world || ''),
+        fileName: getCharaFileNameSafe(ch),
+        dateAdded: Number(ch?.date_added || 0),
+        dateLastChat: Number(ch?.date_last_chat || 0),
       });
     });
     return out.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
@@ -766,16 +771,34 @@ export const Host = {
       .filter(item => item && item.file_name)
       .map(item => {
         const fileName = String(item.file_name);
-        const chatId = fileName.replace(/\.jsonl$/i, '');
+        const chatId = cleanChatDisplayName(fileName);
         return {
           chatId,
           fileName,
           lastMes: String(item.last_mes || ''),
-          preview: String(item.mes || '').replace(/\s+/g, ' ').trim().slice(0, 80),
+          preview: cleanChatSnippetText(item.mes || '', 120),
           count: Number(item.chat_items || 0),
         };
       })
       .sort((a, b) => b.fileName.localeCompare(a.fileName, 'zh-CN'));
+  },
+  async fetchChatPreview(avatarUrl, chatId, charName = '') {
+    const cleanFile = cleanChatDisplayName(chatId);
+    if (!avatarUrl || !cleanFile) return { totalMessages: 0, opening: null, recent: [] };
+    const resp = await fetch('/api/chats/get', {
+      method: 'POST',
+      headers: getRequestHeaders(),
+      cache: 'no-cache',
+      body: JSON.stringify({
+        ch_name: String(charName || ''),
+        file_name: cleanFile,
+        avatar_url: String(avatarUrl),
+      }),
+    });
+    if (!resp.ok) throw new Error(`读取聊天内容失败 (${resp.status})`);
+    const raw = await resp.json();
+    const curPersonaName = Host.getCurrentPersona()?.name || 'User';
+    return extractChatPreviewData(raw, { charName: charName || '角色', userName: curPersonaName });
   },
 
   // --- Worldbooks ---
@@ -1600,15 +1623,34 @@ export async function captureLiveSnapshot(opts, store) {
       snap.scope.regex = false;
       snap.regex = null;
     } else {
-      const mapList = list => {
-        const m = {};
-        (list || []).forEach(r => { if (r && r.id) m[r.id] = !!r.enabled; });
-        return m;
+      const [globalList, characterList, presetList] = await Promise.all([
+        Host.getRegexes('global'),
+        Host.getRegexes('character'),
+        Host.getRegexes('preset'),
+      ]);
+      const packList = list => {
+        const toggles = {};
+        const names = {};
+        (list || []).forEach(r => {
+          if (!r || !r.id) return;
+          toggles[r.id] = !!r.enabled;
+          const label = String(r.script_name || r.scriptName || '').trim().slice(0, 100);
+          if (label) names[r.id] = label;
+        });
+        return { toggles, names };
       };
+      const g = packList(globalList);
+      const c = packList(characterList);
+      const p = packList(presetList);
       snap.regex = {
-        global: mapList(await Host.getRegexes('global')),
-        character: mapList(await Host.getRegexes('character')),
-        preset: mapList(await Host.getRegexes('preset')),
+        global: g.toggles,
+        character: c.toggles,
+        preset: p.toggles,
+        names: {
+          global: g.names,
+          character: c.names,
+          preset: p.names,
+        },
       };
     }
   }
