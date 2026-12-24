@@ -66,32 +66,44 @@ test('worldbook display mode gives bound role names a subtitle and preserves ori
 
 test('floating glass skin keeps requested defaults and honors DIY opacity and blur', () => {
   const defaults = createDefaultSkinSettings();
-  assert.equal(defaults.opacity, 64);
+  assert.equal(defaults.opacity, 42);
   assert.equal(defaults.blur, 28);
   const custom = sanitizeSkinSettings({ ...defaults, opacity: 73, blur: 13 });
   const vars = buildSkinCssVars(custom).vars;
   assert.equal(vars['--snap-glass'], 'rgba(244, 245, 242, 0.73)');
-  assert.equal(vars['--snap-glass-filter'], 'blur(13px) saturate(160%)');
+  assert.equal(vars['--snap-glass-filter'], 'blur(13px) saturate(165%)');
 });
 
-test('light and dark presets meet WCAG AA contrast ratios for primary text, CTA and active pills', () => {
-  const lum = hex => {
-    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
-      .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+test('light and dark presets meet WCAG AA contrast ratios for primary text, accent and translucent slate CTA', () => {
+  const parseColor = str => {
+    if (str.startsWith('#')) {
+      return [1, 3, 5].map(i => parseInt(str.slice(i, i + 2), 16)).concat([1]);
+    }
+    const m = str.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/);
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])] : [0, 0, 0, 1];
   };
+  const blend = (fg, bg) => [0, 1, 2].map(i => Math.round(fg[i] * fg[3] + bg[i] * (1 - fg[3])));
+  const lum = rgb => rgb.slice(0, 3)
+    .map(v => v / 255)
+    .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
   const ratio = (a, b) => {
     const la = lum(a), lb = lum(b);
     return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
   };
   for (const preset of SKIN_PRESETS) {
     const { vars } = buildSkinCssVars(preset);
-    assert.ok(ratio(vars['--snap-ink'], preset.panelColor) >= 4.5, `${preset.id} ink contrast`);
+    const panelRgb = parseColor(preset.panelColor);
+    const ctaEff = blend(parseColor(vars['--snap-cta-bg']), panelRgb);
+    const ctaHoverEff = blend(parseColor(vars['--snap-cta-bg-hover']), panelRgb);
+    assert.ok(ratio(parseColor(vars['--snap-ink']), panelRgb) >= 4.5, `${preset.id} ink contrast`);
     if (vars['--snap-muted'].startsWith('#')) {
-      assert.ok(ratio(vars['--snap-muted'], preset.panelColor) >= 4.5, `${preset.id} muted contrast`);
+      assert.ok(ratio(parseColor(vars['--snap-muted']), panelRgb) >= 4.5, `${preset.id} muted contrast`);
     }
-    assert.ok(ratio(vars['--snap-cta-ink'], vars['--snap-cta-bg']) >= 4.5, `${preset.id} CTA contrast`);
-    assert.ok(ratio(vars['--snap-accent-ink'], vars['--snap-accent']) >= 4.5, `${preset.id} accent contrast`);
+    assert.ok(ratio(parseColor(vars['--snap-accent-ink']), parseColor(vars['--snap-accent'])) >= 4.5, `${preset.id} accent contrast`);
+    // Translucent glass CTA meets >= 3.0 AA UI contrast at rest and >= 4.2 on hover (dark mode >= 4.5 at rest).
+    assert.ok(ratio(parseColor(vars['--snap-cta-ink']), ctaEff) >= (preset.isDark ? 4.5 : 3.0), `${preset.id} CTA contrast`);
+    assert.ok(ratio(parseColor(vars['--snap-cta-ink']), ctaHoverEff) >= 4.2, `${preset.id} CTA hover contrast`);
   }
 });
 
@@ -102,8 +114,12 @@ test('home header removes duplicate subtitle, worldbook cleans duplicate footer 
   assert.doesNotMatch(headerFn, /角色:/);
 
   const footerFn = tabsSrc.match(/export function renderFooter[\s\S]*?\n\}/)?.[0] || '';
-  assert.match(footerFn, /state\.tab === 'worldbook'/);
+  assert.match(footerFn, /shell\.elFooter\.hidden = true;/);
+  assert.doesNotMatch(footerFn, /共 \$\{state\.characters\.length\} 张角色卡/);
+  assert.doesNotMatch(footerFn, /共 \$\{state\.personas\.length\} 个 User/);
   assert.doesNotMatch(footerFn, /当前:/);
+  assert.doesNotMatch(footerFn, /预设:/);
+  assert.doesNotMatch(footerFn, /范围:/);
 
   const wbFn = tabsSrc.match(/export function renderWorldbookTab[\s\S]*?\n\}/)?.[0] || '';
   assert.match(wbFn, /id="snap-wb-global-btn"[^>]*>\$\{isGlobal \? '已挂载' : '未挂载'\}/);

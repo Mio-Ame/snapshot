@@ -2151,3 +2151,100 @@ export function groupCharactersForView(characters, charMeta = {}, bindings = {},
     items: filtered,
   };
 }
+
+// =========================
+// Batch Tagging & Native-Parity Persona Editor Helpers
+// =========================
+
+export const PERSONA_DESCRIPTION_POSITIONS = Object.freeze({
+  IN_PROMPT: 0,
+  TOP_AN: 2,
+  BOTTOM_AN: 3,
+  AT_DEPTH: 4,
+  NONE: 9,
+});
+
+export const PERSONA_DESCRIPTION_ROLES = Object.freeze({
+  SYSTEM: 0,
+  USER: 1,
+  ASSISTANT: 2,
+});
+
+const VALID_PERSONA_POSITIONS = new Set(Object.values(PERSONA_DESCRIPTION_POSITIONS));
+const VALID_PERSONA_ROLES = new Set(Object.values(PERSONA_DESCRIPTION_ROLES));
+
+export function applyBatchTagsToMeta(metaMap, globalTags, itemIds, {
+  addTags = [],
+  removeTags = [],
+  mode = 'persona',
+} = {}) {
+  const safeMeta = metaMap && typeof metaMap === 'object' && !Array.isArray(metaMap) ? metaMap : {};
+  const cleanAdd = sanitizeTagList(addTags, 20, 24);
+  const cleanRemove = sanitizeTagList(removeTags, 20, 24);
+  const removeSet = new Set(cleanRemove);
+  const nextGlobalTags = sanitizeTagList([...(Array.isArray(globalTags) ? globalTags : []), ...cleanAdd], 40, 24);
+  const ids = Array.from(new Set((Array.isArray(itemIds) ? itemIds : []).map(x => String(x || '').trim()).filter(Boolean)));
+  let changedCount = 0;
+
+  for (const id of ids) {
+    if (id === '__proto__' || id === 'constructor' || id === 'prototype') continue;
+    const prev = safeMeta[id] && typeof safeMeta[id] === 'object' && !Array.isArray(safeMeta[id]) ? safeMeta[id] : {};
+    const prevTags = sanitizeTagList(prev.tags, 20, 24);
+    const nextTags = sanitizeTagList(
+      [...prevTags.filter(tg => !removeSet.has(tg)), ...cleanAdd],
+      20,
+      24,
+    );
+    const unchanged = prevTags.length === nextTags.length && prevTags.every((tg, idx) => tg === nextTags[idx]);
+    if (unchanged) continue;
+    changedCount++;
+    if (mode === 'char') {
+      const hasOther = !!(prev.series || prev.versionLabel || prev.note);
+      if (!nextTags.length && !hasOther) delete safeMeta[id];
+      else safeMeta[id] = { ...prev, tags: nextTags };
+    } else {
+      const hasOther = !!prev.locked;
+      if (!nextTags.length && !hasOther) delete safeMeta[id];
+      else safeMeta[id] = { ...prev, tags: nextTags };
+    }
+  }
+
+  return { changedCount, globalTags: nextGlobalTags };
+}
+
+export function normalizePersonaEditorPayload(raw = {}) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const rawPos = Number(src.position);
+  const position = VALID_PERSONA_POSITIONS.has(rawPos) ? rawPos : PERSONA_DESCRIPTION_POSITIONS.IN_PROMPT;
+  const rawDepth = Math.round(Number(src.depth));
+  const depth = Number.isFinite(rawDepth) ? Math.min(999, Math.max(0, rawDepth)) : 2;
+  const rawRole = Number(src.role);
+  const role = VALID_PERSONA_ROLES.has(rawRole) ? rawRole : PERSONA_DESCRIPTION_ROLES.SYSTEM;
+  return {
+    name: String(src.name ?? '').trim().slice(0, 60),
+    title: String(src.title ?? '').trim().slice(0, 80),
+    description: typeof src.description === 'string' ? src.description : String(src.description ?? ''),
+    lorebook: typeof src.lorebook === 'string' ? src.lorebook.trim() : '',
+    position,
+    depth,
+    role,
+    isDefault: !!src.isDefault,
+    bindCurrentChar: !!src.bindCurrentChar,
+    bindCurrentChat: !!src.bindCurrentChat,
+  };
+}
+
+export function updatePersonaConnections(existingConnections, charAvatar, shouldBind) {
+  const target = String(charAvatar || '').trim();
+  const base = Array.isArray(existingConnections)
+    ? existingConnections
+      .filter(c => c && typeof c === 'object' && typeof c.type === 'string' && c.id != null)
+      .map(c => ({ ...c }))
+    : [];
+  if (!target) return base;
+  const filtered = base.filter(c => !(c.type === 'character' && String(c.id) === target));
+  if (shouldBind) {
+    filtered.push({ type: 'character', id: target });
+  }
+  return filtered;
+}

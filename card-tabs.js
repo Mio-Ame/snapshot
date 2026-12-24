@@ -23,6 +23,133 @@ function renderThumbHtml(src, name) {
   return `<div class="snap-thumb-box" aria-hidden="true">${letter}<img class="snap-thumb-img" src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async" /></div>`;
 }
 
+function userAvatarUrl(state, avatarId) {
+  const bust = state?.avatarCacheBust?.[avatarId];
+  return `/User Avatars/${encodeURIComponent(avatarId)}${bust ? `?t=${encodeURIComponent(bust)}` : ''}`;
+}
+
+export function dismissTagPopoversInPlace(shell, state) {
+  let changed = false;
+  if (state.charCreatingTag || state.userCreatingTag) {
+    state.charCreatingTag = false;
+    state.userCreatingTag = false;
+    changed = true;
+  }
+  if (state.charBatchPopover || state.userBatchPopover) {
+    state.charBatchPopover = '';
+    state.userBatchPopover = '';
+    changed = true;
+  }
+  const shadow = shell?.shadow;
+  if (shadow && typeof shadow.querySelectorAll === 'function') {
+    shadow.querySelectorAll('.snap-tag-create-pop, .snap-batch-tag-pop').forEach(el => {
+      el.remove();
+      changed = true;
+    });
+    const charBtn = shadow.getElementById?.('snap-char-new-tag-btn');
+    if (charBtn?.classList?.contains('active')) charBtn.classList.remove('active');
+    const userBtn = shadow.getElementById?.('snap-user-new-tag-btn');
+    if (userBtn?.classList?.contains('active')) userBtn.classList.remove('active');
+  }
+  return changed;
+}
+
+export function getVisibleCharIds(state) {
+  const activeCharId = state.charInfo?.id || '';
+  const view = groupCharactersForView(
+    state.characters,
+    state.store.charMeta,
+    state.store.bindings,
+    state.store.snapshots,
+    {
+      activeCharId,
+      filterTag: state.charTagFilter,
+      search: state.charSearch,
+      charTags: state.store.charTags,
+    },
+  );
+  const ids = view.items.map(c => c.id);
+  if (activeCharId && !ids.includes(activeCharId) && state.characters.some(c => c.id === activeCharId)) {
+    ids.unshift(activeCharId);
+  }
+  return ids;
+}
+
+export function getVisiblePersonaIds(state) {
+  const activeId = state.currentPersona?.avatar_id || '';
+  const pMeta = state.store.personaMeta || {};
+  return filterAndSortPersonas(state.personas, pMeta, {
+    activeAvatarId: activeId,
+    tag: state.userTagFilter,
+    search: state.userSearch,
+    personaVersions: state.store.personaVersions,
+  }).map(p => p.avatar_id);
+}
+
+export function renderCardBatchFooter(shell, state, mode) {
+  const isChar = mode === 'char';
+  const batchMode = isChar ? !!state.charBatchMode : !!state.userBatchMode;
+  if (!batchMode || (!isChar && state.userView !== 'main')) {
+    shell.elFooter.hidden = true;
+    shell.elFooter.classList?.remove('is-batch-bar');
+    shell.elFooter.innerHTML = '';
+    return;
+  }
+  const selected = isChar ? (state.charSelectedIds || new Set()) : (state.userSelectedIds || new Set());
+  const visibleIds = isChar ? getVisibleCharIds(state) : getVisiblePersonaIds(state);
+  const allSelected = visibleIds.length > 0 && visibleIds.every(id => selected.has(id));
+  const selCount = selected.size;
+  const pop = isChar ? (state.charBatchPopover || '') : (state.userBatchPopover || '');
+  const globalTags = isChar ? (state.store.charTags || []) : (state.store.personaTags || []);
+  const metaMap = isChar ? (state.store.charMeta || {}) : (state.store.personaMeta || {});
+  const popTags = pop === 'remove'
+    ? Array.from(new Set(Array.from(selected).flatMap(id => metaMap[id]?.tags || [])))
+    : globalTags;
+  const checkedSet = isChar ? (state.charBatchDraftTags || new Set()) : (state.userBatchDraftTags || new Set());
+
+  shell.elFooter.hidden = false;
+  shell.elFooter.classList?.add('is-batch-bar');
+  shell.elFooter.innerHTML = `
+    <div class="snap-batch-tag-wrap">
+      ${pop ? `
+        <div class="snap-batch-tag-pop" role="dialog" aria-label="${pop === 'add' ? '批量加标签' : '批量移标签'}">
+          <div class="snap-section-title">
+            <span>${pop === 'add' ? '批量添加标签' : '批量移除标签'}（已选 ${selCount}）</span>
+            <button type="button" class="snap-icon-btn compact" id="snap-batch-pop-close" aria-label="关闭">${ICONS.close}</button>
+          </div>
+          ${pop === 'add' ? `
+            <div class="snap-row-nowrap">
+              <input type="text" class="snap-input" id="snap-batch-new-tag-input" spellcheck="false" maxlength="24" placeholder="新建标签…" style="flex:1;" />
+              <button type="button" class="snap-btn compact soft" id="snap-batch-create-tag-btn">新建并勾选</button>
+            </div>
+          ` : ''}
+          ${popTags.length ? `
+            <div class="snap-batch-tag-list">
+              ${popTags.map(tg => `
+                <label class="snap-check-item snap-batch-tag-option">
+                  <input type="checkbox" data-batch-tag-choice="${escapeHtml(tg)}" ${checkedSet.has(tg) ? 'checked' : ''} />
+                  <span>${escapeHtml(tg)}</span>
+                </label>
+              `).join('')}
+            </div>
+          ` : `<div class="snap-note">${pop === 'remove' ? '当前选中项暂无可移除的标签' : '输入新标签名后点击「新建并勾选」'}</div>`}
+          <div class="snap-inline-foot">
+            <button type="button" class="snap-btn compact" id="snap-batch-pop-cancel">取消</button>
+            <button type="button" class="snap-btn compact primary" id="snap-batch-pop-apply" ${checkedSet.size && selCount ? '' : 'disabled'}>${pop === 'add' ? '应用标签' : '移除所选标签'}</button>
+          </div>
+        </div>
+      ` : ''}
+      <div class="snap-batch-bar-row">
+        <span class="snap-batch-count">已选 <strong>${selCount}</strong></span>
+        <button type="button" class="snap-btn compact" id="snap-batch-select-all">${allSelected ? '取消全选' : '全选'}</button>
+        <button type="button" class="snap-btn compact ${pop === 'add' ? 'active' : 'soft'}" id="snap-batch-open-add" ${selCount ? '' : 'disabled'}>加标签</button>
+        <button type="button" class="snap-btn compact ${pop === 'remove' ? 'active' : ''}" id="snap-batch-open-remove" ${selCount ? '' : 'disabled'}>移标签</button>
+        <button type="button" class="snap-btn compact" id="snap-batch-done">完成</button>
+      </div>
+    </div>
+  `;
+}
+
 function makeSnippet(text, rawQuery, maxLen = 78) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
   if (!clean) return '暂无简介';
@@ -39,7 +166,9 @@ function makeSnippet(text, rawQuery, maxLen = 78) {
 
 function renderCharCardHtml(shell, state, c) {
   const cid = escapeHtml(c.id);
-  const selected = state.selectedCharId === c.id;
+  const batchMode = !!state.charBatchMode;
+  const checked = batchMode && !!state.charSelectedIds?.has(c.id);
+  const selected = !batchMode && state.selectedCharId === c.id;
   const thumb = c.avatar ? `/thumbnail?type=avatar&file=${encodeURIComponent(c.avatar)}` : '';
   const defaultSnap = c.defaultSnapshotId
     ? state.store.snapshots.find(s => s.id === c.defaultSnapshotId)
@@ -47,9 +176,10 @@ function renderCharCardHtml(shell, state, c) {
   const allTags = Array.isArray(state.store.charTags) ? state.store.charTags : [];
 
   return `
-    <div class="snap-item-card ${c.isActive ? 'is-host-active' : ''} ${selected ? 'is-browsing' : ''}">
+    <div class="snap-item-card ${c.isActive ? 'is-host-active' : ''} ${selected ? 'is-browsing' : ''} ${checked ? 'is-selected' : ''}">
       <div class="snap-item-head">
-        <button type="button" class="snap-item-trigger" data-char-select="${cid}" title="仅切换插件浏览目标，不会切换酒馆当前角色">
+        ${batchMode ? `<input type="checkbox" class="snap-batch-card-check" data-char-batch-check="${cid}" ${checked ? 'checked' : ''} aria-label="选择 ${escapeHtml(c.name)}" />` : ''}
+        <button type="button" class="snap-item-trigger" data-char-select="${cid}" title="${batchMode ? '点击勾选或取消勾选' : '仅切换插件浏览目标，不会切换酒馆当前角色'}">
           ${renderThumbHtml(thumb, c.name)}
           <div class="snap-item-info">
             <div class="snap-item-title-row">
@@ -115,7 +245,7 @@ function renderCharCardHtml(shell, state, c) {
   `;
 }
 
-export function renderCharTab(shell, state) {
+export function renderCharBody(shell, state) {
   const activeCharId = state.charInfo?.id || '';
   const view = groupCharactersForView(
     state.characters,
@@ -142,12 +272,50 @@ export function renderCharTab(shell, state) {
     items: section.items.filter(character => !character.isActive),
   })).filter(section => section.items.length);
   if (activeCharacter) listSections.unshift({ type: 'current', series: '', items: [activeCharacter] });
+
+  if (!listSections.length) {
+    shell.elBody.innerHTML = `<div class="snap-empty">${state.characters.length ? '没有匹配的角色卡' : '未读取到酒馆角色卡'}</div>`;
+    return;
+  }
+
+  shell.elBody.innerHTML = listSections.map(sec => {
+    if (sec.type === 'current') {
+      return `<div class="snap-current-char-heading"><span class="snap-current-char-dot"></span>当前对话</div>${sec.items.map(c => renderCharCardHtml(shell, state, c)).join('')}`;
+    }
+    if (sec.type === 'series') {
+      return `
+        <div class="snap-series-head">
+          <span>${ICONS.layers} ${escapeHtml(sec.series)}</span>
+          <span class="snap-badge">${sec.items.length}</span>
+        </div>
+        ${sec.items.map(c => renderCharCardHtml(shell, state, c)).join('')}
+      `;
+    }
+    return sec.items.map(c => renderCharCardHtml(shell, state, c)).join('');
+  }).join('');
+}
+
+export function renderCharTab(shell, state) {
+  const activeCharId = state.charInfo?.id || '';
+  const view = groupCharactersForView(
+    state.characters,
+    state.store.charMeta,
+    state.store.bindings,
+    state.store.snapshots,
+    {
+      activeCharId,
+      filterTag: state.charTagFilter,
+      search: state.charSearch,
+      charTags: state.store.charTags,
+    },
+  );
   shell.elToolbar.innerHTML = `
     <div class="snap-tb-row">
       <div class="snap-input-wrap">
         ${ICONS.search}
         <input type="text" id="snap-char-search" spellcheck="false" placeholder="搜索角色、系列、版本或备注…" value="${escapeHtml(state.charSearch)}" />
       </div>
+      <button type="button" class="snap-chip ${state.charBatchMode ? 'active' : ''}" id="snap-char-batch-btn" title="批量添加或移除角色标签">${state.charBatchMode ? '退出批量' : '批量打标'}</button>
       <div class="snap-tag-create-wrap">
         <button type="button" class="snap-chip ${state.charCreatingTag ? 'active' : ''}" id="snap-char-new-tag-btn">${ICONS.tag}<span>+ 标签</span></button>
         ${state.charCreatingTag ? `
@@ -166,37 +334,15 @@ export function renderCharTab(shell, state) {
     </div>
   `;
 
-  let html = '';
-  if (!listSections.length) {
-    html += `<div class="snap-empty">${state.characters.length ? '没有匹配的角色卡' : '未读取到酒馆角色卡'}</div>`;
-    shell.elBody.innerHTML = html;
-    return;
-  }
-
-  html += listSections.map(sec => {
-    if (sec.type === 'current') {
-      return `<div class="snap-current-char-heading"><span class="snap-current-char-dot"></span>当前对话</div>${sec.items.map(c => renderCharCardHtml(shell, state, c)).join('')}`;
-    }
-    if (sec.type === 'series') {
-      return `
-        <div class="snap-series-head">
-          <span>${ICONS.layers} ${escapeHtml(sec.series)}</span>
-          <span class="snap-badge">${sec.items.length}</span>
-        </div>
-        ${sec.items.map(c => renderCharCardHtml(shell, state, c)).join('')}
-      `;
-    }
-    return sec.items.map(c => renderCharCardHtml(shell, state, c)).join('');
-  }).join('');
-
-  shell.elBody.innerHTML = html;
+  renderCharBody(shell, state);
+  if (shell.elFooter) renderCardBatchFooter(shell, state, 'char');
 }
 
 // =========================
 // Tab 3: User Personas (Card List + Multi-Tags + Lock + Undo + Recycle Bin)
 // =========================
 
-function renderPersonaMergeCandidateList(shell, state) {
+export function renderPersonaMergeCandidateList(shell, state) {
   const listEl = shell.shadow.getElementById('snap-merge-cand-list');
   if (!listEl) return;
   const m = state.userMerge;
@@ -231,21 +377,27 @@ function renderPersonaMergeCandidateList(shell, state) {
 
 function renderPersonaCardHtml(shell, state, p) {
   const aid = escapeHtml(p.avatar_id);
-  const selected = state.selectedPersonaId === p.avatar_id;
-  const thumb = `/User Avatars/${encodeURIComponent(p.avatar_id)}`;
+  const batchMode = !!state.userBatchMode;
+  const checked = batchMode && !!state.userSelectedIds?.has(p.avatar_id);
+  const selected = !batchMode && state.selectedPersonaId === p.avatar_id;
+  const thumb = userAvatarUrl(state, p.avatar_id);
   const allTags = Array.isArray(state.store.personaTags) ? state.store.personaTags : [];
   const pVersions = state.store.personaVersions[p.avatar_id] || [];
-  const trashArmed = shell.isConfirmArmed(`p-trash:${p.avatar_id}`);
+  const deletePromptOpen = state.userConfirmDeleteId === p.avatar_id;
 
   return `
-    <div class="snap-item-card ${p.isActive ? 'is-host-active' : ''} ${p.locked ? 'is-locked' : ''} ${selected ? 'is-browsing' : ''}">
+    <div class="snap-item-card ${p.isActive ? 'is-host-active' : ''} ${p.locked ? 'is-locked' : ''} ${selected ? 'is-browsing' : ''} ${checked ? 'is-selected' : ''}">
       <div class="snap-item-head">
-        <button type="button" class="snap-item-trigger" data-p-select="${aid}" title="点击仅预览，不会直接切换酒馆当前 User">
+        ${batchMode ? `<input type="checkbox" class="snap-batch-card-check" data-user-batch-check="${aid}" ${checked ? 'checked' : ''} aria-label="选择 ${escapeHtml(p.name)}" />` : ''}
+        <button type="button" class="snap-item-trigger" data-p-select="${aid}" title="${batchMode ? '点击勾选或取消勾选' : '点击仅预览，不会直接切换酒馆当前 User'}">
           ${renderThumbHtml(thumb, p.name)}
           <div class="snap-item-info">
             <div class="snap-item-title-row">
               <span class="snap-item-name">${escapeHtml(p.name)}</span>
               ${p.isActive ? '<span class="snap-badge ok">酒馆当前</span>' : ''}
+              ${p.isDefault ? '<span class="snap-badge accent">默认</span>' : ''}
+              ${p.isBoundToCurrentChar ? '<span class="snap-badge">绑角色</span>' : ''}
+              ${p.isBoundToCurrentChat ? '<span class="snap-badge">绑对话</span>' : ''}
               ${selected && !p.isActive ? '<span class="snap-badge">预览中</span>' : ''}
               ${p.versionCount ? `<span class="snap-badge accent">${p.versionCount} 版</span>` : ''}
             </div>
@@ -257,7 +409,7 @@ function renderPersonaCardHtml(shell, state, p) {
             ` : ''}
           </div>
         </button>
-        <div class="snap-item-tools">
+        ${batchMode ? '' : `<div class="snap-item-tools">
           ${selected && !p.isActive ? `<button type="button" class="snap-btn compact primary" data-p-activate="${aid}">${ICONS.check}<span>设为当前</span></button>` : ''}
           ${p.isActive && state.lastPersonaSwitchUndo ? `<button type="button" class="snap-btn compact soft" id="snap-p-undo-switch-btn" title="切回上一个 User 并保留切换前备份">${ICONS.undo}<span>还原上一步</span></button>` : ''}
           <button type="button" class="snap-lock-button ${p.locked ? 'is-locked' : ''}" data-p-lock="${aid}" title="${p.locked ? '已锁定：防误删与防覆盖保护（仍可正常切换使用）' : '未锁定：点击加锁保护'}" aria-label="${p.locked ? '已锁定：防误删与防覆盖保护（仍可正常切换使用）' : '未锁定：点击加锁保护'}">
@@ -266,28 +418,39 @@ function renderPersonaCardHtml(shell, state, p) {
           ${selected ? `<details class="snap-more">
             <summary aria-label="${escapeHtml(p.name)} 更多操作">${ICONS.more}</summary>
             <div class="snap-more-menu">
+              <button type="button" data-p-full-edit="${aid}">完整编辑</button>
               ${p.isActive ? `
-                <button type="button" id="snap-p-rename-btn">改名</button>
+                <button type="button" id="snap-p-rename-btn">快速改名</button>
                 <button type="button" id="snap-p-edit-btn">编辑正文</button>
                 <button type="button" id="snap-p-savever-btn">存为版本</button>
-                <button type="button" id="snap-p-diff-btn" ${pVersions.length ? '' : 'disabled'}>对比</button>
+                <button type="button" id="snap-p-diff-btn" ${pVersions.length ? '' : 'disabled'}>对比版本</button>
               ` : `
-                <button type="button" class="danger ${trashArmed ? 'armed' : ''}" data-p-trash="${aid}" ${p.locked ? 'disabled title="已锁定，请先解锁后再清理"' : ''}>
-                  ${trashArmed ? '确认移入回收站' : '移入回收站'}
+                <button type="button" class="danger" data-p-trash-prompt="${aid}" ${p.locked ? 'disabled title="已锁定，请先解锁后再删除"' : ''}>
+                  删除此人设
                 </button>
               `}
               <button type="button" data-user-view="merge">整理分身</button>
               <button type="button" data-user-view="trash">回收站</button>
             </div>
           </details>` : ''}
-        </div>
+        </div>`}
       </div>
       ${selected ? `
         <div class="snap-card-expand">
           <div class="snap-row">
             ${p.lorebook ? `<span class="snap-badge">世界书: ${escapeHtml(p.lorebook)}</span>` : ''}
             <span class="snap-badge">${String(p.description || '').length} 字</span>
+            <button type="button" class="snap-btn compact soft" data-p-full-edit="${aid}" style="margin-left:auto;">${ICONS.edit}<span>完整编辑</span></button>
           </div>
+          ${deletePromptOpen ? `
+            <div class="snap-strip is-danger snap-confirm-box">
+              <span>确定要从酒馆删除人设「<strong>${escapeHtml(p.name)}</strong>」吗？删除后会先备份至插件回收站，再从酒馆原生列表移除。</span>
+              <div class="snap-row-nowrap">
+                <button type="button" class="snap-btn compact" data-p-trash-cancel="${aid}">取消</button>
+                <button type="button" class="snap-btn compact danger armed" data-p-trash="${aid}">确认从酒馆删除</button>
+              </div>
+            </div>
+          ` : ''}
           ${!(p.isActive && state.userInlineEditor === 'body') ? `<pre class="snap-pre" style="max-height:190px;">${escapeHtml(p.description || '这个 User 还没有正文')}</pre>` : ''}
 
           ${p.isActive && state.lastPersonaSwitchUndo ? `<div class="snap-note">切换前已备份「${escapeHtml(state.lastPersonaSwitchUndo.name)}」，可在卡片操作区还原上一步。</div>` : ''}
@@ -349,7 +512,6 @@ function renderPersonaCardHtml(shell, state, p) {
                           </div>
                         </button>
                         <button type="button" class="snap-btn compact ${isCurVer ? '' : 'soft'}" data-pv-apply="${vid}" ${isCurVer ? 'disabled' : ''}>${isCurVer ? '当前' : '切换'}</button>
-                        <button type="button" class="snap-btn compact danger ${delArmed ? 'armed' : ''}" data-pv-del="${vid}">${delArmed ? '确认' : ICONS.trash}</button>
                       </div>
                       ${expanded ? `
                         <div class="snap-inline-panel">
@@ -357,6 +519,7 @@ function renderPersonaCardHtml(shell, state, p) {
                           <input type="text" class="snap-input" spellcheck="false" data-pv-dn="${vid}" value="${escapeHtml(v.displayName || '')}" placeholder="切换时 User 名字" />
                           <textarea class="snap-textarea" spellcheck="false" data-pv-desc="${vid}">${escapeHtml(v.description || '')}</textarea>
                           <div class="snap-inline-foot">
+                            <button type="button" class="snap-btn compact danger ${delArmed ? 'armed' : ''}" data-pv-del="${vid}" style="margin-right:auto;">${delArmed ? '确认删除版本' : '删除版本'}</button>
                             <button type="button" class="snap-btn compact" data-pv-release="${vid}">放回原生</button>
                             <button type="button" class="snap-btn compact" data-pv-close="${vid}">收起</button>
                             <button type="button" class="snap-btn compact soft" data-pv-save="${vid}">保存</button>
@@ -375,63 +538,18 @@ function renderPersonaCardHtml(shell, state, p) {
   `;
 }
 
-export function renderUserTab(shell, state) {
+export function renderUserBody(shell, state) {
   const curP = state.currentPersona;
   const activeId = curP?.avatar_id || '';
-  const allTags = Array.isArray(state.store.personaTags) ? state.store.personaTags : [];
   const pMeta = state.store.personaMeta || {};
   const trash = Array.isArray(state.store.personaTrash) ? state.store.personaTrash : [];
-  const trashEmptyArmed = shell.isConfirmArmed('trash-empty-all');
   const dupGroups = detectProliferatedPersonas(state.personas);
-  const uncatCount = state.personas.filter(p => !(pMeta[p.avatar_id]?.tags?.length)).length;
   const items = filterAndSortPersonas(state.personas, pMeta, {
     activeAvatarId: activeId,
     tag: state.userTagFilter,
     search: state.userSearch,
     personaVersions: state.store.personaVersions,
   });
-  const selectedCardVisible = state.userView === 'main' && items.some(p => p.avatar_id === state.selectedPersonaId);
-
-  shell.elFooter.hidden = state.userView !== 'main';
-  if (state.userView === 'main') {
-    shell.elFooter.innerHTML = `<span class="snap-foot-meta" title="共 ${state.personas.length} 个 User">共 ${state.personas.length} 个 User</span>`;
-  }
-  shell.elToolbar.innerHTML = state.userView === 'main' ? `
-    <div class="snap-tb-row">
-      <div class="snap-input-wrap">
-        ${ICONS.search}
-        <input type="text" id="snap-user-search" spellcheck="false" placeholder="搜索 User 名称、标签或简介正文…" value="${escapeHtml(state.userSearch)}" />
-      </div>
-      <div class="snap-tag-create-wrap">
-        <button type="button" class="snap-chip ${state.userCreatingTag ? 'active' : ''}" id="snap-user-new-tag-btn" ${state.userView === 'main' ? '' : 'disabled'}>${ICONS.tag}<span>+ 标签</span></button>
-        ${state.userCreatingTag ? `
-          <div class="snap-tag-create-pop">
-            <input type="text" class="snap-input" id="snap-user-new-tag-input" spellcheck="false" placeholder="新 User 标签…" />
-            <button type="button" class="snap-btn compact soft" id="snap-user-add-tag-confirm">添加</button>
-            <button type="button" class="snap-btn compact" id="snap-user-add-tag-cancel">取消</button>
-          </div>
-        ` : ''}
-      </div>
-      ${selectedCardVisible ? '' : `<details class="snap-more">
-        <summary aria-label="User 更多操作">${ICONS.more}</summary>
-        <div class="snap-more-menu">
-          <button type="button" data-user-view="merge">整理分身${dupGroups.length ? ` · ${dupGroups.length}` : ''}</button>
-          <button type="button" data-user-view="trash">回收站 · ${trash.length}</button>
-        </div>
-      </details>`}
-    </div>
-    <div class="snap-chip-strip">
-      <button type="button" class="snap-chip ${state.userView === 'main' && state.userTagFilter === '' ? 'active' : ''}" data-user-tag="">全部 ${state.personas.length}</button>
-      <button type="button" class="snap-chip ${state.userView === 'main' && state.userTagFilter === '__uncategorized__' ? 'active' : ''}" data-user-tag="__uncategorized__">未分类 ${uncatCount}</button>
-      ${allTags.map(tg => `<button type="button" class="snap-chip ${state.userView === 'main' && state.userTagFilter === tg ? 'active' : ''}" data-user-tag="${escapeHtml(tg)}">${escapeHtml(tg)}</button>`).join('')}
-    </div>
-  ` : `
-    <div class="snap-tb-row">
-      <button type="button" class="snap-btn soft" data-user-view="main">${ICONS.back}<span>返回 User 列表</span></button>
-      <strong>${state.userView === 'merge' ? '整理分身' : '回收站'}</strong>
-      ${state.userView === 'trash' && trash.length ? `<button type="button" class="snap-btn compact danger ${trashEmptyArmed ? 'armed' : ''}" id="snap-trash-empty-btn">${trashEmptyArmed ? '确认清空回收站' : '清空回收站'}</button>` : ''}
-    </div>
-  `;
 
   let html = '';
 
@@ -528,13 +646,70 @@ export function renderUserTab(shell, state) {
 
   // Main Card List View
   if (!items.length) {
-    html += `<div class="snap-empty">${state.personas.length ? '没有匹配的 User 人设' : '未读取到酒馆 User 人设'}</div>`;
-    shell.elBody.innerHTML = html;
+    shell.elBody.innerHTML = `<div class="snap-empty">${state.personas.length ? '没有匹配的 User 人设' : '未读取到酒馆 User 人设'}</div>`;
     return;
   }
 
-  html += items.map(p => renderPersonaCardHtml(shell, state, p)).join('');
-  shell.elBody.innerHTML = html;
+  shell.elBody.innerHTML = items.map(p => renderPersonaCardHtml(shell, state, p)).join('');
+}
+
+export function renderUserTab(shell, state) {
+  const curP = state.currentPersona;
+  const activeId = curP?.avatar_id || '';
+  const allTags = Array.isArray(state.store.personaTags) ? state.store.personaTags : [];
+  const pMeta = state.store.personaMeta || {};
+  const trash = Array.isArray(state.store.personaTrash) ? state.store.personaTrash : [];
+  const trashEmptyArmed = shell.isConfirmArmed('trash-empty-all');
+  const dupGroups = detectProliferatedPersonas(state.personas);
+  const uncatCount = state.personas.filter(p => !(pMeta[p.avatar_id]?.tags?.length)).length;
+  const items = filterAndSortPersonas(state.personas, pMeta, {
+    activeAvatarId: activeId,
+    tag: state.userTagFilter,
+    search: state.userSearch,
+    personaVersions: state.store.personaVersions,
+  });
+  const selectedCardVisible = !state.userBatchMode && state.userView === 'main' && items.some(p => p.avatar_id === state.selectedPersonaId);
+
+  if (shell.elFooter) renderCardBatchFooter(shell, state, 'user');
+  shell.elToolbar.innerHTML = state.userView === 'main' ? `
+    <div class="snap-tb-row">
+      <div class="snap-input-wrap">
+        ${ICONS.search}
+        <input type="text" id="snap-user-search" spellcheck="false" placeholder="搜索 User 名称、标签或简介正文…" value="${escapeHtml(state.userSearch)}" />
+      </div>
+      <button type="button" class="snap-chip ${state.userBatchMode ? 'active' : ''}" id="snap-user-batch-btn" title="批量添加或移除 User 标签">${state.userBatchMode ? '退出批量' : '批量打标'}</button>
+      <div class="snap-tag-create-wrap">
+        <button type="button" class="snap-chip ${state.userCreatingTag ? 'active' : ''}" id="snap-user-new-tag-btn">${ICONS.tag}<span>+ 标签</span></button>
+        ${state.userCreatingTag ? `
+          <div class="snap-tag-create-pop">
+            <input type="text" class="snap-input" id="snap-user-new-tag-input" spellcheck="false" placeholder="新 User 标签…" />
+            <button type="button" class="snap-btn compact soft" id="snap-user-add-tag-confirm">添加</button>
+            <button type="button" class="snap-btn compact" id="snap-user-add-tag-cancel">取消</button>
+          </div>
+        ` : ''}
+      </div>
+      ${selectedCardVisible ? '' : `<details class="snap-more">
+        <summary aria-label="User 更多操作">${ICONS.more}</summary>
+        <div class="snap-more-menu">
+          <button type="button" data-user-view="merge">整理分身${dupGroups.length ? ` · ${dupGroups.length}` : ''}</button>
+          <button type="button" data-user-view="trash">回收站 · ${trash.length}</button>
+        </div>
+      </details>`}
+    </div>
+    <div class="snap-chip-strip">
+      <button type="button" class="snap-chip ${state.userView === 'main' && state.userTagFilter === '' ? 'active' : ''}" data-user-tag="">全部 ${state.personas.length}</button>
+      <button type="button" class="snap-chip ${state.userView === 'main' && state.userTagFilter === '__uncategorized__' ? 'active' : ''}" data-user-tag="__uncategorized__">未分类 ${uncatCount}</button>
+      ${allTags.map(tg => `<button type="button" class="snap-chip ${state.userView === 'main' && state.userTagFilter === tg ? 'active' : ''}" data-user-tag="${escapeHtml(tg)}">${escapeHtml(tg)}</button>`).join('')}
+    </div>
+  ` : `
+    <div class="snap-tb-row">
+      <button type="button" class="snap-btn soft" data-user-view="main">${ICONS.back}<span>返回 User 列表</span></button>
+      <strong>${state.userView === 'merge' ? '整理分身' : '回收站'}</strong>
+      ${state.userView === 'trash' && trash.length ? `<button type="button" class="snap-btn compact danger ${trashEmptyArmed ? 'armed' : ''}" id="snap-trash-empty-btn">${trashEmptyArmed ? '确认清空回收站' : '清空回收站'}</button>` : ''}
+    </div>
+  `;
+
+  renderUserBody(shell, state);
 }
 
 // =========================

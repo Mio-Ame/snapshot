@@ -26,6 +26,7 @@ import {
   world_names,
 } from '../../../world-info.js';
 import { getPresetManager } from '../../../preset-manager.js';
+import * as PowerUserMod from '../../../power-user.js';
 import { power_user } from '../../../power-user.js';
 import {
   getUserAvatars,
@@ -35,13 +36,16 @@ import {
 } from '../../../personas.js';
 
 import {
+  PERSONA_DESCRIPTION_POSITIONS,
   canUseExternalOrganizer,
   createEmptyStore,
   isBuiltinModuleEnabled,
   normalizeNativePreset,
+  normalizePersonaEditorPayload,
   pickActivePromptOrder,
   sanitizeStore,
   uid,
+  updatePersonaConnections,
 } from './core.js';
 import { sanitizeSkinSettings } from './skin.js';
 import { getActiveReasoningTemplate, restoreReasoningTemplate } from './reasoning-format.js';
@@ -434,19 +438,38 @@ const SOURCE_MODEL_FIELD_MAP = Object.freeze({
   zai: 'zai_model',
 });
 
+export function getPersonaDescriptionPositions() {
+  const modPos = PowerUserMod?.persona_description_positions;
+  if (modPos && typeof modPos === 'object') {
+    return { ...PERSONA_DESCRIPTION_POSITIONS, ...modPos };
+  }
+  return PERSONA_DESCRIPTION_POSITIONS;
+}
+
 export const Host = {
   // --- Personas ---
   listPersonas() {
     const map = power_user?.personas || {};
     const descs = power_user?.persona_descriptions || {};
+    const curCharAvatar = readCurrentCharInfo().avatar || '';
+    const defaultId = power_user?.default_persona || '';
+    const chatPersonaId = chat_metadata?.persona || '';
     return Object.keys(map).map(avatarId => {
       const d = descs[avatarId] || {};
+      const connections = Array.isArray(d.connections) ? d.connections.map(c => ({ ...c })) : [];
       return {
         avatar_id: avatarId,
         name: String(map[avatarId] || avatarId),
         description: String(d.description || ''),
         lorebook: String(d.lorebook || ''),
         title: String(d.title || ''),
+        position: Number.isFinite(Number(d.position)) ? Number(d.position) : PERSONA_DESCRIPTION_POSITIONS.IN_PROMPT,
+        depth: Number.isFinite(Number(d.depth)) ? Number(d.depth) : 2,
+        role: Number.isFinite(Number(d.role)) ? Number(d.role) : 0,
+        connections,
+        isDefault: defaultId === avatarId,
+        isBoundToCurrentChar: !!(curCharAvatar && connections.some(c => c?.type === 'character' && String(c.id) === curCharAvatar)),
+        isBoundToCurrentChat: chatPersonaId === avatarId,
       };
     });
   },
@@ -454,13 +477,115 @@ export const Host = {
     const curId = user_avatar || '';
     if (!curId || !power_user?.personas?.[curId]) return null;
     const d = power_user.persona_descriptions?.[curId] || {};
+    const curCharAvatar = readCurrentCharInfo().avatar || '';
+    const connections = Array.isArray(d.connections) ? d.connections.map(c => ({ ...c })) : [];
     return {
       avatar_id: curId,
       name: String(power_user.personas[curId] || curId),
       description: String(d.description ?? power_user.persona_description ?? ''),
       lorebook: String(d.lorebook ?? power_user.persona_description_lorebook ?? ''),
       title: String(d.title || ''),
+      position: Number.isFinite(Number(d.position)) ? Number(d.position) : Number(power_user.persona_description_position ?? PERSONA_DESCRIPTION_POSITIONS.IN_PROMPT),
+      depth: Number.isFinite(Number(d.depth)) ? Number(d.depth) : Number(power_user.persona_description_depth ?? 2),
+      role: Number.isFinite(Number(d.role)) ? Number(d.role) : Number(power_user.persona_description_role ?? 0),
+      connections,
+      isDefault: power_user?.default_persona === curId,
+      isBoundToCurrentChar: !!(curCharAvatar && connections.some(c => c?.type === 'character' && String(c.id) === curCharAvatar)),
+      isBoundToCurrentChat: chat_metadata?.persona === curId,
     };
+  },
+  async savePersonaFull(avatarId, rawPayload = {}) {
+    const targetId = String(avatarId || user_avatar || '').trim();
+    if (!targetId || !power_user?.personas?.[targetId]) throw new Error('未找到目标 User');
+    const payload = normalizePersonaEditorPayload(rawPayload);
+    if (!payload.name) throw new Error('人设名称不能为空');
+    if (!power_user.persona_descriptions) power_user.persona_descriptions = {};
+    const prev = power_user.persona_descriptions[targetId] || {};
+    const curCharAvatar = readCurrentCharInfo().avatar || '';
+    const hasChat = !!readCurrentChatId();
+
+    const nextConnections = curCharAvatar
+      ? updatePersonaConnections(prev.connections, curCharAvatar, payload.bindCurrentChar)
+      : (Array.isArray(prev.connections) ? prev.connections.map(c => ({ ...c })) : []);
+
+    power_user.personas[targetId] = payload.name;
+    power_user.persona_descriptions[targetId] = {
+      ...prev,
+      description: payload.description,
+      title: payload.title,
+      position: payload.position,
+      depth: payload.depth,
+      role: payload.role,
+      lorebook: payload.lorebook,
+      connections: nextConnections,
+    };
+
+    if (payload.isDefault) {
+      power_user.default_persona = targetId;
+    } else if (power_user.default_persona === targetId) {
+      power_user.default_persona = null;
+    }
+
+    let metadataChanged = false;
+    if (hasChat && chat_metadata && typeof chat_metadata === 'object') {
+      if (payload.bindCurrentChat) {
+        if (chat_metadata.persona !== targetId) {
+          chat_metadata.persona = targetId;
+          metadataChanged = true;
+        }
+      } else if (chat_metadata.persona === targetId) {
+        delete chat_metadata.persona;
+        metadataChanged = true;
+      }
+    }
+
+    if (targetId === user_avatar) {
+      power_user.persona_description = payload.description;
+      power_user.persona_description_position = payload.position;
+      power_user.persona_description_depth = payload.depth;
+      power_user.persona_description_role = payload.role;
+      power_user.persona_description_lorebook = payload.lorebook;
+      try { setUserName(payload.name, { toastPersonaNameChange: false }); } catch (_) {}
+      try { setPersonaDescription?.(); } catch (_) {}
+      const nameInput = document.getElementById('your_name');
+      if (nameInput && nameInput.value !== payload.name) nameInput.value = payload.name;
+      const ta = document.getElementById('persona_description');
+      if (ta) ta.value = payload.description;
+      const posSel = document.getElementById('persona_description_position');
+      if (posSel) posSel.value = String(payload.position);
+      const depthInput = document.getElementById('persona_depth_value');
+      if (depthInput) depthInput.value = String(payload.depth);
+      const roleSel = document.getElementById('persona_depth_role');
+      if (roleSel) roleSel.value = String(payload.role);
+    }
+
+    saveSettingsDebounced();
+    if (metadataChanged && typeof saveMetadata === 'function') {
+      try { await saveMetadata(); } catch (_) {}
+    }
+    try { await getUserAvatars(true, targetId); } catch (_) {}
+    return payload;
+  },
+  async replacePersonaAvatar(avatarId, fileOrBlob) {
+    const targetId = String(avatarId || '').trim();
+    if (!targetId || !power_user?.personas?.[targetId]) throw new Error('未找到目标 User');
+    if (!fileOrBlob || !(fileOrBlob.size > 0)) throw new Error('请选择有效的头像图片');
+    const fd = new FormData();
+    fd.append('avatar', fileOrBlob, targetId);
+    fd.append('overwrite_name', targetId);
+    const headers = { ...(getRequestHeaders() || {}) };
+    delete headers['Content-Type'];
+    delete headers['content-type'];
+    const resp = await fetch('/api/avatars/upload', {
+      method: 'POST',
+      headers,
+      body: fd,
+    });
+    if (!resp || !resp.ok) {
+      throw new Error(`更新头像失败 (${resp?.status || 'network'})`);
+    }
+    try { await getUserAvatars(true, targetId); } catch (_) {}
+    return Date.now();
   },
   async switchPersona(avatarId) {
     if (!avatarId || !power_user?.personas?.[avatarId]) return false;

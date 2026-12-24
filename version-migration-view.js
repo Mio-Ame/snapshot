@@ -68,7 +68,7 @@ export function renderVersionMigration(shell, state, page) {
       ).join('')}
     </div>
     ${result}
-    <section class="snap-migration-step">
+    <section class="snap-card snap-migration-step">
       <h3>1. 选择版本</h3>
       <div class="snap-migration-versions">
         <label class="snap-field"><span>旧版本</span><select class="snap-select" id="snap-vm-source">
@@ -80,7 +80,7 @@ export function renderVersionMigration(shell, state, page) {
         </select></label>
       </div>
     </section>
-    <section class="snap-migration-step">
+    <section class="snap-card snap-migration-step">
       <h3>2. 影响预览 <span class="snap-badge">${view.selected.length}/${view.affected.length}</span></h3>
       <p class="snap-note">仅更新快照内的引用和绑定。酒馆原预设、原角色卡保持原状。</p>
       ${replacesDefault ? '<p class="snap-note">选中的旧默认快照将替换新版角色卡的现有默认关联。</p>' : ''}
@@ -98,7 +98,7 @@ export function renderVersionMigration(shell, state, page) {
         }).join('') || '<p class="snap-note">没有可迁移的快照</p>'}
       </div>
     </section>
-    <section class="snap-migration-step">
+    <section class="snap-card snap-migration-step">
       <h3>3. 安全执行</h3>
       <p class="snap-note">更新前自动保存「迁移前快照备份」。</p>
     </section>`;

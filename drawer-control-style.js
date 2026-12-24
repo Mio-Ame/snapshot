@@ -46,24 +46,26 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
 }
 .snap-chip.active,
 .snap-btn.active {
-  background: var(--snap-accent);
-  color: var(--snap-accent-ink);
-  border-color: transparent;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  isolation: isolate;
+  background: var(--snap-cta-bg);
+  color: var(--snap-cta-ink);
+  border-color: var(--snap-cta-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 3px 10px rgba(52, 72, 82, 0.14);
 }
 .snap-btn.primary {
   background: var(--snap-cta-bg);
   color: var(--snap-cta-ink);
-  border-color: transparent;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+  border: 1px solid var(--snap-cta-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--snap-cta-shadow);
 }
 .snap-btn.primary:hover:not(:disabled),
 .snap-btn.primary:focus-visible,
 .snap-btn.primary:active {
-  background: var(--snap-cta-bg);
+  background: var(--snap-cta-bg-hover, var(--snap-cta-bg));
   color: var(--snap-cta-ink);
-  border-color: transparent;
-  filter: brightness(1.08);
+  border-color: var(--snap-cta-border);
 }
 .snap-btn.primary:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--snap-accent) 55%, transparent);
@@ -107,7 +109,12 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
 }
 .snap-more {
   position: relative;
+  z-index: 20;
+  isolation: isolate;
   flex-shrink: 0;
+}
+.snap-more[open] {
+  z-index: 40;
 }
 .snap-more > summary {
   list-style: none;
@@ -142,17 +149,19 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   position: absolute;
   top: calc(100% + 5px);
   right: 0;
-  z-index: 12;
+  z-index: 45;
+  isolation: isolate;
+  contain: layout style;
   min-width: 164px;
   max-width: min(250px, 78vw);
   display: none;
   flex-direction: column;
   gap: 2px;
   padding: 5px;
-  border: 1px solid var(--snap-line);
+  border: 1px solid var(--snap-glass-border);
   border-radius: 14px;
-  background: var(--snap-solid);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.16), inset 0 1px 0 var(--snap-specular);
+  background: var(--snap-menu-bg, var(--snap-solid));
+  box-shadow: 0 14px 32px rgba(18, 28, 36, 0.18), inset 0 1px 0 var(--snap-specular);
 }
 .snap-more[open] .snap-more-menu {
   display: flex;
@@ -720,32 +729,36 @@ input[type="checkbox"] {
   margin: 0;
 }
 
-/* Segmented Control */
+/* Segmented Control (frosted glass capsule) */
 .snap-seg {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   gap: 3px;
   padding: 3px;
-  border-radius: 10px;
-  background: var(--snap-inset);
-  border: 1px solid var(--snap-line);
+  border-radius: 999px;
+  background: var(--snap-row-bg);
+  border: 1px solid var(--snap-tile-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 .snap-seg button {
   appearance: none;
-  border: none;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--snap-muted);
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
-  height: 25px;
-  border-radius: 7px;
+  height: 29px;
+  border-radius: 999px;
   cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 .snap-seg button.active {
-  background: var(--snap-accent);
-  color: var(--snap-accent-ink);
+  background: var(--snap-cta-bg);
+  color: var(--snap-cta-ink);
+  border-color: var(--snap-cta-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 3px 10px rgba(52, 72, 82, 0.14);
 }
 
 /* List box inside subpages */

@@ -78,6 +78,61 @@ function healthIssueList(health) {
 // 1. Snapshot Detail / Inspect (viewSnapshot)
 // =========================
 
+function buildViewSnapshotPresetNodesHtml(snap, state, d) {
+  const norm = Host.getPresetByNameNormalized(snap.preset.name) || state.livePresetNorm;
+  const model = buildSnapshotPresetInspectModel(snap.preset, norm, { search: d.query || '' });
+  const listHtml = model.nodes.length ? model.nodes.map(node => {
+    if (node.type === 'group') {
+      const g = node.group;
+      const gid = escapeHtml(g.id);
+      const folded = d.foldMap[`pr::${g.id}`] !== false;
+      return `
+        <div class="snap-group-box ${folded ? 'is-collapsed' : ''} ${g.enabled ? '' : 'is-disabled'}">
+          <div class="snap-group-head">
+            <button type="button" class="snap-group-toggle" data-vs-prg-fold="${gid}">
+              <span class="snap-group-chev">${ICONS.chevron}</span>
+              <span class="snap-group-name">${escapeHtml(g.name)}</span>
+              <span class="snap-badge ${g.enabled ? 'accent' : ''}">${node.effectiveOnCount}/${node.totalCount}</span>
+            </button>
+            <button type="button" class="snap-switch" role="switch" aria-checked="${!!g.enabled}" data-vs-prg-toggle="${gid}"></button>
+          </div>
+          <div class="snap-group-items">
+            ${node.items.map(it => {
+              const pid = escapeHtml(it.id);
+              const selfOn = !!it.selfOn;
+              return `
+                <div class="snap-entry-row ${selfOn ? 'is-on' : ''}">
+                  <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(it.name || it.id)}</div></div>
+                  <button type="button" class="snap-switch" role="switch" aria-checked="${selfOn}" data-vs-pr-toggle="${pid}"></button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+    const it = node.prompt;
+    const pid = escapeHtml(it.id);
+    const selfOn = !!it.selfOn;
+    return `
+      <div class="snap-entry-row ${selfOn ? 'is-on' : ''}" style="background:var(--snap-card);border-radius:9px;border:1px solid var(--snap-line);">
+        <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(it.name || it.id)}</div></div>
+        <button type="button" class="snap-switch" role="switch" aria-checked="${selfOn}" data-vs-pr-toggle="${pid}"></button>
+      </div>
+    `;
+  }).join('') : '<div class="snap-empty">没有匹配的预设条目</div>';
+  return { model, listHtml };
+}
+
+export function renderViewSnapshotPresetList(shell, state, d) {
+  const snap = d.draft || d.snapshot;
+  if (!snap?.scope?.preset || !snap.preset) return;
+  const listEl = shell.shadow?.getElementById?.('snap-vs-pr-list');
+  if (!listEl) return;
+  const { listHtml } = buildViewSnapshotPresetNodesHtml(snap, state, d);
+  listEl.innerHTML = listHtml;
+}
+
 export function renderViewSnapshotSubpage(shell, state, d) {
   const snap = d.draft || d.snapshot;
   const health = inspectSnapshotHealth(snap, {
@@ -202,8 +257,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
     if (!snap.scope.preset || !snap.preset) {
       body += '<div class="snap-empty">此快照未包含预设</div>';
     } else {
-      const norm = Host.getPresetByNameNormalized(snap.preset.name) || state.livePresetNorm;
-      const model = buildSnapshotPresetInspectModel(snap.preset, norm, { search: d.query || '' });
+      const { model, listHtml } = buildViewSnapshotPresetNodesHtml(snap, state, d);
       body += `
         <div class="snap-card">
           <div class="snap-section-title">
@@ -215,48 +269,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
             <input type="text" id="snap-vs-pr-search" spellcheck="false" placeholder="筛选预设条目…" value="${escapeHtml(d.query || '')}" />
           </div>
         </div>
-        <div class="snap-entry-list">
-          ${model.nodes.length ? model.nodes.map(node => {
-            if (node.type === 'group') {
-              const g = node.group;
-              const gid = escapeHtml(g.id);
-              const folded = d.foldMap[`pr::${g.id}`] !== false;
-              return `
-                <div class="snap-group-box ${folded ? 'is-collapsed' : ''} ${g.enabled ? '' : 'is-disabled'}">
-                  <div class="snap-group-head">
-                    <button type="button" class="snap-group-toggle" data-vs-prg-fold="${gid}">
-                      <span class="snap-group-chev">${ICONS.chevron}</span>
-                      <span class="snap-group-name">${escapeHtml(g.name)}</span>
-                      <span class="snap-badge ${g.enabled ? 'accent' : ''}">${node.effectiveOnCount}/${node.totalCount}</span>
-                    </button>
-                    <button type="button" class="snap-switch" role="switch" aria-checked="${!!g.enabled}" data-vs-prg-toggle="${gid}"></button>
-                  </div>
-                  <div class="snap-group-items">
-                    ${node.items.map(it => {
-                      const pid = escapeHtml(it.id);
-                      const selfOn = !!it.selfOn;
-                      return `
-                        <div class="snap-entry-row ${selfOn ? 'is-on' : ''}">
-                          <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(it.name || it.id)}</div></div>
-                          <button type="button" class="snap-switch" role="switch" aria-checked="${selfOn}" data-vs-pr-toggle="${pid}"></button>
-                        </div>
-                      `;
-                    }).join('')}
-                  </div>
-                </div>
-              `;
-            }
-            const it = node.prompt;
-            const pid = escapeHtml(it.id);
-            const selfOn = !!it.selfOn;
-            return `
-              <div class="snap-entry-row ${selfOn ? 'is-on' : ''}" style="background:var(--snap-card);border-radius:9px;border:1px solid var(--snap-line);">
-                <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(it.name || it.id)}</div></div>
-                <button type="button" class="snap-switch" role="switch" aria-checked="${selfOn}" data-vs-pr-toggle="${pid}"></button>
-              </div>
-            `;
-          }).join('') : '<div class="snap-empty">没有匹配的预设条目</div>'}
-        </div>
+        <div class="snap-entry-list" id="snap-vs-pr-list">${listHtml}</div>
       `;
     }
   } else if (curTab === 'regex') {
@@ -312,6 +325,28 @@ export function renderViewSnapshotSubpage(shell, state, d) {
 // =========================
 // 2. Save Snapshot (saveSnapshot)
 // =========================
+
+function buildSaveSnapshotBookListHtml(state, d) {
+  const org = getOrganizerSettings();
+  const q = normalizeText(d.bookQuery || '');
+  const allBooks = state.worldbooks.filter(bk => !q || normalizeText(bk).includes(q));
+  const selected = new Set(d.selectedBooks || []);
+  return allBooks.length ? allBooks.map(bk => {
+    const fmt = formatWorldbookDisplay(bk, org, buildCombinedCharNameMap(org));
+    return `
+      <label class="snap-check-item">
+        <input type="checkbox" data-ss-book="${escapeHtml(bk)}" ${selected.has(bk) ? 'checked' : ''} />
+        <span>${escapeHtml(fmt.primary)}</span>
+      </label>
+    `;
+  }).join('') : '<div class="snap-note">没有匹配的世界书</div>';
+}
+
+export function renderSaveSnapshotBookList(shell, state, d) {
+  const listEl = shell.shadow?.getElementById?.('snap-ss-book-list');
+  if (!listEl) return;
+  listEl.innerHTML = buildSaveSnapshotBookListHtml(state, d);
+}
 
 export function renderSaveSnapshotSubpage(shell, state, d) {
   shell.elSubHead.innerHTML = subHeadHtml('保存新快照');
@@ -385,16 +420,8 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
           ${ICONS.search}
           <input type="text" id="snap-ss-book-search" spellcheck="false" placeholder="筛选世界书…" value="${escapeHtml(d.bookQuery || '')}" />
         </div>
-        <div class="snap-scroll-list">
-          ${allBooks.length ? allBooks.map(bk => {
-            const fmt = formatWorldbookDisplay(bk, org, buildCombinedCharNameMap(org));
-            return `
-              <label class="snap-check-item">
-                <input type="checkbox" data-ss-book="${escapeHtml(bk)}" ${selected.has(bk) ? 'checked' : ''} />
-                <span>${escapeHtml(fmt.primary)}</span>
-              </label>
-            `;
-          }).join('') : '<div class="snap-note">没有匹配的世界书</div>'}
+        <div class="snap-scroll-list" id="snap-ss-book-list">
+          ${buildSaveSnapshotBookListHtml(state, d)}
         </div>
       </div>
     ` : ''}
@@ -450,6 +477,29 @@ export function renderEditSnapshotMetaSubpage(shell, d) {
 // 4. Remote Binding (bindSnapshot)
 // =========================
 
+function buildBindSnapshotCharListHtml(state, d) {
+  const snap = d.snapshot;
+  const chars = Host.listAllCharacters();
+  const q = normalizeText(d.charQuery || '');
+  const filteredChars = chars.filter(c => !q || normalizeText(c.name).includes(q));
+  return filteredChars.length ? filteredChars.map(c => {
+    const boundId = state.store.bindings.characters[c.id];
+    const isMine = boundId === snap.id;
+    return `
+      <div class="snap-entry-row is-on">
+        <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(c.name)}</div></div>
+        <button type="button" class="snap-btn compact ${isMine ? 'soft' : ''}" data-bind-char="${escapeHtml(c.id)}">${isMine ? '已绑定' : '绑定'}</button>
+      </div>
+    `;
+  }).join('') : '<div class="snap-note">未找到角色</div>';
+}
+
+export function renderBindSnapshotCharList(shell, state, d) {
+  const listEl = shell.shadow?.getElementById?.('snap-bind-char-list');
+  if (!listEl) return;
+  listEl.innerHTML = buildBindSnapshotCharListHtml(state, d);
+}
+
 export function renderBindSnapshotSubpage(shell, state, d) {
   const snap = d.snapshot;
   shell.elSubHead.innerHTML = subHeadHtml(`绑定 · ${snap.name}`);
@@ -465,17 +515,8 @@ export function renderBindSnapshotSubpage(shell, state, d) {
         ${ICONS.search}
         <input type="text" id="snap-bind-char-search" spellcheck="false" placeholder="搜索角色…" value="${escapeHtml(d.charQuery || '')}" />
       </div>
-      <div class="snap-scroll-list" style="max-height:170px;">
-        ${filteredChars.length ? filteredChars.map(c => {
-          const boundId = state.store.bindings.characters[c.id];
-          const isMine = boundId === snap.id;
-          return `
-            <div class="snap-entry-row is-on">
-              <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(c.name)}</div></div>
-              <button type="button" class="snap-btn compact ${isMine ? 'soft' : ''}" data-bind-char="${escapeHtml(c.id)}">${isMine ? '已绑定' : '绑定'}</button>
-            </div>
-          `;
-        }).join('') : '<div class="snap-note">未找到角色</div>'}
+      <div class="snap-scroll-list" id="snap-bind-char-list" style="max-height:170px;">
+        ${buildBindSnapshotCharListHtml(state, d)}
       </div>
     </div>
 

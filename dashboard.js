@@ -32,8 +32,9 @@ export function renderDashboard(state) {
   const charAvatar = state.chatId && state.charInfo?.avatar
     ? `/thumbnail?type=avatar&file=${encodeURIComponent(state.charInfo.avatar)}`
     : '';
+  const bust = state.currentPersona?.avatar_id ? state.avatarCacheBust?.[state.currentPersona.avatar_id] : '';
   const userAvatar = state.currentPersona?.avatar_id
-    ? `/User Avatars/${encodeURIComponent(state.currentPersona.avatar_id)}`
+    ? `/User Avatars/${encodeURIComponent(state.currentPersona.avatar_id)}${bust ? `?t=${encodeURIComponent(bust)}` : ''}`
     : '';
   const avatarTile = (id, label, title, status, avatar, icon, current, showDot = current) => `
     <button type="button" class="snap-dashboard-persona snap-dashboard-tile" data-dashboard-tab="${id}" aria-label="查看${escapeHtml(label)}：${escapeHtml(title)}">

@@ -56,6 +56,17 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   background: var(--snap-card-strong);
   border-color: color-mix(in srgb, var(--snap-accent) 36%, var(--snap-line));
 }
+.snap-item-card.is-selected {
+  background: var(--snap-card-strong);
+  border-color: var(--snap-accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--snap-accent) 26%, transparent), var(--snap-tile-shadow);
+}
+.snap-batch-card-check {
+  margin-top: 11px !important;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
 .snap-item-head {
   display: flex;
   align-items: flex-start;
@@ -165,7 +176,7 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
 /* Toolbar (2-row / horizontal scroll chips) */
 .snap-toolbar {
   position: relative;
-  z-index: 5;
+  z-index: 10;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -174,6 +185,8 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   flex-shrink: 0;
 }
 .snap-tb-row {
+  position: relative;
+  z-index: 6;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -181,27 +194,32 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
 }
 .snap-tag-create-wrap {
   position: relative;
+  z-index: 18;
   flex-shrink: 0;
 }
 .snap-tag-create-pop {
   position: absolute;
   top: calc(100% + 5px);
   right: 0;
-  z-index: 13;
+  z-index: 35;
   display: flex;
   gap: 5px;
   width: min(258px, 78vw);
   padding: 7px;
   border: 1px solid var(--snap-line);
-  border-radius: 11px;
-  background: var(--snap-solid);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2), inset 0 1px 0 var(--snap-specular);
+  border-radius: 12px;
+  background: var(--snap-menu-bg, var(--snap-solid));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.16), inset 0 1px 0 var(--snap-specular);
+  isolation: isolate;
 }
 .snap-tag-create-pop .snap-input {
   flex: 1;
   min-width: 0;
 }
 .snap-chip-strip {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -234,14 +252,66 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
 
 /* Footer */
 .snap-footer {
+  position: relative;
+  z-index: 8;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 14px calc(11px + env(safe-area-inset-bottom, 0px));
+  padding: 11px 14px calc(13px + env(safe-area-inset-bottom, 0px));
   background: transparent;
   border-top: 1px solid var(--snap-line);
   flex-shrink: 0;
+}
+.snap-footer.is-batch-bar {
+  padding: 9px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--snap-row-bg);
+}
+.snap-batch-tag-wrap {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.snap-batch-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.snap-batch-count {
+  font-size: 12px;
+  color: var(--snap-muted);
+  margin-right: auto;
+  white-space: nowrap;
+}
+.snap-batch-count strong {
+  color: var(--snap-ink);
+}
+.snap-batch-tag-pop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--snap-glass-border);
+  background: var(--snap-menu-bg, var(--snap-solid));
+  box-shadow: 0 14px 36px rgba(18, 28, 36, 0.2), inset 0 1px 0 var(--snap-specular);
+  isolation: isolate;
+}
+.snap-batch-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+.snap-batch-tag-option {
+  padding: 2px 4px;
 }
 .snap-foot-meta {
   font-size: 12px;
@@ -251,17 +321,16 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   text-overflow: ellipsis;
 }
 
-/* Secondary Slide-Over Subpage */
+/* Secondary Slide-Over Subpage (shares outer drawer glass — no double-alpha stacking) */
 .snap-subpage {
   position: absolute;
   inset: 0;
   z-index: 4;
   display: flex;
   flex-direction: column;
-  background-color: var(--snap-glass);
-  background-image: var(--snap-glass-glow);
-  backdrop-filter: var(--snap-glass-filter);
-  -webkit-backdrop-filter: var(--snap-glass-filter);
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   transform: translateX(102%);
   transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
@@ -275,14 +344,14 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 10px 9px;
+  padding: 12px 14px 10px;
   border-bottom: 1px solid var(--snap-line);
   flex-shrink: 0;
 }
 .snap-sub-title {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 700;
   color: var(--snap-ink);
   white-space: nowrap;
@@ -294,10 +363,10 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 10px;
+  padding: 12px 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 10px;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
@@ -305,11 +374,42 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
-  padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  padding: 11px 14px calc(15px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--snap-line);
   flex-shrink: 0;
+}
+.snap-pe-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.snap-pe-avatar-preview {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid var(--snap-glass-border);
+  background: var(--snap-inset);
+  box-shadow: var(--snap-tile-shadow);
+}
+.snap-pe-avatar-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+}
+.snap-confirm-box {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.snap-confirm-box > .snap-row-nowrap {
+  align-self: flex-end;
 }
 
 /* Layered Cards & Notice Strips */

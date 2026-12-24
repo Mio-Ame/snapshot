@@ -28,6 +28,9 @@ import { bindListTabEvents } from './list-tab-actions.js';
 import { bindVersionMigrationEvents, renderVersionMigration } from './version-migration-view.js';
 import { createLiveHostSync } from './live-host-sync.js';
 import { bindPersonaDiffSubpageEvents, renderPersonaDiffSubpage } from './persona-diff-subpage.js';
+import { bindPersonaEditorEvents, renderPersonaEditorSubpage } from './persona-editor-subpage.js';
+import { bindImeSearchRoot, isEventComposing } from './ime-search.js';
+import { createPopoverManager } from './popover-manager.js';
 
 import {
   Host,
@@ -72,31 +75,38 @@ import {
 import {
   renderFooter,
   renderHeader,
+  renderPresetBody,
   renderPresetTab,
+  renderRegexBody,
   renderRegexTab,
+  renderSnapshotsBody,
   renderSnapshotsTab,
   renderTabs,
+  renderWorldbookBody,
   renderWorldbookTab,
   visiblePresetGroupNodes,
   presetNodeCollapsed,
   presetFoldKey,
 } from './tabs.js';
 
-import { renderCharTab, renderUserTab } from './card-tabs.js';
-import { recordRecentWorldbook } from './worldbook-picker.js';
+import { dismissTagPopoversInPlace, renderCharTab, renderUserTab } from './card-tabs.js';
+import { recordRecentWorldbook, renderWorldbookPickerList } from './worldbook-picker.js';
 import { getRegexGroupDefinition } from './regex-groups.js';
 import { isRegexScriptInGroup } from './regex-group-model.js';
 
 import {
   renderAppearanceSubpage,
+  renderBindSnapshotCharList,
   renderBindSnapshotSubpage,
   renderBindingsConfirmSubpage,
   renderBookPickerSubpage,
   renderEditSnapshotMetaSubpage,
   renderGlobalBooksConfirmSubpage,
   renderMissingAuditSubpage,
+  renderSaveSnapshotBookList,
   renderSaveSnapshotSubpage,
   renderSettingsSubpage,
+  renderViewSnapshotPresetList,
   renderViewSnapshotSubpage,
 } from './subpages.js';
 
@@ -265,12 +275,68 @@ function initExtension() {
     refreshAll,
     syncNativePersonaBar,
   }, ac.signal);
-  bindListTabEvents(shell, state, {
+  const listSearchCtrl = bindListTabEvents(shell, state, {
     Host,
     getCachedBookEntries,
     syncPresetViewData,
   }, ac.signal);
   bindPersonaDiffSubpageEvents(shell, state, ac.signal);
+  bindPersonaEditorEvents(shell, state, {
+    persistStore,
+    refreshAll,
+    syncNativePersonaBar,
+    signal: ac.signal,
+  });
+
+  const popoverManager = createPopoverManager({
+    root: shell.root,
+    shadow: shell.shadow,
+    signal: ac.signal,
+    hasCustomOpen: () => !!(state.charCreatingTag || state.userCreatingTag || state.charBatchPopover || state.userBatchPopover),
+    onDismissCustom: () => dismissTagPopoversInPlace(shell, state),
+  });
+
+  // IME-safe non-destructive search binding for Home Snapshots search input.
+  const snapSearchCtrl = bindImeSearchRoot(shell.elToolbar, {
+    debounceMs: 120,
+    signal: ac.signal,
+    matchInput: el => el?.id === 'snap-search-input',
+    onFilter: (_el, val) => {
+      state.snapSearch = val;
+      renderSnapshotsBody(shell, state);
+    },
+  });
+
+  // IME-safe non-destructive search binding for subpage search inputs.
+  const subpageSearchCtrl = bindImeSearchRoot(shell.elSubpage, {
+    debounceMs: 120,
+    signal: ac.signal,
+    matchInput: el => [
+      'snap-ss-book-search',
+      'snap-bp-search',
+      'snap-bind-char-search',
+      'snap-vs-pr-search',
+    ].includes(el?.id),
+    onFilter: (el, val) => {
+      const d = shell.getSubpage();
+      if (!d) return;
+      if (d.type === 'saveSnapshot' && el.id === 'snap-ss-book-search') {
+        d.bookQuery = val;
+        renderSaveSnapshotBookList(shell, state, d);
+      } else if (d.type === 'bookPicker' && el.id === 'snap-bp-search') {
+        d.query = val;
+        renderWorldbookPickerList(shell, state, d);
+      } else if (d.type === 'bindSnapshot' && el.id === 'snap-bind-char-search') {
+        d.charQuery = val;
+        renderBindSnapshotCharList(shell, state, d);
+      } else if (d.type === 'viewSnapshot' && el.id === 'snap-vs-pr-search') {
+        d.query = val;
+        renderViewSnapshotPresetList(shell, state, d);
+      }
+    },
+  });
+
+  const subpageComposing = new WeakSet();
 
   // LRU Worldbook Entry Cache
   function getCachedBookEntries(bookName) {
@@ -380,17 +446,23 @@ function initExtension() {
 
   function renderLiveStatus() {
     const focused = shell.shadow.activeElement;
-    const toolbarInput = focused?.matches('input[type="text"]') && shell.elToolbar.contains(focused);
-    const caret = toolbarInput ? [focused.selectionStart, focused.selectionEnd] : null;
+    const editingToolbarInput = !!(focused && shell.elToolbar.contains(focused) && focused.matches?.('input,textarea,select'));
+    const editingBodyInput = !!(focused && shell.elBody.contains(focused) && focused.matches?.('input,textarea,select'));
     renderHeader(shell, state);
-    // WHY: native notifications must not discard text currently being edited in a card or subpage.
-    if (!shell.elBody.contains(focused) || !focused.matches('input,textarea,select')) renderActiveTab();
-    renderFooter(shell, state);
-    if (toolbarInput && focused.id && !focused.isConnected) {
-      const input = shell.shadow.getElementById(focused.id);
-      input?.focus({ preventScroll: true });
-      if (caret[0] !== null) input?.setSelectionRange(...caret);
+    // WHY: native notifications must not discard text or abort IME composition in an active input.
+    if (editingToolbarInput) {
+      if (!editingBodyInput) renderActiveBodyOnly();
+      return;
     }
+    if (!editingBodyInput) renderActiveTab();
+    renderFooter(shell, state);
+  }
+
+  function renderActiveBodyOnly() {
+    if (state.tab === 'snapshots') renderSnapshotsBody(shell, state);
+    else if (state.tab === 'worldbook') renderWorldbookBody(shell, state, getCachedBookEntries(state.activeBook) || []);
+    else if (state.tab === 'preset') renderPresetBody(shell, state);
+    else if (state.tab === 'regex') renderRegexBody(shell, state);
   }
 
   function renderActiveTab() {
@@ -405,9 +477,11 @@ function initExtension() {
   function renderSubpage() {
     const d = shell.getSubpage();
     if (!d) return;
+    popoverManager.closeAll();
     shell.elSubpage.classList.remove('is-book-picker');
     if (d.type === 'viewSnapshot') renderViewSnapshotSubpage(shell, state, d);
     else if (d.type === 'personaDiff') renderPersonaDiffSubpage(shell, state, d);
+    else if (d.type === 'editPersona') renderPersonaEditorSubpage(shell, state, d);
     else if (d.type === 'saveSnapshot') renderSaveSnapshotSubpage(shell, state, d);
     else if (d.type === 'editSnapshotMeta') renderEditSnapshotMetaSubpage(shell, d);
     else if (d.type === 'bindSnapshot') renderBindSnapshotSubpage(shell, state, d);
@@ -440,6 +514,10 @@ function initExtension() {
 
   function closeDrawer() {
     state.open = false;
+    popoverManager.closeAll();
+    snapSearchCtrl.cancelAll();
+    listSearchCtrl?.cancelAll?.();
+    subpageSearchCtrl.cancelAll();
     liveSync.close();
     refreshRevision++;
     if (themeTimer) { window.clearTimeout(themeTimer); themeTimer = null; }
@@ -564,6 +642,16 @@ function initExtension() {
   shell.elHeader.addEventListener('click', async ev => {
     const t = ev.target;
     if (t.closest('[data-dashboard-back]')) {
+      popoverManager.closeAll();
+      snapSearchCtrl.cancelAll();
+      listSearchCtrl?.cancelAll?.();
+      state.charBatchMode = false;
+      state.charSelectedIds.clear();
+      state.charBatchPopover = '';
+      state.userBatchMode = false;
+      state.userSelectedIds.clear();
+      state.userBatchPopover = '';
+      state.userConfirmDeleteId = '';
       state.tab = 'snapshots';
       await updateDashboardRegexCount();
       renderAll();
@@ -588,6 +676,16 @@ function initExtension() {
     if (!btn) return;
     const nextTab = btn.dataset.tab;
     if (!nextTab || state.tab === nextTab) return;
+    popoverManager.closeAll();
+    snapSearchCtrl.cancelAll();
+    listSearchCtrl?.cancelAll?.();
+    state.charBatchMode = false;
+    state.charSelectedIds.clear();
+    state.charBatchPopover = '';
+    state.userBatchMode = false;
+    state.userSelectedIds.clear();
+    state.userBatchPopover = '';
+    state.userConfirmDeleteId = '';
     state.tab = nextTab;
     shell.clearConfirm();
     renderTabs(shell, state);
@@ -610,18 +708,8 @@ function initExtension() {
   }, { signal: ac.signal });
 
   // =========================
-  // Toolbar Events (Input / Change / Click)
+  // Toolbar Events (Change / Click) — search inputs handled via IME controller above
   // =========================
-
-  shell.elToolbar.addEventListener('input', ev => {
-    const el = ev.target;
-    if (el.id === 'snap-search-input') {
-      state.snapSearch = el.value;
-      renderSnapshotsTab(shell, state);
-      const next = shell.shadow.getElementById('snap-search-input');
-      if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
-    }
-  }, { signal: ac.signal });
 
   shell.elToolbar.addEventListener('change', async ev => {
     const el = ev.target;
@@ -640,6 +728,9 @@ function initExtension() {
 
     const dashboardTab = t.closest('[data-dashboard-tab]');
     if (dashboardTab) {
+      popoverManager.closeAll();
+      snapSearchCtrl.cancelAll();
+      listSearchCtrl?.cancelAll?.();
       state.tab = dashboardTab.dataset.dashboardTab;
       if (state.tab === 'user') state.userView = 'main';
       if (state.tab === 'worldbook' && state.activeBook) await ensureBookEntries(state.activeBook, false);
@@ -788,46 +879,8 @@ function initExtension() {
   }, { signal: ac.signal });
 
   // =========================
-  // Body Events (Delegated across all 5 tabs)
+  // Body Events (Delegated across all 6 tabs; search inputs handled via IME controller)
   // =========================
-
-  shell.elBody.addEventListener('input', ev => {
-    const el = ev.target;
-    if (el.id === 'snap-user-search') {
-      state.userSearch = el.value;
-      renderUserTab(shell, state);
-      const next = shell.shadow.getElementById('snap-user-search');
-      if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
-      return;
-    }
-    if (el.id === 'snap-merge-search') {
-      state.userMerge.query = el.value;
-      renderUserTab(shell, state);
-      const next = shell.shadow.getElementById('snap-merge-search');
-      if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
-      return;
-    }
-    if (el.id === 'snap-wb-search') {
-      state.wbEntrySearch = el.value;
-      renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
-      const next = shell.shadow.getElementById('snap-wb-search');
-      if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
-      return;
-    }
-    if (el.id === 'snap-pr-search') {
-      state.presetSearch = el.value;
-      renderPresetTab(shell, state);
-      const next = shell.shadow.getElementById('snap-pr-search');
-      if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
-      return;
-    }
-    if (el.id === 'snap-rg-search') {
-      state.regexSearch = el.value;
-      renderRegexTab(shell, state);
-      const next = shell.shadow.getElementById('snap-rg-search');
-      if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
-    }
-  }, { signal: ac.signal });
 
   shell.elBody.addEventListener('change', ev => {
     const el = ev.target;
@@ -1416,10 +1469,35 @@ function initExtension() {
   // Subpage Events (Delegated)
   // =========================
 
+  function syncSubpageDraftText(el) {
+    const d = shell.getSubpage();
+    if (!d) return;
+    if (d.type === 'appearance') {
+      if (el.id === 'snap-css-name-input') d.cssDraftName = el.value;
+      else if (el.id === 'snap-css-code-input') d.cssDraftText = el.value;
+      return;
+    }
+    if (d.type === 'saveSnapshot') {
+      if (el.id === 'snap-ss-name') d.name = el.value;
+      else if (el.id === 'snap-ss-group') d.group = el.value;
+      else if (el.id === 'snap-ss-note') d.note = el.value;
+    }
+  }
+
+  shell.elSubpage.addEventListener('compositionstart', ev => {
+    if (ev.target) subpageComposing.add(ev.target);
+  }, { signal: ac.signal });
+
+  shell.elSubpage.addEventListener('compositionend', ev => {
+    if (ev.target) subpageComposing.delete(ev.target);
+    syncSubpageDraftText(ev.target);
+  }, { signal: ac.signal });
+
   shell.elSubpage.addEventListener('input', ev => {
     const el = ev.target;
     const d = shell.getSubpage();
     if (!d) return;
+    if (isEventComposing(ev, subpageComposing)) return;
 
     // Appearance real-time sliders & color pickers (no full re-render for silky drag!)
     if (d.type === 'appearance') {
@@ -1455,10 +1533,8 @@ function initExtension() {
         const lbl = shell.shadow.getElementById('snap-skin-bgdim-val');
         if (lbl) lbl.textContent = `${el.value}%`;
         changed = true;
-      } else if (el.id === 'snap-css-name-input') {
-        d.cssDraftName = el.value;
-      } else if (el.id === 'snap-css-code-input') {
-        d.cssDraftText = el.value;
+      } else {
+        syncSubpageDraftText(el);
       }
       if (changed) {
         state.store.settings.skin = skin;
@@ -1468,41 +1544,7 @@ function initExtension() {
       return;
     }
 
-    if (d.type === 'saveSnapshot') {
-      if (el.id === 'snap-ss-name') d.name = el.value;
-      else if (el.id === 'snap-ss-group') d.group = el.value;
-      else if (el.id === 'snap-ss-note') d.note = el.value;
-      else if (el.id === 'snap-ss-book-search') {
-        d.bookQuery = el.value;
-        renderSubpage();
-        const next = shell.shadow.getElementById('snap-ss-book-search');
-        if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
-      }
-      return;
-    }
-
-    if (d.type === 'bookPicker' && el.id === 'snap-bp-search') {
-      d.query = el.value;
-      renderSubpage();
-      const next = shell.shadow.getElementById('snap-bp-search');
-      if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
-      return;
-    }
-
-    if (d.type === 'bindSnapshot' && el.id === 'snap-bind-char-search') {
-      d.charQuery = el.value;
-      renderSubpage();
-      const next = shell.shadow.getElementById('snap-bind-char-search');
-      if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
-      return;
-    }
-
-    if (d.type === 'viewSnapshot' && el.id === 'snap-vs-pr-search') {
-      d.query = el.value;
-      renderSubpage();
-      const next = shell.shadow.getElementById('snap-vs-pr-search');
-      if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
-    }
+    syncSubpageDraftText(el);
   }, { signal: ac.signal });
 
   shell.elSubpage.addEventListener('change', async ev => {
@@ -2156,6 +2198,10 @@ function initExtension() {
       return;
     }
     if (ev.key === 'Escape' && state.open) {
+      if (popoverManager.hasOpenPopover()) {
+        popoverManager.closeAll();
+        return;
+      }
       if (shell.hasSubpage()) {
         const popped = shell.closeSubpage();
         if ((popped?.type === 'globalBooksConfirm' || popped?.type === 'bindingsConfirm') && typeof popped.resolve === 'function') {

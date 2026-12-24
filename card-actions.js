@@ -1,8 +1,19 @@
 import { autoBackupPersonaBeforeOverwrite } from './api.js';
-import { sanitizeTagList, uid } from './core.js';
-import { renderCharTab, renderUserTab } from './card-tabs.js';
+import { applyBatchTagsToMeta, sanitizeTagList, uid } from './core.js';
+import {
+  getVisibleCharIds,
+  getVisiblePersonaIds,
+  renderCardBatchFooter,
+  renderCharBody,
+  renderCharTab,
+  renderPersonaMergeCandidateList,
+  renderUserBody,
+  renderUserTab,
+} from './card-tabs.js';
+import { createPersonaEditorSubpageData } from './persona-editor-subpage.js';
 import { deleteTrashAvatar, loadTrashAvatar, saveTrashAvatar } from './persona-trash-assets.js';
 import { togglePersonaCardSelection } from './persona-card-selection.js';
+import { bindImeSearchRoot } from './ime-search.js';
 
 export function createCardTabState() {
   return {
@@ -11,25 +22,30 @@ export function createCardTabState() {
     charTagFilter: '',
     charCreatingTag: false,
     charSwitchApplySnap: false,
+    charBatchMode: false,
+    charSelectedIds: new Set(),
+    charBatchPopover: '',
+    charBatchDraftTags: new Set(),
+
     selectedPersonaId: '',
     userTagFilter: '',
     userCreatingTag: false,
     userView: 'main',
     userInlineEditor: '',
+    userConfirmDeleteId: '',
     userSearch: '',
+    userBatchMode: false,
+    userSelectedIds: new Set(),
+    userBatchPopover: '',
+    userBatchDraftTags: new Set(),
+
+    avatarCacheBust: {},
     expandedPvIds: new Set(),
     userDiff: { leftId: '', rightId: '' },
     userMerge: { keepId: '', absorbIds: [], query: '', deleteOld: true, orphanAvatars: [] },
     lastPersonaMergeUndo: null,
     lastPersonaSwitchUndo: null,
   };
-}
-
-function keepSearchFocus(shell, id) {
-  const input = shell.shadow.getElementById(id);
-  if (!input) return;
-  input.focus();
-  input.setSelectionRange(input.value.length, input.value.length);
 }
 
 function toggleTag(list, tag) {
@@ -107,24 +123,183 @@ function getSelectedPersona(state, avatarId) {
   return state.personas.find(persona => persona.avatar_id === avatarId) || null;
 }
 
-export function bindCardTabEvents(shell, state, services, signal) {
-  const { Host, applySnapshotLive, persistStore, refreshAll, syncNativePersonaBar } = services;
+function activeBatchMode(state) {
+  if (state.tab === 'char' && state.charBatchMode) return 'char';
+  if (state.tab === 'user' && state.userView === 'main' && state.userBatchMode) return 'user';
+  return '';
+}
 
-  shell.elToolbar.addEventListener('input', event => {
-    const input = event.target;
-    if (input.id === 'snap-user-search') {
-      state.userSearch = input.value;
-      renderUserTab(shell, state);
-      keepSearchFocus(shell, 'snap-user-search');
-    } else if (input.id === 'snap-char-search') {
-      state.charSearch = input.value;
-      renderCharTab(shell, state);
-      keepSearchFocus(shell, 'snap-char-search');
+export function bindCardTabEvents(shell, state, services, signal) {
+  const { Host, applySnapshotLive, persistStore, refreshAll } = services;
+
+  // IME-safe non-destructive search binding: updates ONLY the list body, never the toolbar/<input>.
+  const toolbarSearchCtrl = bindImeSearchRoot(shell.elToolbar, {
+    debounceMs: 120,
+    signal,
+    matchInput: el => el?.id === 'snap-user-search' || el?.id === 'snap-char-search',
+    onFilter: (el, val) => {
+      if (el.id === 'snap-user-search') {
+        state.userSearch = val;
+        renderUserBody(shell, state);
+        if (state.userBatchMode) renderCardBatchFooter(shell, state, 'user');
+      } else if (el.id === 'snap-char-search') {
+        state.charSearch = val;
+        renderCharBody(shell, state);
+        if (state.charBatchMode) renderCardBatchFooter(shell, state, 'char');
+      }
+    },
+  });
+
+  bindImeSearchRoot(shell.elBody, {
+    debounceMs: 120,
+    signal,
+    matchInput: el => el?.id === 'snap-merge-search',
+    onFilter: (_el, val) => {
+      state.userMerge.query = val;
+      renderPersonaMergeCandidateList(shell, state);
+    },
+  });
+
+  // Footer batch-tagging events (shared by Char & User).
+  shell.elFooter.addEventListener('change', event => {
+    const mode = activeBatchMode(state);
+    if (!mode) return;
+    const el = event.target;
+    if (el.dataset?.batchTagChoice !== undefined) {
+      const tag = el.dataset.batchTagChoice;
+      const draft = mode === 'char' ? state.charBatchDraftTags : state.userBatchDraftTags;
+      if (el.checked) draft.add(tag);
+      else draft.delete(tag);
+      const applyBtn = shell.shadow.getElementById('snap-batch-pop-apply');
+      const selCount = mode === 'char' ? state.charSelectedIds.size : state.userSelectedIds.size;
+      if (applyBtn) applyBtn.disabled = !(draft.size && selCount);
+    }
+  }, { signal });
+
+  shell.elFooter.addEventListener('click', event => {
+    const mode = activeBatchMode(state);
+    if (!mode) return;
+    const isChar = mode === 'char';
+    const target = event.target;
+    const selected = isChar ? state.charSelectedIds : state.userSelectedIds;
+    const draft = isChar ? state.charBatchDraftTags : state.userBatchDraftTags;
+
+    if (target.closest('#snap-batch-done')) {
+      if (isChar) {
+        state.charBatchMode = false;
+        state.charSelectedIds.clear();
+        state.charBatchPopover = '';
+        state.charBatchDraftTags.clear();
+        renderCharTab(shell, state);
+      } else {
+        state.userBatchMode = false;
+        state.userSelectedIds.clear();
+        state.userBatchPopover = '';
+        state.userBatchDraftTags.clear();
+        renderUserTab(shell, state);
+      }
+      return;
+    }
+    if (target.closest('#snap-batch-select-all')) {
+      const visible = isChar ? getVisibleCharIds(state) : getVisiblePersonaIds(state);
+      const allSel = visible.length > 0 && visible.every(id => selected.has(id));
+      if (allSel) visible.forEach(id => selected.delete(id));
+      else visible.forEach(id => selected.add(id));
+      if (isChar) { renderCharBody(shell, state); renderCardBatchFooter(shell, state, 'char'); }
+      else { renderUserBody(shell, state); renderCardBatchFooter(shell, state, 'user'); }
+      return;
+    }
+    if (target.closest('#snap-batch-open-add')) {
+      const nextPop = (isChar ? state.charBatchPopover : state.userBatchPopover) === 'add' ? '' : 'add';
+      draft.clear();
+      if (isChar) state.charBatchPopover = nextPop;
+      else state.userBatchPopover = nextPop;
+      renderCardBatchFooter(shell, state, mode);
+      if (nextPop === 'add') shell.shadow.getElementById('snap-batch-new-tag-input')?.focus();
+      return;
+    }
+    if (target.closest('#snap-batch-open-remove')) {
+      const nextPop = (isChar ? state.charBatchPopover : state.userBatchPopover) === 'remove' ? '' : 'remove';
+      draft.clear();
+      if (isChar) state.charBatchPopover = nextPop;
+      else state.userBatchPopover = nextPop;
+      renderCardBatchFooter(shell, state, mode);
+      return;
+    }
+    if (target.closest('#snap-batch-pop-close') || target.closest('#snap-batch-pop-cancel')) {
+      draft.clear();
+      if (isChar) state.charBatchPopover = '';
+      else state.userBatchPopover = '';
+      renderCardBatchFooter(shell, state, mode);
+      return;
+    }
+    if (target.closest('#snap-batch-create-tag-btn')) {
+      const input = shell.shadow.getElementById('snap-batch-new-tag-input');
+      const tag = input?.value?.trim().slice(0, 24);
+      if (!tag) return;
+      if (isChar) state.store.charTags = sanitizeTagList([...state.store.charTags, tag], 40, 24);
+      else state.store.personaTags = sanitizeTagList([...state.store.personaTags, tag], 40, 24);
+      draft.add(tag);
+      persistStore(state.store);
+      renderCardBatchFooter(shell, state, mode);
+      shell.toast(`已创建标签「${tag}」`, 'info');
+      return;
+    }
+    if (target.closest('#snap-batch-pop-apply')) {
+      const pop = isChar ? state.charBatchPopover : state.userBatchPopover;
+      const tags = Array.from(draft);
+      if (!tags.length || !selected.size) return;
+      const res = applyBatchTagsToMeta(
+        isChar ? state.store.charMeta : state.store.personaMeta,
+        isChar ? state.store.charTags : state.store.personaTags,
+        Array.from(selected),
+        {
+          addTags: pop === 'add' ? tags : [],
+          removeTags: pop === 'remove' ? tags : [],
+          mode: isChar ? 'char' : 'persona',
+        },
+      );
+      if (isChar) {
+        state.store.charTags = res.globalTags;
+        state.charBatchPopover = '';
+      } else {
+        state.store.personaTags = res.globalTags;
+        state.userBatchPopover = '';
+      }
+      draft.clear();
+      persistStore(state.store);
+      if (isChar) renderCharTab(shell, state);
+      else renderUserTab(shell, state);
+      shell.toast(
+        pop === 'add'
+          ? `已为 ${selected.size} 项添加标签（更新 ${res.changedCount} 项）`
+          : `已从 ${selected.size} 项移除标签（更新 ${res.changedCount} 项）`,
+        'success',
+      );
     }
   }, { signal });
 
   shell.elToolbar.addEventListener('click', async event => {
     const target = event.target;
+    if (target.closest('#snap-char-batch-btn')) {
+      state.charBatchMode = !state.charBatchMode;
+      state.charSelectedIds.clear();
+      state.charBatchPopover = '';
+      state.charBatchDraftTags.clear();
+      state.charCreatingTag = false;
+      renderCharTab(shell, state);
+      return;
+    }
+    if (target.closest('#snap-user-batch-btn')) {
+      state.userBatchMode = !state.userBatchMode;
+      state.userSelectedIds.clear();
+      state.userBatchPopover = '';
+      state.userBatchDraftTags.clear();
+      state.userCreatingTag = false;
+      state.userConfirmDeleteId = '';
+      renderUserTab(shell, state);
+      return;
+    }
     const userFilter = target.closest('[data-user-tag]');
     if (userFilter) {
       state.userTagFilter = userFilter.dataset.userTag || '';
@@ -159,7 +334,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
       const tag = shell.shadow.getElementById('snap-user-new-tag-input')?.value?.trim().slice(0, 24);
       if (!tag) return;
       state.store.personaTags = sanitizeTagList([...state.store.personaTags, tag], 40, 24);
-      if (state.selectedPersonaId) {
+      if (state.selectedPersonaId && !state.userBatchMode) {
         const old = state.store.personaMeta[state.selectedPersonaId] || {};
         setPersonaTags(state, state.selectedPersonaId, [...(old.tags || []), tag]);
       }
@@ -204,6 +379,9 @@ export function bindCardTabEvents(shell, state, services, signal) {
       state.userView = userView.dataset.userView || 'main';
       state.userCreatingTag = false;
       state.userInlineEditor = '';
+      state.userConfirmDeleteId = '';
+      state.userBatchMode = false;
+      state.userBatchPopover = '';
       if (state.userView === 'merge') {
         state.userMerge.keepId = state.currentPersona?.avatar_id || '';
         Host.listOrphanAvatars().then(ids => {
@@ -217,6 +395,22 @@ export function bindCardTabEvents(shell, state, services, signal) {
 
   shell.elBody.addEventListener('change', event => {
     const input = event.target;
+    if (input.dataset?.charBatchCheck) {
+      const id = input.dataset.charBatchCheck;
+      if (input.checked) state.charSelectedIds.add(id);
+      else state.charSelectedIds.delete(id);
+      renderCharBody(shell, state);
+      renderCardBatchFooter(shell, state, 'char');
+      return;
+    }
+    if (input.dataset?.userBatchCheck) {
+      const id = input.dataset.userBatchCheck;
+      if (input.checked) state.userSelectedIds.add(id);
+      else state.userSelectedIds.delete(id);
+      renderUserBody(shell, state);
+      renderCardBatchFooter(shell, state, 'user');
+      return;
+    }
     if (input.matches('[data-char-bind-snap]')) {
       const charId = input.dataset.charBindSnap;
       const snapshotId = input.value;
@@ -259,11 +453,21 @@ export function bindCardTabEvents(shell, state, services, signal) {
         });
         return;
       }
+      const fullEditBtn = target.closest('[data-p-full-edit]');
+      if (fullEditBtn) {
+        const persona = getSelectedPersona(state, fullEditBtn.dataset.pFullEdit);
+        if (!persona) return;
+        shell.openSubpage(createPersonaEditorSubpageData(state, persona));
+        return;
+      }
       const userView = target.closest('[data-user-view]');
       if (userView) {
         state.userView = userView.dataset.userView || 'main';
         state.userCreatingTag = false;
         state.userInlineEditor = '';
+        state.userConfirmDeleteId = '';
+        state.userBatchMode = false;
+        state.userBatchPopover = '';
         if (state.userView === 'merge') {
           state.userMerge.keepId = state.currentPersona?.avatar_id || '';
           Host.listOrphanAvatars().then(ids => {
@@ -276,7 +480,15 @@ export function bindCardTabEvents(shell, state, services, signal) {
       }
       const charSelect = target.closest('[data-char-select]');
       if (charSelect) {
-        state.selectedCharId = charSelect.dataset.charSelect;
+        const cid = charSelect.dataset.charSelect;
+        if (state.charBatchMode) {
+          if (state.charSelectedIds.has(cid)) state.charSelectedIds.delete(cid);
+          else state.charSelectedIds.add(cid);
+          renderCharBody(shell, state);
+          renderCardBatchFooter(shell, state, 'char');
+          return;
+        }
+        state.selectedCharId = cid;
         state.charSwitchApplySnap = false;
         renderCharTab(shell, state);
         return;
@@ -331,10 +543,19 @@ export function bindCardTabEvents(shell, state, services, signal) {
 
       const personaSelect = target.closest('[data-p-select]');
       if (personaSelect) {
+        const aid = personaSelect.dataset.pSelect;
+        if (state.userBatchMode) {
+          if (state.userSelectedIds.has(aid)) state.userSelectedIds.delete(aid);
+          else state.userSelectedIds.add(aid);
+          renderUserBody(shell, state);
+          renderCardBatchFooter(shell, state, 'user');
+          return;
+        }
         // WHY: clicking the already-open card must collapse its preview without changing the active host persona.
-        state.selectedPersonaId = togglePersonaCardSelection(state.selectedPersonaId, personaSelect.dataset.pSelect);
+        state.selectedPersonaId = togglePersonaCardSelection(state.selectedPersonaId, aid);
         state.userView = 'main';
         state.userInlineEditor = '';
+        state.userConfirmDeleteId = '';
         renderUserTab(shell, state);
         return;
       }
@@ -373,6 +594,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
           ? { avatarId: previousPersona.avatar_id, name: previousPersona.name }
           : null;
         state.selectedPersonaId = avatarId;
+        state.userConfirmDeleteId = '';
         await refreshAll(false);
         shell.toast(previousPersona && previousPersona.avatar_id !== avatarId
           ? '已切换当前 User，切换前版本已备份'
@@ -393,22 +615,30 @@ export function bindCardTabEvents(shell, state, services, signal) {
         shell.toast('已还原上一步 User', 'success');
         return;
       }
+      const trashPromptBtn = target.closest('[data-p-trash-prompt]');
+      if (trashPromptBtn) {
+        const avatarId = trashPromptBtn.dataset.pTrashPrompt;
+        state.selectedPersonaId = avatarId;
+        state.userConfirmDeleteId = avatarId;
+        renderUserTab(shell, state);
+        return;
+      }
+      const trashCancelBtn = target.closest('[data-p-trash-cancel]');
+      if (trashCancelBtn) {
+        state.userConfirmDeleteId = '';
+        renderUserTab(shell, state);
+        return;
+      }
       const trashButton = target.closest('[data-p-trash]');
       if (trashButton) {
         const avatarId = trashButton.dataset.pTrash;
-        const key = `p-trash:${avatarId}`;
-        if (!shell.isConfirmArmed(key)) {
-          shell.armConfirm(key);
-          renderUserTab(shell, state);
-          return;
-        }
-        shell.clearConfirm(key);
         const persona = getSelectedPersona(state, avatarId);
         if (!persona) return;
         await movePersonaToTrash(state, persona, { Host, persistStore });
+        state.userConfirmDeleteId = '';
         if (state.selectedPersonaId === avatarId) state.selectedPersonaId = state.currentPersona?.avatar_id || '';
         await refreshAll(false);
-        shell.toast('User 已移入回收站', 'success');
+        shell.toast(`已从酒馆删除人设「${persona.name}」（可在回收站还原）`, 'success');
         return;
       }
       const restoreButton = target.closest('[data-trash-restore]');
@@ -446,5 +676,8 @@ export function bindCardTabEvents(shell, state, services, signal) {
     }
   }, { signal });
 
-  return () => signal?.abort?.();
+  return () => {
+    toolbarSearchCtrl.cancelAll();
+    signal?.abort?.();
+  };
 }

@@ -1,31 +1,34 @@
-import { renderFooter, renderPresetTab, renderRegexTab, renderWorldbookTab } from './tabs.js';
-
-function restoreInputFocus(shell, id) {
-  const input = shell.shadow.getElementById(id);
-  if (!input) return;
-  input.focus();
-  input.setSelectionRange(input.value.length, input.value.length);
-}
+import {
+  renderFooter,
+  renderPresetBody,
+  renderPresetTab,
+  renderRegexBody,
+  renderRegexTab,
+  renderWorldbookBody,
+} from './tabs.js';
+import { bindImeSearchRoot } from './ime-search.js';
 
 export function bindListTabEvents(shell, state, services, signal) {
   const { Host, getCachedBookEntries, syncPresetViewData } = services;
 
-  shell.elToolbar.addEventListener('input', event => {
-    const input = event.target;
-    if (input.id === 'snap-wb-search') {
-      state.wbEntrySearch = input.value;
-      renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
-      restoreInputFocus(shell, input.id);
-    } else if (input.id === 'snap-pr-search') {
-      state.presetSearch = input.value;
-      renderPresetTab(shell, state);
-      restoreInputFocus(shell, input.id);
-    } else if (input.id === 'snap-rg-search') {
-      state.regexSearch = input.value;
-      renderRegexTab(shell, state);
-      restoreInputFocus(shell, input.id);
-    }
-  }, { signal });
+  // IME-safe non-destructive search binding: updates ONLY the list body, never the toolbar/<input>.
+  const ctrl = bindImeSearchRoot(shell.elToolbar, {
+    debounceMs: 120,
+    signal,
+    matchInput: el => el?.id === 'snap-wb-search' || el?.id === 'snap-pr-search' || el?.id === 'snap-rg-search',
+    onFilter: (el, val) => {
+      if (el.id === 'snap-wb-search') {
+        state.wbEntrySearch = val;
+        renderWorldbookBody(shell, state, getCachedBookEntries(state.activeBook) || []);
+      } else if (el.id === 'snap-pr-search') {
+        state.presetSearch = val;
+        renderPresetBody(shell, state);
+      } else if (el.id === 'snap-rg-search') {
+        state.regexSearch = val;
+        renderRegexBody(shell, state);
+      }
+    },
+  });
 
   shell.elToolbar.addEventListener('click', async event => {
     const target = event.target;
@@ -58,4 +61,6 @@ export function bindListTabEvents(shell, state, services, signal) {
       }
     }
   }, { signal });
+
+  return ctrl;
 }

@@ -8,11 +8,11 @@ export const SKIN_PRESETS = Object.freeze([
   Object.freeze({
     id: 'liquid',
     label: '冷雾玻璃',
-    desc: '极淡冷雾 · 通透折射玻璃',
+    desc: '冰透冷雾 · 折射液态玻璃',
     panelColor: '#f4f5f2',
     inkColor: '#293238',
     accentColor: '#526d77',
-    opacity: 64,
+    opacity: 42,
     blur: 28,
     backdropOpacity: 0,
     isDark: false,
@@ -20,11 +20,11 @@ export const SKIN_PRESETS = Object.freeze([
   Object.freeze({
     id: 'frost',
     label: '冰霜白',
-    desc: '纯净冰白 · 清爽高光层次',
+    desc: '澄澈冰白 · 清爽高光层次',
     panelColor: '#fafbfc',
     inkColor: '#242b30',
     accentColor: '#485a64',
-    opacity: 60,
+    opacity: 44,
     blur: 28,
     backdropOpacity: 0,
     isDark: false,
@@ -32,11 +32,11 @@ export const SKIN_PRESETS = Object.freeze([
   Object.freeze({
     id: 'warm',
     label: '暖杏奶雾',
-    desc: '柔暖杏雾 · 温和低眩纸感',
+    desc: '柔暖杏雾 · 温和透光纸感',
     panelColor: '#f6f1ea',
     inkColor: '#332c27',
     accentColor: '#7a6656',
-    opacity: 66,
+    opacity: 45,
     blur: 28,
     backdropOpacity: 0,
     isDark: false,
@@ -48,7 +48,7 @@ export const SKIN_PRESETS = Object.freeze([
     panelColor: '#131619',
     inkColor: '#f0f0ed',
     accentColor: '#bbcdd1',
-    opacity: 74,
+    opacity: 62,
     blur: 30,
     backdropOpacity: 0,
     isDark: true,
@@ -181,15 +181,21 @@ export function sanitizeSkinSettings(raw) {
       { panelColor: '#f4f7fc', opacity: 72, blur: 32 },
       { panelColor: '#ffffff', opacity: 62, blur: 26 },
       { panelColor: '#ffffff', opacity: 46, blur: 28 },
+      { panelColor: '#f4f5f2', opacity: 64, blur: 28 },
     ],
     frost: [
       { panelColor: '#eaf3fb', opacity: 60, blur: 36 },
       { panelColor: '#ffffff', opacity: 62, blur: 26 },
       { panelColor: '#ffffff', opacity: 46, blur: 28 },
+      { panelColor: '#fafbfc', opacity: 60, blur: 28 },
+    ],
+    warm: [
+      { panelColor: '#f6f1ea', opacity: 66, blur: 28 },
     ],
     obsidian: [
       { panelColor: '#131824', opacity: 78, blur: 32 },
       { panelColor: '#131824', opacity: 68, blur: 30 },
+      { panelColor: '#131619', opacity: 74, blur: 30 },
     ],
   }[presetId] || [];
   const matchesPresetDefault = candidate => {
@@ -314,6 +320,11 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
     ? '#5c676c'
     : (isDefaultDarkInk ? '#9ca5aa' : `rgba(${iRgb.r}, ${iRgb.g}, ${iRgb.b}, ${isDark ? '0.68' : '0.66'})`);
 
+  const darkCtaRgb = isDarkHex(accentHex) ? aRgb : { r: 92, g: 122, b: 134 };
+  const ctaRgb = isDark ? darkCtaRgb : aRgb;
+  const ctaAlpha = isDark ? '0.84' : '0.82';
+  const ctaHoverAlpha = isDark ? '0.94' : '0.92';
+
   return {
     theme: isDark ? 'dark' : 'light',
     panelColor: panelHex,
@@ -322,32 +333,38 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
     vars: {
       '--snap-glass': `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, ${alpha})`,
       '--snap-glass-glow': isDark
-        ? 'radial-gradient(circle at 12% 8%, rgba(187, 205, 209, 0.08) 0%, transparent 45%), radial-gradient(circle at 88% 92%, rgba(110, 134, 144, 0.09) 0%, transparent 48%)'
-        : 'radial-gradient(circle at 12% 8%, rgba(255, 255, 255, 0.56) 0%, transparent 46%), radial-gradient(circle at 88% 92%, rgba(212, 222, 226, 0.30) 0%, transparent 48%)',
+        ? 'linear-gradient(142deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.015) 36%, transparent 64%, rgba(124, 152, 162, 0.06) 100%), radial-gradient(circle at 12% 8%, rgba(187, 205, 209, 0.09) 0%, transparent 45%)'
+        : 'linear-gradient(142deg, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0.14) 36%, rgba(255, 255, 255, 0.02) 64%, rgba(210, 222, 228, 0.16) 100%), radial-gradient(circle at 10% 6%, rgba(255, 255, 255, 0.56) 0%, transparent 44%)',
       '--snap-solid': isDark ? '#1a1e22' : '#f7f8f6',
+      '--snap-menu-bg': isDark ? 'rgba(24, 28, 33, 0.94)' : 'rgba(248, 249, 247, 0.94)',
       '--snap-ink': inkHex,
       '--snap-muted': mutedColor,
-      '--snap-card': isDark ? 'rgba(255, 255, 255, 0.055)' : 'rgba(255, 255, 255, 0.62)',
-      '--snap-tile': isDark ? 'rgba(255, 255, 255, 0.055)' : 'rgba(255, 255, 255, 0.62)',
-      '--snap-tile-hover': isDark ? 'rgba(255, 255, 255, 0.095)' : 'rgba(255, 255, 255, 0.78)',
-      '--snap-tile-border': isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(34, 49, 59, 0.09)',
+      '--snap-card': isDark ? 'rgba(255, 255, 255, 0.065)' : 'rgba(255, 255, 255, 0.56)',
+      '--snap-tile': isDark ? 'rgba(255, 255, 255, 0.065)' : 'rgba(255, 255, 255, 0.56)',
+      '--snap-tile-hover': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.74)',
+      '--snap-tile-border': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(34, 49, 59, 0.085)',
       '--snap-tile-shadow': isDark
-        ? '0 4px 14px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.08)'
-        : '0 2px 10px rgba(24, 34, 42, 0.045), inset 0 1px 0 rgba(255, 255, 255, 0.78)',
-      '--snap-row-bg': isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(255, 255, 255, 0.48)',
-      '--snap-card-strong': isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(255, 255, 255, 0.80)',
-      '--snap-inset': isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(34, 49, 59, 0.05)',
-      '--snap-line': isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(34, 49, 59, 0.09)',
-      '--snap-specular': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.86)',
-      '--snap-glass-border': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.78)',
+        ? '0 4px 14px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.10)'
+        : '0 2px 10px rgba(24, 34, 42, 0.045), inset 0 1px 0 rgba(255, 255, 255, 0.80)',
+      '--snap-row-bg': isDark ? 'rgba(255, 255, 255, 0.045)' : 'rgba(255, 255, 255, 0.44)',
+      '--snap-card-strong': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.76)',
+      '--snap-inset': isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(34, 49, 59, 0.045)',
+      '--snap-line': isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(34, 49, 59, 0.085)',
+      '--snap-specular': isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.86)',
+      '--snap-glass-border': isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.62)',
       '--snap-glass-filter': isDark
-        ? `blur(${skin.blur}px) saturate(160%) brightness(0.92)`
-        : `blur(${skin.blur}px) saturate(160%)`,
+        ? `blur(${skin.blur}px) saturate(165%) brightness(0.92)`
+        : `blur(${skin.blur}px) saturate(165%)`,
       '--snap-glass-shadow': isDark
-        ? '0 0 0 1px rgba(0, 0, 0, 0.32), 0 22px 54px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.14)'
-        : '0 0 0 1px rgba(34, 49, 59, 0.08), 0 20px 50px rgba(24, 34, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.88)',
-      '--snap-cta-bg': isDark ? '#eceee9' : '#1d1d1f',
-      '--snap-cta-ink': isDark ? '#131619' : '#ffffff',
+        ? '0 0 0 1px rgba(0, 0, 0, 0.34), 0 22px 54px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 0.8px rgba(255, 255, 255, 0.08)'
+        : '0 0 0 1px rgba(34, 49, 59, 0.08), 0 22px 54px rgba(24, 34, 42, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.88), inset 0 0 0 0.8px rgba(255, 255, 255, 0.45)',
+      '--snap-cta-bg': `rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, ${ctaAlpha})`,
+      '--snap-cta-bg-hover': `rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, ${ctaHoverAlpha})`,
+      '--snap-cta-ink': '#ffffff',
+      '--snap-cta-border': isDark ? 'rgba(255, 255, 255, 0.24)' : 'rgba(255, 255, 255, 0.35)',
+      '--snap-cta-shadow': isDark
+        ? 'inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 6px 18px rgba(0, 0, 0, 0.28)'
+        : 'inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 18px rgba(52, 72, 82, 0.16)',
       '--snap-accent': accentHex,
       '--snap-accent-soft': `rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, ${isDark ? '0.15' : '0.12'})`,
       '--snap-accent-ink': accentInk,

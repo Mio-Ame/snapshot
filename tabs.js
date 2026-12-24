@@ -22,6 +22,7 @@ import { renderDashboard } from './dashboard.js';
 import { getRegexGroupDefinition } from './regex-groups.js';
 import { groupRegexScripts } from './regex-group-model.js';
 import { getWorldbookDisplayMode, resolveWorldbookDisplayLabel } from './worldbook-display.js';
+import { renderCardBatchFooter, renderCharTab, renderUserTab } from './card-tabs.js';
 import { findBrokenSnapshotReferences } from './version-migration.js';
 
 export const MAIN_TABS = Object.freeze([
@@ -88,61 +89,35 @@ export function renderTabs(shell, state) {
 }
 
 export function renderFooter(shell, state) {
-  shell.elFooter.hidden = (state.tab === 'user' && state.userView !== 'main') || state.tab === 'worldbook';
-  if (shell.elFooter.hidden) {
-    shell.elFooter.innerHTML = '';
-    return;
-  }
-  let meta = '';
   if (state.tab === 'snapshots') {
+    shell.elFooter.hidden = false;
+    shell.elFooter.classList?.remove('is-batch-bar');
     shell.elFooter.innerHTML = `
       <button type="button" class="snap-btn snap-migration-open" data-open-migration="">${ICONS.migrate}<span>版本迁移</span></button>
       <button type="button" class="snap-btn primary" id="snap-save-new-btn">${ICONS.camera}<span>保存快照</span></button>`;
     return;
   }
-  if (state.tab === 'char') meta = `共 ${state.characters.length} 张角色卡`;
-  else if (state.tab === 'user') meta = `共 ${state.personas.length} 个 User`;
-  else if (state.tab === 'preset') meta = viewingPresetName(state) ? `预设: ${viewingPresetName(state)}` : '暂无预设';
-  else meta = `范围: ${state.regexScope === 'character' ? '角色' : state.regexScope === 'preset' ? '预设' : '全局'}`;
-
-  shell.elFooter.innerHTML = `
-    <span class="snap-foot-meta" title="${escapeHtml(meta)}">${escapeHtml(meta)}</span>
-  `;
+  if (state.tab === 'char' && state.charBatchMode) {
+    renderCardBatchFooter(shell, state, 'char');
+    return;
+  }
+  if (state.tab === 'user' && state.userView === 'main' && state.userBatchMode) {
+    renderCardBatchFooter(shell, state, 'user');
+    return;
+  }
+  shell.elFooter.hidden = true;
+  shell.elFooter.classList?.remove('is-batch-bar');
+  shell.elFooter.innerHTML = '';
 }
 
 // =========================
 // Tab 1: Snapshots
 // =========================
 
-export function renderSnapshotsTab(shell, state) {
+export function renderSnapshotsBody(shell, state) {
   const snaps = state.store.snapshots;
   const broken = findBrokenSnapshotReferences(state.store, state.presets, state.characters);
   const firstBroken = broken.values().next().value?.[0];
-  const groups = Array.from(new Set(snaps.map(s => s.group).filter(Boolean)));
-  if (state.snapGroup && !groups.includes(state.snapGroup)) state.snapGroup = '';
-  const autoOn = !!state.store.settings.autoApplyBindings;
-
-  shell.elToolbar.innerHTML = `
-    ${renderDashboard(state)}
-    <div class="snap-tb-row">
-      <div class="snap-input-wrap">
-        ${ICONS.search}
-        <input type="text" id="snap-search-input" spellcheck="false" placeholder="搜索快照名称、分组或备注…" value="${escapeHtml(state.snapSearch)}" />
-      </div>
-      <details class="snap-more">
-        <summary aria-label="快照更多操作">${ICONS.more}</summary>
-        <div class="snap-more-menu">
-          <button type="button" id="snap-auto-bind-chip">自动切换：${autoOn ? '开' : '关'}</button>
-          ${snaps.length && !state.snapBatchMode ? '<button type="button" id="snap-batch-btn">批量管理</button>' : ''}
-        </div>
-      </details>
-    </div>
-    <div class="snap-chip-strip">
-      <button type="button" class="snap-chip ${state.snapGroup === '' ? 'active' : ''}" data-snap-group="">全部 ${snaps.length}</button>
-      ${groups.map(g => `<button type="button" class="snap-chip ${state.snapGroup === g ? 'active' : ''}" data-snap-group="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('')}
-    </div>
-  `;
-
   const q = normalizeText(state.snapSearch);
   const filtered = snaps.filter(s => {
     if (state.snapGroup && s.group !== state.snapGroup) return false;
@@ -242,6 +217,36 @@ export function renderSnapshotsTab(shell, state) {
   shell.elBody.innerHTML = html;
 }
 
+export function renderSnapshotsTab(shell, state) {
+  const snaps = state.store.snapshots;
+  const groups = Array.from(new Set(snaps.map(s => s.group).filter(Boolean)));
+  if (state.snapGroup && !groups.includes(state.snapGroup)) state.snapGroup = '';
+  const autoOn = !!state.store.settings.autoApplyBindings;
+
+  shell.elToolbar.innerHTML = `
+    ${renderDashboard(state)}
+    <div class="snap-tb-row">
+      <div class="snap-input-wrap">
+        ${ICONS.search}
+        <input type="text" id="snap-search-input" spellcheck="false" placeholder="搜索快照名称、分组或备注…" value="${escapeHtml(state.snapSearch)}" />
+      </div>
+      <details class="snap-more">
+        <summary aria-label="快照更多操作">${ICONS.more}</summary>
+        <div class="snap-more-menu">
+          <button type="button" id="snap-auto-bind-chip">自动切换：${autoOn ? '开' : '关'}</button>
+          ${snaps.length && !state.snapBatchMode ? '<button type="button" id="snap-batch-btn">批量管理</button>' : ''}
+        </div>
+      </details>
+    </div>
+    <div class="snap-chip-strip">
+      <button type="button" class="snap-chip ${state.snapGroup === '' ? 'active' : ''}" data-snap-group="">全部 ${snaps.length}</button>
+      ${groups.map(g => `<button type="button" class="snap-chip ${state.snapGroup === g ? 'active' : ''}" data-snap-group="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('')}
+    </div>
+  `;
+
+  renderSnapshotsBody(shell, state);
+}
+
 function migrationLink({ mode, source }) {
   return `data-open-migration="${mode}" data-migration-source="${escapeHtml(source)}"`;
 }
@@ -291,45 +296,8 @@ export function buildWorldbookInlinePanelHtml(e, warnList, uidKey) {
   `;
 }
 
-export function renderWorldbookTab(shell, state, entries = []) {
+export function renderWorldbookBody(shell, state, entries = []) {
   const activeBook = state.activeBook;
-  const isPinned = activeBook && state.store.settings.pinnedWorldbooks.includes(activeBook);
-  const isGlobal = activeBook && state.globalWorldbooks.includes(activeBook);
-  const org = getOrganizerSettings();
-  const hasOrg = hasActiveOrganizer();
-  const fmt = activeBook ? resolveWorldbookDisplayLabel(activeBook, buildCombinedCharNameMap(org), getWorldbookDisplayMode(), org) : null;
-  const label = fmt ? fmt.primary : '选择世界书';
-  const allOffArmed = shell.isConfirmArmed('wb-all-off');
-
-  const onCount = entries.filter(e => e.enabled).length;
-
-  shell.elToolbar.innerHTML = `
-    <div class="snap-tb-row">
-      <button type="button" class="snap-btn" id="snap-book-picker-btn" style="flex:1;justify-content:space-between;min-width:0;">
-        <span class="snap-wb-active-label"><strong>${escapeHtml(label)}</strong>${fmt?.subtitle ? `<small>${escapeHtml(fmt.subtitle)}</small>` : ''}</span>
-        ${ICONS.chevron}
-      </button>
-      <button type="button" class="snap-chip snap-wb-mount-chip ${isGlobal ? 'active' : ''}" id="snap-wb-global-btn" aria-pressed="${!!isGlobal}" title="切换当前世界书是否全局挂载" ${activeBook ? '' : 'disabled'}>${isGlobal ? '已挂载' : '未挂载'}</button>
-      <details class="snap-more">
-        <summary aria-label="世界书更多操作">${ICONS.more}</summary>
-        <div class="snap-more-menu">
-          <button type="button" id="snap-pin-book-btn" ${activeBook ? '' : 'disabled'}>${isPinned ? '取消置顶' : '置顶常用'}</button>
-          ${hasOrg ? '<button type="button" id="snap-open-wbo-btn">整理分组</button>' : ''}
-          <button type="button" id="snap-wb-new-btn" ${activeBook ? '' : 'disabled'}>新建条目</button>
-          <button type="button" id="snap-wb-copy-btn" ${activeBook ? '' : 'disabled'}>复制已开条目</button>
-          <button type="button" class="danger ${allOffArmed ? 'armed' : ''}" id="snap-wb-alloff-btn" ${activeBook ? '' : 'disabled'}>${allOffArmed ? '确认全部关闭' : '全部关闭'}</button>
-        </div>
-      </details>
-    </div>
-    <div class="snap-tb-row">
-      <div class="snap-input-wrap">
-        ${ICONS.search}
-        <input type="text" id="snap-wb-search" spellcheck="false" placeholder="搜索条目标题或正文…" value="${escapeHtml(state.wbEntrySearch)}" />
-      </div>
-      <button type="button" class="snap-chip ${state.wbOnlyOn ? 'active' : ''}" id="snap-wb-onlyon-btn" title="仅显示已开启条目">${state.wbOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
-    </div>
-  `;
-
   if (!activeBook) {
     shell.elBody.innerHTML = '<div class="snap-empty">酒馆中暂无世界书</div>';
     return;
@@ -395,6 +363,48 @@ export function renderWorldbookTab(shell, state, entries = []) {
   shell.elBody.innerHTML = html;
 }
 
+export function renderWorldbookTab(shell, state, entries = []) {
+  const activeBook = state.activeBook;
+  const isPinned = activeBook && state.store.settings.pinnedWorldbooks.includes(activeBook);
+  const isGlobal = activeBook && state.globalWorldbooks.includes(activeBook);
+  const org = getOrganizerSettings();
+  const hasOrg = hasActiveOrganizer();
+  const fmt = activeBook ? resolveWorldbookDisplayLabel(activeBook, buildCombinedCharNameMap(org), getWorldbookDisplayMode(), org) : null;
+  const label = fmt ? fmt.primary : '选择世界书';
+  const allOffArmed = shell.isConfirmArmed('wb-all-off');
+
+  const onCount = entries.filter(e => e.enabled).length;
+
+  shell.elToolbar.innerHTML = `
+    <div class="snap-tb-row">
+      <button type="button" class="snap-btn" id="snap-book-picker-btn" style="flex:1;justify-content:space-between;min-width:0;">
+        <span class="snap-wb-active-label"><strong>${escapeHtml(label)}</strong>${fmt?.subtitle ? `<small>${escapeHtml(fmt.subtitle)}</small>` : ''}</span>
+        ${ICONS.chevron}
+      </button>
+      <button type="button" class="snap-chip snap-wb-mount-chip ${isGlobal ? 'active' : ''}" id="snap-wb-global-btn" aria-pressed="${!!isGlobal}" title="切换当前世界书是否全局挂载" ${activeBook ? '' : 'disabled'}>${isGlobal ? '已挂载' : '未挂载'}</button>
+      <details class="snap-more">
+        <summary aria-label="世界书更多操作">${ICONS.more}</summary>
+        <div class="snap-more-menu">
+          <button type="button" id="snap-pin-book-btn" ${activeBook ? '' : 'disabled'}>${isPinned ? '取消置顶' : '置顶常用'}</button>
+          ${hasOrg ? '<button type="button" id="snap-open-wbo-btn">整理分组</button>' : ''}
+          <button type="button" id="snap-wb-new-btn" ${activeBook ? '' : 'disabled'}>新建条目</button>
+          <button type="button" id="snap-wb-copy-btn" ${activeBook ? '' : 'disabled'}>复制已开条目</button>
+          <button type="button" class="danger ${allOffArmed ? 'armed' : ''}" id="snap-wb-alloff-btn" ${activeBook ? '' : 'disabled'}>${allOffArmed ? '确认全部关闭' : '全部关闭'}</button>
+        </div>
+      </details>
+    </div>
+    <div class="snap-tb-row">
+      <div class="snap-input-wrap">
+        ${ICONS.search}
+        <input type="text" id="snap-wb-search" spellcheck="false" placeholder="搜索条目标题或正文…" value="${escapeHtml(state.wbEntrySearch)}" />
+      </div>
+      <button type="button" class="snap-chip ${state.wbOnlyOn ? 'active' : ''}" id="snap-wb-onlyon-btn" title="仅显示已开启条目">${state.wbOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
+    </div>
+  `;
+
+  renderWorldbookBody(shell, state, entries);
+}
+
 // =========================
 // Tab 5: Preset
 // =========================
@@ -439,6 +449,35 @@ function renderPresetPromptRowHtml(state, p) {
   `;
 }
 
+export function renderPresetBody(shell, state) {
+  const foreign = isViewingForeignPreset(state);
+  const { nodes } = buildPresetRenderNodes(state.livePresetNorm, {
+    search: state.presetSearch,
+    onlyOn: state.presetOnlyOn,
+  });
+
+  if (!nodes.length) {
+    shell.elBody.innerHTML = `<div class="snap-empty">${state.livePresetNorm.prompts.length ? '没有匹配的提示词' : '未能读取当前预设条目'}</div>`;
+    return;
+  }
+
+  shell.elBody.innerHTML = `<div class="snap-entry-list">` + nodes.map(node => {
+    if (node.type === 'prompt') return renderPresetPromptRowHtml(state, node.prompt);
+    const g = node.group;
+    const collapsed = presetNodeCollapsed(state, node);
+    const gid = escapeHtml(g.id);
+    return `
+      <div class="snap-group-box snap-preset-group-box ${collapsed ? 'is-collapsed' : ''} ${g.enabled ? '' : 'is-disabled'}">
+        ${renderGroupHead('prg', gid, g.name, node.enabledCount, node.totalCount, collapsed,
+          g.managedByMembers ? node.enabledCount === node.totalCount : !!g.enabled, foreign)}
+        <div class="snap-group-items snap-preset-group-items">
+          ${node.items.map(item => `<div class="snap-preset-member">${renderPresetPromptRowHtml(state, item)}</div>`).join('')}
+        </div>
+      </div>
+    `;
+  }).join('') + `</div>`;
+}
+
 export function renderPresetTab(shell, state) {
   const viewName = viewingPresetName(state);
   const foreign = isViewingForeignPreset(state);
@@ -475,63 +514,17 @@ export function renderPresetTab(shell, state) {
     </div>
   `;
 
-  let html = '';
-
-  const { nodes } = buildPresetRenderNodes(state.livePresetNorm, {
-    search: state.presetSearch,
-    onlyOn: state.presetOnlyOn,
-  });
-
-  if (!nodes.length) {
-    html += `<div class="snap-empty">${state.livePresetNorm.prompts.length ? '没有匹配的提示词' : '未能读取当前预设条目'}</div>`;
-    shell.elBody.innerHTML = html;
-    return;
-  }
-
-  html += `<div class="snap-entry-list">` + nodes.map(node => {
-    if (node.type === 'prompt') return renderPresetPromptRowHtml(state, node.prompt);
-    const g = node.group;
-    const collapsed = presetNodeCollapsed(state, node);
-    const gid = escapeHtml(g.id);
-    return `
-      <div class="snap-group-box snap-preset-group-box ${collapsed ? 'is-collapsed' : ''} ${g.enabled ? '' : 'is-disabled'}">
-        ${renderGroupHead('prg', gid, g.name, node.enabledCount, node.totalCount, collapsed,
-          g.managedByMembers ? node.enabledCount === node.totalCount : !!g.enabled, foreign)}
-        <div class="snap-group-items snap-preset-group-items">
-          ${node.items.map(item => `<div class="snap-preset-member">${renderPresetPromptRowHtml(state, item)}</div>`).join('')}
-        </div>
-      </div>
-    `;
-  }).join('') + `</div>`;
-
-  shell.elBody.innerHTML = html;
+  renderPresetBody(shell, state);
 }
 
 // =========================
 // Tab 6: Regex
 // =========================
 
-export function renderRegexTab(shell, state) {
+export function renderRegexBody(shell, state) {
   const rgEnabled = isRegexModuleEnabled();
   const rgEngine = getRegexEngineState();
   const list = state.regexList || [];
-  const onCount = list.filter(r => r.enabled).length;
-
-  shell.elToolbar.innerHTML = `
-    <div class="snap-tb-row">
-      <div class="snap-input-wrap">
-        ${ICONS.search}
-        <input type="text" id="snap-rg-search" spellcheck="false" placeholder="搜索正则名称或规则…" value="${escapeHtml(state.regexSearch)}" />
-      </div>
-      <button type="button" class="snap-chip ${state.regexOnlyOn ? 'active' : ''}" id="snap-rg-onlyon-btn">${state.regexOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
-    </div>
-    <div class="snap-chip-strip">
-      <button type="button" class="snap-chip ${state.regexScope === 'global' ? 'active' : ''}" data-rg-scope="global">全局</button>
-      <button type="button" class="snap-chip ${state.regexScope === 'character' ? 'active' : ''}" data-rg-scope="character">当前角色</button>
-      <button type="button" class="snap-chip ${state.regexScope === 'preset' ? 'active' : ''}" data-rg-scope="preset">当前预设</button>
-      <span class="snap-badge" style="margin-left:auto;">${rgEnabled && rgEngine !== false ? `${onCount}/${list.length}` : '不可用'}</span>
-    </div>
-  `;
 
   if (!rgEnabled) {
     shell.elBody.innerHTML = '<div class="snap-empty">酒馆内置正则模块已禁用，其余功能不受影响。</div>';
@@ -603,6 +596,31 @@ export function renderRegexTab(shell, state) {
     return;
   }
   shell.elBody.innerHTML = `<div class="snap-entry-list">` + filtered.map(renderRow).join('') + `</div>`;
+}
+
+export function renderRegexTab(shell, state) {
+  const rgEnabled = isRegexModuleEnabled();
+  const rgEngine = getRegexEngineState();
+  const list = state.regexList || [];
+  const onCount = list.filter(r => r.enabled).length;
+
+  shell.elToolbar.innerHTML = `
+    <div class="snap-tb-row">
+      <div class="snap-input-wrap">
+        ${ICONS.search}
+        <input type="text" id="snap-rg-search" spellcheck="false" placeholder="搜索正则名称或规则…" value="${escapeHtml(state.regexSearch)}" />
+      </div>
+      <button type="button" class="snap-chip ${state.regexOnlyOn ? 'active' : ''}" id="snap-rg-onlyon-btn">${state.regexOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
+    </div>
+    <div class="snap-chip-strip">
+      <button type="button" class="snap-chip ${state.regexScope === 'global' ? 'active' : ''}" data-rg-scope="global">全局</button>
+      <button type="button" class="snap-chip ${state.regexScope === 'character' ? 'active' : ''}" data-rg-scope="character">当前角色</button>
+      <button type="button" class="snap-chip ${state.regexScope === 'preset' ? 'active' : ''}" data-rg-scope="preset">当前预设</button>
+      <span class="snap-badge" style="margin-left:auto;">${rgEnabled && rgEngine !== false ? `${onCount}/${list.length}` : '不可用'}</span>
+    </div>
+  `;
+
+  renderRegexBody(shell, state);
 }
 
 function renderGroupHead(prefix, id, name, enabledCount, totalCount, collapsed, enabled, disabled = false) {

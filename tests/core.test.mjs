@@ -1249,30 +1249,34 @@ test('skin.js presets, sanitization, CSS vars & profile JSON round-trip', () => 
   assert.equal(def.panelColor, '#f4f5f2');
   assert.equal(def.inkColor, '#293238');
   assert.equal(def.accentColor, '#526d77');
-  assert.equal(def.opacity, 64);
+  assert.equal(def.opacity, 42);
   assert.equal(def.blur, 28);
   const lightVars = buildSkinCssVars(def).vars;
-  assert.equal(lightVars['--snap-glass'], 'rgba(244, 245, 242, 0.64)');
-  assert.equal(lightVars['--snap-glass-filter'], 'blur(28px) saturate(160%)');
-  assert.equal(lightVars['--snap-cta-bg'], '#1d1d1f');
+  assert.equal(lightVars['--snap-glass'], 'rgba(244, 245, 242, 0.42)');
+  assert.equal(lightVars['--snap-glass-filter'], 'blur(28px) saturate(165%)');
+  assert.equal(lightVars['--snap-cta-bg'], 'rgba(82, 109, 119, 0.82)');
   assert.equal(lightVars['--snap-cta-ink'], '#ffffff');
-  assert.equal(lightVars['--snap-tile'], 'rgba(255, 255, 255, 0.62)');
-  assert.equal(lightVars['--snap-tile-border'], 'rgba(34, 49, 59, 0.09)');
-  assert.equal(lightVars['--snap-line'], 'rgba(34, 49, 59, 0.09)');
+  assert.equal(lightVars['--snap-tile'], 'rgba(255, 255, 255, 0.56)');
+  assert.equal(lightVars['--snap-tile-border'], 'rgba(34, 49, 59, 0.085)');
+  assert.equal(lightVars['--snap-line'], 'rgba(34, 49, 59, 0.085)');
 
   const migratedDefaults = sanitizeSkinSettings({
     preset: 'liquid', panelColor: '#f4f7fc', opacity: 72, blur: 32, backdropOpacity: 36,
   });
   assert.equal(migratedDefaults.panelColor, '#f4f5f2');
-  assert.equal(migratedDefaults.opacity, 64);
+  assert.equal(migratedDefaults.opacity, 42);
   assert.equal(migratedDefaults.blur, 28);
   const migratedPreviousDefaults = sanitizeSkinSettings({
     preset: 'liquid', panelColor: '#ffffff', opacity: 46, blur: 28, accentColor: '#2f6fed',
   });
   assert.equal(migratedPreviousDefaults.panelColor, '#f4f5f2');
   assert.equal(migratedPreviousDefaults.accentColor, '#526d77');
-  assert.equal(migratedPreviousDefaults.opacity, 64);
+  assert.equal(migratedPreviousDefaults.opacity, 42);
   assert.equal(migratedPreviousDefaults.blur, 28);
+  const migratedSixtyFour = sanitizeSkinSettings({
+    preset: 'liquid', panelColor: '#f4f5f2', opacity: 64, blur: 28, accentColor: '#526d77',
+  });
+  assert.equal(migratedSixtyFour.opacity, 42);
   const customSkin = sanitizeSkinSettings({
     preset: 'liquid', panelColor: '#f4f7fc', opacity: 74, blur: 30, backdropOpacity: 36,
   });
@@ -1307,15 +1311,15 @@ test('skin.js presets, sanitization, CSS vars & profile JSON round-trip', () => 
   const varsDark = buildSkinCssVars(dark);
   assert.equal(varsDark.theme, 'dark');
   assert.equal(varsDark.vars['--snap-blur'], '30px');
-  assert.equal(varsDark.vars['--snap-glass'], 'rgba(19, 22, 25, 0.74)');
-  assert.match(varsDark.vars['--snap-glass-filter'], /saturate\(160%\) brightness\(0\.92\)/);
-  assert.equal(varsDark.vars['--snap-cta-bg'], '#eceee9');
-  assert.equal(varsDark.vars['--snap-cta-ink'], '#131619');
+  assert.equal(varsDark.vars['--snap-glass'], 'rgba(19, 22, 25, 0.62)');
+  assert.match(varsDark.vars['--snap-glass-filter'], /saturate\(165%\) brightness\(0\.92\)/);
+  assert.equal(varsDark.vars['--snap-cta-bg'], 'rgba(92, 122, 134, 0.84)');
+  assert.equal(varsDark.vars['--snap-cta-ink'], '#ffffff');
   const migratedDarkDefaults = sanitizeSkinSettings({
     preset: 'obsidian', panelColor: '#131824', opacity: 78, blur: 32, backdropOpacity: 52,
   });
   assert.equal(migratedDarkDefaults.panelColor, '#131619');
-  assert.equal(migratedDarkDefaults.opacity, 74);
+  assert.equal(migratedDarkDefaults.opacity, 62);
   assert.equal(migratedDarkDefaults.blur, 30);
   const customDark = sanitizeSkinSettings({
     preset: 'obsidian', panelColor: '#131824', opacity: 74, blur: 24, backdropOpacity: 52,
@@ -1459,7 +1463,7 @@ test('User and Char cards separate plugin selection from host-current state', ()
   assert.doesNotMatch(shell.elBody.innerHTML, /···/);
   assert.equal((shell.elBody.innerHTML.match(/class="snap-more"/g) || []).length, 1);
   assert.equal((shell.elToolbar.innerHTML.match(/class="snap-more"/g) || []).length, 0);
-  assert.equal(shell.elFooter.hidden, false);
+  assert.equal(shell.elFooter.hidden, true);
 
   state.userView = 'trash';
   renderUserTab(shell, state);

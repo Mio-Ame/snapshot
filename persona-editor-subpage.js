@@ -1,0 +1,338 @@
+// Full native-parity User Persona editor subpage for 快照管家.
+// Supports avatar upload/replace, name, title, description, injection position/depth/role,
+// lorebook binding, default persona toggle, current char/chat bindings, and safe delete.
+
+import { Host, autoBackupPersonaBeforeOverwrite, getPersonaDescriptionPositions } from './api.js';
+import { PERSONA_DESCRIPTION_ROLES, escapeHtml } from './core.js';
+import { ICONS } from './drawer.js';
+import { isEventComposing } from './ime-search.js';
+import { movePersonaToTrash } from './card-actions.js';
+
+function revokePreviewUrl(d) {
+  if (d?.previewAvatarUrl) {
+    try { URL.revokeObjectURL(d.previewAvatarUrl); } catch (_) {}
+    d.previewAvatarUrl = '';
+  }
+}
+
+export function createPersonaEditorSubpageData(state, persona) {
+  const curCharName = state.charInfo?.name || '';
+  const hasChar = !!state.charInfo?.avatar;
+  const hasChat = !!state.chatId;
+  return {
+    type: 'editPersona',
+    avatarId: persona.avatar_id,
+    name: String(persona.name || ''),
+    title: String(persona.title || ''),
+    description: String(persona.description || ''),
+    lorebook: String(persona.lorebook || ''),
+    position: Number.isFinite(Number(persona.position)) ? Number(persona.position) : 0,
+    depth: Number.isFinite(Number(persona.depth)) ? Number(persona.depth) : 2,
+    role: Number.isFinite(Number(persona.role)) ? Number(persona.role) : PERSONA_DESCRIPTION_ROLES.SYSTEM,
+    isDefault: !!persona.isDefault,
+    bindCurrentChar: !!persona.isBoundToCurrentChar,
+    bindCurrentChat: !!persona.isBoundToCurrentChat,
+    hasChar,
+    hasChat,
+    curCharName,
+    pendingAvatarFile: null,
+    previewAvatarUrl: '',
+    deleteConfirmOpen: false,
+    descTall: false,
+  };
+}
+
+export function renderPersonaEditorSubpage(shell, state, d) {
+  const posEnum = getPersonaDescriptionPositions();
+  const persona = state.personas.find(p => p.avatar_id === d.avatarId) || null;
+  const isCurrentActive = state.currentPersona?.avatar_id === d.avatarId;
+  const isLocked = !!state.store.personaMeta?.[d.avatarId]?.locked;
+  const canDelete = !isCurrentActive && !isLocked && !!persona;
+  const bust = state.avatarCacheBust?.[d.avatarId] || '';
+  const avatarSrc = d.previewAvatarUrl
+    || `/User Avatars/${encodeURIComponent(d.avatarId)}${bust ? `?t=${encodeURIComponent(bust)}` : ''}`;
+  const isAtDepth = Number(d.position) === Number(posEnum.AT_DEPTH);
+  const posOptions = [
+    [posEnum.IN_PROMPT, '提示词中（默认）'],
+    [posEnum.TOP_AN, '作者注释顶部'],
+    [posEnum.BOTTOM_AN, '作者注释底部'],
+    [posEnum.AT_DEPTH, '聊天指定深度 (@ Depth)'],
+    [posEnum.NONE, '不自动注入'],
+  ];
+  const roleOptions = [
+    [PERSONA_DESCRIPTION_ROLES.SYSTEM, 'System'],
+    [PERSONA_DESCRIPTION_ROLES.USER, 'User'],
+    [PERSONA_DESCRIPTION_ROLES.ASSISTANT, 'Assistant'],
+  ];
+  const worldbooks = Array.isArray(state.worldbooks) ? state.worldbooks : [];
+
+  shell.elSubHead.innerHTML = `
+    <button type="button" class="snap-icon-btn" id="snap-sub-back-btn" aria-label="返回">${ICONS.back}</button>
+    <div class="snap-sub-title">编辑人设 · ${escapeHtml(d.name || d.avatarId)}</div>
+  `;
+
+  shell.elSubBody.innerHTML = `
+    <div class="snap-card">
+      <div class="snap-section-title">头像与身份</div>
+      <div class="snap-pe-avatar-row">
+        <div class="snap-pe-avatar-preview">
+          <img class="snap-thumb-img" src="${escapeHtml(avatarSrc)}" alt="" />
+        </div>
+        <div class="snap-pe-avatar-actions">
+          <input type="file" id="snap-pe-avatar-file" accept="image/*" hidden />
+          <button type="button" class="snap-btn compact soft" id="snap-pe-avatar-btn">${ICONS.upload}<span>${d.pendingAvatarFile ? '重新选择头像' : '更换头像'}</span></button>
+          <span class="snap-note">${d.pendingAvatarFile ? `待保存：${escapeHtml(d.pendingAvatarFile.name || '新头像')}` : '支持 PNG / JPG / WebP，保存后写回酒馆'}</span>
+        </div>
+      </div>
+      <label class="snap-field">
+        <span>人设名称</span>
+        <input type="text" class="snap-input" id="snap-pe-name" spellcheck="false" maxlength="60" value="${escapeHtml(d.name)}" placeholder="输入 User 名称…" />
+      </label>
+      <label class="snap-field">
+        <span>备注标题（可选）</span>
+        <input type="text" class="snap-input" id="snap-pe-title" spellcheck="false" maxlength="80" value="${escapeHtml(d.title)}" placeholder="用于区分同名不同设定…" />
+      </label>
+    </div>
+
+    <div class="snap-card">
+      <div class="snap-section-title">
+        <span>人设描述（Description）</span>
+        <span class="snap-badge" id="snap-pe-desc-count">${String(d.description || '').length} 字</span>
+      </div>
+      <textarea class="snap-textarea ${d.descTall ? 'is-tall' : ''}" id="snap-pe-desc" spellcheck="false" placeholder="编写该 User 的外貌、性格、背景等设定…">${escapeHtml(d.description)}</textarea>
+      <div class="snap-inline-foot">
+        <button type="button" class="snap-btn compact" id="snap-pe-desc-tall">${d.descTall ? '收起高度' : '加高编辑区'}</button>
+      </div>
+    </div>
+
+    <div class="snap-card">
+      <div class="snap-section-title">提示词注入与世界书</div>
+      <label class="snap-field">
+        <span>注入位置</span>
+        <select class="snap-select" id="snap-pe-position">
+          ${posOptions.map(([val, label]) => `<option value="${val}" ${Number(d.position) === Number(val) ? 'selected' : ''}>${label}</option>`).join('')}
+        </select>
+      </label>
+      <div class="snap-row" id="snap-pe-depth-row" ${isAtDepth ? '' : 'hidden'}>
+        <label class="snap-field" style="width:96px;">
+          <span>注入深度</span>
+          <input type="number" class="snap-input" id="snap-pe-depth" min="0" max="999" step="1" value="${escapeHtml(String(d.depth))}" />
+        </label>
+        <label class="snap-field" style="flex:1;">
+          <span>消息角色</span>
+          <select class="snap-select" id="snap-pe-role">
+            ${roleOptions.map(([val, label]) => `<option value="${val}" ${Number(d.role) === Number(val) ? 'selected' : ''}>${label}</option>`).join('')}
+          </select>
+        </label>
+      </div>
+      <label class="snap-field">
+        <span>绑定世界书</span>
+        <select class="snap-select" id="snap-pe-lorebook">
+          <option value="">不绑定世界书</option>
+          ${worldbooks.map(bk => `<option value="${escapeHtml(bk)}" ${d.lorebook === bk ? 'selected' : ''}>${escapeHtml(bk)}</option>`).join('')}
+        </select>
+      </label>
+    </div>
+
+    <div class="snap-card">
+      <div class="snap-section-title">默认与上下文绑定</div>
+      <div class="snap-row" style="justify-content:space-between;">
+        <span>设为全局默认人设</span>
+        <button type="button" class="snap-switch" id="snap-pe-default" role="switch" aria-checked="${!!d.isDefault}"></button>
+      </div>
+      <div class="snap-row" style="justify-content:space-between;">
+        <span>绑定当前角色${d.hasChar ? `（${escapeHtml(d.curCharName)}）` : '（未打开角色）'}</span>
+        <button type="button" class="snap-switch" id="snap-pe-bind-char" role="switch" aria-checked="${!!d.bindCurrentChar}" ${d.hasChar ? '' : 'disabled'}></button>
+      </div>
+      <div class="snap-row" style="justify-content:space-between;">
+        <span>锁定当前对话${d.hasChat ? '' : '（未打开对话）'}</span>
+        <button type="button" class="snap-switch" id="snap-pe-bind-chat" role="switch" aria-checked="${!!d.bindCurrentChat}" ${d.hasChat ? '' : 'disabled'}></button>
+      </div>
+    </div>
+
+    <details class="snap-details" ${d.deleteConfirmOpen ? 'open' : ''}>
+      <summary>危险操作</summary>
+      ${d.deleteConfirmOpen ? `
+        <div class="snap-strip is-danger snap-confirm-box">
+          <span>确定要从酒馆删除人设「<strong>${escapeHtml(d.name || d.avatarId)}</strong>」吗？此操作会从酒馆原生列表中移除该人设（可从回收站还原）。</span>
+          <div class="snap-row-nowrap">
+            <button type="button" class="snap-btn compact" id="snap-pe-delete-cancel">取消</button>
+            <button type="button" class="snap-btn compact danger armed" id="snap-pe-delete-confirm">确认从酒馆删除</button>
+          </div>
+        </div>
+      ` : `
+        <div class="snap-row" style="justify-content:space-between;">
+          <span class="snap-note">${isCurrentActive ? '当前正在使用的 User 不可直接删除，请先切换到其他人设。' : (isLocked ? '此人设已锁定，请先解锁后再删除。' : '删除后将先备份至插件回收站，再从酒馆移除。')}</span>
+          <button type="button" class="snap-btn compact danger" id="snap-pe-delete-open" ${canDelete ? '' : 'disabled'}>删除人设</button>
+        </div>
+      `}
+    </details>
+  `;
+
+  shell.elSubFoot.innerHTML = `
+    <button type="button" class="snap-btn" id="snap-sub-cancel-btn">取消</button>
+    <button type="button" class="snap-btn primary" id="snap-pe-save-btn">${ICONS.save}<span>保存人设</span></button>
+  `;
+}
+
+export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll, syncNativePersonaBar, signal }) {
+  const composing = new WeakSet();
+  const posEnum = getPersonaDescriptionPositions();
+
+  function syncDraftField(el) {
+    const d = shell.getSubpage();
+    if (!d || d.type !== 'editPersona') return;
+    if (el.id === 'snap-pe-name') d.name = el.value;
+    else if (el.id === 'snap-pe-title') d.title = el.value;
+    else if (el.id === 'snap-pe-desc') {
+      d.description = el.value;
+      const cnt = shell.shadow.getElementById('snap-pe-desc-count');
+      if (cnt) cnt.textContent = `${el.value.length} 字`;
+    } else if (el.id === 'snap-pe-depth') {
+      const n = Math.round(Number(el.value));
+      d.depth = Number.isFinite(n) ? Math.min(999, Math.max(0, n)) : d.depth;
+    }
+  }
+
+  shell.elSubpage.addEventListener('compositionstart', ev => {
+    if (ev.target?.id?.startsWith?.('snap-pe-')) composing.add(ev.target);
+  }, { signal });
+
+  shell.elSubpage.addEventListener('compositionend', ev => {
+    if (!ev.target?.id?.startsWith?.('snap-pe-')) return;
+    composing.delete(ev.target);
+    syncDraftField(ev.target);
+  }, { signal });
+
+  shell.elSubpage.addEventListener('input', ev => {
+    const d = shell.getSubpage();
+    if (!d || d.type !== 'editPersona') return;
+    if (isEventComposing(ev, composing)) return;
+    syncDraftField(ev.target);
+  }, { signal });
+
+  shell.elSubpage.addEventListener('change', ev => {
+    const d = shell.getSubpage();
+    if (!d || d.type !== 'editPersona') return;
+    const el = ev.target;
+    if (el.id === 'snap-pe-position') {
+      d.position = Number(el.value);
+      const row = shell.shadow.getElementById('snap-pe-depth-row');
+      if (row) row.hidden = Number(d.position) !== Number(posEnum.AT_DEPTH);
+    } else if (el.id === 'snap-pe-role') {
+      d.role = Number(el.value);
+    } else if (el.id === 'snap-pe-lorebook') {
+      d.lorebook = el.value;
+    } else if (el.id === 'snap-pe-avatar-file' && el.files?.[0]) {
+      revokePreviewUrl(d);
+      d.pendingAvatarFile = el.files[0];
+      try { d.previewAvatarUrl = URL.createObjectURL(el.files[0]); } catch (_) {}
+      el.value = '';
+      renderPersonaEditorSubpage(shell, state, d);
+    }
+  }, { signal });
+
+  shell.elSubpage.addEventListener('click', async ev => {
+    const d = shell.getSubpage();
+    if (!d || d.type !== 'editPersona') return;
+    const t = ev.target;
+
+    if (t.closest('#snap-sub-back-btn') || t.closest('#snap-sub-cancel-btn')) {
+      revokePreviewUrl(d);
+      return;
+    }
+    if (t.closest('#snap-pe-avatar-btn')) {
+      shell.shadow.getElementById('snap-pe-avatar-file')?.click();
+      return;
+    }
+    if (t.closest('#snap-pe-desc-tall')) {
+      d.descTall = !d.descTall;
+      const ta = shell.shadow.getElementById('snap-pe-desc');
+      if (ta) ta.classList.toggle('is-tall', d.descTall);
+      const btn = shell.shadow.getElementById('snap-pe-desc-tall');
+      if (btn) btn.textContent = d.descTall ? '收起高度' : '加高编辑区';
+      return;
+    }
+    if (t.closest('#snap-pe-default')) {
+      d.isDefault = !d.isDefault;
+      const btn = shell.shadow.getElementById('snap-pe-default');
+      if (btn) btn.setAttribute('aria-checked', String(d.isDefault));
+      return;
+    }
+    if (t.closest('#snap-pe-bind-char') && d.hasChar) {
+      d.bindCurrentChar = !d.bindCurrentChar;
+      const btn = shell.shadow.getElementById('snap-pe-bind-char');
+      if (btn) btn.setAttribute('aria-checked', String(d.bindCurrentChar));
+      return;
+    }
+    if (t.closest('#snap-pe-bind-chat') && d.hasChat) {
+      d.bindCurrentChat = !d.bindCurrentChat;
+      const btn = shell.shadow.getElementById('snap-pe-bind-chat');
+      if (btn) btn.setAttribute('aria-checked', String(d.bindCurrentChat));
+      return;
+    }
+    if (t.closest('#snap-pe-delete-open')) {
+      d.deleteConfirmOpen = true;
+      renderPersonaEditorSubpage(shell, state, d);
+      return;
+    }
+    if (t.closest('#snap-pe-delete-cancel')) {
+      d.deleteConfirmOpen = false;
+      renderPersonaEditorSubpage(shell, state, d);
+      return;
+    }
+    if (t.closest('#snap-pe-delete-confirm')) {
+      try {
+        const persona = state.personas.find(p => p.avatar_id === d.avatarId);
+        if (!persona) throw new Error('未找到该人设');
+        await movePersonaToTrash(state, persona, { Host, persistStore });
+        revokePreviewUrl(d);
+        if (state.selectedPersonaId === d.avatarId) {
+          state.selectedPersonaId = state.currentPersona?.avatar_id || '';
+        }
+        shell.closeSubpage();
+        await refreshAll(false);
+        shell.toast(`已从酒馆删除人设「${persona.name}」（可在回收站还原）`, 'success');
+      } catch (err) {
+        shell.toast(err?.message || String(err), 'error');
+      }
+      return;
+    }
+    if (t.closest('#snap-pe-save-btn')) {
+      const saveBtn = shell.shadow.getElementById('snap-pe-save-btn');
+      if (saveBtn) saveBtn.disabled = true;
+      try {
+        const existing = state.personas.find(p => p.avatar_id === d.avatarId);
+        if (existing) {
+          autoBackupPersonaBeforeOverwrite(state.store, existing);
+          persistStore(state.store);
+        }
+        if (d.pendingAvatarFile) {
+          const ts = await Host.replacePersonaAvatar(d.avatarId, d.pendingAvatarFile);
+          if (!state.avatarCacheBust) state.avatarCacheBust = {};
+          state.avatarCacheBust[d.avatarId] = ts;
+        }
+        await Host.savePersonaFull(d.avatarId, {
+          name: shell.shadow.getElementById('snap-pe-name')?.value ?? d.name,
+          title: shell.shadow.getElementById('snap-pe-title')?.value ?? d.title,
+          description: shell.shadow.getElementById('snap-pe-desc')?.value ?? d.description,
+          lorebook: shell.shadow.getElementById('snap-pe-lorebook')?.value ?? d.lorebook,
+          position: shell.shadow.getElementById('snap-pe-position')?.value ?? d.position,
+          depth: shell.shadow.getElementById('snap-pe-depth')?.value ?? d.depth,
+          role: shell.shadow.getElementById('snap-pe-role')?.value ?? d.role,
+          isDefault: d.isDefault,
+          bindCurrentChar: d.bindCurrentChar,
+          bindCurrentChat: d.bindCurrentChat,
+        });
+        revokePreviewUrl(d);
+        shell.closeSubpage();
+        syncNativePersonaBar?.();
+        await refreshAll(false);
+        shell.toast('已保存 User 人设并同步到酒馆', 'success');
+      } catch (err) {
+        if (saveBtn?.isConnected) saveBtn.disabled = false;
+        shell.toast(err?.message || String(err), 'error');
+      }
+    }
+  }, { signal });
+}
