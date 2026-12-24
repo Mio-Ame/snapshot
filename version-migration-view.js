@@ -1,0 +1,176 @@
+import { Host, persistStore } from './api.js';
+import { escapeHtml } from './core.js';
+import { ICONS } from './drawer.js';
+import {
+  applyMigration,
+  characterVersionLabels,
+  migrationSnapshots,
+  migrationSources,
+  planCharacterUpgrade,
+  planPresetUpgrade,
+  undoMigration,
+} from './version-migration.js';
+
+function resetSelection(state, page, mode, source = '') {
+  const sources = migrationSources(state.store, mode, state.characters);
+  page.mode = mode;
+  page.source = sources.has(source) ? source : (sources.keys().next().value || '');
+  page.target = '';
+  page.excluded = new Set();
+  page.result = '';
+}
+
+function selectOptions(items, selected, placeholder) {
+  return `<option value="">${placeholder}</option>` + Array.from(items, ([value, label]) =>
+    `<option value="${escapeHtml(value)}" ${selected === value ? 'selected' : ''}>${escapeHtml(label)}</option>`,
+  ).join('');
+}
+
+function preview(state, page) {
+  const character = page.mode === 'character';
+  const targets = character
+    ? characterVersionLabels(state.characters)
+    : new Map(state.presets.map(name => [name, name]));
+  targets.delete(page.source);
+  const affected = migrationSnapshots(state.store, page.mode, page.source);
+  const selected = affected.filter(snap => !page.excluded.has(snap.id));
+  const target = targets.has(page.target) ? page.target : '';
+  const destinationPreset = !character && target ? Host.getPresetByNameNormalized(target, { disk: true }) : null;
+  const sourcePreset = destinationPreset && state.presets.includes(page.source)
+    ? Host.getPresetByNameNormalized(page.source, { disk: true })
+    : null;
+  const upgrades = destinationPreset
+    ? new Map(affected.map(snap => [snap.id, planPresetUpgrade(snap, sourcePreset, target, destinationPreset)]))
+    : new Map();
+  const defaultId = character ? state.store.bindings.characters[page.source] : '';
+  return {
+    targets, target, affected, selected, upgrades, defaultId,
+    ready: !!(target && selected.length && (character || destinationPreset)),
+  };
+}
+
+export function renderVersionMigration(shell, state, page) {
+  const view = preview(state, page);
+  const sources = migrationSources(state.store, page.mode, state.characters);
+  const targetDefault = page.mode === 'character' && view.target
+    ? state.store.bindings.characters[view.target]
+    : '';
+  const replacesDefault = targetDefault && targetDefault !== view.defaultId
+    && view.selected.some(snap => snap.id === view.defaultId);
+  const result = page.result ? `<div class="snap-strip" role="status">${escapeHtml(page.result)}</div>` : '';
+  shell.elSubHead.innerHTML = `
+    <button type="button" class="snap-icon-btn" id="snap-sub-back-btn" aria-label="返回">${ICONS.back}</button>
+    <div class="snap-sub-title">版本升级迁移</div>`;
+  shell.elSubBody.innerHTML = `
+    <div class="snap-seg" aria-label="迁移类型">
+      ${[['preset', '预设换新版'], ['character', '角色卡换新版']].map(([mode, label]) =>
+        `<button type="button" class="${page.mode === mode ? 'active' : ''}" aria-pressed="${page.mode === mode}" data-vm-mode="${mode}">${label}</button>`,
+      ).join('')}
+    </div>
+    ${result}
+    <section class="snap-migration-step">
+      <h3>1. 选择版本</h3>
+      <div class="snap-migration-versions">
+        <label class="snap-field"><span>旧版本</span><select class="snap-select" id="snap-vm-source">
+          ${selectOptions(sources, page.source, '选择旧版本')}
+        </select></label>
+        <span aria-hidden="true">→</span>
+        <label class="snap-field"><span>新版本</span><select class="snap-select" id="snap-vm-target">
+          ${selectOptions(view.targets, view.target, '选择新版本')}
+        </select></label>
+      </div>
+    </section>
+    <section class="snap-migration-step">
+      <h3>2. 影响预览 <span class="snap-badge">${view.selected.length}/${view.affected.length}</span></h3>
+      <p class="snap-note">仅更新快照内的引用和绑定。酒馆原预设、原角色卡保持原状。</p>
+      ${replacesDefault ? '<p class="snap-note">选中的旧默认快照将替换新版角色卡的现有默认关联。</p>' : ''}
+      ${page.mode === 'preset' && view.target && !view.upgrades.size && view.affected.length
+        ? '<p class="snap-note">暂时无法读取新版预设。</p>' : ''}
+      <div class="snap-migration-list">
+        ${view.affected.map(snap => {
+          const match = view.upgrades.get(snap.id);
+          const summary = match ? `沿用原开关 ${match.carried} 条 · 新增默认 ${match.added} 条`
+            : snap.id === view.defaultId ? '旧版角色的默认快照' : '';
+          return `<label class="snap-check-item" title="${escapeHtml(snap.name)}">
+            <input type="checkbox" data-vm-snapshot="${escapeHtml(snap.id)}" ${page.excluded.has(snap.id) ? '' : 'checked'} />
+            <span><strong>${escapeHtml(snap.name)}</strong>${summary ? `<small>${summary}</small>` : ''}</span>
+          </label>`;
+        }).join('') || '<p class="snap-note">没有可迁移的快照</p>'}
+      </div>
+    </section>
+    <section class="snap-migration-step">
+      <h3>3. 安全执行</h3>
+      <p class="snap-note">更新前自动保存「迁移前快照备份」。</p>
+    </section>`;
+  shell.elSubFoot.innerHTML = `
+    ${state.store.migrationBackup ? '<button type="button" class="snap-btn" id="snap-vm-undo">一键撤销本次迁移</button>' : ''}
+    <button type="button" class="snap-btn primary" id="snap-vm-apply" ${view.ready ? '' : 'disabled'}>更新这 ${view.selected.length} 份快照</button>`;
+}
+
+export function bindVersionMigrationEvents(shell, state, { renderHome, signal }) {
+  function refreshVersions() {
+    state.presets = Host.listPresets();
+    state.characters = Host.listAllCharacters();
+  }
+
+  function open(event) {
+    const button = event.target.closest('[data-open-migration]');
+    if (!button) return;
+    refreshVersions();
+    const page = { type: 'versionMigration' };
+    const mode = button.dataset.openMigration === 'character' ? 'character' : 'preset';
+    resetSelection(state, page, mode, button.dataset.migrationSource);
+    if (!page.source && !button.dataset.openMigration) resetSelection(state, page, 'character');
+    shell.openSubpage(page);
+  }
+
+  for (const element of [shell.elFooter, shell.elBody]) element.addEventListener('click', open, { signal });
+  shell.elSubpage.addEventListener('change', event => {
+    const page = shell.getSubpage();
+    if (page?.type !== 'versionMigration') return;
+    const input = event.target;
+    if (input.id === 'snap-vm-source') {
+      resetSelection(state, page, page.mode, input.value);
+      if (!input.value) page.source = '';
+    } else if (input.id === 'snap-vm-target') {
+      page.target = input.value;
+      page.result = '';
+    } else if (input.hasAttribute('data-vm-snapshot')) {
+      if (input.checked) page.excluded.delete(input.dataset.vmSnapshot);
+      else page.excluded.add(input.dataset.vmSnapshot);
+    } else return;
+    renderVersionMigration(shell, state, page);
+    if (input.id) shell.shadow.getElementById(input.id)?.focus({ preventScroll: true });
+    else Array.from(shell.elSubBody.querySelectorAll('[data-vm-snapshot]'))
+      .find(control => control.dataset.vmSnapshot === input.dataset.vmSnapshot)?.focus({ preventScroll: true });
+  }, { signal });
+  shell.elSubpage.addEventListener('click', event => {
+    const page = shell.getSubpage();
+    if (page?.type !== 'versionMigration') return;
+    const tab = event.target.closest('[data-vm-mode]');
+    if (tab) {
+      if (tab.dataset.vmMode === page.mode) return;
+      resetSelection(state, page, tab.dataset.vmMode);
+    } else if (event.target.closest('#snap-vm-undo') && state.store.migrationBackup) {
+      const { restored, skipped } = undoMigration(state.store);
+      persistStore(state.store);
+      resetSelection(state, page, page.mode, page.source);
+      page.result = `已撤销 ${restored} 份快照的迁移${skipped ? `，跳过 ${skipped} 项已变更或删除的引用` : ''}`;
+      renderHome();
+    } else if (event.target.closest('#snap-vm-apply')) {
+      refreshVersions();
+      const view = preview(state, page);
+      if (view.ready) {
+        const plan = page.mode === 'character'
+          ? planCharacterUpgrade(state.store, view.selected, page.source, state.characters.find(char => char.id === view.target))
+          : { updated: view.selected.map(snap => view.upgrades.get(snap.id).updated) };
+        applyMigration(state.store, page.mode, view.selected, plan.updated, plan.bindings);
+        persistStore(state.store);
+        resetSelection(state, page, page.mode, page.source);
+        page.result = `已更新 ${plan.updated.length} 份快照`;
+        renderHome();
+      }
+    } else return;
+    renderVersionMigration(shell, state, page);
+  }, { signal });
+}

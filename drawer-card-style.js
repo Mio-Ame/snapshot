@@ -204,13 +204,9 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   gap: 5px;
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   padding-bottom: 1px;
   min-width: 0;
-}
-.snap-chip-strip::-webkit-scrollbar {
-  display: none;
 }
 
 /* Scrollable Body */
@@ -225,8 +221,6 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   gap: 8px;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(120, 128, 140, 0.42) transparent;
 }
 
 /* Footer */
@@ -295,28 +289,6 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   gap: 9px;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(120, 128, 140, 0.42) transparent;
-}
-.snap-body::-webkit-scrollbar,
-.snap-sub-body::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-.snap-body::-webkit-scrollbar-track,
-.snap-sub-body::-webkit-scrollbar-track {
-  background: transparent;
-}
-.snap-body::-webkit-scrollbar-thumb,
-.snap-sub-body::-webkit-scrollbar-thumb {
-  background: rgba(120, 128, 140, 0.42);
-  border-radius: 999px;
-}
-.snap-body::-webkit-scrollbar-button,
-.snap-sub-body::-webkit-scrollbar-button {
-  display: none;
-  width: 0;
-  height: 0;
 }
 .snap-sub-foot {
   display: flex;

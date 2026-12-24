@@ -49,6 +49,7 @@ test('Char list always pins the Tavern-current conversation above filtered cards
   const otherIndex = shell.elBody.innerHTML.indexOf('data-char-select="other"');
   assert.ok(activeIndex >= 0 && otherIndex > activeIndex);
   assert.match(shell.elBody.innerHTML, /当前对话/);
+  assert.doesNotMatch(shell.elBody.innerHTML, /快照 0/);
 });
 
 test('worldbook display mode gives bound role names a subtitle and preserves original names', () => {

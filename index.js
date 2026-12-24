@@ -3,7 +3,6 @@
 
 import {
   applyPersonaMergeToVersions,
-  applyPresetMigrationToSnapshots,
   buildCleanCopyText,
   buildPersonaMergePlan,
   buildReleaseVersionToNativePayload,
@@ -26,6 +25,7 @@ import {
 
 import { createCardTabState, bindCardTabEvents, movePersonaToTrash, restorePersonaFromTrash } from './card-actions.js';
 import { bindListTabEvents } from './list-tab-actions.js';
+import { bindVersionMigrationEvents, renderVersionMigration } from './version-migration-view.js';
 import { bindPersonaDiffSubpageEvents, renderPersonaDiffSubpage } from './persona-diff-subpage.js';
 
 import {
@@ -93,7 +93,6 @@ import {
   renderEditSnapshotMetaSubpage,
   renderGlobalBooksConfirmSubpage,
   renderMissingAuditSubpage,
-  renderPresetSyncSubpage,
   renderSaveSnapshotSubpage,
   renderSettingsSubpage,
   renderViewSnapshotSubpage,
@@ -185,7 +184,6 @@ function initExtension() {
     presetOnlyOn: false,
     presetFoldState: {},
     expandedPresetIds: new Set(),
-    lastPresetSyncUndo: null,
 
     // Regex tab
     regexScope: 'global',
@@ -383,7 +381,7 @@ function initExtension() {
     else if (d.type === 'saveSnapshot') renderSaveSnapshotSubpage(shell, state, d);
     else if (d.type === 'editSnapshotMeta') renderEditSnapshotMetaSubpage(shell, d);
     else if (d.type === 'bindSnapshot') renderBindSnapshotSubpage(shell, state, d);
-    else if (d.type === 'presetSync') renderPresetSyncSubpage(shell, state, d);
+    else if (d.type === 'versionMigration') renderVersionMigration(shell, state, d);
     else if (d.type === 'missingAudit') renderMissingAuditSubpage(shell, state, d);
     else if (d.type === 'globalBooksConfirm') renderGlobalBooksConfirmSubpage(shell, d);
     else if (d.type === 'bindingsConfirm') renderBindingsConfirmSubpage(shell, d);
@@ -566,6 +564,11 @@ function initExtension() {
     renderFooter(shell, state);
   }, { signal: ac.signal });
 
+  bindVersionMigrationEvents(shell, state, {
+    renderHome: () => renderSnapshotsTab(shell, state),
+    signal: ac.signal,
+  });
+
   shell.elFooter.addEventListener('click', ev => {
     if (ev.target.closest('#snap-save-new-btn')) {
       openSaveSnapshotSubpage();
@@ -619,23 +622,11 @@ function initExtension() {
       renderSnapshotsTab(shell, state);
       return;
     }
-    if (t.closest('#snap-batch-btn')) {
-      state.snapBatchMode = !state.snapBatchMode;
+    if (t.closest('#snap-batch-btn') && state.store.snapshots.length) {
+      state.snapBatchMode = true;
       state.snapSelectedIds.clear();
       shell.clearConfirm('snap-batch-del');
       renderSnapshotsTab(shell, state);
-      return;
-    }
-    if (t.closest('#snap-preset-sync-open-btn')) {
-      shell.openSubpage({
-        type: 'presetSync',
-        sourcePresetName: state.loadedPresetName,
-        targetPresetName: state.loadedPresetName,
-        selectedSnapshotIds: state.store.snapshots.filter(s => s.scope.preset && s.preset?.name === state.loadedPresetName).map(s => s.id),
-        newDecisions: {},
-        forceOverridePrompts: {},
-        analysis: null,
-      });
       return;
     }
     const grpBtn = t.closest('[data-snap-group]');
@@ -709,18 +700,6 @@ function initExtension() {
     }
 
     // Preset toolbar
-    if (t.closest('#snap-pr-sync-btn')) {
-      shell.openSubpage({
-        type: 'presetSync',
-        sourcePresetName: state.loadedPresetName,
-        targetPresetName: state.loadedPresetName,
-        selectedSnapshotIds: state.store.snapshots.filter(s => s.scope.preset && s.preset?.name === state.loadedPresetName).map(s => s.id),
-        newDecisions: {},
-        forceOverridePrompts: {},
-        analysis: null,
-      });
-      return;
-    }
     if (t.closest('#snap-pr-save-disk-btn')) {
       if (!shell.isConfirmArmed('preset-save-disk')) {
         shell.armConfirm('preset-save-disk');
@@ -847,6 +826,13 @@ function initExtension() {
 
     // --- Snapshots tab actions ---
     if (t.closest('[data-open-save-snap]')) { openSaveSnapshotSubpage(); return; }
+    if (t.closest('#snap-batch-exit-btn')) {
+      state.snapBatchMode = false;
+      state.snapSelectedIds.clear();
+      shell.clearConfirm('snap-batch-del');
+      renderSnapshotsTab(shell, state);
+      return;
+    }
     if (t.closest('#snap-batch-all-btn')) {
       const q = state.snapSearch.toLowerCase();
       const ids = state.store.snapshots.filter(s => (!state.snapGroup || s.group === state.snapGroup) && (!q || `${s.name} ${s.group} ${s.note}`.toLowerCase().includes(q))).map(s => s.id);
@@ -1516,33 +1502,6 @@ function initExtension() {
       return;
     }
 
-    if (d.type === 'presetSync') {
-      if (el.id === 'snap-ps-src') {
-        d.sourcePresetName = el.value;
-        d.selectedSnapshotIds = state.store.snapshots.filter(s => s.scope.preset && s.preset?.name === el.value).map(s => s.id);
-        d.analysis = null;
-        d.newDecisions = {};
-        d.forceOverridePrompts = {};
-        renderSubpage();
-        return;
-      }
-      if (el.id === 'snap-ps-dst') {
-        d.targetPresetName = el.value;
-        d.analysis = null;
-        d.newDecisions = {};
-        d.forceOverridePrompts = {};
-        renderSubpage();
-        return;
-      }
-      if (el.dataset.psSnap) {
-        const sid = el.dataset.psSnap;
-        if (el.checked && !d.selectedSnapshotIds.includes(sid)) d.selectedSnapshotIds.push(sid);
-        if (!el.checked) d.selectedSnapshotIds = d.selectedSnapshotIds.filter(x => x !== sid);
-        renderSubpage();
-        return;
-      }
-    }
-
     if (d.type === 'appearance') {
       if (el.id === 'snap-bg-file-input' && el.files?.[0]) {
         try {
@@ -1720,7 +1679,7 @@ function initExtension() {
         target.name = (shell.shadow.getElementById('snap-em-name')?.value || target.name).trim().slice(0, 60) || target.name;
         target.group = (shell.shadow.getElementById('snap-em-group')?.value || '').trim().slice(0, 30);
         target.note = (shell.shadow.getElementById('snap-em-note')?.value || '').trim().slice(0, 120);
-        ['persona', 'worldbooks', 'preset', 'regex', 'api'].forEach(k => {
+        ['persona', 'worldbooks', 'preset', 'regex', 'api', 'reasoning'].forEach(k => {
           target.scope[k] = !!d.scope[k] && !!target[k];
           if (!target.scope[k]) target[k] = null;
         });
@@ -1864,57 +1823,6 @@ function initExtension() {
         if (state.store.bindings.chats[chatId] === d.snapshot.id) delete state.store.bindings.chats[chatId];
         else state.store.bindings.chats[chatId] = d.snapshot.id;
         persistStore(state.store);
-        renderSubpage();
-        renderSnapshotsTab(shell, state);
-        return;
-      }
-    }
-
-    // Preset migration subpage
-    if (d.type === 'presetSync') {
-      const newSw = t.closest('[data-ps-new-toggle]');
-      if (newSw) {
-        const id = newSw.dataset.psNewToggle;
-        const next = newSw.getAttribute('aria-checked') !== 'true';
-        d.newDecisions[id] = { include: true, enabled: next };
-        renderSubpage();
-        return;
-      }
-      const forceSw = t.closest('[data-ps-force-toggle]');
-      if (forceSw) {
-        const id = forceSw.dataset.psForceToggle;
-        const next = forceSw.getAttribute('aria-checked') !== 'true';
-        d.forceOverridePrompts[id] = next;
-        renderSubpage();
-        return;
-      }
-      if (t.closest('#snap-ps-undo-btn') && state.lastPresetSyncUndo) {
-        state.store.snapshots = state.lastPresetSyncUndo;
-        state.lastPresetSyncUndo = null;
-        persistStore(state.store);
-        shell.toast('已撤销上次预设迁移', 'success');
-        renderSubpage();
-        renderSnapshotsTab(shell, state);
-        return;
-      }
-      if (t.closest('#snap-ps-apply-btn')) {
-        const dstName = d.targetPresetName || state.loadedPresetName;
-        const dstNorm = Host.getPresetByNameNormalized(dstName);
-        if (!dstNorm || !d.selectedSnapshotIds.length) return;
-        const selSet = new Set(d.selectedSnapshotIds);
-        const targets = state.store.snapshots.filter(s => selSet.has(s.id));
-        state.lastPresetSyncUndo = structuredClone(state.store.snapshots);
-        const updated = applyPresetMigrationToSnapshots(targets, {
-          targetPresetName: dstName,
-          targetPresetNorm: dstNorm,
-          analysis: d.analysis,
-          newPromptDecisions: d.newDecisions,
-          forceOverridePrompts: d.forceOverridePrompts,
-        });
-        const byId = new Map(updated.map(s => [s.id, s]));
-        state.store.snapshots = state.store.snapshots.map(s => byId.get(s.id) || s);
-        persistStore(state.store);
-        shell.toast(`已同步 ${updated.length} 份快照至「${dstName}」`, 'success');
         renderSubpage();
         renderSnapshotsTab(shell, state);
         return;

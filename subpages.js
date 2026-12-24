@@ -4,8 +4,6 @@
 
 import {
   SNAPSHOT_ROUTES,
-  analyzePresetMigration,
-  buildPresetSyncOverrideTree,
   buildSnapshotPresetInspectModel,
   escapeHtml,
   formatWorldbookDisplay,
@@ -115,6 +113,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
       <div class="snap-card">
         <div class="snap-section-title">快照信息</div>
         <div class="snap-note">分组：${escapeHtml(snap.group || '无')} · 备注：${escapeHtml(snap.note || '无')}</div>
+        ${snap.scope.reasoning && snap.reasoning ? `<div class="snap-note">推理格式 · ${escapeHtml(snap.reasoning)}</div>` : ''}
         <div class="snap-row">
           <button type="button" class="snap-btn compact" id="snap-vs-edit-meta">${ICONS.edit}<span>改名 / 范围</span></button>
           <button type="button" class="snap-btn compact" id="snap-vs-bind-btn">${ICONS.link}<span>远程绑定</span></button>
@@ -278,7 +277,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
     } else {
       body += `
         <div class="snap-card">
-          <div class="snap-section-title">API 连接信息（绝不保存密钥）</div>
+          <div class="snap-section-title">API 连接信息</div>
           <div class="snap-note">连接配置：${escapeHtml(snap.api.profileName || '未绑定配置名')}</div>
           <div class="snap-note">来源：${escapeHtml(snap.api.source || '未知')}</div>
           <div class="snap-note">模型：${escapeHtml(snap.api.model || '未指定')}</div>
@@ -307,14 +306,15 @@ export function renderViewSnapshotSubpage(shell, state, d) {
 export function renderSaveSnapshotSubpage(shell, state, d) {
   shell.elSubHead.innerHTML = subHeadHtml('保存新快照');
   const routeSplit = splitSnapshotRoute(d.name || '');
+  const shortName = value => Array.from(String(value || '').trim()).slice(0, 11).join('');
   const suggested = suggestSnapshotNames({
-    charName: state.charInfo?.name,
-    personaName: state.currentPersona?.name,
-    presetName: state.loadedPresetName,
+    charName: shortName(state.charInfo?.name),
+    personaName: shortName(state.currentPersona?.name),
+    presetName: shortName(state.loadedPresetName),
     group: d.group,
     existingNames: state.store.snapshots.map(s => s.name),
   });
-  const names = Array.isArray(suggested?.suggestions) ? suggested.suggestions : [];
+  const names = suggested.suggestions.filter(name => normalizeText(name) !== normalizeText(routeSplit.base));
   const org = getOrganizerSettings();
   const q = normalizeText(d.bookQuery || '');
   const allBooks = state.worldbooks.filter(bk => !q || normalizeText(bk).includes(q));
@@ -327,8 +327,8 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
         <input type="text" class="snap-input" id="snap-ss-name" spellcheck="false" value="${escapeHtml(d.name || '')}" placeholder="输入快照标题…" />
       </label>
       ${names.length ? `
-        <div class="snap-chip-strip">
-          ${names.map(n => `<button type="button" class="snap-chip" data-ss-fill-name="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join('')}
+        <div class="snap-chip-strip snap-name-suggestions">
+          ${names.map(n => `<button type="button" class="snap-chip" title="${escapeHtml(n)}" data-ss-fill-name="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join('')}
         </div>
       ` : ''}
       <div class="snap-chip-strip">
@@ -347,13 +347,14 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
     </div>
 
     <div class="snap-card">
-      <div class="snap-section-title">包含内容（会记住你的默认勾选）</div>
+      <div class="snap-section-title">包含内容</div>
       ${[
         ['persona', 'User 人设与内部版本'],
         ['worldbooks', '世界书开关与挂载关系'],
         ['preset', '预设条目与分组开关'],
         ['regex', '正则脚本开关'],
-        ['api', 'API 配置与模型（不含密钥）'],
+        ['api', 'API 配置与模型'],
+        ['reasoning', '推理格式'],
       ].map(([k, lbl]) => `
         <label class="snap-check-item">
           <input type="checkbox" data-ss-scope="${k}" ${d.scope[k] ? 'checked' : ''} />
@@ -404,17 +405,18 @@ export function renderEditSnapshotMetaSubpage(shell, d) {
       <label class="snap-field"><span>备注</span><input type="text" class="snap-input" id="snap-em-note" spellcheck="false" value="${escapeHtml(d.note || '')}" /></label>
     </div>
     <div class="snap-card">
-      <div class="snap-section-title">保留模块（取消勾选将移除对应数据）</div>
+      <div class="snap-section-title">保留内容</div>
       ${[
         ['persona', 'User 人设', !!d.snapshot.persona],
         ['worldbooks', '世界书', !!d.snapshot.worldbooks],
         ['preset', '预设', !!d.snapshot.preset],
         ['regex', '正则', !!d.snapshot.regex],
         ['api', 'API 配置', !!d.snapshot.api],
-      ].map(([k, lbl, hasData]) => `
+        ['reasoning', '推理格式', !!d.snapshot.reasoning],
+      ].filter(([, , hasData]) => hasData).map(([k, lbl]) => `
         <label class="snap-check-item">
-          <input type="checkbox" data-em-scope="${k}" ${d.scope[k] ? 'checked' : ''} ${hasData ? '' : 'disabled'} />
-          <span>${lbl}${hasData ? '' : '（未录制）'}</span>
+          <input type="checkbox" data-em-scope="${k}" ${d.scope[k] ? 'checked' : ''} />
+          <span>${lbl}</span>
         </label>
       `).join('')}
     </div>
@@ -439,7 +441,7 @@ export function renderBindSnapshotSubpage(shell, state, d) {
 
   shell.elSubBody.innerHTML = `
     <div class="snap-card">
-      <div class="snap-section-title">绑定到角色（进入该角色默认启用）</div>
+      <div class="snap-section-title">绑定到角色</div>
       <div class="snap-input-wrap">
         ${ICONS.search}
         <input type="text" id="snap-bind-char-search" spellcheck="false" placeholder="搜索角色…" value="${escapeHtml(d.charQuery || '')}" />
@@ -484,115 +486,6 @@ export function renderBindSnapshotSubpage(shell, state, d) {
     </div>
   `;
   shell.elSubFoot.innerHTML = '<button type="button" class="snap-btn soft" id="snap-sub-cancel-btn">完成</button>';
-}
-
-// =========================
-// 5. Preset Migration / Diff Sync (presetSync)
-// =========================
-
-export function renderPresetSyncSubpage(shell, state, d) {
-  shell.elSubHead.innerHTML = subHeadHtml('预设迁移与 Diff 同步');
-  const presets = state.presets;
-  const srcName = d.sourcePresetName || state.loadedPresetName;
-  const dstName = d.targetPresetName || state.loadedPresetName;
-  const targetSnaps = state.store.snapshots.filter(s => s.scope.preset && s.preset && (!srcName || s.preset.name === srcName));
-  const selectedIds = new Set(d.selectedSnapshotIds || []);
-
-  const srcNorm = Host.getPresetByNameNormalized(srcName);
-  const dstNorm = Host.getPresetByNameNormalized(dstName);
-  const analysis = d.analysis || (dstNorm ? analyzePresetMigration(targetSnaps, srcNorm, dstNorm) : null);
-  d.analysis = analysis;
-
-  const matchedCount = (analysis?.matchedById?.length || 0) + (analysis?.matchedByName?.length || 0);
-  const newPrompts = analysis?.newPrompts || [];
-  const removedPrompts = analysis?.unmatchedOldPrompts || [];
-
-  const ovTree = dstNorm && newPrompts.length ? buildPresetSyncOverrideTree(dstNorm, newPrompts) : null;
-  const existingOverrideNodes = ovTree?.nodes || [];
-
-  shell.elSubBody.innerHTML = `
-    <div class="snap-card">
-      <div class="snap-section-title">
-        <span>预设版本映射</span>
-        ${state.lastPresetSyncUndo ? '<button type="button" class="snap-btn compact soft" id="snap-ps-undo-btn">撤销上次</button>' : ''}
-      </div>
-      <label class="snap-field"><span>源预设（旧）</span>
-        <select class="snap-select" id="snap-ps-src">${presets.map(p => `<option value="${escapeHtml(p)}" ${p === srcName ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('')}</select>
-      </label>
-      <label class="snap-field"><span>目标预设（新）</span>
-        <select class="snap-select" id="snap-ps-dst">${presets.map(p => `<option value="${escapeHtml(p)}" ${p === dstName ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('')}</select>
-      </label>
-    </div>
-
-    ${analysis ? `
-      <div class="snap-card">
-        <div class="snap-section-title">Diff 摘要</div>
-        <div class="snap-card-meta">
-          <span class="snap-badge ok">匹配保留 ${matchedCount}</span>
-          <span class="snap-badge accent">新增 ${newPrompts.length}</span>
-          <span class="snap-badge warn">移除 ${removedPrompts.length}</span>
-        </div>
-        ${newPrompts.length ? `
-          <div class="snap-note">新增条目（默认跟随目标预设开关，可在此调整）：</div>
-          <div class="snap-scroll-list" style="max-height:150px;">
-            ${newPrompts.map(it => {
-              const dec = d.newDecisions[it.id];
-              const on = dec ? !!dec.enabled : !!it.enabled;
-              return `
-                <div class="snap-entry-row is-on">
-                  <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(it.name || it.id)}</div></div>
-                  <button type="button" class="snap-switch" role="switch" aria-checked="${on}" data-ps-new-toggle="${escapeHtml(it.id)}"></button>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        ` : ''}
-        ${removedPrompts.length ? `
-          <details class="snap-details">
-            <summary>查看将被移除的旧条目 (${removedPrompts.length})</summary>
-            <div class="snap-note">${removedPrompts.map(x => escapeHtml(x.name || x.id)).join('、')}</div>
-          </details>
-        ` : ''}
-        ${existingOverrideNodes.length ? `
-          <details class="snap-details">
-            <summary>可选：覆写已有条目开关 (${d.forceOverridePrompts ? Object.keys(d.forceOverridePrompts).length : 0} 项已覆写)</summary>
-            <div class="snap-scroll-list" style="max-height:140px;">
-              ${existingOverrideNodes.map(n => {
-                const list = n.type === 'group' ? n.items : [n.prompt];
-                return list.map(it => {
-                  const hasOv = Object.prototype.hasOwnProperty.call(d.forceOverridePrompts, it.id);
-                  const on = hasOv ? !!d.forceOverridePrompts[it.id] : !!it.enabled;
-                  return `
-                    <div class="snap-entry-row ${hasOv ? 'is-on' : ''}">
-                      <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(it.name || it.id)}</div></div>
-                      <button type="button" class="snap-switch" role="switch" aria-checked="${on}" data-ps-force-toggle="${escapeHtml(it.id)}"></button>
-                    </div>
-                  `;
-                }).join('');
-              }).join('')}
-            </div>
-          </details>
-        ` : ''}
-      </div>
-    ` : ''}
-
-    <div class="snap-card">
-      <div class="snap-section-title"><span>选择要同步的快照</span><span class="snap-badge accent">${selectedIds.size}/${targetSnaps.length}</span></div>
-      <div class="snap-scroll-list" style="max-height:160px;">
-        ${targetSnaps.length ? targetSnaps.map(s => `
-          <label class="snap-check-item">
-            <input type="checkbox" data-ps-snap="${escapeHtml(s.id)}" ${selectedIds.has(s.id) ? 'checked' : ''} />
-            <span>${escapeHtml(s.name)} <span class="snap-badge">${escapeHtml(s.preset?.name || '')}</span></span>
-          </label>
-        `).join('') : '<div class="snap-note">没有使用该源预设的快照</div>'}
-      </div>
-    </div>
-  `;
-
-  shell.elSubFoot.innerHTML = `
-    <button type="button" class="snap-btn" id="snap-sub-cancel-btn">关闭</button>
-    <button type="button" class="snap-btn primary" id="snap-ps-apply-btn" ${selectedIds.size ? '' : 'disabled'}>执行迁移同步 (${selectedIds.size})</button>
-  `;
 }
 
 // =========================
@@ -653,7 +546,7 @@ export function renderGlobalBooksConfirmSubpage(shell, d) {
       <div class="snap-card-meta">${(diff.stray || []).map(b => `<span class="snap-badge warn">${escapeHtml(b)}</span>`).join('')}</div>
       <label class="snap-check-item">
         <input type="checkbox" id="snap-gbc-remember" />
-        <span>记住我的选择（可在设置中修改）</span>
+        <span>记住我的选择</span>
       </label>
     </div>
   `;
@@ -675,7 +568,7 @@ export function renderBindingsConfirmSubpage(shell, d) {
       ${diff.changedChat ? `<div class="snap-note">• 聊天书：${escapeHtml(diff.curChat || '无')} → <strong>${escapeHtml(diff.snapChat || '无')}</strong></div>` : ''}
       <label class="snap-check-item">
         <input type="checkbox" id="snap-bc-remember" />
-        <span>记住我的选择（可在设置中修改）</span>
+        <span>记住我的选择</span>
       </label>
     </div>
   `;
@@ -780,7 +673,7 @@ export function renderAppearanceSubpage(shell, state, d) {
 
     <div class="snap-card">
       <div class="snap-section-title">
-        <span>面板专属背景图（IndexedDB）</span>
+        <span>面板背景图</span>
         <span class="snap-badge">${skin.hasBgImage ? '已设置' : '未设置'}</span>
       </div>
       <div class="snap-note">上传后会在本地离屏压缩并存入浏览器 IndexedDB，不占用酒馆配置文件体积。</div>
@@ -814,7 +707,7 @@ export function renderAppearanceSubpage(shell, state, d) {
         <input type="text" class="snap-input" id="snap-css-name-input" style="flex:1;" spellcheck="false" value="${escapeHtml(draftName)}" placeholder="方案名称" />
         <button type="button" class="snap-btn compact" id="snap-css-template-btn">${ICONS.code}<span>填入模板</span></button>
       </div>
-      <textarea class="snap-textarea is-code" id="snap-css-code-input" spellcheck="false" placeholder="在此输入自定义 CSS（仅影响 Snapshot 抽屉内元素）…">${escapeHtml(draftCss)}</textarea>
+      <textarea class="snap-textarea is-code" id="snap-css-code-input" spellcheck="false" placeholder="输入面板自定义 CSS…">${escapeHtml(draftCss)}</textarea>
       <input type="file" id="snap-css-import-file" accept=".json,application/json" hidden />
       <div class="snap-row">
         <button type="button" class="snap-btn compact" id="snap-css-import-btn">${ICONS.upload}<span>导入 JSON</span></button>
@@ -884,7 +777,7 @@ export function renderSettingsSubpage(shell, state) {
     </div>
 
     <div class="snap-card">
-      <div class="snap-section-title">数据备份（JSON）</div>
+      <div class="snap-section-title">数据备份</div>
       <div class="snap-note">存档键：<code>snapshot_ext_store</code> · 绝不含 API 密钥。</div>
       <input type="file" id="snap-import-store-file" accept=".json,application/json" hidden />
       <div class="snap-row">

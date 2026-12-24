@@ -4,6 +4,7 @@
 import {
   buildPresetRenderNodes,
   escapeHtml,
+  formatTimeShort,
   inspectTagHygiene,
   normalizeText,
   resolveBindingForContext,
@@ -21,6 +22,7 @@ import { renderDashboard } from './dashboard.js';
 import { getRegexGroupDefinition } from './regex-groups.js';
 import { groupRegexScripts } from './regex-group-model.js';
 import { getWorldbookDisplayMode, resolveWorldbookDisplayLabel } from './worldbook-display.js';
+import { findBrokenSnapshotReferences } from './version-migration.js';
 
 export const MAIN_TABS = Object.freeze([
   { id: 'snapshots', label: '快照' },
@@ -76,7 +78,7 @@ export function renderHeader(shell, state) {
     ${onHome ? '' : `<button type="button" class="snap-dashboard-back" data-dashboard-back title="返回快照首页">${ICONS.back}<span>返回</span></button>`}
     <div class="snap-brand">
       <div class="snap-title">${onHome ? '快照管家' : escapeHtml(MAIN_TABS.find(tab => tab.id === state.tab)?.label || '快照管家')}</div>
-      <div class="snap-subtitle" title="${escapeHtml(onHome ? `快照首页 · ${subtitle}` : '模块查看与微调')}">${escapeHtml(onHome ? `快照首页 · ${subtitle}` : '模块查看与微调')}</div>
+      ${onHome ? `<div class="snap-subtitle" title="${escapeHtml(subtitle)}">${escapeHtml(subtitle)}</div>` : ''}
     </div>
     <div class="snap-head-actions">
       <button type="button" class="snap-icon-btn" id="snap-open-skin-btn" title="外观 / DIY 皮肤">${ICONS.palette}</button>
@@ -98,8 +100,13 @@ export function renderFooter(shell, state) {
     return;
   }
   let meta = '';
-  if (state.tab === 'snapshots') meta = `共 ${state.store.snapshots.length} 份快照`;
-  else if (state.tab === 'char') meta = `共 ${state.characters.length} 张角色卡`;
+  if (state.tab === 'snapshots') {
+    shell.elFooter.innerHTML = `
+      <button type="button" class="snap-btn snap-migration-open" data-open-migration="">${ICONS.migrate}<span>版本迁移</span></button>
+      <button type="button" class="snap-btn primary" id="snap-save-new-btn">${ICONS.camera}<span>保存快照</span></button>`;
+    return;
+  }
+  if (state.tab === 'char') meta = `共 ${state.characters.length} 张角色卡`;
   else if (state.tab === 'user') meta = `共 ${state.personas.length} 个 User`;
   else if (state.tab === 'worldbook') meta = state.activeBook ? `当前: ${state.activeBook}` : '暂无世界书';
   else if (state.tab === 'preset') meta = viewingPresetName(state) ? `预设: ${viewingPresetName(state)}` : '暂无预设';
@@ -107,7 +114,6 @@ export function renderFooter(shell, state) {
 
   shell.elFooter.innerHTML = `
     <span class="snap-foot-meta" title="${escapeHtml(meta)}">${escapeHtml(meta)}</span>
-    ${state.tab === 'snapshots' ? `<button type="button" class="snap-btn primary" id="snap-save-new-btn">${ICONS.camera}<span>保存快照</span></button>` : ''}
   `;
 }
 
@@ -117,6 +123,8 @@ export function renderFooter(shell, state) {
 
 export function renderSnapshotsTab(shell, state) {
   const snaps = state.store.snapshots;
+  const broken = findBrokenSnapshotReferences(state.store, state.presets, state.characters);
+  const firstBroken = broken.values().next().value?.[0];
   const groups = Array.from(new Set(snaps.map(s => s.group).filter(Boolean)));
   if (state.snapGroup && !groups.includes(state.snapGroup)) state.snapGroup = '';
   const autoOn = !!state.store.settings.autoApplyBindings;
@@ -132,8 +140,7 @@ export function renderSnapshotsTab(shell, state) {
         <summary aria-label="快照更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
           <button type="button" id="snap-auto-bind-chip">自动切换：${autoOn ? '开' : '关'}</button>
-          <button type="button" id="snap-batch-btn">${state.snapBatchMode ? '退出批量管理' : '批量管理'}</button>
-          <button type="button" id="snap-preset-sync-open-btn">预设迁移</button>
+          ${snaps.length && !state.snapBatchMode ? '<button type="button" id="snap-batch-btn">批量管理</button>' : ''}
         </div>
       </details>
     </div>
@@ -150,18 +157,22 @@ export function renderSnapshotsTab(shell, state) {
     return true;
   });
 
-  let html = '';
+  let html = firstBroken ? `
+    <button type="button" class="snap-strip is-warn snap-migration-notice" ${migrationLink(firstBroken)}>
+      <span>${ICONS.warn} ${broken.size} 份快照的预设或角色卡已失效</span><span>去迁移 ${ICONS.chevron}</span>
+    </button>` : '';
   if (state.snapBatchMode) {
     const shownIds = filtered.map(s => s.id);
     const allSelected = shownIds.length > 0 && shownIds.every(id => state.snapSelectedIds.has(id));
     const selCount = state.snapSelectedIds.size;
     const delArmed = shell.isConfirmArmed('snap-batch-del');
     html += `
-      <div class="snap-strip ${delArmed ? 'is-danger' : ''}">
+      <div class="snap-strip snap-batch-strip ${delArmed ? 'is-danger' : ''}">
         <span>批量已选 <strong>${selCount}</strong> / ${filtered.length}</span>
         <div class="snap-row-nowrap">
           <button type="button" class="snap-btn compact" id="snap-batch-all-btn">${allSelected ? '取消全选' : '全选'}</button>
           <button type="button" class="snap-btn compact danger ${delArmed ? 'armed' : ''}" id="snap-batch-del-btn" ${selCount ? '' : 'disabled'}>${delArmed ? '再点确认删除' : `删除(${selCount})`}</button>
+          <button type="button" class="snap-btn compact" id="snap-batch-exit-btn">退出</button>
         </div>
       </div>
     `;
@@ -170,7 +181,7 @@ export function renderSnapshotsTab(shell, state) {
   if (!filtered.length) {
     html += `
       <div class="snap-empty">
-        <span>${snaps.length ? '没有匹配的快照' : '点击上方磁贴调整状态，或点击右下角「保存快照」记录'}</span>
+        <span>${snaps.length ? '没有匹配的快照' : '暂无快照，点击右下角「保存快照」记录当前方案'}</span>
       </div>
     `;
     shell.elBody.innerHTML = html;
@@ -204,7 +215,7 @@ export function renderSnapshotsTab(shell, state) {
     return `
       <div class="snap-card ${state.snapBatchMode && checked ? 'is-selected' : ''}">
         <div class="snap-card-head">
-          <div class="snap-row" style="gap:4px;">
+          <div class="snap-row ${state.snapBatchMode ? 'snap-check-row' : ''}">
             ${state.snapBatchMode ? `<input type="checkbox" data-snap-check="${sid}" ${checked ? 'checked' : ''} style="accent-color:var(--snap-accent);cursor:pointer;" />` : ''}
             <span class="snap-card-title">${escapeHtml(s.name)}</span>
             ${s.group ? `<span class="snap-badge">${escapeHtml(s.group)}</span>` : ''}
@@ -214,6 +225,7 @@ export function renderSnapshotsTab(shell, state) {
           <span class="snap-badge">${formatTimeShort(s.updatedAt)}</span>
         </div>
         <div class="snap-card-meta">${badges.join('')}</div>
+        ${(broken.get(s.id) || []).map(ref => `<button type="button" class="snap-migration-reference" ${migrationLink(ref)}>${ICONS.warn}<span>${ref.label} · 去迁移</span></button>`).join('')}
         ${s.note ? `<div class="snap-note">${escapeHtml(s.note)}</div>` : ''}
         ${state.snapBatchMode ? '' : `
           <div class="snap-card-actions">
@@ -235,6 +247,10 @@ export function renderSnapshotsTab(shell, state) {
   }).join('');
 
   shell.elBody.innerHTML = html;
+}
+
+function migrationLink({ mode, source }) {
+  return `data-open-migration="${mode}" data-migration-source="${escapeHtml(source)}"`;
 }
 
 // =========================
@@ -447,7 +463,6 @@ export function renderPresetTab(shell, state) {
       <details class="snap-more">
         <summary aria-label="预设更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
-          <button type="button" id="snap-pr-sync-btn" ${foreign ? 'disabled' : ''}>同步到快照</button>
           <button type="button" class="${saveArmed ? 'danger armed' : ''}" id="snap-pr-save-disk-btn" ${foreign ? 'disabled' : ''}>${saveArmed ? '确认写入文件' : '保存预设文件'}</button>
           ${groupNodes.length ? `<button type="button" id="snap-pr-fold-all-btn">${anyExpanded ? '全部折叠' : '全部展开'}</button>` : ''}
           ${groupNodes.length ? `<button type="button" id="snap-pr-def-fold-btn">默认折叠：${defFoldOn ? '开' : '关'}</button>` : ''}
@@ -485,14 +500,7 @@ export function renderPresetTab(shell, state) {
     const gid = escapeHtml(g.id);
     return `
       <div class="snap-group-box snap-preset-group-box ${collapsed ? 'is-collapsed' : ''} ${g.enabled ? '' : 'is-disabled'}">
-        <div class="snap-group-head snap-preset-group-head">
-          <button type="button" class="snap-group-toggle" data-prg-fold="${gid}">
-            <span class="snap-group-chev">${ICONS.chevron}</span>
-            <span class="snap-group-name">${escapeHtml(g.name)}</span>
-            <span class="snap-badge ${g.enabled ? 'accent' : ''}">${node.enabledCount}/${node.totalCount}</span>
-          </button>
-          <button type="button" class="snap-switch" role="switch" aria-checked="${!!g.enabled}" data-prg-toggle="${gid}" ${foreign ? 'disabled' : ''}></button>
-        </div>
+        ${renderGroupHead('prg', gid, g.name, node.enabledCount, node.totalCount, collapsed, !!g.enabled, foreign)}
         <div class="snap-group-items snap-preset-group-items">
           ${node.items.map(item => `<div class="snap-preset-member">${renderPresetPromptRowHtml(state, item)}</div>`).join('')}
         </div>
@@ -591,9 +599,25 @@ export function renderRegexTab(shell, state) {
       const onCount = group.scripts.filter(script => script.enabled).length;
       const enabled = group.scripts.length > 0 && onCount === group.scripts.length;
       const gid = escapeHtml(group.id);
-      return `<section class="snap-rg-group ${collapsed ? 'is-collapsed' : ''}"><div class="snap-rg-group-head"><button type="button" class="snap-rg-group-fold" data-rg-group-fold="${gid}"><span class="snap-group-chev">${ICONS.chevron}</span><strong>${escapeHtml(group.name)}</strong><span class="snap-badge">${onCount}/${group.scripts.length}</span></button><button type="button" class="snap-switch" role="switch" aria-checked="${enabled}" data-rg-group-toggle="${gid}"></button></div><div class="snap-rg-group-items">${group.scripts.map(renderRow).join('')}</div></section>`;
+      return `<section class="snap-group-box snap-preset-group-box ${collapsed ? 'is-collapsed' : ''}">
+        ${renderGroupHead('rg-group', gid, group.name, onCount, group.scripts.length, collapsed, enabled)}
+        <div class="snap-group-items snap-preset-group-items">${group.scripts.map(renderRow).join('')}</div>
+      </section>`;
     }).join('')}</div>`;
     return;
   }
   shell.elBody.innerHTML = `<div class="snap-entry-list">` + filtered.map(renderRow).join('') + `</div>`;
+}
+
+function renderGroupHead(prefix, id, name, enabledCount, totalCount, collapsed, enabled, disabled = false) {
+  return `<div class="snap-group-head">
+    <button type="button" class="snap-group-toggle" data-${prefix}-fold="${id}" aria-expanded="${!collapsed}">
+      <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
+      <span class="snap-group-name">${escapeHtml(name)}</span>
+    </button>
+    <div class="snap-group-tools">
+      <span class="snap-badge ${enabled ? 'accent' : ''}">${enabledCount}/${totalCount}</span>
+      <button type="button" class="snap-switch" role="switch" aria-label="${escapeHtml(name)}" aria-checked="${enabled}" data-${prefix}-toggle="${id}" ${disabled ? 'disabled' : ''}></button>
+    </div>
+  </div>`;
 }

@@ -17,6 +17,13 @@ test('fixed Snapshot UI requirements stay in sync across canonical and frozen co
     '角色世界书独立分组筛选',
     '按角色名显示',
     '按世界书原名显示',
+    '暂无快照，点击右下角「保存快照」记录当前方案',
+    '5px 细滚动条',
+    '预设和正则共用全宽分组头',
+    '独立记录与恢复推理格式模板名称',
+    '首页底栏左侧常驻「版本迁移」',
+    '预设换新版和角色卡换新版',
+    '迁移前快照备份',
   ]) {
     assert.ok(canonical.includes(requirement), `canonical contract is missing ${requirement}`);
     assert.ok(frozen.includes(requirement), `frozen contract is missing ${requirement}`);

@@ -60,7 +60,7 @@ function renderCharCardHtml(shell, state, c) {
             </div>
             ${c.note ? `<div class="snap-clamp-2">${escapeHtml(c.note)}</div>` : ''}
             <div class="snap-tag-row">
-              <span class="snap-badge">快照 ${c.boundCount}</span>
+              ${c.boundCount >= 1 ? `<span class="snap-badge">快照 ${c.boundCount}</span>` : ''}
               ${c.tags.map(tg => `<span class="snap-badge">${escapeHtml(tg)}</span>`).join('')}
             </div>
           </div>
@@ -69,7 +69,6 @@ function renderCharCardHtml(shell, state, c) {
       ${selected ? `
         <div class="snap-card-expand">
           ${!c.isActive ? `
-            <div class="snap-note">点击卡片仅在插件内查看；下方按钮才会切换酒馆原生角色与聊天上下文。</div>
             ${defaultSnap ? `
               <label class="snap-check-item">
                 <input type="checkbox" id="snap-char-apply-snap-chk" ${state.charSwitchApplySnap ? 'checked' : ''} />
@@ -81,7 +80,7 @@ function renderCharCardHtml(shell, state, c) {
                 ${ICONS.enterChat}<span>进入聊天 / 切换原生角色</span>
               </button>
             </div>
-          ` : '<div class="snap-note">这是酒馆当前正在使用的角色卡。</div>'}
+          ` : ''}
           <label class="snap-field">
             <span>绑定默认快照</span>
             <select class="snap-select" data-char-bind-snap="${cid}">
@@ -93,10 +92,10 @@ function renderCharCardHtml(shell, state, c) {
             <summary>版本分组、备注与标签</summary>
             <div class="snap-field" style="gap:6px;">
               <div class="snap-row">
-                <input type="text" class="snap-input" style="flex:1.2;" spellcheck="false" data-char-series="${cid}" value="${escapeHtml(c.series)}" placeholder="系列名（同系列归组）" />
+                <input type="text" class="snap-input" style="flex:1.2;" spellcheck="false" data-char-series="${cid}" value="${escapeHtml(c.series)}" placeholder="系列名" />
                 <input type="text" class="snap-input" style="flex:0.8;" spellcheck="false" data-char-ver="${cid}" value="${escapeHtml(c.versionLabel)}" placeholder="版本如 v2/AU" />
               </div>
-              <input type="text" class="snap-input" spellcheck="false" data-char-note="${cid}" value="${escapeHtml(c.note)}" placeholder="简短备注（1~2 行展示）" />
+              <input type="text" class="snap-input" spellcheck="false" data-char-note="${cid}" value="${escapeHtml(c.note)}" placeholder="简短备注" />
               ${allTags.length ? `
                 <div class="snap-tag-row">
                   ${allTags.map(tg => {
@@ -104,7 +103,7 @@ function renderCharCardHtml(shell, state, c) {
                     return `<button type="button" class="snap-chip ${has ? 'active' : ''}" data-char-id="${cid}" data-char-toggle-tag="${escapeHtml(tg)}">${escapeHtml(tg)}</button>`;
                   }).join('')}
                 </div>
-              ` : '<div class="snap-note">可在顶部点「+ 标签」创建自定义角色标签</div>'}
+              ` : ''}
               <div class="snap-inline-foot">
                 <button type="button" class="snap-btn compact soft" data-char-meta-save="${cid}">保存标注</button>
               </div>
@@ -515,7 +514,7 @@ export function renderUserTab(shell, state) {
         ${plan.candidates.length ? plan.candidates.map(c => `<div class="snap-note">• 「${escapeHtml(c.name)}」→ 内部版本「${escapeHtml(c.versionName)}」</div>`).join('') : '<div class="snap-note">请先勾选至少一个未锁定分身</div>'}
         <label class="snap-check-item">
           <input type="checkbox" id="snap-merge-del-old" ${m.deleteOld ? 'checked' : ''} />
-          <span>收纳后移入回收站（默认不直接硬删，可随时还原）</span>
+          <span>收纳后移入回收站</span>
         </label>
         <button type="button" class="snap-btn ${mergeArmed ? 'danger armed' : 'primary'}" id="snap-merge-run-btn" ${plan.candidates.length ? '' : 'disabled'}>
           ${mergeArmed ? `再点确认收纳 ${plan.candidates.length} 个分身` : `收纳 ${plan.candidates.length} 个分身`}

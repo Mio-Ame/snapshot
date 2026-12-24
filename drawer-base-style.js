@@ -1,4 +1,4 @@
-export const DRAWER_BASE_STYLE = `host {
+export const DRAWER_BASE_STYLE = `:host {
   all: initial;
   position: fixed;
   inset: 0;
@@ -6,15 +6,37 @@ export const DRAWER_BASE_STYLE = `host {
   height: 0;
   pointer-events: none;
   z-index: 2147482000;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   font-size: 14px;
   line-height: 1.6;
   color: var(--snap-ink, #172030);
 }
 
+:host, .snap-root, button, input, select, textarea {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif !important;
+}
+
+:where(button, select) {
+  appearance: none;
+  border: none;
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
 }
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.28) transparent;
+}
+/* WHY: Chromium needs auto here for its pixel-sized pseudo-elements to take effect. */
+@supports selector(::-webkit-scrollbar) {
+  * { scrollbar-width: auto; scrollbar-color: auto; }
+}
+*::-webkit-scrollbar { width: 5px; height: 5px; }
+*::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.28); border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.48); }
 
 [hidden] {
   display: none !important;
@@ -123,9 +145,11 @@ export const DRAWER_BASE_STYLE = `host {
   border-radius: 12px 0 0 12px;
   box-shadow: inset 0 1px 0 var(--snap-specular), inset 1px 0 0 var(--snap-specular), -2px 6px 18px rgba(0, 0, 0, 0.2);
 }
-.snap-ear.is-hidden {
+.snap-ear.is-hidden,
+.snap-root.is-open .snap-ear {
   opacity: 0 !important;
   pointer-events: none !important;
+  visibility: hidden;
   transform: scale(0.85);
 }
 

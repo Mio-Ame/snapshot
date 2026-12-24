@@ -63,7 +63,6 @@ import {
   sanitizeSkinSettings,
 } from '../skin.js';
 import { DRAWER_BASE_STYLE } from '../drawer-base-style.js';
-import { DRAWER_CARD_STYLE } from '../drawer-card-style.js';
 import { DRAWER_CONTROL_STYLE } from '../drawer-control-style.js';
 import { ICONS } from '../drawer.js';
 import { renderSnapshotCharSwitchOption } from '../snapshot-char-switch.js';
@@ -103,6 +102,7 @@ test('createEmptyStore & map sanitizers prevent prototype pollution', () => {
     preset: true,
     regex: true,
     api: true,
+    reasoning: true,
   });
   assert.deepEqual(empty.snapshots, []);
 
@@ -1346,9 +1346,9 @@ test('drawer UI CSS keeps the scrim transparent and controls precise', () => {
   assert.match(DRAWER_CONTROL_STYLE, /\.snap-btn\.primary:hover:not\(:disabled\)[\s\S]*?color: #fff/);
   assert.match(moreButtonRule, /width: 30px;[\s\S]*?height: 30px/);
   assert.match(moreButtonRule, /justify-content: center/);
-  assert.match(DRAWER_CONTROL_STYLE, /\.snap-scroll-list::-webkit-scrollbar[\s\S]*?width: 5px/);
-  assert.match(DRAWER_CARD_STYLE, /\.snap-body::-webkit-scrollbar-button[\s\S]*?display: none/);
-  assert.match(DRAWER_CARD_STYLE, /\.snap-sub-body::-webkit-scrollbar-thumb[\s\S]*?border-radius: 999px/);
+  assert.match(DRAWER_BASE_STYLE, /\*::-webkit-scrollbar \{ width: 5px; height: 5px;/);
+  assert.match(DRAWER_BASE_STYLE, /\*::-webkit-scrollbar-button \{ display: none;/);
+  assert.match(DRAWER_BASE_STYLE, /\*::-webkit-scrollbar-thumb \{[^}]*border-radius: 999px/);
   assert.match(ICONS.more, /^<svg[^>]*>[\s\S]*<circle[^>]*><circle[^>]*><circle/);
 });
 

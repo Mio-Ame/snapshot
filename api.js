@@ -43,6 +43,7 @@ import {
   uid,
 } from './core.js';
 import { sanitizeSkinSettings } from './skin.js';
+import { getActiveReasoningTemplate, restoreReasoningTemplate } from './reasoning-format.js';
 
 export { eventSource, event_types };
 
@@ -227,6 +228,7 @@ export function loadStore() {
     raw.version = clean.version;
     raw.settings = clean.settings;
     raw.snapshots = clean.snapshots;
+    raw.migrationBackup = clean.migrationBackup;
     raw.personaVersions = clean.personaVersions;
     raw.personaTags = clean.personaTags;
     raw.personaMeta = clean.personaMeta;
@@ -249,6 +251,7 @@ export function persistStore(store) {
     store.version = clean.version;
     store.settings = clean.settings;
     store.snapshots = clean.snapshots;
+    store.migrationBackup = clean.migrationBackup;
     store.personaVersions = clean.personaVersions;
     store.personaTags = clean.personaTags;
     store.personaMeta = clean.personaMeta;
@@ -864,9 +867,9 @@ export const Host = {
     const oai = getContext()?.chatCompletionSettings;
     return normalizeNativePreset(oai, getRuntimePresetGroups(), this.getActiveDiskPreset());
   },
-  getPresetByNameNormalized(presetName) {
+  getPresetByNameNormalized(presetName, { disk = false } = {}) {
     const curName = this.getLoadedPresetName();
-    if (!presetName || presetName === curName) {
+    if (!presetName || (presetName === curName && !disk)) {
       return this.getLiveNormalizedPreset();
     }
     try {
@@ -874,7 +877,7 @@ export const Host = {
       const raw = mgr?.getCompletionPresetByName?.(presetName);
       if (raw) return normalizeNativePreset(raw, null, null);
     } catch (_) {}
-    return null;
+    return presetName === curName ? this.getLiveNormalizedPreset() : null;
   },
   async saveActivePresetToDisk() {
     const mgr = getPresetManager?.('openai') || getPresetManager?.();
@@ -1359,6 +1362,13 @@ export async function captureLiveSnapshot(opts, store) {
     regex: null,
     api: null,
   };
+  const reasoning = opts.scope.reasoning && getActiveReasoningTemplate(
+    power_user?.reasoning, document.getElementById('reasoning_select'),
+  );
+  if (reasoning) {
+    snap.scope.reasoning = true;
+    snap.reasoning = reasoning;
+  }
 
   if (scope.persona) {
     const p = Host.getCurrentPersona();
@@ -1644,6 +1654,10 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       } else {
         totalSkipped++;
       }
+    }
+
+    if (snap.scope.reasoning && snap.reasoning) {
+      restoreReasoningTemplate(snap.reasoning, power_user?.reasoning, document.getElementById('reasoning_select'));
     }
 
     if (snap.scope.regex && snap.regex) {

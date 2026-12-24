@@ -172,8 +172,13 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   text-align: left;
   cursor: pointer;
 }
-.snap-more-menu button:hover:not(:disabled) {
+.snap-more-menu button:is(:hover, :focus-visible):not(:disabled) {
   background: var(--snap-inset);
+}
+.snap-more-menu button :is(span, strong, small, div) {
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
 }
 .snap-more-menu button.danger {
   color: var(--snap-danger);
@@ -252,7 +257,7 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   border-color: color-mix(in srgb, var(--snap-danger) 28%, transparent);
 }
 
-/* Inputs, Selects, Textareas — preserve host font for text editing */
+/* Inputs, selects and textareas */
 .snap-input-wrap {
   flex: 1;
   min-width: 0;
@@ -301,6 +306,11 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
 }
 .snap-select {
   max-width: 100%;
+  padding-inline-end: 25px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23738399' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 7px center;
+  background-size: 13px 13px;
   cursor: pointer;
 }
 .snap-select option {
@@ -319,7 +329,6 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   min-height: 240px;
 }
 .snap-textarea.is-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   min-height: 150px;
 }
@@ -327,7 +336,7 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
 .snap-select:focus,
 .snap-textarea:focus {
   border-color: var(--snap-accent);
-  background: var(--snap-card-strong);
+  background-color: var(--snap-card-strong);
 }
 
 .snap-field {
@@ -377,17 +386,21 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   transform: translateX(15px);
 }
 
-.snap-check-item {
+.snap-check-item,
+label:has(> input[type="checkbox"]),
+.snap-check-row {
   display: flex;
-  align-items: flex-start;
-  gap: 7px;
+  align-items: center;
+  gap: 8px;
+}
+.snap-check-item {
   font-size: 12px;
   color: var(--snap-ink);
   cursor: pointer;
 }
-.snap-check-item input[type="checkbox"] {
+input[type="checkbox"] {
   accent-color: var(--snap-accent);
-  margin: 2px 0 0;
+  margin: 0;
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -539,11 +552,19 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   opacity: 0.72;
 }
 .snap-group-head {
+  width: 100%;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
   padding: 6px 8px;
   background: var(--snap-inset);
+}
+.snap-group-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 .snap-group-toggle {
   flex: 1;
@@ -727,35 +748,13 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   max-height: 250px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(120, 128, 140, 0.42) transparent;
-}
-.snap-scroll-list::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-.snap-scroll-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-.snap-scroll-list::-webkit-scrollbar-thumb {
-  background: rgba(120, 128, 140, 0.42);
-  border-radius: 999px;
-}
-.snap-scroll-list::-webkit-scrollbar-button {
-  display: none;
-  width: 0;
-  height: 0;
 }
 .snap-sub-tabs {
   display: flex;
   gap: 4px;
   overflow-x: auto;
-  scrollbar-width: none;
   flex-shrink: 0;
   padding-bottom: 2px;
-}
-.snap-sub-tabs::-webkit-scrollbar {
-  display: none;
 }
 
 /* Details disclosure */

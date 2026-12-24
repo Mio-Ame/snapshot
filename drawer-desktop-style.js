@@ -70,8 +70,9 @@ export const DRAWER_DESKTOP_STYLE = `
 .snap-dashboard-stat > strong { width: 100%; overflow: hidden; color: var(--snap-ink); font-size: 14px; line-height: 1.3; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .snap-dashboard-stat-title { color: var(--snap-muted); font-size: 12.5px; line-height: 1.3; }
 .snap-dashboard-stat > small { display: -webkit-box; width: 100%; overflow: hidden; color: var(--snap-muted); font-size: 12px; line-height: 1.35; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.snap-preset-group-box { border: 0; border-radius: 0; background: transparent; overflow: visible; margin: 8px 0 14px; }
-.snap-preset-group-head { padding: 7px 4px; background: color-mix(in srgb, var(--snap-accent) 6%, transparent); border-radius: 8px; }
+.snap-entry-list:has(> .snap-preset-group-box) { gap: 7px; }
+.snap-preset-group-box { border: 0; border-radius: 0; background: transparent; overflow: visible; }
+.snap-preset-group-box > .snap-group-head { padding: 6px 8px; background: color-mix(in srgb, var(--snap-accent) 6%, transparent); border-radius: 8px; }
 .snap-preset-group-items { position: relative; margin: 5px 0 0 14px; padding: 3px 0 3px 10px; border-left: 1px solid var(--snap-line); }
 .snap-preset-member { margin-left: 0; }
 .snap-dashboard-back { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; padding: 6px 4px; border: 0; background: transparent; color: var(--snap-ink); font: inherit; cursor: pointer; }
@@ -117,6 +118,27 @@ export const DRAWER_DESKTOP_STYLE = `
 .snap-item-card.is-locked .snap-lock-button { opacity: 1; }
 .snap-root .snap-bp-name small { font-size: 12.5px !important; }
 .snap-subpage.is-book-picker .snap-sub-body { display: flex; flex-direction: column; overflow: hidden; }
+.snap-chip-strip.snap-name-suggestions { flex-wrap: wrap; overflow: visible; }
+.snap-name-suggestions > .snap-chip { display: block; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.snap-btn.snap-migration-open { background: var(--snap-tile); border-color: var(--snap-tile-border); box-shadow: var(--snap-tile-shadow); }
+.snap-migration-notice { color: var(--snap-warn); text-align: left; cursor: pointer; }
+.snap-migration-notice > span:last-child { flex-shrink: 0; }
+.snap-migration-notice > span:last-child svg { transform: rotate(-90deg); }
+.snap-migration-reference { display: inline-flex; align-items: center; gap: 5px; padding: 3px 0; background: transparent; color: var(--snap-warn); cursor: pointer; text-align: left; font-size: 12.5px; }
+.snap-migration-reference:hover { text-decoration: underline; }
+.snap-batch-strip { flex-wrap: wrap; }
+.snap-batch-strip > .snap-row-nowrap { margin-inline-start: auto; }
+.snap-migration-step { display: grid; gap: 7px; padding: 9px 2px; border-bottom: 1px solid var(--snap-line); }
+.snap-migration-step h3 { display: flex; align-items: center; justify-content: space-between; margin: 0; font-size: 14.5px; font-weight: 650; }
+.snap-migration-step p { margin: 0; font-size: 12.5px; }
+.snap-migration-versions { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 7px; align-items: end; }
+.snap-migration-versions > span { align-self: end; padding-bottom: 4px; color: var(--snap-muted); }
+.snap-migration-versions select { width: 100%; }
+.snap-migration-list { display: grid; gap: 3px; }
+.snap-migration-list .snap-check-item { padding: 6px 4px; border-bottom: 1px solid var(--snap-line); }
+.snap-migration-list label > span { min-width: 0; overflow-wrap: anywhere; }
+.snap-migration-list strong { display: block; font-size: 14px; font-weight: 600; }
+.snap-migration-list small { display: block; color: var(--snap-muted); font-size: 12.5px; }
 @media (min-width: 1024px) {
   .snap-root .snap-badge, .snap-root .snap-note, .snap-root .snap-foot-meta, .snap-root .snap-dashboard-label, .snap-root .snap-dashboard-copy small, .snap-root .snap-entry-preview, .snap-root .snap-clamp-2 { font-size: 12.5px !important; }
   .snap-root .snap-entry-name, .snap-root .snap-item-name, .snap-root .snap-input, .snap-root .snap-textarea, .snap-root .snap-select { font-size: 14px !important; }

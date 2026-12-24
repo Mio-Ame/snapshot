@@ -51,6 +51,7 @@ export function createEmptyStore() {
         preset: true,
         regex: true,
         api: true,
+        reasoning: true,
       },
       // 应用快照时自由挂在身上的全局世界书怎么处理：ask=每次问，merge=保留，replace=按快照覆盖
       globalBooksMode: 'ask',
@@ -66,6 +67,7 @@ export function createEmptyStore() {
     charTags: [],
     charMeta: {},
     snapshots: [],
+    migrationBackup: null,
     bindings: {
       chats: {},
       characters: {},
@@ -137,6 +139,7 @@ export function sanitizeStore(raw) {
     preset: ds.preset !== false,
     regex: ds.regex !== false,
     api: ds.api !== false,
+    reasoning: ds.reasoning !== false,
   };
   base.settings.globalBooksMode = ['ask', 'merge', 'replace'].includes(st.globalBooksMode) ? st.globalBooksMode : 'ask';
   base.settings.bindingRestoreMode = ['ask', 'restore', 'keep'].includes(st.bindingRestoreMode) ? st.bindingRestoreMode : 'ask';
@@ -237,6 +240,7 @@ export function sanitizeStore(raw) {
         const rgRaw = s.regex && typeof s.regex === 'object' ? s.regex : null;
         const psRaw = s.persona && typeof s.persona === 'object' ? s.persona : null;
         const apiRaw = s.api && typeof s.api === 'object' ? s.api : null;
+        const reasoning = typeof s.reasoning === 'string' ? s.reasoning.trim().slice(0, 200) : '';
         return {
           id: String(s.id || uid('snap')),
           name: String(s.name || '未命名快照').slice(0, 60),
@@ -251,7 +255,9 @@ export function sanitizeStore(raw) {
             preset: sc.preset !== false && !!prRaw,
             regex: sc.regex !== false && !!rgRaw,
             api: sc.api !== false && !!apiRaw,
+            ...(reasoning ? { reasoning: sc.reasoning !== false } : {}),
           },
+          ...(reasoning ? { reasoning } : {}),
           persona: psRaw
             ? {
                 avatarId: String(psRaw.avatarId || ''),
@@ -304,6 +310,22 @@ export function sanitizeStore(raw) {
     const v = String(charsMap[k] || '');
     if (v && validIds.has(v)) base.bindings.characters[k] = v;
   });
+
+  const backup = raw.migrationBackup;
+  if (backup && ['preset', 'character'].includes(backup.mode)
+      && Array.isArray(backup.before) && Array.isArray(backup.after)) {
+    const before = sanitizeStore({ snapshots: backup.before }).snapshots;
+    const after = sanitizeStore({ snapshots: backup.after }).snapshots;
+    const bindings = (Array.isArray(backup.bindings) ? backup.bindings : [])
+      .filter(item => item && typeof item.charId === 'string' && item.charId
+        && !['__proto__', 'constructor', 'prototype'].includes(item.charId))
+      .map(item => ({
+        charId: item.charId,
+        before: typeof item.before === 'string' ? item.before : '',
+        after: typeof item.after === 'string' ? item.after : '',
+      }));
+    if (before.length && after.length) base.migrationBackup = { name: '迁移前快照备份', mode: backup.mode, before, after, bindings };
+  }
 
   return base;
 }

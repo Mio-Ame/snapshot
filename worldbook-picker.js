@@ -1,7 +1,7 @@
 import { escapeHtml, groupWorldbooksByOrganizer } from './core.js';
 import { buildCombinedCharNameMap, buildLiveCharBookMap, getOrganizerSettings } from './api.js';
 import { ICONS } from './drawer.js';
-import { getWorldbookDisplayMode, resolveWorldbookDisplayLabel } from './worldbook-display.js';
+import { getWorldbookDisplayMode, resolveWorldbookDisplayLabel, setWorldbookDisplayMode } from './worldbook-display.js';
 
 const RECENTS_KEY = 'snapshot.worldbook-picker.recents.v1';
 const MODE_HANDLERS = new WeakSet();
