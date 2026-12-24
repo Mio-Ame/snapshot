@@ -7,51 +7,51 @@ import { uid, toOpaqueColor, inferThemeFromTextColor } from './core.js';
 export const SKIN_PRESETS = Object.freeze([
   Object.freeze({
     id: 'liquid',
-    label: '液态玻璃',
-    desc: '通透柔白 · 细高光内描边',
-    panelColor: '#ffffff',
-    inkColor: '#172030',
-    accentColor: '#2f6fed',
-    opacity: 46,
+    label: '冷雾玻璃',
+    desc: '极淡冷雾 · 通透折射玻璃',
+    panelColor: '#f4f5f2',
+    inkColor: '#293238',
+    accentColor: '#526d77',
+    opacity: 64,
     blur: 28,
-    backdropOpacity: 36,
+    backdropOpacity: 0,
     isDark: false,
   }),
   Object.freeze({
     id: 'frost',
-    label: '轻雾冰晶',
-    desc: '冰蓝薄雾 · 高饱和磨砂',
-    panelColor: '#ffffff',
-    inkColor: '#13273b',
-    accentColor: '#0284c7',
-    opacity: 46,
+    label: '冰霜白',
+    desc: '纯净冰白 · 清爽高光层次',
+    panelColor: '#fafbfc',
+    inkColor: '#242b30',
+    accentColor: '#485a64',
+    opacity: 60,
     blur: 28,
-    backdropOpacity: 26,
+    backdropOpacity: 0,
+    isDark: false,
+  }),
+  Object.freeze({
+    id: 'warm',
+    label: '暖杏奶雾',
+    desc: '柔暖杏雾 · 温和低眩纸感',
+    panelColor: '#f6f1ea',
+    inkColor: '#332c27',
+    accentColor: '#7a6656',
+    opacity: 66,
+    blur: 28,
+    backdropOpacity: 0,
     isDark: false,
   }),
   Object.freeze({
     id: 'obsidian',
-    label: '暗夜琉璃',
-    desc: '深邃琉璃 · 夜间低眩光',
-    panelColor: '#131824',
-    inkColor: '#edf2fa',
-    accentColor: '#7ca2ff',
-    opacity: 68,
+    label: '黑曜暗夜',
+    desc: '深透黑曜 · 静谧夜间质感',
+    panelColor: '#131619',
+    inkColor: '#f0f0ed',
+    accentColor: '#bbcdd1',
+    opacity: 74,
     blur: 30,
-    backdropOpacity: 52,
+    backdropOpacity: 0,
     isDark: true,
-  }),
-  Object.freeze({
-    id: 'host',
-    label: '跟随酒馆',
-    desc: '实时采样酒馆主题色',
-    panelColor: '',
-    inkColor: '',
-    accentColor: '',
-    opacity: 46,
-    blur: 28,
-    backdropOpacity: 40,
-    isDark: null,
   }),
 ]);
 
@@ -172,46 +172,46 @@ export function sanitizeSkinSettings(raw) {
   const base = createDefaultSkinSettings();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
 
-  const presetId = SKIN_PRESET_IDS.includes(raw.preset) ? raw.preset : 'liquid';
-  const preset = getSkinPreset(presetId);
-  const lightDefaultCandidates = {
+  const isLegacyHost = raw.preset === 'host';
+  const presetId = isLegacyHost ? 'host' : (SKIN_PRESET_IDS.includes(raw.preset) ? raw.preset : 'liquid');
+  const preset = presetId === 'host' ? SKIN_PRESETS[0] : getSkinPreset(presetId);
+  const legacyBlueAccents = new Set(['#2f6fed', '#0284c7', '#7ca2ff', '#2563eb']);
+  const legacyDefaultCandidates = {
     liquid: [
       { panelColor: '#f4f7fc', opacity: 72, blur: 32 },
       { panelColor: '#ffffff', opacity: 62, blur: 26 },
+      { panelColor: '#ffffff', opacity: 46, blur: 28 },
     ],
     frost: [
       { panelColor: '#eaf3fb', opacity: 60, blur: 36 },
       { panelColor: '#ffffff', opacity: 62, blur: 26 },
+      { panelColor: '#ffffff', opacity: 46, blur: 28 },
     ],
-    host: [
-      { panelColor: '', opacity: 76, blur: 28 },
-      { panelColor: '', opacity: 62, blur: 26 },
+    obsidian: [
+      { panelColor: '#131824', opacity: 78, blur: 32 },
+      { panelColor: '#131824', opacity: 68, blur: 30 },
     ],
   }[presetId] || [];
-  const darkDefaultCandidate = presetId === 'obsidian'
-    ? { panelColor: '#131824', opacity: 78, blur: 32 }
-    : null;
   const matchesPresetDefault = candidate => {
-    const panelMatches = candidate.panelColor
-      ? (!raw.panelColor || normalizeHexColor(raw.panelColor, '') === candidate.panelColor)
-      : String(raw.panelColor || '').trim() === '';
+    const panelMatches = !raw.panelColor || normalizeHexColor(raw.panelColor, '') === candidate.panelColor;
     return panelMatches && Number(raw.opacity) === candidate.opacity && Number(raw.blur) === candidate.blur;
   };
-  const migrateLegacyLightDefaults = !preset.isDark && lightDefaultCandidates.some(matchesPresetDefault);
-  const migrateLegacyDarkDefaults = !!preset.isDark && !!darkDefaultCandidate && matchesPresetDefault(darkDefaultCandidate);
-  const migrateLegacyDefaults = migrateLegacyLightDefaults || migrateLegacyDarkDefaults;
-  const panelColorValue = migrateLegacyDefaults ? preset.panelColor : raw.panelColor;
+  const migrateLegacyDefaults = !isLegacyHost && legacyDefaultCandidates.some(matchesPresetDefault);
+  const rawPanel = migrateLegacyDefaults ? preset.panelColor : raw.panelColor;
+  const rawInk = migrateLegacyDefaults ? preset.inkColor : raw.inkColor;
+  const rawAccentNorm = normalizeHexColor(raw.accentColor, '');
+  const rawAccent = (migrateLegacyDefaults || legacyBlueAccents.has(rawAccentNorm)) ? preset.accentColor : raw.accentColor;
 
   base.preset = presetId;
-  base.panelColor = presetId === 'host'
-    ? (panelColorValue ? normalizeHexColor(panelColorValue, '') : '')
-    : normalizeHexColor(panelColorValue, preset.panelColor || '#ffffff');
-  base.inkColor = presetId === 'host'
+  base.panelColor = isLegacyHost
+    ? (raw.panelColor ? normalizeHexColor(raw.panelColor, '') : '')
+    : normalizeHexColor(rawPanel, preset.panelColor);
+  base.inkColor = isLegacyHost
     ? (raw.inkColor ? normalizeHexColor(raw.inkColor, '') : '')
-    : normalizeHexColor(raw.inkColor, preset.inkColor || '#172030');
-  base.accentColor = presetId === 'host'
-    ? (raw.accentColor ? normalizeHexColor(raw.accentColor, '') : '')
-    : normalizeHexColor(raw.accentColor, preset.accentColor || '#2f6fed');
+    : normalizeHexColor(rawInk, preset.inkColor);
+  base.accentColor = isLegacyHost
+    ? (raw.accentColor && !legacyBlueAccents.has(rawAccentNorm) ? rawAccentNorm : '')
+    : normalizeHexColor(rawAccent, preset.accentColor);
   base.opacity = migrateLegacyDefaults ? preset.opacity : clampInt(raw.opacity, 15, 100, preset.opacity);
   base.blur = migrateLegacyDefaults ? preset.blur : clampInt(raw.blur, 0, 40, preset.blur);
   base.backdropOpacity = clampInt(raw.backdropOpacity, 0, 90, preset.backdropOpacity);
@@ -276,11 +276,12 @@ export function readHostThemeSample() {
       || rootStyle.getPropertyValue('--SmartThemeQuoteColor').trim()
       || '#6ea2ff';
     const isDark = inferThemeFromTextColor(rawInk, rawBg) === 'dark';
-    const fallbackBg = isDark ? '#161a24' : '#f4f7fc';
-    const fallbackInk = isDark ? '#edf2fa' : '#172030';
+    const fallbackBg = isDark ? '#131619' : '#f4f5f2';
+    const fallbackInk = isDark ? '#f0f0ed' : '#293238';
+    const fallbackAccent = isDark ? '#bbcdd1' : '#526d77';
     const panelColor = rgbStringToHex(toOpaqueColor(rawBg, fallbackBg), fallbackBg);
     const inkColor = rgbStringToHex(toOpaqueColor(rawInk, fallbackInk), fallbackInk);
-    const accentColor = rgbStringToHex(toOpaqueColor(rawAccent, '#2f6fed'), '#2f6fed');
+    const accentColor = rgbStringToHex(toOpaqueColor(rawAccent, fallbackAccent), fallbackAccent);
     return { panelColor, inkColor, accentColor, isDark };
   } catch (_) {
     return null;
@@ -290,9 +291,9 @@ export function readHostThemeSample() {
 export function buildSkinCssVars(skinSettings, hostSample = null) {
   const skin = sanitizeSkinSettings(skinSettings);
   const useHost = skin.preset === 'host';
-  const fallbackPanel = useHost ? (hostSample?.panelColor || '#161a24') : '#ffffff';
-  const fallbackInk = useHost ? (hostSample?.inkColor || '#edf2fa') : '#172030';
-  const fallbackAccent = useHost ? (hostSample?.accentColor || '#6ea2ff') : '#2f6fed';
+  const fallbackPanel = useHost ? (hostSample?.panelColor || '#131619') : '#f4f5f2';
+  const fallbackInk = useHost ? (hostSample?.inkColor || '#f0f0ed') : '#293238';
+  const fallbackAccent = useHost ? (hostSample?.accentColor || '#bbcdd1') : '#526d77';
 
   const panelHex = normalizeHexColor(skin.panelColor, fallbackPanel);
   const inkHex = normalizeHexColor(skin.inkColor, fallbackInk);
@@ -302,11 +303,16 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
     ? hostSample.isDark
     : isDarkHex(panelHex);
 
-  const pRgb = hexToRgb(panelHex);
-  const iRgb = hexToRgb(inkHex, isDark ? { r: 237, g: 242, b: 250 } : { r: 23, g: 32, b: 48 });
-  const aRgb = hexToRgb(accentHex, { r: 47, g: 111, b: 237 });
-  const accentInk = isDarkHex(accentHex) ? '#ffffff' : '#0f172a';
+  const pRgb = hexToRgb(panelHex, isDark ? { r: 19, g: 22, b: 25 } : { r: 244, g: 245, b: 242 });
+  const iRgb = hexToRgb(inkHex, isDark ? { r: 240, g: 240, b: 237 } : { r: 41, g: 50, b: 56 });
+  const aRgb = hexToRgb(accentHex, isDark ? { r: 187, g: 205, b: 209 } : { r: 82, g: 109, b: 119 });
+  const accentInk = isDarkHex(accentHex) ? '#ffffff' : '#131619';
   const alpha = (skin.opacity / 100).toFixed(2);
+  const isDefaultLightInk = !isDark && inkHex === '#293238';
+  const isDefaultDarkInk = isDark && inkHex === '#f0f0ed';
+  const mutedColor = isDefaultLightInk
+    ? '#5c676c'
+    : (isDefaultDarkInk ? '#9ca5aa' : `rgba(${iRgb.r}, ${iRgb.g}, ${iRgb.b}, ${isDark ? '0.68' : '0.66'})`);
 
   return {
     theme: isDark ? 'dark' : 'light',
@@ -315,36 +321,47 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
     accentColor: accentHex,
     vars: {
       '--snap-glass': `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, ${alpha})`,
-      '--snap-solid': panelHex,
+      '--snap-glass-glow': isDark
+        ? 'radial-gradient(circle at 12% 8%, rgba(187, 205, 209, 0.08) 0%, transparent 45%), radial-gradient(circle at 88% 92%, rgba(110, 134, 144, 0.09) 0%, transparent 48%)'
+        : 'radial-gradient(circle at 12% 8%, rgba(255, 255, 255, 0.56) 0%, transparent 46%), radial-gradient(circle at 88% 92%, rgba(212, 222, 226, 0.30) 0%, transparent 48%)',
+      '--snap-solid': isDark ? '#1a1e22' : '#f7f8f6',
       '--snap-ink': inkHex,
-      '--snap-muted': `rgba(${iRgb.r}, ${iRgb.g}, ${iRgb.b}, ${isDark ? '0.68' : '0.62'})`,
-      '--snap-card': isDark ? 'rgba(255, 255, 255, 0.065)' : 'rgba(255, 255, 255, 0.54)',
-      '--snap-tile': isDark ? 'rgba(255, 255, 255, 0.075)' : 'rgba(255, 255, 255, 0.62)',
-      '--snap-tile-border': isDark ? 'rgba(255, 255, 255, 0.17)' : 'rgba(255, 255, 255, 0.82)',
-      '--snap-tile-shadow': isDark ? '0 4px 14px rgba(0, 0, 0, 0.18)' : '0 4px 14px rgba(15, 23, 42, 0.04)',
-      '--snap-card-strong': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.78)',
-      '--snap-inset': isDark ? 'rgba(0, 0, 0, 0.24)' : 'rgba(15, 23, 42, 0.055)',
-      '--snap-line': isDark ? 'rgba(255, 255, 255, 0.13)' : 'rgba(15, 23, 42, 0.11)',
-      '--snap-specular': isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.92)',
-      '--snap-glass-border': isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.85)',
+      '--snap-muted': mutedColor,
+      '--snap-card': isDark ? 'rgba(255, 255, 255, 0.055)' : 'rgba(255, 255, 255, 0.62)',
+      '--snap-tile': isDark ? 'rgba(255, 255, 255, 0.055)' : 'rgba(255, 255, 255, 0.62)',
+      '--snap-tile-hover': isDark ? 'rgba(255, 255, 255, 0.095)' : 'rgba(255, 255, 255, 0.78)',
+      '--snap-tile-border': isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(34, 49, 59, 0.09)',
+      '--snap-tile-shadow': isDark
+        ? '0 4px 14px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.08)'
+        : '0 2px 10px rgba(24, 34, 42, 0.045), inset 0 1px 0 rgba(255, 255, 255, 0.78)',
+      '--snap-row-bg': isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(255, 255, 255, 0.48)',
+      '--snap-card-strong': isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(255, 255, 255, 0.80)',
+      '--snap-inset': isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(34, 49, 59, 0.05)',
+      '--snap-line': isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(34, 49, 59, 0.09)',
+      '--snap-specular': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.86)',
+      '--snap-glass-border': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.78)',
       '--snap-glass-filter': isDark
-        ? `blur(${skin.blur}px) saturate(175%) brightness(0.88)`
-        : `blur(${skin.blur}px) saturate(190%) brightness(1.06)`,
+        ? `blur(${skin.blur}px) saturate(160%) brightness(0.92)`
+        : `blur(${skin.blur}px) saturate(160%)`,
       '--snap-glass-shadow': isDark
-        ? '0 20px 50px rgba(0, 0, 0, 0.36), inset 0 1px 1px rgba(255, 255, 255, 0.2)'
-        : '0 20px 50px rgba(15, 23, 42, 0.14), inset 0 1px 1px rgba(255, 255, 255, 0.95)',
+        ? '0 0 0 1px rgba(0, 0, 0, 0.32), 0 22px 54px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.14)'
+        : '0 0 0 1px rgba(34, 49, 59, 0.08), 0 20px 50px rgba(24, 34, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.88)',
+      '--snap-cta-bg': isDark ? '#eceee9' : '#1d1d1f',
+      '--snap-cta-ink': isDark ? '#131619' : '#ffffff',
       '--snap-accent': accentHex,
-      '--snap-accent-soft': `rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, ${isDark ? '0.24' : '0.14'})`,
+      '--snap-accent-soft': `rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, ${isDark ? '0.15' : '0.12'})`,
       '--snap-accent-ink': accentInk,
+      '--snap-switch-track': isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(34, 49, 59, 0.15)',
+      '--snap-switch-on': isDark ? '#7c98a2' : accentHex,
       '--snap-blur': `${skin.blur}px`,
-      '--snap-backdrop-alpha': (skin.backdropOpacity / 100).toFixed(2),
+      '--snap-backdrop-alpha': '0',
       '--snap-bg-dim': (skin.bgDim / 100).toFixed(2),
-      '--snap-ok': isDark ? '#4ade80' : '#15803d',
-      '--snap-ok-soft': isDark ? 'rgba(74, 222, 128, 0.18)' : 'rgba(21, 128, 61, 0.12)',
-      '--snap-warn': isDark ? '#fbbf24' : '#b45309',
-      '--snap-warn-soft': isDark ? 'rgba(251, 191, 36, 0.18)' : 'rgba(180, 83, 9, 0.12)',
-      '--snap-danger': isDark ? '#fb7185' : '#be123c',
-      '--snap-danger-soft': isDark ? 'rgba(251, 113, 133, 0.2)' : 'rgba(190, 18, 60, 0.12)',
+      '--snap-ok': isDark ? '#9ed2b4' : '#3b6950',
+      '--snap-ok-soft': isDark ? 'rgba(134, 196, 160, 0.15)' : 'rgba(74, 124, 96, 0.12)',
+      '--snap-warn': isDark ? '#e4c187' : '#7c5624',
+      '--snap-warn-soft': isDark ? 'rgba(224, 184, 120, 0.14)' : 'rgba(194, 138, 60, 0.11)',
+      '--snap-danger': isDark ? '#eaa4aa' : '#983a42',
+      '--snap-danger-soft': isDark ? 'rgba(224, 128, 136, 0.15)' : 'rgba(168, 68, 76, 0.11)',
     },
   };
 }

@@ -68,17 +68,11 @@ export function presetNodeCollapsed(state, node) {
 }
 
 export function renderHeader(shell, state) {
-  const parts = [];
-  if (state.charInfo?.name) parts.push(`角色: ${state.charInfo.name}`);
-  if (state.currentPersona?.name) parts.push(`User: ${state.currentPersona.name}`);
-  const subtitle = parts.length ? parts.join(' · ') : '未选择角色 · 独立管理中';
-
   const onHome = state.tab === 'snapshots';
   shell.elHeader.innerHTML = `
     ${onHome ? '' : `<button type="button" class="snap-dashboard-back" data-dashboard-back title="返回快照首页">${ICONS.back}<span>返回</span></button>`}
     <div class="snap-brand">
       <div class="snap-title">${onHome ? '快照管家' : escapeHtml(MAIN_TABS.find(tab => tab.id === state.tab)?.label || '快照管家')}</div>
-      ${onHome ? `<div class="snap-subtitle" title="${escapeHtml(subtitle)}">${escapeHtml(subtitle)}</div>` : ''}
     </div>
     <div class="snap-head-actions">
       <button type="button" class="snap-icon-btn" id="snap-open-skin-btn" title="外观 / DIY 皮肤">${ICONS.palette}</button>
@@ -94,7 +88,7 @@ export function renderTabs(shell, state) {
 }
 
 export function renderFooter(shell, state) {
-  shell.elFooter.hidden = state.tab === 'user' && state.userView !== 'main';
+  shell.elFooter.hidden = (state.tab === 'user' && state.userView !== 'main') || state.tab === 'worldbook';
   if (shell.elFooter.hidden) {
     shell.elFooter.innerHTML = '';
     return;
@@ -108,7 +102,6 @@ export function renderFooter(shell, state) {
   }
   if (state.tab === 'char') meta = `共 ${state.characters.length} 张角色卡`;
   else if (state.tab === 'user') meta = `共 ${state.personas.length} 个 User`;
-  else if (state.tab === 'worldbook') meta = state.activeBook ? `当前: ${state.activeBook}` : '暂无世界书';
   else if (state.tab === 'preset') meta = viewingPresetName(state) ? `预设: ${viewingPresetName(state)}` : '暂无预设';
   else meta = `范围: ${state.regexScope === 'character' ? '角色' : state.regexScope === 'preset' ? '预设' : '全局'}`;
 
@@ -308,12 +301,15 @@ export function renderWorldbookTab(shell, state, entries = []) {
   const label = fmt ? fmt.primary : '选择世界书';
   const allOffArmed = shell.isConfirmArmed('wb-all-off');
 
+  const onCount = entries.filter(e => e.enabled).length;
+
   shell.elToolbar.innerHTML = `
     <div class="snap-tb-row">
       <button type="button" class="snap-btn" id="snap-book-picker-btn" style="flex:1;justify-content:space-between;min-width:0;">
         <span class="snap-wb-active-label"><strong>${escapeHtml(label)}</strong>${fmt?.subtitle ? `<small>${escapeHtml(fmt.subtitle)}</small>` : ''}</span>
         ${ICONS.chevron}
       </button>
+      <button type="button" class="snap-chip snap-wb-mount-chip ${isGlobal ? 'active' : ''}" id="snap-wb-global-btn" aria-pressed="${!!isGlobal}" title="切换当前世界书是否全局挂载" ${activeBook ? '' : 'disabled'}>${isGlobal ? '已挂载' : '未挂载'}</button>
       <details class="snap-more">
         <summary aria-label="世界书更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
@@ -321,7 +317,6 @@ export function renderWorldbookTab(shell, state, entries = []) {
           ${hasOrg ? '<button type="button" id="snap-open-wbo-btn">整理分组</button>' : ''}
           <button type="button" id="snap-wb-new-btn" ${activeBook ? '' : 'disabled'}>新建条目</button>
           <button type="button" id="snap-wb-copy-btn" ${activeBook ? '' : 'disabled'}>复制已开条目</button>
-          <button type="button" id="snap-wb-onlyon-btn">${state.wbOnlyOn ? '显示全部条目' : '只看已开'}</button>
           <button type="button" class="danger ${allOffArmed ? 'armed' : ''}" id="snap-wb-alloff-btn" ${activeBook ? '' : 'disabled'}>${allOffArmed ? '确认全部关闭' : '全部关闭'}</button>
         </div>
       </details>
@@ -331,7 +326,7 @@ export function renderWorldbookTab(shell, state, entries = []) {
         ${ICONS.search}
         <input type="text" id="snap-wb-search" spellcheck="false" placeholder="搜索条目标题或正文…" value="${escapeHtml(state.wbEntrySearch)}" />
       </div>
-      <button type="button" class="snap-switch" role="switch" aria-label="全局启用世界书" aria-checked="${!!isGlobal}" id="snap-wb-global-btn" ${activeBook ? '' : 'disabled'}></button>
+      <button type="button" class="snap-chip ${state.wbOnlyOn ? 'active' : ''}" id="snap-wb-onlyon-btn" title="仅显示已开启条目">${state.wbOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
     </div>
   `;
 

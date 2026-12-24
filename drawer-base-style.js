@@ -12,7 +12,7 @@ export const DRAWER_BASE_STYLE = `:host {
 }
 
 :host, .snap-root, button, input, select, textarea {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif !important;
 }
 
 :where(button, select) {
@@ -45,58 +45,65 @@ export const DRAWER_BASE_STYLE = `:host {
 .snap-root {
   --snap-vv-h: 100dvh;
   --snap-vv-top: 0px;
-  --snap-glass: rgba(255, 255, 255, 0.46);
-  --snap-solid: #ffffff;
-  --snap-ink: #172030;
-  --snap-muted: rgba(23, 32, 48, 0.62);
-  --snap-card: rgba(255, 255, 255, 0.54);
+  --snap-glass: rgba(244, 245, 242, 0.64);
+  --snap-glass-glow: radial-gradient(circle at 12% 8%, rgba(255, 255, 255, 0.56) 0%, transparent 46%), radial-gradient(circle at 88% 92%, rgba(212, 222, 226, 0.30) 0%, transparent 48%);
+  --snap-solid: #f7f8f6;
+  --snap-ink: #293238;
+  --snap-muted: #5c676c;
+  --snap-card: rgba(255, 255, 255, 0.62);
   --snap-tile: rgba(255, 255, 255, 0.62);
-  --snap-tile-border: rgba(255, 255, 255, 0.82);
-  --snap-tile-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
-  --snap-card-strong: rgba(255, 255, 255, 0.78);
-  --snap-inset: rgba(15, 23, 42, 0.055);
-  --snap-line: rgba(255, 255, 255, 0.78);
-  --snap-specular: rgba(255, 255, 255, 0.92);
-  --snap-glass-border: rgba(255, 255, 255, 0.85);
-  --snap-glass-filter: blur(var(--snap-blur, 28px)) saturate(190%) brightness(1.06);
-  --snap-glass-shadow: 0 20px 50px rgba(15, 23, 42, 0.14), inset 0 1px 1px rgba(255, 255, 255, 0.95);
-  --snap-accent: #2f6fed;
-  --snap-accent-soft: rgba(47, 111, 237, 0.14);
+  --snap-tile-hover: rgba(255, 255, 255, 0.78);
+  --snap-tile-border: rgba(34, 49, 59, 0.09);
+  --snap-tile-shadow: 0 2px 10px rgba(24, 34, 42, 0.045), inset 0 1px 0 rgba(255, 255, 255, 0.78);
+  --snap-row-bg: rgba(255, 255, 255, 0.48);
+  --snap-card-strong: rgba(255, 255, 255, 0.80);
+  --snap-inset: rgba(34, 49, 59, 0.05);
+  --snap-line: rgba(34, 49, 59, 0.09);
+  --snap-specular: rgba(255, 255, 255, 0.86);
+  --snap-glass-border: rgba(255, 255, 255, 0.78);
+  --snap-glass-filter: blur(var(--snap-blur, 28px)) saturate(160%);
+  --snap-glass-shadow: 0 0 0 1px rgba(34, 49, 59, 0.08), 0 20px 50px rgba(24, 34, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  --snap-cta-bg: #1d1d1f;
+  --snap-cta-ink: #ffffff;
+  --snap-accent: #526d77;
+  --snap-accent-soft: rgba(82, 109, 119, 0.12);
   --snap-accent-ink: #ffffff;
+  --snap-switch-track: rgba(34, 49, 59, 0.15);
+  --snap-switch-on: #526d77;
   --snap-blur: 28px;
-  --snap-backdrop-alpha: 0.36;
+  --snap-backdrop-alpha: 0;
   --snap-bg-dim: 0.24;
   --snap-bg-image: none;
-  --snap-ok: #15803d;
-  --snap-ok-soft: rgba(21, 128, 61, 0.12);
-  --snap-warn: #b45309;
-  --snap-warn-soft: rgba(180, 83, 9, 0.12);
-  --snap-danger: #be123c;
-  --snap-danger-soft: rgba(190, 18, 60, 0.12);
+  --snap-ok: #3b6950;
+  --snap-ok-soft: rgba(74, 124, 96, 0.12);
+  --snap-warn: #7c5624;
+  --snap-warn-soft: rgba(194, 138, 60, 0.11);
+  --snap-danger: #983a42;
+  --snap-danger-soft: rgba(168, 68, 76, 0.11);
   position: fixed;
   inset: 0;
   pointer-events: none;
   color: var(--snap-ink);
   font-size: 14px;
-  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Backdrop */
+/* Backdrop (inert: non-modal pass-through sidebar) */
 .snap-backdrop {
   position: fixed;
   inset: 0;
+  display: none;
   background: transparent !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.24s ease;
+  pointer-events: none !important;
   z-index: 1;
 }
 .snap-root.is-open .snap-backdrop {
-  opacity: 1;
-  pointer-events: auto;
+  pointer-events: none !important;
 }
 
 /* Frosted Glass Edge Ear Handle (22px x 46px) */
@@ -163,10 +170,11 @@ export const DRAWER_BASE_STYLE = `:host {
   height: 100vh;
   height: 100dvh;
   height: var(--snap-vv-h, 100dvh);
-  border-radius: 0 18px 18px 0;
+  border-radius: 0 22px 22px 0;
   border: 1px solid var(--snap-glass-border);
   border-left: none;
-  background: var(--snap-glass);
+  background-color: var(--snap-glass);
+  background-image: var(--snap-glass-glow);
   backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: var(--snap-glass-filter);
   box-shadow: var(--snap-glass-shadow);
@@ -187,7 +195,7 @@ export const DRAWER_BASE_STYLE = `:host {
   right: 0;
   border-left: 1px solid var(--snap-glass-border);
   border-right: none;
-  border-radius: 18px 0 0 18px;
+  border-radius: 22px 0 0 22px;
   box-shadow: var(--snap-glass-shadow);
   transform: translateX(104%);
 }
@@ -274,7 +282,7 @@ export const DRAWER_BASE_STYLE = `:host {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 12px 12px 8px;
+  padding: 13px 14px 9px;
   border-bottom: 1px solid var(--snap-line);
   flex-shrink: 0;
 }
@@ -337,7 +345,7 @@ export const DRAWER_BASE_STYLE = `:host {
 .snap-tab.active {
   color: var(--snap-accent-ink);
   background: var(--snap-accent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 8px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
 }
 
 `;

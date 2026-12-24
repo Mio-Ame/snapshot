@@ -1239,35 +1239,39 @@ test('F4 regression: string/boxed-String opts trap (T2.6) and null/non-object gr
 });
 
 test('skin.js presets, sanitization, CSS vars & profile JSON round-trip', () => {
-  assert.deepEqual(SKIN_PRESET_IDS, ['liquid', 'frost', 'obsidian', 'host']);
+  assert.deepEqual(SKIN_PRESET_IDS, ['liquid', 'frost', 'warm', 'obsidian']);
   assert.equal(SKIN_PRESETS.length, 4);
   assert.ok(CUSTOM_CSS_TEMPLATE.includes('--snap-glass'));
   assert.ok(CUSTOM_CSS_TEMPLATE.includes('Alt + Shift + R'));
 
   const def = createDefaultSkinSettings();
   assert.equal(def.preset, 'liquid');
-  assert.equal(def.panelColor, '#ffffff');
-  assert.equal(def.opacity, 46);
+  assert.equal(def.panelColor, '#f4f5f2');
+  assert.equal(def.inkColor, '#293238');
+  assert.equal(def.accentColor, '#526d77');
+  assert.equal(def.opacity, 64);
   assert.equal(def.blur, 28);
   const lightVars = buildSkinCssVars(def).vars;
-  assert.equal(lightVars['--snap-glass'], 'rgba(255, 255, 255, 0.46)');
-  assert.equal(lightVars['--snap-glass-filter'], 'blur(28px) saturate(190%) brightness(1.06)');
-  assert.equal(lightVars['--snap-glass-border'], 'rgba(255, 255, 255, 0.85)');
-  assert.equal(lightVars['--snap-glass-shadow'], '0 20px 50px rgba(15, 23, 42, 0.14), inset 0 1px 1px rgba(255, 255, 255, 0.95)');
+  assert.equal(lightVars['--snap-glass'], 'rgba(244, 245, 242, 0.64)');
+  assert.equal(lightVars['--snap-glass-filter'], 'blur(28px) saturate(160%)');
+  assert.equal(lightVars['--snap-cta-bg'], '#1d1d1f');
+  assert.equal(lightVars['--snap-cta-ink'], '#ffffff');
   assert.equal(lightVars['--snap-tile'], 'rgba(255, 255, 255, 0.62)');
-  assert.equal(lightVars['--snap-tile-border'], 'rgba(255, 255, 255, 0.82)');
-  assert.equal(lightVars['--snap-tile-shadow'], '0 4px 14px rgba(15, 23, 42, 0.04)');
+  assert.equal(lightVars['--snap-tile-border'], 'rgba(34, 49, 59, 0.09)');
+  assert.equal(lightVars['--snap-line'], 'rgba(34, 49, 59, 0.09)');
 
   const migratedDefaults = sanitizeSkinSettings({
     preset: 'liquid', panelColor: '#f4f7fc', opacity: 72, blur: 32, backdropOpacity: 36,
   });
-  assert.equal(migratedDefaults.panelColor, '#ffffff');
-  assert.equal(migratedDefaults.opacity, 46);
+  assert.equal(migratedDefaults.panelColor, '#f4f5f2');
+  assert.equal(migratedDefaults.opacity, 64);
   assert.equal(migratedDefaults.blur, 28);
   const migratedPreviousDefaults = sanitizeSkinSettings({
-    preset: 'liquid', panelColor: '#ffffff', opacity: 62, blur: 26, backdropOpacity: 36,
+    preset: 'liquid', panelColor: '#ffffff', opacity: 46, blur: 28, accentColor: '#2f6fed',
   });
-  assert.equal(migratedPreviousDefaults.opacity, 46);
+  assert.equal(migratedPreviousDefaults.panelColor, '#f4f5f2');
+  assert.equal(migratedPreviousDefaults.accentColor, '#526d77');
+  assert.equal(migratedPreviousDefaults.opacity, 64);
   assert.equal(migratedPreviousDefaults.blur, 28);
   const customSkin = sanitizeSkinSettings({
     preset: 'liquid', panelColor: '#f4f7fc', opacity: 74, blur: 30, backdropOpacity: 36,
@@ -1303,14 +1307,15 @@ test('skin.js presets, sanitization, CSS vars & profile JSON round-trip', () => 
   const varsDark = buildSkinCssVars(dark);
   assert.equal(varsDark.theme, 'dark');
   assert.equal(varsDark.vars['--snap-blur'], '30px');
-  assert.equal(varsDark.vars['--snap-glass'], 'rgba(19, 24, 36, 0.68)');
-  assert.ok(varsDark.vars['--snap-glass'].startsWith('rgba('));
-  assert.match(varsDark.vars['--snap-glass-filter'], /brightness\(0\.88\)/);
-  assert.equal(varsDark.vars['--snap-glass-border'], 'rgba(255, 255, 255, 0.16)');
+  assert.equal(varsDark.vars['--snap-glass'], 'rgba(19, 22, 25, 0.74)');
+  assert.match(varsDark.vars['--snap-glass-filter'], /saturate\(160%\) brightness\(0\.92\)/);
+  assert.equal(varsDark.vars['--snap-cta-bg'], '#eceee9');
+  assert.equal(varsDark.vars['--snap-cta-ink'], '#131619');
   const migratedDarkDefaults = sanitizeSkinSettings({
     preset: 'obsidian', panelColor: '#131824', opacity: 78, blur: 32, backdropOpacity: 52,
   });
-  assert.equal(migratedDarkDefaults.opacity, 68);
+  assert.equal(migratedDarkDefaults.panelColor, '#131619');
+  assert.equal(migratedDarkDefaults.opacity, 74);
   assert.equal(migratedDarkDefaults.blur, 30);
   const customDark = sanitizeSkinSettings({
     preset: 'obsidian', panelColor: '#131824', opacity: 74, blur: 24, backdropOpacity: 52,
@@ -1325,7 +1330,7 @@ test('skin.js presets, sanitization, CSS vars & profile JSON round-trip', () => 
     isDark: true,
   });
   assert.equal(hostVars.theme, 'dark');
-  assert.equal(hostVars.vars['--snap-solid'], '#112233');
+  assert.equal(hostVars.vars['--snap-solid'], '#1a1e22');
   assert.equal(hostVars.vars['--snap-accent'], '#38bdf8');
 
   const json = exportCssProfilesJson(clamped.cssProfiles);
@@ -1338,12 +1343,14 @@ test('skin.js presets, sanitization, CSS vars & profile JSON round-trip', () => 
 test('drawer UI CSS keeps the scrim transparent and controls precise', () => {
   const backdropRule = DRAWER_BASE_STYLE.match(/\.snap-backdrop \{[\s\S]*?\n\}/)?.[0] || '';
   const moreButtonRule = DRAWER_CONTROL_STYLE.match(/\.snap-more > summary \{[\s\S]*?\n\}/)?.[0] || '';
+  assert.match(backdropRule, /pointer-events: none !important/);
   assert.match(backdropRule, /background: transparent !important/);
   assert.match(backdropRule, /backdrop-filter: none !important/);
   assert.doesNotMatch(backdropRule, /rgba\(/);
   assert.match(DRAWER_BASE_STYLE, /\.snap-drawer\.is-right[\s\S]*?transform: translateX\(104%\)/);
   assert.match(DRAWER_BASE_STYLE, /\.snap-root\.is-open \.snap-drawer\.is-right[\s\S]*?transform: translateX\(0\)/);
-  assert.match(DRAWER_CONTROL_STYLE, /\.snap-btn\.primary:hover:not\(:disabled\)[\s\S]*?color: #fff/);
+  assert.match(DRAWER_CONTROL_STYLE, /\.snap-btn\.primary:hover:not\(:disabled\)[\s\S]*?color: var\(--snap-cta-ink\)/);
+  assert.match(DRAWER_CONTROL_STYLE, /\.snap-switch \{[\s\S]*?width: 36px;[\s\S]*?height: 20px;/);
   assert.match(moreButtonRule, /width: 30px;[\s\S]*?height: 30px/);
   assert.match(moreButtonRule, /justify-content: center/);
   assert.match(DRAWER_BASE_STYLE, /\*::-webkit-scrollbar \{ width: 5px; height: 5px;/);

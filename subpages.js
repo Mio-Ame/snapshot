@@ -644,9 +644,7 @@ export function renderAppearanceSubpage(shell, state, d) {
       <div class="snap-section-title">预设材质一键切换</div>
       <div class="snap-preset-grid">
         ${SKIN_PRESETS.map(p => {
-          const swatch = p.id === 'host'
-            ? 'linear-gradient(135deg, #64748b 0%, #334155 50%, #94a3b8 100%)'
-            : `linear-gradient(135deg, ${p.panelColor} 0%, ${p.accentColor} 100%)`;
+          const swatch = `linear-gradient(135deg, ${p.panelColor} 0%, ${p.accentColor} 100%)`;
           return `
             <button type="button" class="snap-preset-card ${skin.preset === p.id ? 'active' : ''}" data-skin-preset="${p.id}">
               <div class="snap-preset-swatch" style="background:${swatch};"></div>
@@ -666,18 +664,18 @@ export function renderAppearanceSubpage(shell, state, d) {
       <div class="snap-color-grid">
         <label class="snap-color-item">
           <span>面板主色</span>
-          <input type="color" id="snap-skin-panel-color" value="${escapeHtml(skin.panelColor || (skin.preset === 'obsidian' ? '#131824' : '#ffffff'))}" />
-          <span id="snap-skin-panel-hex">${escapeHtml(skin.panelColor || '跟随酒馆')}</span>
+          <input type="color" id="snap-skin-panel-color" value="${escapeHtml(skin.panelColor || (skin.preset === 'obsidian' ? '#131619' : '#f4f5f2'))}" />
+          <span id="snap-skin-panel-hex">${escapeHtml(skin.panelColor || '#f4f5f2')}</span>
         </label>
         <label class="snap-color-item">
           <span>主文本色</span>
-          <input type="color" id="snap-skin-ink-color" value="${escapeHtml(skin.inkColor || (skin.preset === 'obsidian' ? '#edf2fa' : '#172030'))}" />
-          <span id="snap-skin-ink-hex">${escapeHtml(skin.inkColor || '跟随酒馆')}</span>
+          <input type="color" id="snap-skin-ink-color" value="${escapeHtml(skin.inkColor || (skin.preset === 'obsidian' ? '#f0f0ed' : '#293238'))}" />
+          <span id="snap-skin-ink-hex">${escapeHtml(skin.inkColor || '#293238')}</span>
         </label>
         <label class="snap-color-item">
           <span>强调色</span>
-          <input type="color" id="snap-skin-accent-color" value="${escapeHtml(skin.accentColor || '#2f6fed')}" />
-          <span id="snap-skin-accent-hex">${escapeHtml(skin.accentColor || '跟随酒馆')}</span>
+          <input type="color" id="snap-skin-accent-color" value="${escapeHtml(skin.accentColor || (skin.preset === 'obsidian' ? '#bbcdd1' : '#526d77'))}" />
+          <span id="snap-skin-accent-hex">${escapeHtml(skin.accentColor || '#526d77')}</span>
         </label>
       </div>
 

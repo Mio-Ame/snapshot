@@ -8,8 +8,10 @@ import { togglePersonaCardSelection } from '../persona-card-selection.js';
 import { DRAWER_DESKTOP_STYLE } from '../drawer-desktop-style.js';
 import { renderUserTab } from '../card-tabs.js';
 import { renderCharTab } from '../card-tabs.js';
-import { buildSkinCssVars, createDefaultSkinSettings, sanitizeSkinSettings } from '../skin.js';
+import { buildSkinCssVars, createDefaultSkinSettings, sanitizeSkinSettings, SKIN_PRESETS } from '../skin.js';
 import { resolveWorldbookDisplayLabel } from '../worldbook-display.js';
+import { DRAWER_CARD_STYLE } from '../drawer-card-style.js';
+import { readFileSync } from 'node:fs';
 
 test('dashboard summarizes effective status and deduplicates mounted worldbooks', () => {
   const rows = getDashboardRows({
@@ -64,12 +66,59 @@ test('worldbook display mode gives bound role names a subtitle and preserves ori
 
 test('floating glass skin keeps requested defaults and honors DIY opacity and blur', () => {
   const defaults = createDefaultSkinSettings();
-  assert.equal(defaults.opacity, 46);
+  assert.equal(defaults.opacity, 64);
   assert.equal(defaults.blur, 28);
   const custom = sanitizeSkinSettings({ ...defaults, opacity: 73, blur: 13 });
   const vars = buildSkinCssVars(custom).vars;
-  assert.equal(vars['--snap-glass'], 'rgba(255, 255, 255, 0.73)');
-  assert.equal(vars['--snap-glass-filter'], 'blur(13px) saturate(190%) brightness(1.06)');
+  assert.equal(vars['--snap-glass'], 'rgba(244, 245, 242, 0.73)');
+  assert.equal(vars['--snap-glass-filter'], 'blur(13px) saturate(160%)');
+});
+
+test('light and dark presets meet WCAG AA contrast ratios for primary text, CTA and active pills', () => {
+  const lum = hex => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a, b) => {
+    const la = lum(a), lb = lum(b);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  };
+  for (const preset of SKIN_PRESETS) {
+    const { vars } = buildSkinCssVars(preset);
+    assert.ok(ratio(vars['--snap-ink'], preset.panelColor) >= 4.5, `${preset.id} ink contrast`);
+    if (vars['--snap-muted'].startsWith('#')) {
+      assert.ok(ratio(vars['--snap-muted'], preset.panelColor) >= 4.5, `${preset.id} muted contrast`);
+    }
+    assert.ok(ratio(vars['--snap-cta-ink'], vars['--snap-cta-bg']) >= 4.5, `${preset.id} CTA contrast`);
+    assert.ok(ratio(vars['--snap-accent-ink'], vars['--snap-accent']) >= 4.5, `${preset.id} accent contrast`);
+  }
+});
+
+test('home header removes duplicate subtitle, worldbook cleans duplicate footer and unlabeled switch, picker hides scrollbar', () => {
+  const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
+  const headerFn = tabsSrc.match(/export function renderHeader[\s\S]*?\n\}/)?.[0] || '';
+  assert.doesNotMatch(headerFn, /snap-subtitle/);
+  assert.doesNotMatch(headerFn, /角色:/);
+
+  const footerFn = tabsSrc.match(/export function renderFooter[\s\S]*?\n\}/)?.[0] || '';
+  assert.match(footerFn, /state\.tab === 'worldbook'/);
+  assert.doesNotMatch(footerFn, /当前:/);
+
+  const wbFn = tabsSrc.match(/export function renderWorldbookTab[\s\S]*?\n\}/)?.[0] || '';
+  assert.match(wbFn, /id="snap-wb-global-btn"[^>]*>\$\{isGlobal \? '已挂载' : '未挂载'\}/);
+  assert.match(wbFn, /id="snap-wb-onlyon-btn"[^>]*>\$\{state\.wbOnlyOn \? `已开 \$\{onCount\}` : '只看已开'\}/);
+  const wbToolbar = wbFn.match(/shell\.elToolbar\.innerHTML = `[\s\S]*?`;/)?.[0] || '';
+  assert.doesNotMatch(wbToolbar, /class="snap-switch"/);
+
+  assert.match(DRAWER_CARD_STYLE, /\.snap-chip-strip[\s\S]*?scrollbar-width: none !important/);
+  assert.match(DRAWER_DESKTOP_STYLE, /\.snap-bp-filters[\s\S]*?scrollbar-width: none !important/);
+
+  const drawerSrc = readFileSync(new URL('../drawer.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(drawerSrc, /snap-backdrop/);
+  assert.match(drawerSrc, /aria-modal="false"/);
+  const pickerSrc = readFileSync(new URL('../worldbook-picker.js', import.meta.url), 'utf8');
+  assert.match(pickerSrc, /label !== '全部世界书'/);
 });
 
 test('regex grouping maps scripts and keeps unassigned scripts together', () => {

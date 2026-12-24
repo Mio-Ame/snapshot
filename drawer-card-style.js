@@ -35,23 +35,26 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   letter-spacing: 0.01em;
 }
 .snap-item-card {
-  background: var(--snap-card);
+  background: var(--snap-tile);
   border: 1px solid var(--snap-line);
-  border-radius: 13px;
-  padding: 8px 9px;
-  box-shadow: inset 0 1px 0 var(--snap-specular);
+  border-radius: 16px;
+  padding: 10px 11px;
+  box-shadow: var(--snap-tile-shadow);
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  gap: 7px;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.snap-item-card:hover {
+  background: var(--snap-tile-hover);
 }
 .snap-item-card.is-host-active {
-  border-color: color-mix(in srgb, var(--snap-accent) 55%, var(--snap-line));
-  box-shadow: inset 2px 0 0 var(--snap-accent), inset 0 1px 0 var(--snap-specular);
+  border-color: color-mix(in srgb, var(--snap-accent) 44%, var(--snap-line));
+  box-shadow: inset 2px 0 0 var(--snap-accent), var(--snap-tile-shadow);
 }
 .snap-item-card.is-browsing {
   background: var(--snap-card-strong);
-  border-color: color-mix(in srgb, var(--snap-accent) 42%, var(--snap-line));
+  border-color: color-mix(in srgb, var(--snap-accent) 36%, var(--snap-line));
 }
 .snap-item-head {
   display: flex;
@@ -165,8 +168,8 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   z-index: 5;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 7px;
+  padding: 9px 12px;
   border-bottom: 1px solid var(--snap-line);
   flex-shrink: 0;
 }
@@ -201,12 +204,18 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
 .snap-chip-strip {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
   padding-bottom: 1px;
   min-width: 0;
+  scrollbar-width: none !important;
+}
+.snap-chip-strip::-webkit-scrollbar {
+  display: none !important;
+  width: 0;
+  height: 0;
 }
 
 /* Scrollable Body */
@@ -215,10 +224,10 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 10px;
+  padding: 11px 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
@@ -228,8 +237,9 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+  gap: 10px;
+  padding: 10px 14px calc(11px + env(safe-area-inset-bottom, 0px));
+  background: transparent;
   border-top: 1px solid var(--snap-line);
   flex-shrink: 0;
 }
@@ -248,7 +258,8 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   z-index: 4;
   display: flex;
   flex-direction: column;
-  background: var(--snap-glass);
+  background-color: var(--snap-glass);
+  background-image: var(--snap-glass-glow);
   backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: var(--snap-glass-filter);
   transform: translateX(102%);
@@ -303,14 +314,18 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
 
 /* Layered Cards & Notice Strips */
 .snap-card {
-  background: var(--snap-card);
+  background: var(--snap-tile);
   border: 1px solid var(--snap-line);
-  border-radius: 13px;
-  padding: 9px 10px;
-  box-shadow: inset 0 1px 0 var(--snap-specular);
+  border-radius: 16px;
+  padding: 11px 12px;
+  box-shadow: var(--snap-tile-shadow);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.snap-card:hover {
+  background: var(--snap-tile-hover);
 }
 .snap-card.is-selected {
   border-color: var(--snap-accent);
@@ -348,8 +363,8 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   justify-content: space-between;
   gap: 6px;
   flex-wrap: wrap;
-  padding: 7px 9px;
-  border-radius: 11px;
+  padding: 8px 11px;
+  border-radius: 12px;
   background: var(--snap-inset);
   border: 1px solid var(--snap-line);
   font-size: 12px;
@@ -357,15 +372,18 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
 }
 .snap-strip.is-warn {
   background: var(--snap-warn-soft);
-  border-color: color-mix(in srgb, var(--snap-warn) 36%, transparent);
+  border-color: color-mix(in srgb, var(--snap-warn) 22%, transparent);
+  color: var(--snap-warn);
 }
 .snap-strip.is-danger {
   background: var(--snap-danger-soft);
-  border-color: color-mix(in srgb, var(--snap-danger) 38%, transparent);
+  border-color: color-mix(in srgb, var(--snap-danger) 26%, transparent);
+  color: var(--snap-danger);
 }
 .snap-strip.is-ok {
   background: var(--snap-ok-soft);
-  border-color: color-mix(in srgb, var(--snap-ok) 34%, transparent);
+  border-color: color-mix(in srgb, var(--snap-ok) 24%, transparent);
+  color: var(--snap-ok);
 }
 
 .snap-section-title {

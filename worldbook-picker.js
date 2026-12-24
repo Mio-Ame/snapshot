@@ -75,7 +75,12 @@ export function renderWorldbookPickerSubpage(shell, state, d) {
     { id: '__mounted__', name: '已挂载' },
     { id: '__recent__', name: '最近使用' },
     ...(characterItems.length ? [{ id: '__character_books__', name: '角色世界书' }] : []),
-    ...normalSections.map(section => ({ id: section.id, name: section.name || section.id })),
+    ...normalSections
+      .filter(section => {
+        const label = String(section.name || section.id || '').trim();
+        return label !== '全部' && label !== '全部世界书';
+      })
+      .map(section => ({ id: section.id, name: section.name || section.id })),
   ];
   const activeFilter = d.groupFilter || '';
   const favoriteSet = new Set(pinned);
