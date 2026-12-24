@@ -1,5 +1,5 @@
 // Shadow DOM drawer shell, liquid glass styles, edge ear handle, sub-page slide-over router,
-// toast layer, and two-click confirm controller for Snapshot · 快照管家.
+// toast layer, and two-click confirm controller for 快照管家.
 
 import { clampHandleY, computeHandleTopPx, escapeHtml } from './core.js';
 
@@ -9,6 +9,7 @@ export const NATIVE_PERSONA_BAR_ID = 'snapshot-native-persona-bar';
 
 export const ICONS = Object.freeze({
   close: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+  more: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/></svg>',
   plus: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   search: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>',
   star: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1z"/></svg>',
@@ -48,8 +49,9 @@ export const ICONS = Object.freeze({
 import { DRAWER_BASE_STYLE } from './drawer-base-style.js';
 import { DRAWER_CARD_STYLE } from './drawer-card-style.js';
 import { DRAWER_CONTROL_STYLE } from './drawer-control-style.js';
+import { DRAWER_DESKTOP_STYLE } from './drawer-desktop-style.js';
 
-const DRAWER_BASE_CSS = DRAWER_BASE_STYLE + DRAWER_CARD_STYLE + DRAWER_CONTROL_STYLE;
+const DRAWER_BASE_CSS = DRAWER_BASE_STYLE + DRAWER_CARD_STYLE + DRAWER_CONTROL_STYLE + DRAWER_DESKTOP_STYLE;
 
 export function createDrawerShell({
   onToggleOpen,
@@ -73,10 +75,10 @@ export function createDrawerShell({
   root.className = 'snap-root';
   root.innerHTML = `
     <div class="snap-backdrop" id="snap-backdrop"></div>
-    <button type="button" class="snap-ear" id="snap-ear" title="打开 Snapshot · 快照管家（可上下拖动贴边）" aria-label="打开快照管家">
+    <button type="button" class="snap-ear" id="snap-ear" title="打开快照管家（可上下拖动贴边）" aria-label="打开快照管家">
       ${ICONS.earGrip}
     </button>
-    <aside class="snap-drawer" id="snap-drawer" role="dialog" aria-modal="true" aria-label="Snapshot · 快照管家">
+    <aside class="snap-drawer" id="snap-drawer" role="dialog" aria-modal="true" aria-label="快照管家">
       <div class="snap-drawer-bg" aria-hidden="true"></div>
       <div class="snap-drawer-main" id="snap-drawer-main">
         <header class="snap-header" id="snap-header"></header>

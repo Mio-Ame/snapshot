@@ -1,4 +1,4 @@
-// Snapshot · 快照管家 v1.0.0 — SillyTavern / TauriTavern Native Extension Entry Orchestrator
+// 快照管家 v1.0.0 — SillyTavern / TauriTavern Native Extension Entry Orchestrator
 // Modular architecture: core.js | api.js | skin.js | drawer.js | tabs.js | subpages.js | index.js
 
 import {
@@ -81,6 +81,9 @@ import {
 } from './tabs.js';
 
 import { renderCharTab, renderUserTab } from './card-tabs.js';
+import { recordRecentWorldbook } from './worldbook-picker.js';
+import { getRegexGroupDefinition } from './regex-groups.js';
+import { isRegexScriptInGroup } from './regex-group-model.js';
 
 import {
   renderAppearanceSubpage,
@@ -158,6 +161,8 @@ function initExtension() {
     loadedPresetName: '',
     livePresetNorm: { prompts: [], groups: [], groupsById: {}, promptGroupMap: {} },
     regexList: [],
+    regexGroupCollapsed: {},
+    dashboardRegexCount: 0,
 
     // Snapshots tab
     snapGroup: '',
@@ -313,6 +318,11 @@ function initExtension() {
     state.livePresetNorm = Host.getLiveNormalizedPreset();
   }
 
+  async function updateDashboardRegexCount() {
+    const lists = await Promise.all(['global', 'character', 'preset'].map(scope => Host.getRegexes(scope)));
+    state.dashboardRegexCount = lists.reduce((sum, list) => sum + list.filter(regex => regex.enabled).length, 0);
+  }
+
   async function refreshAll(forceBookReload = false) {
     state.store = loadStore();
     state.charInfo = readCurrentCharInfo();
@@ -348,6 +358,7 @@ function initExtension() {
     if (state.tab === 'regex') {
       state.regexList = await Host.getRegexes(state.regexScope);
     }
+    if (state.tab === 'snapshots') await updateDashboardRegexCount();
 
     applySkinNow();
     updateHandleConfig();
@@ -366,6 +377,7 @@ function initExtension() {
   function renderSubpage() {
     const d = shell.getSubpage();
     if (!d) return;
+    shell.elSubpage.classList.remove('is-book-picker');
     if (d.type === 'viewSnapshot') renderViewSnapshotSubpage(shell, state, d);
     else if (d.type === 'personaDiff') renderPersonaDiffSubpage(shell, state, d);
     else if (d.type === 'saveSnapshot') renderSaveSnapshotSubpage(shell, state, d);
@@ -519,6 +531,12 @@ function initExtension() {
 
   shell.elHeader.addEventListener('click', async ev => {
     const t = ev.target;
+    if (t.closest('[data-dashboard-back]')) {
+      state.tab = 'snapshots';
+      await updateDashboardRegexCount();
+      renderAll();
+      return;
+    }
     if (t.closest('#snap-close-btn')) { closeDrawer(); return; }
     if (t.closest('#snap-open-skin-btn')) {
       const skin = sanitizeSkinSettings(state.store.settings.skin);
@@ -582,6 +600,17 @@ function initExtension() {
 
   shell.elToolbar.addEventListener('click', async ev => {
     const t = ev.target;
+
+    const dashboardTab = t.closest('[data-dashboard-tab]');
+    if (dashboardTab) {
+      state.tab = dashboardTab.dataset.dashboardTab;
+      if (state.tab === 'user') state.userView = 'main';
+      if (state.tab === 'worldbook' && state.activeBook) await ensureBookEntries(state.activeBook, false);
+      if (state.tab === 'regex') state.regexList = await Host.getRegexes(state.regexScope);
+      if (state.tab === 'preset') syncPresetViewData();
+      renderAll();
+      return;
+    }
 
     // Snapshots toolbar
     if (t.closest('#snap-auto-bind-chip')) {
@@ -1326,6 +1355,24 @@ function initExtension() {
       renderRegexTab(shell, state);
       return;
     }
+    const rgGroupFold = t.closest('[data-rg-group-fold]');
+    if (rgGroupFold) {
+      const key = `${state.regexScope}:${rgGroupFold.dataset.rgGroupFold}`;
+      state.regexGroupCollapsed[key] = !state.regexGroupCollapsed[key];
+      renderRegexTab(shell, state);
+      return;
+    }
+    const rgGroupToggle = t.closest('[data-rg-group-toggle]');
+    if (rgGroupToggle) {
+      const groupId = rgGroupToggle.dataset.rgGroupToggle;
+      const definition = getRegexGroupDefinition(state.regexScope, state.loadedPresetName);
+      const groupScripts = (state.regexList || []).filter(script => isRegexScriptInGroup(script, definition, groupId));
+      const enabled = !groupScripts.every(script => script.enabled);
+      for (const script of groupScripts) await Host.toggleRegex(state.regexScope, script.id, enabled);
+      state.regexList = await Host.getRegexes(state.regexScope);
+      renderRegexTab(shell, state);
+      return;
+    }
     const rgCopy = t.closest('[data-rg-copy]');
     if (rgCopy) {
       const r = state.regexList.find(x => x.id === rgCopy.dataset.rgCopy);
@@ -1376,11 +1423,6 @@ function initExtension() {
         skin.blur = Number(el.value);
         const lbl = shell.shadow.getElementById('snap-skin-blur-val');
         if (lbl) lbl.textContent = `${el.value}px`;
-        changed = true;
-      } else if (el.id === 'snap-skin-backdrop') {
-        skin.backdropOpacity = Number(el.value);
-        const lbl = shell.shadow.getElementById('snap-skin-backdrop-val');
-        if (lbl) lbl.textContent = `${el.value}%`;
         changed = true;
       } else if (el.id === 'snap-skin-bgdim') {
         skin.bgDim = Number(el.value);
@@ -1903,6 +1945,17 @@ function initExtension() {
 
     // Book picker subpage
     if (d.type === 'bookPicker') {
+      const favorite = t.closest('[data-bp-favorite]');
+      if (favorite) {
+        const name = favorite.dataset.bpFavorite;
+        const pins = state.store.settings.pinnedWorldbooks;
+        const index = pins.indexOf(name);
+        if (index >= 0) pins.splice(index, 1);
+        else pins.push(name);
+        persistStore(state.store);
+        renderSubpage();
+        return;
+      }
       const grp = t.closest('[data-bp-grp]');
       if (grp) {
         d.groupFilter = grp.dataset.bpGrp || '';
@@ -1912,6 +1965,7 @@ function initExtension() {
       const pick = t.closest('[data-bp-pick]');
       if (pick) {
         state.activeBook = pick.dataset.bpPick;
+        recordRecentWorldbook(state.activeBook);
         state.expandedWbUids.clear();
         shell.closeSubpage();
         await ensureBookEntries(state.activeBook, false);
@@ -2260,7 +2314,7 @@ function initExtension() {
     item.className = 'list-group-item flex-container flexGap5 interactable';
     item.tabIndex = 0;
     item.setAttribute('role', 'button');
-    item.innerHTML = `<span class="snap-menu-icon" aria-hidden="true">${ICONS.camera}</span><span>Snapshot</span>`;
+    item.innerHTML = `<span class="snap-menu-icon" aria-hidden="true">${ICONS.camera}</span><span>快照管家</span>`;
     const toggle = ev => {
       ev.preventDefault();
       if (state.open) closeDrawer();

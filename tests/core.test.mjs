@@ -62,6 +62,10 @@ import {
   parseCssProfilesJson,
   sanitizeSkinSettings,
 } from '../skin.js';
+import { DRAWER_BASE_STYLE } from '../drawer-base-style.js';
+import { DRAWER_CARD_STYLE } from '../drawer-card-style.js';
+import { DRAWER_CONTROL_STYLE } from '../drawer-control-style.js';
+import { ICONS } from '../drawer.js';
 import { renderSnapshotCharSwitchOption } from '../snapshot-char-switch.js';
 import { renderPersonaDiffSubpage } from '../persona-diff-subpage.js';
 import { renderCharTab, renderUserTab } from '../card-tabs.js';
@@ -195,7 +199,7 @@ test('sanitizeStore, exportStoreJson & parseImportJson validate, clamp, prune & 
 
   assert.throws(() => parseImportJson('{bad'), /JSON 格式无效/);
   assert.throws(() => parseImportJson('[]'), /结构无效/);
-  assert.throws(() => parseImportJson('{"foo":1}'), /Snapshot/);
+  assert.throws(() => parseImportJson('{"foo":1}'), /快照管家/);
 });
 
 test('pickActivePromptOrder, extractPresetGroups & normalizeNativePreset handle generic extensions and markers', () => {
@@ -1242,8 +1246,27 @@ test('skin.js presets, sanitization, CSS vars & profile JSON round-trip', () => 
 
   const def = createDefaultSkinSettings();
   assert.equal(def.preset, 'liquid');
-  assert.equal(def.opacity, 72);
-  assert.equal(def.blur, 32);
+  assert.equal(def.panelColor, '#ffffff');
+  assert.equal(def.opacity, 62);
+  assert.equal(def.blur, 26);
+  const lightVars = buildSkinCssVars(def).vars;
+  assert.equal(lightVars['--snap-glass'], 'rgba(255, 255, 255, 0.62)');
+  assert.equal(lightVars['--snap-glass-filter'], 'blur(26px) saturate(185%) brightness(1.08)');
+  assert.equal(lightVars['--snap-glass-border'], 'rgba(255, 255, 255, 0.78)');
+  assert.equal(lightVars['--snap-glass-shadow'], '0 16px 40px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.92)');
+
+  const migratedDefaults = sanitizeSkinSettings({
+    preset: 'liquid', panelColor: '#f4f7fc', opacity: 72, blur: 32, backdropOpacity: 36,
+  });
+  assert.equal(migratedDefaults.panelColor, '#ffffff');
+  assert.equal(migratedDefaults.opacity, 62);
+  assert.equal(migratedDefaults.blur, 26);
+  const customSkin = sanitizeSkinSettings({
+    preset: 'liquid', panelColor: '#f4f7fc', opacity: 74, blur: 30, backdropOpacity: 36,
+  });
+  assert.equal(customSkin.panelColor, '#f4f7fc');
+  assert.equal(customSkin.opacity, 74);
+  assert.equal(customSkin.blur, 30);
 
   const clamped = sanitizeSkinSettings({
     preset: 'unknown',
@@ -1273,6 +1296,8 @@ test('skin.js presets, sanitization, CSS vars & profile JSON round-trip', () => 
   assert.equal(varsDark.theme, 'dark');
   assert.equal(varsDark.vars['--snap-blur'], '32px');
   assert.ok(varsDark.vars['--snap-glass'].startsWith('rgba('));
+  assert.match(varsDark.vars['--snap-glass-filter'], /brightness\(0\.82\)/);
+  assert.equal(varsDark.vars['--snap-glass-border'], 'rgba(255, 255, 255, 0.16)');
 
   const hostVars = buildSkinCssVars({ preset: 'host', opacity: 80, blur: 20 }, {
     panelColor: '#112233',
@@ -1289,6 +1314,23 @@ test('skin.js presets, sanitization, CSS vars & profile JSON round-trip', () => 
   assert.equal(parsed.length, 1);
   assert.equal(parsed[0].name, '方案一');
   assert.throws(() => parseCssProfilesJson('{bad'), /JSON/);
+});
+
+test('drawer UI CSS keeps the scrim transparent and controls precise', () => {
+  const backdropRule = DRAWER_BASE_STYLE.match(/\.snap-backdrop \{[\s\S]*?\n\}/)?.[0] || '';
+  const moreButtonRule = DRAWER_CONTROL_STYLE.match(/\.snap-more > summary \{[\s\S]*?\n\}/)?.[0] || '';
+  assert.match(backdropRule, /background: transparent !important/);
+  assert.match(backdropRule, /backdrop-filter: none !important/);
+  assert.doesNotMatch(backdropRule, /rgba\(/);
+  assert.match(DRAWER_BASE_STYLE, /\.snap-drawer\.is-right[\s\S]*?transform: translateX\(104%\)/);
+  assert.match(DRAWER_BASE_STYLE, /\.snap-root\.is-open \.snap-drawer\.is-right[\s\S]*?transform: translateX\(0\)/);
+  assert.match(DRAWER_CONTROL_STYLE, /\.snap-btn\.primary:hover:not\(:disabled\)[\s\S]*?color: #fff/);
+  assert.match(moreButtonRule, /width: 30px;[\s\S]*?height: 30px/);
+  assert.match(moreButtonRule, /justify-content: center/);
+  assert.match(DRAWER_CONTROL_STYLE, /\.snap-scroll-list::-webkit-scrollbar[\s\S]*?width: 5px/);
+  assert.match(DRAWER_CARD_STYLE, /\.snap-body::-webkit-scrollbar-button[\s\S]*?display: none/);
+  assert.match(DRAWER_CARD_STYLE, /\.snap-sub-body::-webkit-scrollbar-thumb[\s\S]*?border-radius: 999px/);
+  assert.match(ICONS.more, /^<svg[^>]*>[\s\S]*<circle[^>]*><circle[^>]*><circle/);
 });
 
 test('User card filtering keeps current and locked state while applying tags and search', () => {
@@ -1386,7 +1428,9 @@ test('User and Char cards separate plugin selection from host-current state', ()
   assert.match(shell.elBody.innerHTML, /酒馆当前/);
   assert.match(shell.elBody.innerHTML, /预览中/);
   assert.match(shell.elBody.innerHTML, /data-p-activate="p2"/);
-  assert.match(shell.elBody.innerHTML, /snap-lock-indicator is-locked/);
+  assert.match(shell.elBody.innerHTML, /snap-lock-button is-locked/);
+  assert.match(shell.elBody.innerHTML, /aria-label="Preview User 更多操作"><svg/);
+  assert.doesNotMatch(shell.elBody.innerHTML, /···/);
   assert.equal((shell.elBody.innerHTML.match(/class="snap-more"/g) || []).length, 1);
   assert.equal((shell.elToolbar.innerHTML.match(/class="snap-more"/g) || []).length, 0);
   assert.equal(shell.elFooter.hidden, false);

@@ -1,4 +1,4 @@
-// Pure core logic for Snapshot · 快照管家 (Native SillyTavern Extension v1.0.0)
+// Pure core logic for 快照管家 (Native SillyTavern Extension v1.0.0)
 // Zero DOM / host dependencies — 100% unit-testable in Node ESM.
 
 export const APP_VERSION = '1.0.0';
@@ -331,7 +331,7 @@ export function parseImportJson(rawText) {
   if (parsed.version === 1 && (Array.isArray(parsed.snapshots) || parsed.personaVersions)) {
     return sanitizeStore(parsed);
   }
-  throw new Error('不是 Snapshot · 快照管家导出的备份文件');
+  throw new Error('不是快照管家导出的备份文件');
 }
 
 // =========================

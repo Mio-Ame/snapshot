@@ -223,7 +223,7 @@ function renderPersonaCardHtml(shell, state, p) {
   const trashArmed = shell.isConfirmArmed(`p-trash:${p.avatar_id}`);
 
   return `
-    <div class="snap-item-card ${p.isActive ? 'is-host-active' : ''} ${selected ? 'is-browsing' : ''}">
+    <div class="snap-item-card ${p.isActive ? 'is-host-active' : ''} ${p.locked ? 'is-locked' : ''} ${selected ? 'is-browsing' : ''}">
       <div class="snap-item-head">
         <button type="button" class="snap-item-trigger" data-p-select="${aid}" title="点击仅预览，不会直接切换酒馆当前 User">
           ${renderThumbHtml(thumb, p.name)}
@@ -245,11 +245,11 @@ function renderPersonaCardHtml(shell, state, p) {
         <div class="snap-item-tools">
           ${selected && !p.isActive ? `<button type="button" class="snap-btn compact primary" data-p-activate="${aid}">${ICONS.check}<span>设为当前</span></button>` : ''}
           ${p.isActive && state.lastPersonaSwitchUndo ? `<button type="button" class="snap-btn compact soft" id="snap-p-undo-switch-btn" title="切回上一个 User 并保留切换前备份">${ICONS.undo}<span>还原上一步</span></button>` : ''}
-          <span class="snap-lock-indicator ${p.locked ? 'is-locked' : ''}" title="${p.locked ? '已锁定，受批量清理保护' : '未锁定'}" aria-label="${p.locked ? '已锁定' : '未锁定'}">
+          <button type="button" class="snap-lock-button ${p.locked ? 'is-locked' : ''}" data-p-lock="${aid}" title="${p.locked ? '已锁定：防误删与防覆盖保护（仍可正常切换使用）' : '未锁定：点击加锁保护'}" aria-label="${p.locked ? '已锁定：防误删与防覆盖保护（仍可正常切换使用）' : '未锁定：点击加锁保护'}">
             ${p.locked ? ICONS.lock : ICONS.unlock}
-          </span>
+          </button>
           ${selected ? `<details class="snap-more">
-            <summary aria-label="${escapeHtml(p.name)} 更多操作">···</summary>
+            <summary aria-label="${escapeHtml(p.name)} 更多操作">${ICONS.more}</summary>
             <div class="snap-more-menu">
               ${p.isActive ? `
                 <button type="button" id="snap-p-rename-btn">改名</button>
@@ -261,7 +261,6 @@ function renderPersonaCardHtml(shell, state, p) {
                   ${trashArmed ? '确认移入回收站' : '移入回收站'}
                 </button>
               `}
-              <button type="button" data-p-lock="${aid}">${p.locked ? '解锁 User' : '锁定 User'}</button>
               <button type="button" data-user-view="merge">整理分身</button>
               <button type="button" data-user-view="trash">回收站</button>
             </div>
@@ -399,7 +398,7 @@ export function renderUserTab(shell, state) {
         ` : ''}
       </div>
       ${selectedCardVisible ? '' : `<details class="snap-more">
-        <summary aria-label="User 更多操作">···</summary>
+        <summary aria-label="User 更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
           <button type="button" data-user-view="merge">整理分身${dupGroups.length ? ` · ${dupGroups.length}` : ''}</button>
           <button type="button" data-user-view="trash">回收站 · ${trash.length}</button>

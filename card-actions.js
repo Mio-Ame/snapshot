@@ -2,6 +2,7 @@ import { autoBackupPersonaBeforeOverwrite } from './api.js';
 import { sanitizeTagList, uid } from './core.js';
 import { renderCharTab, renderUserTab } from './card-tabs.js';
 import { deleteTrashAvatar, loadTrashAvatar, saveTrashAvatar } from './persona-trash-assets.js';
+import { togglePersonaCardSelection } from './persona-card-selection.js';
 
 export function createCardTabState() {
   return {
@@ -330,7 +331,8 @@ export function bindCardTabEvents(shell, state, services, signal) {
 
       const personaSelect = target.closest('[data-p-select]');
       if (personaSelect) {
-        state.selectedPersonaId = personaSelect.dataset.pSelect;
+        // WHY: clicking the already-open card must collapse its preview without changing the active host persona.
+        state.selectedPersonaId = togglePersonaCardSelection(state.selectedPersonaId, personaSelect.dataset.pSelect);
         state.userView = 'main';
         state.userInlineEditor = '';
         renderUserTab(shell, state);
@@ -348,6 +350,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
       }
       const personaLock = target.closest('[data-p-lock]');
       if (personaLock) {
+        event.stopPropagation();
         const avatarId = personaLock.dataset.pLock;
         const old = state.store.personaMeta[avatarId] || {};
         state.store.personaMeta[avatarId] = { ...old, locked: !old.locked };

@@ -1,6 +1,6 @@
 // Secondary slide-over subpage renderers (Snapshot detail, Remote bind, Preset migration diff,
 // Save snapshot, Meta edit, Missing audit, Book picker, Confirmations, Entry editor,
-// Appearance / DIY glass skin, and Settings / Backup) for Snapshot · 快照管家.
+// Appearance / DIY glass skin, and Settings / Backup) for 快照管家.
 
 import {
   SNAPSHOT_ROUTES,
@@ -27,6 +27,7 @@ import {
   sanitizeSkinSettings,
 } from './skin.js';
 import { renderSnapshotCharSwitchOption } from './snapshot-char-switch.js';
+import { renderWorldbookPickerSubpage as renderPickerPage } from './worldbook-picker.js';
 
 function subHeadHtml(title, rightHtml = '') {
   return `
@@ -690,58 +691,7 @@ export function renderBindingsConfirmSubpage(shell, d) {
 // =========================
 
 export function renderBookPickerSubpage(shell, state, d) {
-  shell.elSubHead.innerHTML = subHeadHtml('选择世界书');
-  const org = getOrganizerSettings();
-  const charNameMap = buildCombinedCharNameMap(org);
-  const grouped = groupWorldbooksByOrganizer(state.worldbooks, org, {
-    pinned: state.store.settings.pinnedWorldbooks,
-    globalBooks: state.globalWorldbooks,
-    charBooks: state.charWorldbooks,
-    chatBook: state.chatWorldbook,
-    charNameMap,
-    search: d.query || '',
-  });
-  const sections = grouped.sections || [];
-  const activeGrp = d.groupFilter || '';
-
-  let html = `
-    <div class="snap-input-wrap" style="flex:0 0 auto;">
-      ${ICONS.search}
-      <input type="text" id="snap-bp-search" spellcheck="false" placeholder="搜索世界书或角色名…" value="${escapeHtml(d.query || '')}" />
-    </div>
-    <div class="snap-chip-strip">
-      <button type="button" class="snap-chip ${activeGrp === '' ? 'active' : ''}" data-bp-grp="">全部</button>
-      ${sections.map(sec => `<button type="button" class="snap-chip ${activeGrp === sec.id ? 'active' : ''}" data-bp-grp="${escapeHtml(sec.id)}">${escapeHtml(sec.name || sec.id)}</button>`).join('')}
-    </div>
-  `;
-
-  const shownSections = sections.filter(sec => !activeGrp || sec.id === activeGrp);
-  html += shownSections.map(sec => {
-    const items = Array.isArray(sec.items) ? sec.items : [];
-    if (!items.length) return '';
-    return `
-      <div class="snap-group-box">
-        <div class="snap-group-head">
-          <span class="snap-group-name">${escapeHtml(sec.name || sec.id)}</span>
-          <span class="snap-badge">${items.length}</span>
-        </div>
-        <div class="snap-group-items">
-          ${items.map(it => {
-            const isCur = state.activeBook === it.name;
-            return `
-              <button type="button" class="snap-btn ${isCur ? 'primary' : ''}" style="justify-content:space-between;width:100%;" data-bp-pick="${escapeHtml(it.name)}">
-                <span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(it.displayTitle || it.name)}</span>
-                ${it.subtitle ? `<span class="snap-badge">${escapeHtml(it.subtitle)}</span>` : ''}
-              </button>
-            `;
-          }).join('')}
-        </div>
-      </div>
-    `;
-  }).join('');
-
-  shell.elSubBody.innerHTML = html || '<div class="snap-empty">没有匹配的世界书</div>';
-  shell.elSubFoot.innerHTML = '<button type="button" class="snap-btn" id="snap-sub-cancel-btn">关闭</button>';
+  renderPickerPage(shell, state, d);
 }
 
 // =========================
@@ -803,7 +753,7 @@ export function renderAppearanceSubpage(shell, state, d) {
       <div class="snap-color-grid">
         <label class="snap-color-item">
           <span>面板主色</span>
-          <input type="color" id="snap-skin-panel-color" value="${escapeHtml(skin.panelColor || (skin.preset === 'obsidian' ? '#131824' : '#f4f7fc'))}" />
+          <input type="color" id="snap-skin-panel-color" value="${escapeHtml(skin.panelColor || (skin.preset === 'obsidian' ? '#131824' : '#ffffff'))}" />
           <span id="snap-skin-panel-hex">${escapeHtml(skin.panelColor || '跟随酒馆')}</span>
         </label>
         <label class="snap-color-item">
@@ -825,10 +775,6 @@ export function renderAppearanceSubpage(shell, state, d) {
       <div class="snap-slider-row">
         <div class="snap-slider-head"><span>毛玻璃模糊度</span><strong id="snap-skin-blur-val">${skin.blur}px</strong></div>
         <input type="range" id="snap-skin-blur" min="0" max="40" step="1" value="${skin.blur}" />
-      </div>
-      <div class="snap-slider-row">
-        <div class="snap-slider-head"><span>遮罩浓度</span><strong id="snap-skin-backdrop-val">${skin.backdropOpacity}%</strong></div>
-        <input type="range" id="snap-skin-backdrop" min="0" max="90" step="1" value="${skin.backdropOpacity}" />
       </div>
     </div>
 

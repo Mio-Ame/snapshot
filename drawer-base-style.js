@@ -23,19 +23,22 @@ export const DRAWER_BASE_STYLE = `host {
 .snap-root {
   --snap-vv-h: 100dvh;
   --snap-vv-top: 0px;
-  --snap-glass: rgba(244, 247, 252, 0.72);
-  --snap-solid: #f4f7fc;
+  --snap-glass: rgba(255, 255, 255, 0.62);
+  --snap-solid: #ffffff;
   --snap-ink: #172030;
   --snap-muted: rgba(23, 32, 48, 0.62);
   --snap-card: rgba(255, 255, 255, 0.54);
   --snap-card-strong: rgba(255, 255, 255, 0.78);
   --snap-inset: rgba(15, 23, 42, 0.055);
-  --snap-line: rgba(15, 23, 42, 0.11);
-  --snap-specular: rgba(255, 255, 255, 0.66);
+  --snap-line: rgba(255, 255, 255, 0.78);
+  --snap-specular: rgba(255, 255, 255, 0.92);
+  --snap-glass-border: rgba(255, 255, 255, 0.78);
+  --snap-glass-filter: blur(var(--snap-blur, 26px)) saturate(185%) brightness(1.08);
+  --snap-glass-shadow: 0 16px 40px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.92);
   --snap-accent: #2f6fed;
   --snap-accent-soft: rgba(47, 111, 237, 0.14);
   --snap-accent-ink: #ffffff;
-  --snap-blur: 32px;
+  --snap-blur: 26px;
   --snap-backdrop-alpha: 0.36;
   --snap-bg-dim: 0.24;
   --snap-bg-image: none;
@@ -58,7 +61,9 @@ export const DRAWER_BASE_STYLE = `host {
 .snap-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(8, 12, 20, var(--snap-backdrop-alpha, 0.36));
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.24s ease;
@@ -78,13 +83,13 @@ export const DRAWER_BASE_STYLE = `host {
   height: 46px;
   padding: 0;
   margin: 0;
-  border: 1px solid var(--snap-line);
+  border: 1px solid var(--snap-glass-border);
   border-left: none;
   border-radius: 0 12px 12px 0;
   background: var(--snap-glass);
   color: var(--snap-ink);
-  backdrop-filter: blur(18px) saturate(190%);
-  -webkit-backdrop-filter: blur(18px) saturate(190%);
+  backdrop-filter: var(--snap-glass-filter);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   box-shadow: inset 0 1px 0 var(--snap-specular), inset -1px 0 0 var(--snap-specular), 2px 6px 18px rgba(0, 0, 0, 0.2);
   display: inline-flex;
   align-items: center;
@@ -110,7 +115,7 @@ export const DRAWER_BASE_STYLE = `host {
 .snap-ear.is-right {
   left: auto;
   right: 0;
-  border-left: 1px solid var(--snap-line);
+  border-left: 1px solid var(--snap-glass-border);
   border-right: none;
   border-radius: 12px 0 0 12px;
   box-shadow: inset 0 1px 0 var(--snap-specular), inset 1px 0 0 var(--snap-specular), -2px 6px 18px rgba(0, 0, 0, 0.2);
@@ -132,16 +137,12 @@ export const DRAWER_BASE_STYLE = `host {
   height: 100dvh;
   height: var(--snap-vv-h, 100dvh);
   border-radius: 0 18px 18px 0;
-  border: 1px solid var(--snap-line);
+  border: 1px solid var(--snap-glass-border);
   border-left: none;
   background: var(--snap-glass);
-  backdrop-filter: blur(var(--snap-blur, 32px)) saturate(190%);
-  -webkit-backdrop-filter: blur(var(--snap-blur, 32px)) saturate(190%);
-  box-shadow:
-    inset -1px 0 0 var(--snap-specular),
-    inset 0 1px 0 var(--snap-specular),
-    inset 0 -1px 0 var(--snap-specular),
-    14px 0 44px rgba(0, 0, 0, 0.24);
+  backdrop-filter: var(--snap-glass-filter);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
+  box-shadow: var(--snap-glass-shadow);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -157,14 +158,10 @@ export const DRAWER_BASE_STYLE = `host {
 .snap-drawer.is-right {
   left: auto;
   right: 0;
-  border-left: 1px solid var(--snap-line);
+  border-left: 1px solid var(--snap-glass-border);
   border-right: none;
   border-radius: 18px 0 0 18px;
-  box-shadow:
-    inset 1px 0 0 var(--snap-specular),
-    inset 0 1px 0 var(--snap-specular),
-    inset 0 -1px 0 var(--snap-specular),
-    -14px 0 44px rgba(0, 0, 0, 0.24);
+  box-shadow: var(--snap-glass-shadow);
   transform: translateX(104%);
 }
 .snap-root.is-open .snap-drawer.is-right {

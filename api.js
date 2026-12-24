@@ -1,5 +1,5 @@
 // Native SillyTavern / TauriTavern API wrapper, store persistence,
-// and snapshot capture/apply engine for Snapshot · 快照管家.
+// and snapshot capture/apply engine for 快照管家.
 
 import {
   characters,

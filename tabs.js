@@ -1,5 +1,5 @@
 // Main header, 6 tab renderers (Snapshots, Char, User, Worldbook, Preset, Regex), and footer
-// adapted for the 420px-class single-layer liquid-glass drawer in Snapshot · 快照管家.
+// adapted for the 420px-class single-layer liquid-glass drawer in 快照管家.
 
 import {
   buildPresetRenderNodes,
@@ -18,6 +18,9 @@ import {
   isRegexModuleEnabled,
 } from './api.js';
 import { ICONS } from './drawer.js';
+import { renderDashboard } from './dashboard.js';
+import { getRegexGroupDefinition } from './regex-groups.js';
+import { groupRegexScripts } from './regex-group-model.js';
 
 export const MAIN_TABS = Object.freeze([
   { id: 'snapshots', label: '快照' },
@@ -68,10 +71,12 @@ export function renderHeader(shell, state) {
   if (state.currentPersona?.name) parts.push(`User: ${state.currentPersona.name}`);
   const subtitle = parts.length ? parts.join(' · ') : '未选择角色 · 独立管理中';
 
+  const onHome = state.tab === 'snapshots';
   shell.elHeader.innerHTML = `
+    ${onHome ? '' : `<button type="button" class="snap-dashboard-back" data-dashboard-back title="返回快照首页">${ICONS.back}<span>返回</span></button>`}
     <div class="snap-brand">
-      <div class="snap-title">Snapshot · 快照管家</div>
-      <div class="snap-subtitle" title="${escapeHtml(subtitle)}">${escapeHtml(subtitle)}</div>
+      <div class="snap-title">${onHome ? '快照管家' : escapeHtml(MAIN_TABS.find(tab => tab.id === state.tab)?.label || '快照管家')}</div>
+      <div class="snap-subtitle" title="${escapeHtml(onHome ? `快照首页 · ${subtitle}` : '模块查看与微调')}">${escapeHtml(onHome ? `快照首页 · ${subtitle}` : '模块查看与微调')}</div>
     </div>
     <div class="snap-head-actions">
       <button type="button" class="snap-icon-btn" id="snap-open-skin-btn" title="外观 / DIY 皮肤">${ICONS.palette}</button>
@@ -82,11 +87,8 @@ export function renderHeader(shell, state) {
 }
 
 export function renderTabs(shell, state) {
-  shell.elTabs.innerHTML = MAIN_TABS.map(t => `
-    <button type="button" class="snap-tab ${state.tab === t.id ? 'active' : ''}" data-tab="${t.id}" aria-selected="${state.tab === t.id}">
-      ${escapeHtml(t.label)}
-    </button>
-  `).join('');
+  shell.elTabs.innerHTML = '';
+  shell.elTabs.hidden = true;
 }
 
 export function renderFooter(shell, state) {
@@ -120,13 +122,14 @@ export function renderSnapshotsTab(shell, state) {
   const autoOn = !!state.store.settings.autoApplyBindings;
 
   shell.elToolbar.innerHTML = `
+    ${renderDashboard(state)}
     <div class="snap-tb-row">
       <div class="snap-input-wrap">
         ${ICONS.search}
         <input type="text" id="snap-search-input" spellcheck="false" placeholder="搜索快照名称、分组或备注…" value="${escapeHtml(state.snapSearch)}" />
       </div>
       <details class="snap-more">
-        <summary aria-label="快照更多操作">···</summary>
+        <summary aria-label="快照更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
           <button type="button" id="snap-auto-bind-chip">自动切换：${autoOn ? '开' : '关'}</button>
           <button type="button" id="snap-batch-btn">${state.snapBatchMode ? '退出批量管理' : '批量管理'}</button>
@@ -217,7 +220,7 @@ export function renderSnapshotsTab(shell, state) {
             <button type="button" class="snap-btn compact soft" data-snap-apply="${sid}">${ICONS.play}<span>应用</span></button>
             <button type="button" class="snap-btn compact" data-snap-view="${sid}">${ICONS.eye}<span>详情</span></button>
             <details class="snap-more">
-              <summary aria-label="${escapeHtml(s.name)} 更多操作">···</summary>
+              <summary aria-label="${escapeHtml(s.name)} 更多操作">${ICONS.more}</summary>
               <div class="snap-more-menu">
                 <button type="button" data-snap-edit="${sid}">改名与备注</button>
                 <button type="button" class="${ovArmed ? 'armed' : ''}" data-snap-overwrite="${sid}">${ovArmed ? '确认覆盖' : '覆盖当前状态'}</button>
@@ -296,7 +299,7 @@ export function renderWorldbookTab(shell, state, entries = []) {
         ${ICONS.chevron}
       </button>
       <details class="snap-more">
-        <summary aria-label="世界书更多操作">···</summary>
+        <summary aria-label="世界书更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
           <button type="button" id="snap-pin-book-btn" ${activeBook ? '' : 'disabled'}>${isPinned ? '取消置顶' : '置顶常用'}</button>
           ${hasOrg ? '<button type="button" id="snap-open-wbo-btn">整理分组</button>' : ''}
@@ -442,7 +445,7 @@ export function renderPresetTab(shell, state) {
     <div class="snap-tb-row">
       <select class="snap-select" id="snap-preset-select" style="flex:1;" title="浏览不会切换酒馆当前预设">${presetOpts || '<option value="">无可用预设</option>'}</select>
       <details class="snap-more">
-        <summary aria-label="预设更多操作">···</summary>
+        <summary aria-label="预设更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
           <button type="button" id="snap-pr-sync-btn" ${foreign ? 'disabled' : ''}>同步到快照</button>
           <button type="button" class="${saveArmed ? 'danger armed' : ''}" id="snap-pr-save-disk-btn" ${foreign ? 'disabled' : ''}>${saveArmed ? '确认写入文件' : '保存预设文件'}</button>
@@ -481,8 +484,8 @@ export function renderPresetTab(shell, state) {
     const collapsed = presetNodeCollapsed(state, node);
     const gid = escapeHtml(g.id);
     return `
-      <div class="snap-group-box ${collapsed ? 'is-collapsed' : ''} ${g.enabled ? '' : 'is-disabled'}">
-        <div class="snap-group-head">
+      <div class="snap-group-box snap-preset-group-box ${collapsed ? 'is-collapsed' : ''} ${g.enabled ? '' : 'is-disabled'}">
+        <div class="snap-group-head snap-preset-group-head">
           <button type="button" class="snap-group-toggle" data-prg-fold="${gid}">
             <span class="snap-group-chev">${ICONS.chevron}</span>
             <span class="snap-group-name">${escapeHtml(g.name)}</span>
@@ -490,8 +493,8 @@ export function renderPresetTab(shell, state) {
           </button>
           <button type="button" class="snap-switch" role="switch" aria-checked="${!!g.enabled}" data-prg-toggle="${gid}" ${foreign ? 'disabled' : ''}></button>
         </div>
-        <div class="snap-group-items">
-          ${node.items.map(item => renderPresetPromptRowHtml(state, item)).join('')}
+        <div class="snap-group-items snap-preset-group-items">
+          ${node.items.map(item => `<div class="snap-preset-member">${renderPresetPromptRowHtml(state, item)}</div>`).join('')}
         </div>
       </div>
     `;
@@ -547,7 +550,9 @@ export function renderRegexTab(shell, state) {
     return;
   }
 
-  shell.elBody.innerHTML = `<div class="snap-entry-list">` + filtered.map(r => {
+  const groupDefinition = getRegexGroupDefinition(state.regexScope, state.loadedPresetName);
+  const grouped = groupRegexScripts(filtered, groupDefinition);
+  const renderRow = r => {
     const rid = escapeHtml(r.id);
     const dest = [r.destination?.display ? '显示' : '', r.destination?.prompt ? '提示词' : ''].filter(Boolean).join('/');
     const expanded = state.expandedRegexIds.has(r.id);
@@ -576,5 +581,19 @@ export function renderRegexTab(shell, state) {
         ` : ''}
       </div>
     `;
-  }).join('') + `</div>`;
+  };
+  if (grouped) {
+    shell.elBody.innerHTML = `<div class="snap-entry-list snap-regex-groups">${grouped.map(group => {
+      const collapseKey = `${state.regexScope}:${group.id}`;
+      const collapsed = Object.prototype.hasOwnProperty.call(state.regexGroupCollapsed, collapseKey)
+        ? !!state.regexGroupCollapsed[collapseKey]
+        : !!group.collapsed;
+      const onCount = group.scripts.filter(script => script.enabled).length;
+      const enabled = group.scripts.length > 0 && onCount === group.scripts.length;
+      const gid = escapeHtml(group.id);
+      return `<section class="snap-rg-group ${collapsed ? 'is-collapsed' : ''}"><div class="snap-rg-group-head"><button type="button" class="snap-rg-group-fold" data-rg-group-fold="${gid}"><span class="snap-group-chev">${ICONS.chevron}</span><strong>${escapeHtml(group.name)}</strong><span class="snap-badge">${onCount}/${group.scripts.length}</span></button><button type="button" class="snap-switch" role="switch" aria-checked="${enabled}" data-rg-group-toggle="${gid}"></button></div><div class="snap-rg-group-items">${group.scripts.map(renderRow).join('')}</div></section>`;
+    }).join('')}</div>`;
+    return;
+  }
+  shell.elBody.innerHTML = `<div class="snap-entry-list">` + filtered.map(renderRow).join('') + `</div>`;
 }

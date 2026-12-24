@@ -1,5 +1,5 @@
 // Liquid glass theme engine, DIY skin state, IndexedDB background image store,
-// and Shadow DOM-scoped custom CSS profile library for Snapshot · 快照管家.
+// and Shadow DOM-scoped custom CSS profile library for 快照管家.
 // Zero SillyTavern host imports — pure helpers are directly unit-testable in Node ESM.
 
 import { uid, toOpaqueColor, inferThemeFromTextColor } from './core.js';
@@ -9,11 +9,11 @@ export const SKIN_PRESETS = Object.freeze([
     id: 'liquid',
     label: '液态玻璃',
     desc: '通透柔白 · 细高光内描边',
-    panelColor: '#f4f7fc',
+    panelColor: '#ffffff',
     inkColor: '#172030',
     accentColor: '#2f6fed',
-    opacity: 72,
-    blur: 32,
+    opacity: 62,
+    blur: 26,
     backdropOpacity: 36,
     isDark: false,
   }),
@@ -21,11 +21,11 @@ export const SKIN_PRESETS = Object.freeze([
     id: 'frost',
     label: '轻雾冰晶',
     desc: '冰蓝薄雾 · 高饱和磨砂',
-    panelColor: '#eaf3fb',
+    panelColor: '#ffffff',
     inkColor: '#13273b',
     accentColor: '#0284c7',
-    opacity: 60,
-    blur: 36,
+    opacity: 62,
+    blur: 26,
     backdropOpacity: 26,
     isDark: false,
   }),
@@ -48,8 +48,8 @@ export const SKIN_PRESETS = Object.freeze([
     panelColor: '',
     inkColor: '',
     accentColor: '',
-    opacity: 76,
-    blur: 28,
+    opacity: 62,
+    blur: 26,
     backdropOpacity: 40,
     isDark: null,
   }),
@@ -63,7 +63,7 @@ const IDB_NAME = 'snapshot_ext_media_v1';
 const IDB_STORE = 'kv';
 const IDB_BG_KEY = 'drawer_bg';
 
-export const CUSTOM_CSS_TEMPLATE = `/* Snapshot · 快照管家 自定义 CSS 模板（仅作用于 Shadow DOM 内部）
+export const CUSTOM_CSS_TEMPLATE = `/* 快照管家 自定义 CSS 模板（仅作用于 Shadow DOM 内部）
  * 紧急关闭快捷键：Alt + Shift + R
  *
  * 可用变量：
@@ -174,19 +174,33 @@ export function sanitizeSkinSettings(raw) {
 
   const presetId = SKIN_PRESET_IDS.includes(raw.preset) ? raw.preset : 'liquid';
   const preset = getSkinPreset(presetId);
+  const legacyDefaults = {
+    liquid: { panelColor: '#f4f7fc', opacity: 72, blur: 32 },
+    frost: { panelColor: '#eaf3fb', opacity: 60, blur: 36 },
+    obsidian: { panelColor: '#131824', opacity: 78, blur: 32 },
+    host: { panelColor: '', opacity: 76, blur: 28 },
+  }[presetId];
+  const legacyPanelColor = presetId === 'host'
+    ? String(raw.panelColor || '').trim() === ''
+    : !raw.panelColor || normalizeHexColor(raw.panelColor, '') === legacyDefaults.panelColor;
+  const migrateLegacyLightDefaults = !preset.isDark
+    && legacyPanelColor
+    && Number(raw.opacity) === legacyDefaults.opacity
+    && Number(raw.blur) === legacyDefaults.blur;
+  const panelColorValue = migrateLegacyLightDefaults ? preset.panelColor : raw.panelColor;
 
   base.preset = presetId;
   base.panelColor = presetId === 'host'
-    ? (raw.panelColor ? normalizeHexColor(raw.panelColor, '') : '')
-    : normalizeHexColor(raw.panelColor, preset.panelColor || '#f4f7fc');
+    ? (panelColorValue ? normalizeHexColor(panelColorValue, '') : '')
+    : normalizeHexColor(panelColorValue, preset.panelColor || '#ffffff');
   base.inkColor = presetId === 'host'
     ? (raw.inkColor ? normalizeHexColor(raw.inkColor, '') : '')
     : normalizeHexColor(raw.inkColor, preset.inkColor || '#172030');
   base.accentColor = presetId === 'host'
     ? (raw.accentColor ? normalizeHexColor(raw.accentColor, '') : '')
     : normalizeHexColor(raw.accentColor, preset.accentColor || '#2f6fed');
-  base.opacity = clampInt(raw.opacity, 15, 100, preset.opacity);
-  base.blur = clampInt(raw.blur, 0, 40, preset.blur);
+  base.opacity = migrateLegacyLightDefaults ? preset.opacity : clampInt(raw.opacity, 15, 100, preset.opacity);
+  base.blur = migrateLegacyLightDefaults ? preset.blur : clampInt(raw.blur, 0, 40, preset.blur);
   base.backdropOpacity = clampInt(raw.backdropOpacity, 0, 90, preset.backdropOpacity);
   base.hasBgImage = !!raw.hasBgImage;
   base.bgDim = clampInt(raw.bgDim, 0, 80, 24);
@@ -263,7 +277,7 @@ export function readHostThemeSample() {
 export function buildSkinCssVars(skinSettings, hostSample = null) {
   const skin = sanitizeSkinSettings(skinSettings);
   const useHost = skin.preset === 'host';
-  const fallbackPanel = useHost ? (hostSample?.panelColor || '#161a24') : '#f4f7fc';
+  const fallbackPanel = useHost ? (hostSample?.panelColor || '#161a24') : '#ffffff';
   const fallbackInk = useHost ? (hostSample?.inkColor || '#edf2fa') : '#172030';
   const fallbackAccent = useHost ? (hostSample?.accentColor || '#6ea2ff') : '#2f6fed';
 
@@ -295,7 +309,14 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-card-strong': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.78)',
       '--snap-inset': isDark ? 'rgba(0, 0, 0, 0.24)' : 'rgba(15, 23, 42, 0.055)',
       '--snap-line': isDark ? 'rgba(255, 255, 255, 0.13)' : 'rgba(15, 23, 42, 0.11)',
-      '--snap-specular': isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.66)',
+      '--snap-specular': isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.92)',
+      '--snap-glass-border': isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.78)',
+      '--snap-glass-filter': isDark
+        ? `blur(${skin.blur}px) saturate(170%) brightness(0.82)`
+        : `blur(${skin.blur}px) saturate(185%) brightness(1.08)`,
+      '--snap-glass-shadow': isDark
+        ? '0 16px 40px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.18)'
+        : '0 16px 40px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.92)',
       '--snap-accent': accentHex,
       '--snap-accent-soft': `rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, ${isDark ? '0.24' : '0.14'})`,
       '--snap-accent-ink': accentInk,

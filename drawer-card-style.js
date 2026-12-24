@@ -226,6 +226,7 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
+  scrollbar-color: rgba(120, 128, 140, 0.42) transparent;
 }
 
 /* Footer */
@@ -254,8 +255,8 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   display: flex;
   flex-direction: column;
   background: var(--snap-glass);
-  backdrop-filter: blur(var(--snap-blur, 32px)) saturate(190%);
-  -webkit-backdrop-filter: blur(var(--snap-blur, 32px)) saturate(190%);
+  backdrop-filter: var(--snap-glass-filter);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   transform: translateX(102%);
   transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
@@ -294,6 +295,28 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   gap: 9px;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(120, 128, 140, 0.42) transparent;
+}
+.snap-body::-webkit-scrollbar,
+.snap-sub-body::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.snap-body::-webkit-scrollbar-track,
+.snap-sub-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+.snap-body::-webkit-scrollbar-thumb,
+.snap-sub-body::-webkit-scrollbar-thumb {
+  background: rgba(120, 128, 140, 0.42);
+  border-radius: 999px;
+}
+.snap-body::-webkit-scrollbar-button,
+.snap-sub-body::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 .snap-sub-foot {
   display: flex;

@@ -22,9 +22,9 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   box-shadow: inset 0 1px 0 var(--snap-specular);
   transition: background-color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease, color 0.14s ease;
 }
-.snap-btn:hover:not(:disabled),
-.snap-chip:hover:not(:disabled),
-.snap-icon-btn:hover:not(:disabled) {
+.snap-btn:hover:not(:disabled):not(.primary):not(.active),
+.snap-chip:hover:not(:disabled):not(.active),
+.snap-icon-btn:hover:not(:disabled):not(.active) {
   background: var(--snap-card-strong);
   border-color: color-mix(in srgb, var(--snap-accent) 42%, var(--snap-line));
 }
@@ -44,13 +44,29 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   border-radius: 999px;
   font-size: 12px;
 }
-.snap-btn.primary,
 .snap-chip.active,
 .snap-btn.active {
   background: var(--snap-accent);
   color: var(--snap-accent-ink);
   border-color: transparent;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+.snap-btn.primary {
+  background: var(--snap-accent);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+.snap-btn.primary:hover:not(:disabled),
+.snap-btn.primary:focus-visible,
+.snap-btn.primary:active {
+  background: var(--snap-accent);
+  color: #fff;
+  border-color: var(--snap-accent);
+}
+.snap-btn.primary:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--snap-accent) 55%, #fff);
+  outline-offset: 2px;
 }
 .snap-btn.soft {
   background: var(--snap-accent-soft);
@@ -97,16 +113,21 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
+  width: 30px;
+  height: 30px;
   min-height: 30px;
-  padding: 0 5px;
+  padding: 0;
   border: 1px solid var(--snap-line);
   border-radius: 9px;
   background: var(--snap-card);
   color: var(--snap-ink);
-  font-size: 18px;
+  font-size: 0;
   line-height: 1;
   cursor: pointer;
+}
+.snap-more > summary svg {
+  display: block;
+  flex: 0 0 16px;
 }
 .snap-more > summary::-webkit-details-marker {
   display: none;
@@ -706,6 +727,24 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   max-height: 250px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(120, 128, 140, 0.42) transparent;
+}
+.snap-scroll-list::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.snap-scroll-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.snap-scroll-list::-webkit-scrollbar-thumb {
+  background: rgba(120, 128, 140, 0.42);
+  border-radius: 999px;
+}
+.snap-scroll-list::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 .snap-sub-tabs {
   display: flex;
