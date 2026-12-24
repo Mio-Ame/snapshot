@@ -24,6 +24,10 @@ import {
   uid,
 } from './core.js';
 
+import { createCardTabState, bindCardTabEvents, movePersonaToTrash, restorePersonaFromTrash } from './card-actions.js';
+import { bindListTabEvents } from './list-tab-actions.js';
+import { bindPersonaDiffSubpageEvents, renderPersonaDiffSubpage } from './persona-diff-subpage.js';
+
 import {
   Host,
   MAX_BOOK_CACHE,
@@ -70,12 +74,13 @@ import {
   renderRegexTab,
   renderSnapshotsTab,
   renderTabs,
-  renderUserTab,
   renderWorldbookTab,
   visiblePresetGroupNodes,
   presetNodeCollapsed,
   presetFoldKey,
 } from './tabs.js';
+
+import { renderCharTab, renderUserTab } from './card-tabs.js';
 
 import {
   renderAppearanceSubpage,
@@ -138,9 +143,10 @@ function initExtension() {
   const ac = new AbortController();
   const state = {
     open: false,
-    tab: 'snapshots', // snapshots | user | worldbook | preset | regex
+    tab: 'snapshots', // snapshots | char | user | worldbook | preset | regex
     store: loadStore(),
     charInfo: { id: '', name: '', avatar: '' },
+    characters: [],
     chatId: '',
     personas: [],
     currentPersona: null,
@@ -159,15 +165,7 @@ function initExtension() {
     snapBatchMode: false,
     snapSelectedIds: new Set(),
 
-    // User tab
-    viewPersonaId: '',
-    userView: 'main', // main | diff | merge
-    userInlineEditor: '', // '' | rename | body | savever
-    userSearch: '',
-    expandedPvIds: new Set(),
-    userDiff: { leftId: '', rightId: '' },
-    userMerge: { keepId: '', absorbIds: [], query: '', deleteOld: false, orphanAvatars: [] },
-    lastPersonaMergeUndo: null,
+    ...createCardTabState(),
 
     // Worldbook tab
     activeBook: '',
@@ -255,6 +253,20 @@ function initExtension() {
     }),
   });
 
+  bindCardTabEvents(shell, state, {
+    Host,
+    applySnapshotLive,
+    persistStore,
+    refreshAll,
+    syncNativePersonaBar,
+  }, ac.signal);
+  bindListTabEvents(shell, state, {
+    Host,
+    getCachedBookEntries,
+    syncPresetViewData,
+  }, ac.signal);
+  bindPersonaDiffSubpageEvents(shell, state, ac.signal);
+
   // LRU Worldbook Entry Cache
   function getCachedBookEntries(bookName) {
     if (!bookName || !state.bookEntriesCache.has(bookName)) return null;
@@ -307,8 +319,12 @@ function initExtension() {
     state.chatId = readCurrentChatId();
     state.personas = Host.listPersonas();
     state.currentPersona = Host.getCurrentPersona();
-    if (state.viewPersonaId && !state.personas.some(p => p.avatar_id === state.viewPersonaId)) {
-      state.viewPersonaId = '';
+    state.characters = Host.listAllCharacters();
+    if (!state.characters.some(character => character.id === state.selectedCharId)) {
+      state.selectedCharId = state.charInfo?.id || state.characters[0]?.id || '';
+    }
+    if (!state.personas.some(persona => persona.avatar_id === state.selectedPersonaId)) {
+      state.selectedPersonaId = state.currentPersona?.avatar_id || state.personas[0]?.avatar_id || '';
     }
     state.worldbooks = Host.listWorldbooks();
     state.globalWorldbooks = Host.getGlobalWorldbooks();
@@ -340,6 +356,7 @@ function initExtension() {
 
   function renderActiveTab() {
     if (state.tab === 'snapshots') renderSnapshotsTab(shell, state);
+    else if (state.tab === 'char') renderCharTab(shell, state);
     else if (state.tab === 'user') renderUserTab(shell, state);
     else if (state.tab === 'worldbook') renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
     else if (state.tab === 'preset') renderPresetTab(shell, state);
@@ -350,6 +367,7 @@ function initExtension() {
     const d = shell.getSubpage();
     if (!d) return;
     if (d.type === 'viewSnapshot') renderViewSnapshotSubpage(shell, state, d);
+    else if (d.type === 'personaDiff') renderPersonaDiffSubpage(shell, state, d);
     else if (d.type === 'saveSnapshot') renderSaveSnapshotSubpage(shell, state, d);
     else if (d.type === 'editSnapshotMeta') renderEditSnapshotMetaSubpage(shell, d);
     else if (d.type === 'bindSnapshot') renderBindSnapshotSubpage(shell, state, d);
@@ -422,6 +440,8 @@ function initExtension() {
       foldMap: {},
       wbDetails: {},
       query: '',
+      switchChar: false,
+      switchCharId: '',
     };
     shell.openSubpage(d);
     const wbBooks = Object.keys(draft.worldbooks?.entries || {});
@@ -433,7 +453,7 @@ function initExtension() {
     if (shell.getSubpage() === d) renderSubpage();
   }
 
-  async function requestApplySnapshot(snap) {
+  async function requestApplySnapshot(snap, switchCharacterId = '') {
     if (!snap) return;
     const health = inspectSnapshotHealth(snap, {
       personas: state.personas,
@@ -447,10 +467,12 @@ function initExtension() {
         snapshot: snap,
         altPreset: '',
         altPersona: '',
+        switchChar: !!switchCharacterId,
+        switchCharId: switchCharacterId,
       });
       return;
     }
-    await applySnapshotLive(snap, state.store, '已应用快照', { interactive: true });
+    await applySnapshotLive(snap, state.store, '已应用快照', { interactive: true, switchCharacterId });
     await refreshAll(true);
   }
 
@@ -498,11 +520,6 @@ function initExtension() {
   shell.elHeader.addEventListener('click', async ev => {
     const t = ev.target;
     if (t.closest('#snap-close-btn')) { closeDrawer(); return; }
-    if (t.closest('#snap-refresh-btn')) {
-      await refreshAll(true);
-      shell.toast('已刷新实时状态', 'info', 1400);
-      return;
-    }
     if (t.closest('#snap-open-skin-btn')) {
       const skin = sanitizeSkinSettings(state.store.settings.skin);
       shell.openSubpage({
@@ -553,14 +570,6 @@ function initExtension() {
 
   shell.elToolbar.addEventListener('change', async ev => {
     const el = ev.target;
-    if (el.id === 'snap-persona-select') {
-      state.viewPersonaId = el.value === state.currentPersona?.avatar_id ? '' : el.value;
-      state.userView = 'main';
-      state.userInlineEditor = '';
-      shell.clearConfirm('persona-switch');
-      renderUserTab(shell, state);
-      return;
-    }
     if (el.id === 'snap-preset-select') {
       state.viewPresetName = el.value === state.loadedPresetName ? '' : el.value;
       state.expandedPresetIds.clear();
@@ -604,40 +613,6 @@ function initExtension() {
     if (grpBtn) {
       state.snapGroup = grpBtn.dataset.snapGroup || '';
       renderSnapshotsTab(shell, state);
-      return;
-    }
-
-    // User toolbar
-    if (t.closest('#snap-p-rename-btn')) {
-      state.userView = 'main';
-      state.userInlineEditor = state.userInlineEditor === 'rename' ? '' : 'rename';
-      renderUserTab(shell, state);
-      return;
-    }
-    if (t.closest('#snap-p-edit-btn')) {
-      state.userView = 'main';
-      state.userInlineEditor = state.userInlineEditor === 'body' ? '' : 'body';
-      renderUserTab(shell, state);
-      return;
-    }
-    if (t.closest('#snap-p-savever-btn')) {
-      state.userView = 'main';
-      state.userInlineEditor = state.userInlineEditor === 'savever' ? '' : 'savever';
-      renderUserTab(shell, state);
-      return;
-    }
-    if (t.closest('#snap-p-diff-btn')) {
-      state.userView = state.userView === 'diff' ? 'main' : 'diff';
-      renderUserTab(shell, state);
-      return;
-    }
-    if (t.closest('#snap-p-merge-btn')) {
-      state.userView = state.userView === 'merge' ? 'main' : 'merge';
-      if (state.userView === 'merge') {
-        state.userMerge.keepId = state.currentPersona?.avatar_id || '';
-        state.userMerge.orphanAvatars = await Host.listOrphanAvatars();
-      }
-      renderUserTab(shell, state);
       return;
     }
 
@@ -820,16 +795,6 @@ function initExtension() {
       renderSnapshotsTab(shell, state);
       return;
     }
-    if (el.id === 'snap-diff-left') {
-      state.userDiff.leftId = el.value;
-      renderUserTab(shell, state);
-      return;
-    }
-    if (el.id === 'snap-diff-right') {
-      state.userDiff.rightId = el.value;
-      renderUserTab(shell, state);
-      return;
-    }
     if (el.id === 'snap-merge-keep') {
       state.userMerge.keepId = el.value;
       state.userMerge.absorbIds = state.userMerge.absorbIds.filter(id => id !== el.value);
@@ -971,38 +936,9 @@ function initExtension() {
       return;
     }
 
-    // --- User tab actions ---
-    if (t.closest('#snap-p-use-btn')) {
-      if (!shell.isConfirmArmed('persona-switch')) {
-        shell.armConfirm('persona-switch');
-        renderUserTab(shell, state);
-        return;
-      }
-      shell.clearConfirm('persona-switch');
-      await Host.switchPersona(state.viewPersonaId);
-      state.viewPersonaId = '';
-      await refreshAll(false);
-      shell.toast('已切换当前 User', 'success');
-      return;
-    }
-    if (t.closest('#snap-p-back-cur-btn')) {
-      state.viewPersonaId = '';
-      shell.clearConfirm('persona-switch');
-      renderUserTab(shell, state);
-      return;
-    }
-    if (t.closest('#snap-p-subview-back')) {
-      state.userView = 'main';
-      renderUserTab(shell, state);
-      return;
-    }
+    // --- User card inline editor actions ---
     if (t.closest('#snap-p-inline-cancel')) {
       state.userInlineEditor = '';
-      renderUserTab(shell, state);
-      return;
-    }
-    if (t.closest('#snap-user-search-clear')) {
-      state.userSearch = '';
       renderUserTab(shell, state);
       return;
     }
@@ -1144,7 +1080,10 @@ function initExtension() {
       shell.clearConfirm('clean-orphans');
       let cleaned = 0;
       for (const id of state.userMerge.orphanAvatars || []) {
-        try { await Host.deletePersonaById(id); cleaned++; } catch (_) {}
+        try {
+          await movePersonaToTrash(state, { avatar_id: id, name: '未命名残留头像' }, { Host, persistStore });
+          cleaned++;
+        } catch (_) {}
       }
       state.userMerge.orphanAvatars = await Host.listOrphanAvatars();
       await refreshAll(false);
@@ -1157,14 +1096,20 @@ function initExtension() {
       state.store.personaVersions[undo.keepId] = restorePersonaMergeVersions(undo);
       persistStore(state.store);
       for (const item of undo.removed || []) {
-        try {
-          await Host.createNativePersona({
-            name: item.name,
-            description: item.description,
-            lorebook: item.lorebook,
-            avatarBlob: item.avatarBlob,
-          });
-        } catch (_) {}
+        const trashEntry = state.store.personaTrash.find(entry => entry.id === item.trashId);
+        if (trashEntry) {
+          try { await restorePersonaFromTrash(state, trashEntry, { Host, persistStore }); } catch (_) {}
+        } else if (item.avatarBlob) {
+          try {
+            await Host.createNativePersona({
+              name: item.name,
+              description: item.description,
+              lorebook: item.lorebook,
+              avatarBlob: item.avatarBlob,
+              suggestedAvatarId: item.avatar_id,
+            });
+          } catch (_) {}
+        }
       }
       await refreshAll(false);
       shell.toast('已撤销上次分身整理', 'success');
@@ -1188,9 +1133,12 @@ function initExtension() {
       const removed = [];
       if (state.userMerge.deleteOld) {
         for (const c of plan.candidates) {
-          const blob = await Host.fetchPersonaAvatarBlob(c.avatar_id);
-          removed.push({ ...c, avatarBlob: blob });
-          try { await Host.deletePersonaById(c.avatar_id); } catch (_) {}
+          try {
+            const archived = await movePersonaToTrash(state, c, { Host, persistStore });
+            removed.push({ ...c, avatarBlob: archived.avatarBlob, trashId: archived.entry.id });
+          } catch (error) {
+            shell.toast(`「${c.name}」未移入回收站：${error?.message || error}`, 'warning');
+          }
         }
       }
       state.lastPersonaMergeUndo = { keepId, previousVersions: prevVersions, removed };
@@ -1494,6 +1442,12 @@ function initExtension() {
     const d = shell.getSubpage();
     if (!d) return;
 
+    if (el.id === 'snap-vs-switch-char' || el.id === 'snap-ma-switch-char') {
+      d.switchChar = !!el.checked;
+      d.switchCharId = el.dataset.charId || '';
+      return;
+    }
+
     if (d.type === 'saveSnapshot') {
       if (el.dataset.ssScope) {
         d.scope[el.dataset.ssScope] = !!el.checked;
@@ -1742,7 +1696,12 @@ function initExtension() {
       const vsTab = t.closest('[data-vs-tab]');
       if (vsTab) { d.subTab = vsTab.dataset.vsTab; renderSubpage(); return; }
       if (t.closest('#snap-vs-open-audit')) {
-        shell.openSubpage({ type: 'missingAudit', snapshot: d.draft });
+        shell.openSubpage({
+          type: 'missingAudit',
+          snapshot: d.draft,
+          switchChar: !!d.switchChar,
+          switchCharId: d.switchCharId || '',
+        });
         return;
       }
       if (t.closest('#snap-vs-edit-meta')) {
@@ -1828,7 +1787,7 @@ function initExtension() {
         return;
       }
       if (t.closest('#snap-vs-apply-btn')) {
-        await requestApplySnapshot(d.draft);
+        await requestApplySnapshot(d.draft, d.switchChar ? d.switchCharId : '');
         return;
       }
     }
@@ -1934,7 +1893,10 @@ function initExtension() {
         }
       }
       shell.closeSubpage();
-      await applySnapshotLive(patched, state.store, '已应用快照', { interactive: true });
+      await applySnapshotLive(patched, state.store, '已应用快照', {
+        interactive: true,
+        switchCharacterId: d.switchChar ? d.switchCharId : '',
+      });
       await refreshAll(true);
       return;
     }

@@ -1,0 +1,290 @@
+export const DRAWER_BASE_STYLE = `host {
+  all: initial;
+  position: fixed;
+  inset: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 2147482000;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--snap-ink, #172030);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.snap-root {
+  --snap-vv-h: 100dvh;
+  --snap-vv-top: 0px;
+  --snap-glass: rgba(244, 247, 252, 0.72);
+  --snap-solid: #f4f7fc;
+  --snap-ink: #172030;
+  --snap-muted: rgba(23, 32, 48, 0.62);
+  --snap-card: rgba(255, 255, 255, 0.54);
+  --snap-card-strong: rgba(255, 255, 255, 0.78);
+  --snap-inset: rgba(15, 23, 42, 0.055);
+  --snap-line: rgba(15, 23, 42, 0.11);
+  --snap-specular: rgba(255, 255, 255, 0.66);
+  --snap-accent: #2f6fed;
+  --snap-accent-soft: rgba(47, 111, 237, 0.14);
+  --snap-accent-ink: #ffffff;
+  --snap-blur: 32px;
+  --snap-backdrop-alpha: 0.36;
+  --snap-bg-dim: 0.24;
+  --snap-bg-image: none;
+  --snap-ok: #15803d;
+  --snap-ok-soft: rgba(21, 128, 61, 0.12);
+  --snap-warn: #b45309;
+  --snap-warn-soft: rgba(180, 83, 9, 0.12);
+  --snap-danger: #be123c;
+  --snap-danger-soft: rgba(190, 18, 60, 0.12);
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  color: var(--snap-ink);
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Backdrop */
+.snap-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 12, 20, var(--snap-backdrop-alpha, 0.36));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
+  z-index: 1;
+}
+.snap-root.is-open .snap-backdrop {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Frosted Glass Edge Ear Handle (22px x 46px) */
+.snap-ear {
+  position: fixed;
+  top: 38vh;
+  left: 0;
+  width: 22px;
+  height: 46px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--snap-line);
+  border-left: none;
+  border-radius: 0 12px 12px 0;
+  background: var(--snap-glass);
+  color: var(--snap-ink);
+  backdrop-filter: blur(18px) saturate(190%);
+  -webkit-backdrop-filter: blur(18px) saturate(190%);
+  box-shadow: inset 0 1px 0 var(--snap-specular), inset -1px 0 0 var(--snap-specular), 2px 6px 18px rgba(0, 0, 0, 0.2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  z-index: 2;
+  opacity: 0.9;
+  transition: opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease, border-radius 0.18s ease;
+}
+.snap-ear:hover {
+  opacity: 1;
+  background: var(--snap-card-strong);
+}
+.snap-ear:active,
+.snap-ear.is-dragging {
+  cursor: grabbing;
+  opacity: 1;
+  transition: none;
+}
+.snap-ear.is-right {
+  left: auto;
+  right: 0;
+  border-left: 1px solid var(--snap-line);
+  border-right: none;
+  border-radius: 12px 0 0 12px;
+  box-shadow: inset 0 1px 0 var(--snap-specular), inset 1px 0 0 var(--snap-specular), -2px 6px 18px rgba(0, 0, 0, 0.2);
+}
+.snap-ear.is-hidden {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: scale(0.85);
+}
+
+/* Main Slide-Out Drawer */
+.snap-drawer {
+  position: fixed;
+  top: var(--snap-vv-top, 0px);
+  left: 0;
+  width: min(430px, 96vw);
+  max-width: 96vw;
+  height: 100vh;
+  height: 100dvh;
+  height: var(--snap-vv-h, 100dvh);
+  border-radius: 0 18px 18px 0;
+  border: 1px solid var(--snap-line);
+  border-left: none;
+  background: var(--snap-glass);
+  backdrop-filter: blur(var(--snap-blur, 32px)) saturate(190%);
+  -webkit-backdrop-filter: blur(var(--snap-blur, 32px)) saturate(190%);
+  box-shadow:
+    inset -1px 0 0 var(--snap-specular),
+    inset 0 1px 0 var(--snap-specular),
+    inset 0 -1px 0 var(--snap-specular),
+    14px 0 44px rgba(0, 0, 0, 0.24);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transform: translateX(-104%);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  z-index: 3;
+}
+.snap-root.is-open .snap-drawer {
+  transform: translateX(0);
+  pointer-events: auto;
+}
+.snap-drawer.is-right {
+  left: auto;
+  right: 0;
+  border-left: 1px solid var(--snap-line);
+  border-right: none;
+  border-radius: 18px 0 0 18px;
+  box-shadow:
+    inset 1px 0 0 var(--snap-specular),
+    inset 0 1px 0 var(--snap-specular),
+    inset 0 -1px 0 var(--snap-specular),
+    -14px 0 44px rgba(0, 0, 0, 0.24);
+  transform: translateX(104%);
+}
+.snap-root.is-open .snap-drawer.is-right {
+  transform: translateX(0);
+}
+
+@media (max-width: 680px) {
+  .snap-drawer {
+    width: 82vw;
+    max-width: 340px;
+  }
+}
+
+/* Optional User Background Image Layer */
+.snap-drawer-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--snap-bg-image);
+  background-size: cover;
+  background-position: center;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.snap-root.has-bg-image .snap-drawer-bg {
+  opacity: 1;
+}
+.snap-drawer-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 14, 22, var(--snap-bg-dim, 0.24));
+}
+
+.snap-drawer-main {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.snap-drawer-main.is-covered {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Header */
+.snap-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 12px 8px;
+  border-bottom: 1px solid var(--snap-line);
+  flex-shrink: 0;
+}
+.snap-brand {
+  min-width: 0;
+  flex: 1;
+}
+.snap-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--snap-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.snap-subtitle {
+  font-size: 12px;
+  color: var(--snap-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+.snap-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* Main Tabs (6 tabs: 快照 | Char | User | 世界书 | 预设 | 正则) */
+.snap-tabs {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 3px;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--snap-line);
+  flex-shrink: 0;
+}
+.snap-tab {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--snap-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 1px;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+  text-align: center;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+.snap-tab:hover {
+  color: var(--snap-ink);
+  background: var(--snap-inset);
+}
+.snap-tab.active {
+  color: var(--snap-accent-ink);
+  background: var(--snap-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+
+`;

@@ -1,13 +1,9 @@
-// Main header, 5 tab renderers (Snapshots, User, Worldbook, Preset, Regex), and footer
-// adapted for the 340–380px liquid-glass drawer in Snapshot · 快照管家.
+// Main header, 6 tab renderers (Snapshots, Char, User, Worldbook, Preset, Regex), and footer
+// adapted for the 420px-class single-layer liquid-glass drawer in Snapshot · 快照管家.
 
 import {
-  buildPersonaMergePlan,
   buildPresetRenderNodes,
-  computeLineDiff,
-  detectProliferatedPersonas,
   escapeHtml,
-  formatTimeShort,
   formatWorldbookDisplay,
   inspectTagHygiene,
   normalizeText,
@@ -25,24 +21,12 @@ import { ICONS } from './drawer.js';
 
 export const MAIN_TABS = Object.freeze([
   { id: 'snapshots', label: '快照' },
+  { id: 'char', label: 'Char' },
   { id: 'user', label: 'User' },
   { id: 'worldbook', label: '世界书' },
   { id: 'preset', label: '预设' },
   { id: 'regex', label: '正则' },
 ]);
-
-export function viewingPersona(state) {
-  const cur = state.currentPersona;
-  if (!state.viewPersonaId) return cur;
-  if (cur && state.viewPersonaId === cur.avatar_id) return cur;
-  return state.personas.find(p => p.avatar_id === state.viewPersonaId) || cur;
-}
-
-export function isViewingForeignPersona(state) {
-  return !!(state.currentPersona && state.viewPersonaId
-    && state.viewPersonaId !== state.currentPersona.avatar_id
-    && state.personas.some(p => p.avatar_id === state.viewPersonaId));
-}
 
 export function viewingPresetName(state) {
   return state.viewPresetName || state.loadedPresetName;
@@ -92,7 +76,6 @@ export function renderHeader(shell, state) {
     <div class="snap-head-actions">
       <button type="button" class="snap-icon-btn" id="snap-open-skin-btn" title="外观 / DIY 皮肤">${ICONS.palette}</button>
       <button type="button" class="snap-icon-btn" id="snap-open-settings-btn" title="设置与备份">${ICONS.settings}</button>
-      <button type="button" class="snap-icon-btn" id="snap-refresh-btn" title="刷新实时状态">${ICONS.refresh}</button>
       <button type="button" class="snap-icon-btn" id="snap-close-btn" title="收起抽屉">${ICONS.close}</button>
     </div>
   `;
@@ -107,8 +90,14 @@ export function renderTabs(shell, state) {
 }
 
 export function renderFooter(shell, state) {
+  shell.elFooter.hidden = state.tab === 'user' && state.userView !== 'main';
+  if (shell.elFooter.hidden) {
+    shell.elFooter.innerHTML = '';
+    return;
+  }
   let meta = '';
   if (state.tab === 'snapshots') meta = `共 ${state.store.snapshots.length} 份快照`;
+  else if (state.tab === 'char') meta = `共 ${state.characters.length} 张角色卡`;
   else if (state.tab === 'user') meta = `共 ${state.personas.length} 个 User`;
   else if (state.tab === 'worldbook') meta = state.activeBook ? `当前: ${state.activeBook}` : '暂无世界书';
   else if (state.tab === 'preset') meta = viewingPresetName(state) ? `预设: ${viewingPresetName(state)}` : '暂无预设';
@@ -116,7 +105,7 @@ export function renderFooter(shell, state) {
 
   shell.elFooter.innerHTML = `
     <span class="snap-foot-meta" title="${escapeHtml(meta)}">${escapeHtml(meta)}</span>
-    <button type="button" class="snap-btn primary" id="snap-save-new-btn">${ICONS.camera}<span>保存快照</span></button>
+    ${state.tab === 'snapshots' ? `<button type="button" class="snap-btn primary" id="snap-save-new-btn">${ICONS.camera}<span>保存快照</span></button>` : ''}
   `;
 }
 
@@ -136,11 +125,16 @@ export function renderSnapshotsTab(shell, state) {
         ${ICONS.search}
         <input type="text" id="snap-search-input" spellcheck="false" placeholder="搜索快照名称、分组或备注…" value="${escapeHtml(state.snapSearch)}" />
       </div>
+      <details class="snap-more">
+        <summary aria-label="快照更多操作">···</summary>
+        <div class="snap-more-menu">
+          <button type="button" id="snap-auto-bind-chip">自动切换：${autoOn ? '开' : '关'}</button>
+          <button type="button" id="snap-batch-btn">${state.snapBatchMode ? '退出批量管理' : '批量管理'}</button>
+          <button type="button" id="snap-preset-sync-open-btn">预设迁移</button>
+        </div>
+      </details>
     </div>
     <div class="snap-chip-strip">
-      <button type="button" class="snap-chip ${autoOn ? 'active' : ''}" id="snap-auto-bind-chip" title="切聊天或角色时自动切回绑定快照">自动切换: ${autoOn ? '开' : '关'}</button>
-      <button type="button" class="snap-chip ${state.snapBatchMode ? 'active' : ''}" id="snap-batch-btn">${state.snapBatchMode ? '退出批量' : '批量管理'}</button>
-      <button type="button" class="snap-chip" id="snap-preset-sync-open-btn">预设迁移</button>
       <button type="button" class="snap-chip ${state.snapGroup === '' ? 'active' : ''}" data-snap-group="">全部 ${snaps.length}</button>
       ${groups.map(g => `<button type="button" class="snap-chip ${state.snapGroup === g ? 'active' : ''}" data-snap-group="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('')}
     </div>
@@ -152,9 +146,6 @@ export function renderSnapshotsTab(shell, state) {
     if (q && !normalizeText(`${s.name} ${s.group} ${s.note}`).includes(q)) return false;
     return true;
   });
-
-  const bound = resolveBindingForContext(state.store.bindings, state.chatId, state.charInfo.id);
-  const boundSnap = bound ? snaps.find(s => s.id === bound.snapshotId) : null;
 
   let html = '';
   if (state.snapBatchMode) {
@@ -171,25 +162,12 @@ export function renderSnapshotsTab(shell, state) {
         </div>
       </div>
     `;
-  } else if (boundSnap) {
-    const srcText = bound.source === 'chat' ? '本聊天' : '本角色';
-    const unbindArmed = shell.isConfirmArmed(`unbind:${bound.source}`);
-    html += `
-      <div class="snap-strip is-ok">
-        <span>${srcText}绑定：<strong>${escapeHtml(boundSnap.name)}</strong></span>
-        <div class="snap-row-nowrap">
-          <button type="button" class="snap-btn compact primary" data-snap-apply="${escapeHtml(boundSnap.id)}">应用</button>
-          <button type="button" class="snap-btn compact ${unbindArmed ? 'danger armed' : ''}" data-unbind-src="${bound.source}">${unbindArmed ? '确认解绑' : '解绑'}</button>
-        </div>
-      </div>
-    `;
   }
 
   if (!filtered.length) {
     html += `
       <div class="snap-empty">
         <span>${snaps.length ? '没有匹配的快照' : '在各 Tab 调好状态后，点击右下角「保存快照」即可记录'}</span>
-        ${!snaps.length ? `<button type="button" class="snap-btn primary" data-open-save-snap>${ICONS.camera}<span>保存第一份快照</span></button>` : ''}
       </div>
     `;
     shell.elBody.innerHTML = html;
@@ -235,13 +213,18 @@ export function renderSnapshotsTab(shell, state) {
         <div class="snap-card-meta">${badges.join('')}</div>
         ${s.note ? `<div class="snap-note">${escapeHtml(s.note)}</div>` : ''}
         ${state.snapBatchMode ? '' : `
-          <div class="snap-chip-strip">
-            <button type="button" class="snap-btn compact primary" data-snap-apply="${sid}">${ICONS.play}<span>应用</span></button>
-            <button type="button" class="snap-btn compact soft" data-snap-view="${sid}">${ICONS.eye}<span>详情</span></button>
-            <button type="button" class="snap-btn compact" data-snap-edit="${sid}">${ICONS.edit}<span>改名</span></button>
-            <button type="button" class="snap-btn compact ${ovArmed ? 'warn armed' : ''}" data-snap-overwrite="${sid}">${ovArmed ? '确认覆盖' : '覆盖'}</button>
-            <button type="button" class="snap-btn compact" data-snap-bind="${sid}">${ICONS.link}<span>绑定</span></button>
-            <button type="button" class="snap-btn compact danger ${delArmed ? 'armed' : ''}" data-snap-del="${sid}">${delArmed ? '确认删' : ICONS.trash}</button>
+          <div class="snap-card-actions">
+            <button type="button" class="snap-btn compact soft" data-snap-apply="${sid}">${ICONS.play}<span>应用</span></button>
+            <button type="button" class="snap-btn compact" data-snap-view="${sid}">${ICONS.eye}<span>详情</span></button>
+            <details class="snap-more">
+              <summary aria-label="${escapeHtml(s.name)} 更多操作">···</summary>
+              <div class="snap-more-menu">
+                <button type="button" data-snap-edit="${sid}">改名与备注</button>
+                <button type="button" class="${ovArmed ? 'armed' : ''}" data-snap-overwrite="${sid}">${ovArmed ? '确认覆盖' : '覆盖当前状态'}</button>
+                <button type="button" data-snap-bind="${sid}">绑定角色或聊天</button>
+                <button type="button" class="danger ${delArmed ? 'armed' : ''}" data-snap-del="${sid}">${delArmed ? '确认删除' : '删除快照'}</button>
+              </div>
+            </details>
           </div>
         `}
       </div>
@@ -252,291 +235,7 @@ export function renderSnapshotsTab(shell, state) {
 }
 
 // =========================
-// Tab 2: User Personas
-// =========================
-
-function makeSnippet(text, rawQuery) {
-  const clean = String(text || '').replace(/\s+/g, ' ').trim();
-  if (!clean) return '空描述';
-  const q = normalizeText(rawQuery);
-  if (!q) return clean.slice(0, 68);
-  const idx = normalizeText(clean).indexOf(q);
-  if (idx < 0) return clean.slice(0, 68);
-  const start = Math.max(0, idx - 16);
-  return (start > 0 ? '…' : '') + clean.slice(start, start + 68) + (start + 68 < clean.length ? '…' : '');
-}
-
-function renderPersonaMergeCandidateList(shell, state) {
-  const listEl = shell.shadow.getElementById('snap-merge-cand-list');
-  if (!listEl) return;
-  const m = state.userMerge;
-  const q = normalizeText(m.query);
-  const cands = state.personas.filter(p => {
-    if (p.avatar_id === m.keepId) return false;
-    if (!q) return true;
-    return normalizeText(`${p.name} ${p.description}`).includes(q);
-  });
-  if (!cands.length) {
-    listEl.innerHTML = '<div class="snap-note">没有匹配的其他分身</div>';
-    return;
-  }
-  listEl.innerHTML = cands.map(p => {
-    const aid = escapeHtml(p.avatar_id);
-    const checked = m.absorbIds.includes(p.avatar_id);
-    return `
-      <label class="snap-check-item snap-card" style="padding:6px 8px;">
-        <input type="checkbox" data-merge-cand="${aid}" ${checked ? 'checked' : ''} />
-        <div style="min-width:0;flex:1;">
-          <div class="snap-entry-name">${escapeHtml(p.name)} <span class="snap-badge">${String(p.description || '').length} 字</span></div>
-          <div class="snap-entry-preview">${escapeHtml(makeSnippet(p.description, m.query))}</div>
-        </div>
-      </label>
-    `;
-  }).join('');
-}
-
-export function renderUserTab(shell, state) {
-  const curP = state.currentPersona;
-  const viewP = viewingPersona(state);
-  const foreign = isViewingForeignPersona(state);
-  const pVersions = curP ? (state.store.personaVersions[curP.avatar_id] || []) : [];
-  const dupGroups = detectProliferatedPersonas(state.personas);
-
-  const opts = state.personas.map(p =>
-    `<option value="${escapeHtml(p.avatar_id)}" ${viewP && p.avatar_id === viewP.avatar_id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`
-  ).join('');
-
-  shell.elToolbar.innerHTML = `
-    <div class="snap-tb-row">
-      <select class="snap-select" id="snap-persona-select" style="flex:1;" title="浏览不会切换酒馆当前 User">${opts || '<option value="">无可用 User</option>'}</select>
-    </div>
-    <div class="snap-chip-strip">
-      <button type="button" class="snap-chip ${state.userView === 'main' && state.userInlineEditor === 'rename' ? 'active' : ''}" id="snap-p-rename-btn" ${curP && !foreign ? '' : 'disabled'}>改名</button>
-      <button type="button" class="snap-chip ${state.userView === 'main' && state.userInlineEditor === 'body' ? 'active' : ''}" id="snap-p-edit-btn" ${curP && !foreign ? '' : 'disabled'}>编辑正文</button>
-      <button type="button" class="snap-chip ${state.userView === 'main' && state.userInlineEditor === 'savever' ? 'active' : ''}" id="snap-p-savever-btn" ${curP && !foreign ? '' : 'disabled'}>存为版本</button>
-      <button type="button" class="snap-chip ${state.userView === 'diff' ? 'active' : ''}" id="snap-p-diff-btn" ${curP && !foreign && pVersions.length ? '' : 'disabled'}>对比</button>
-      <button type="button" class="snap-chip ${state.userView === 'merge' ? 'active' : ''}" id="snap-p-merge-btn" ${foreign ? 'disabled' : ''}>整理分身${dupGroups.length ? ` (${dupGroups.length})` : ''}</button>
-    </div>
-  `;
-
-  if (!viewP) {
-    shell.elBody.innerHTML = '<div class="snap-empty">未读取到酒馆 User 人设</div>';
-    return;
-  }
-
-  // Foreign persona read-only preview (never silently switches host!)
-  if (foreign) {
-    const switchArmed = shell.isConfirmArmed('persona-switch');
-    const desc = String(viewP.description || '');
-    const vCount = (state.store.personaVersions[viewP.avatar_id] || []).length;
-    shell.elBody.innerHTML = `
-      <div class="snap-strip ${switchArmed ? 'is-warn' : ''}">
-        <span>${switchArmed ? `确认把酒馆当前 User 切换为「${escapeHtml(viewP.name)}」？` : `查看中「${escapeHtml(viewP.name)}」· 未切换`}</span>
-        <div class="snap-row-nowrap">
-          <button type="button" class="snap-btn compact ${switchArmed ? 'warn armed' : 'primary'}" id="snap-p-use-btn">${switchArmed ? '确认切换' : '设为当前'}</button>
-          <button type="button" class="snap-btn compact" id="snap-p-back-cur-btn">看回当前</button>
-        </div>
-      </div>
-      <div class="snap-card">
-        <div class="snap-card-head">
-          <span class="snap-card-title">${escapeHtml(viewP.name)}</span>
-          <span class="snap-badge">${desc.length} 字 · 版本 ${vCount}</span>
-        </div>
-        ${viewP.lorebook ? `<div class="snap-card-meta"><span class="snap-badge">绑定世界书: ${escapeHtml(viewP.lorebook)}</span></div>` : ''}
-        <pre class="snap-pre" style="max-height:360px;">${escapeHtml(desc || '暂无正文')}</pre>
-      </div>
-    `;
-    return;
-  }
-
-  // Diff view
-  if (state.userView === 'diff') {
-    const choices = [{ id: '__live__', name: '当前实时正文', description: curP.description }, ...pVersions];
-    const leftId = state.userDiff.leftId || (pVersions[0]?.id || '__live__');
-    const rightId = state.userDiff.rightId || '__live__';
-    const leftItem = choices.find(c => c.id === leftId) || choices[0];
-    const rightItem = choices.find(c => c.id === rightId) || choices[0];
-    const diffLines = computeLineDiff(leftItem?.description || '', rightItem?.description || '');
-    shell.elBody.innerHTML = `
-      <div class="snap-strip">
-        <strong>版本差异对比</strong>
-        <button type="button" class="snap-btn compact" id="snap-p-subview-back">${ICONS.back}<span>返回</span></button>
-      </div>
-      <div class="snap-card">
-        <div class="snap-row">
-          <select class="snap-select" id="snap-diff-left" style="flex:1;">
-            ${choices.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === leftId ? 'selected' : ''}>旧: ${escapeHtml(c.name)}</option>`).join('')}
-          </select>
-          <select class="snap-select" id="snap-diff-right" style="flex:1;">
-            ${choices.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === rightId ? 'selected' : ''}>新: ${escapeHtml(c.name)}</option>`).join('')}
-          </select>
-        </div>
-        <div class="snap-diff-box">
-          ${diffLines.length ? diffLines.map(ln => {
-            const prefix = ln.type === 'del' ? '- ' : ln.type === 'add' ? '+ ' : '  ';
-            return `<div class="snap-diff-line ${ln.type}">${escapeHtml(prefix + ln.text)}</div>`;
-          }).join('') : '<div class="snap-note" style="padding:8px;">两版正文完全一致</div>'}
-        </div>
-      </div>
-    `;
-    return;
-  }
-
-  // Merge proliferated personas view
-  if (state.userView === 'merge') {
-    const m = state.userMerge;
-    const keepId = m.keepId || curP.avatar_id;
-    m.keepId = keepId;
-    const keepObj = state.personas.find(p => p.avatar_id === keepId);
-    const existing = keepObj ? (state.store.personaVersions[keepObj.avatar_id] || []) : [];
-    const plan = buildPersonaMergePlan(state.personas, keepId, m.absorbIds, existing);
-    const orphans = Array.isArray(m.orphanAvatars) ? m.orphanAvatars : [];
-    const cleanArmed = shell.isConfirmArmed('clean-orphans');
-    const mergeArmed = shell.isConfirmArmed('persona-merge-run');
-
-    shell.elBody.innerHTML = `
-      <div class="snap-strip">
-        <strong>整理分身</strong>
-        <div class="snap-row-nowrap">
-          ${state.lastPersonaMergeUndo ? '<button type="button" class="snap-btn compact soft" id="snap-merge-undo-btn">撤销上次</button>' : ''}
-          <button type="button" class="snap-btn compact" id="snap-p-subview-back">${ICONS.back}<span>返回</span></button>
-        </div>
-      </div>
-      ${orphans.length ? `
-        <div class="snap-strip is-warn">
-          <span>检测到 ${orphans.length} 个未命名残留头像</span>
-          <button type="button" class="snap-btn compact danger ${cleanArmed ? 'armed' : ''}" id="snap-clean-orphans-btn">${cleanArmed ? '确认清理' : '清理'}</button>
-        </div>
-      ` : ''}
-      <div class="snap-card">
-        <div class="snap-section-title">1. 保留的主 User 槽位</div>
-        ${dupGroups.length ? `
-          <div class="snap-chip-strip">
-            ${dupGroups.map((g, i) => `<button type="button" class="snap-chip" data-merge-group="${i}">${escapeHtml(g.baseName)} (${g.items.length})</button>`).join('')}
-          </div>
-        ` : ''}
-        <select class="snap-select" id="snap-merge-keep" style="width:100%;">
-          ${state.personas.map(p => `<option value="${escapeHtml(p.avatar_id)}" ${p.avatar_id === keepId ? 'selected' : ''}>${escapeHtml(p.name)} (${String(p.description || '').length} 字)</option>`).join('')}
-        </select>
-      </div>
-      <div class="snap-card">
-        <div class="snap-section-title">2. 勾选待收纳分身</div>
-        <div class="snap-input-wrap">
-          ${ICONS.search}
-          <input type="text" id="snap-merge-search" spellcheck="false" placeholder="筛选分身…" value="${escapeHtml(m.query || '')}" />
-        </div>
-        <div class="snap-scroll-list" id="snap-merge-cand-list"></div>
-      </div>
-      <div class="snap-card">
-        <div class="snap-section-title">3. 确认整理方案</div>
-        ${plan.candidates.length ? plan.candidates.map(c => `<div class="snap-note">• 「${escapeHtml(c.name)}」→ 内部版本「${escapeHtml(c.versionName)}」</div>`).join('') : '<div class="snap-note">请先勾选至少一个分身</div>'}
-        <label class="snap-check-item">
-          <input type="checkbox" id="snap-merge-del-old" ${m.deleteOld ? 'checked' : ''} />
-          <span>收纳后移出酒馆原生列表（可撤销/放回）</span>
-        </label>
-        <button type="button" class="snap-btn ${mergeArmed ? 'danger armed' : 'primary'}" id="snap-merge-run-btn" ${plan.candidates.length ? '' : 'disabled'}>
-          ${mergeArmed ? `再点确认收纳 ${plan.candidates.length} 个分身` : `收纳 ${plan.candidates.length} 个分身`}
-        </button>
-      </div>
-    `;
-    renderPersonaMergeCandidateList(shell, state);
-    return;
-  }
-
-  // Main User view
-  const q = normalizeText(state.userSearch);
-  const matchingVer = pVersions.find(v => String(v.description || '') === String(curP.description || '') && (!v.displayName || v.displayName === curP.name));
-  const filteredVersions = pVersions.filter(v => !q || normalizeText(`${v.name} ${v.displayName} ${v.description}`).includes(q));
-
-  let html = `
-    <div class="snap-card">
-      <div class="snap-card-head">
-        <div class="snap-row" style="gap:5px;">
-          <span class="snap-card-title">${escapeHtml(curP.name)}</span>
-          <span class="snap-badge accent">当前使用</span>
-        </div>
-        <span class="snap-badge">${String(curP.description || '').length} 字</span>
-      </div>
-      ${curP.lorebook ? `<div class="snap-card-meta"><span class="snap-badge">绑定世界书: ${escapeHtml(curP.lorebook)}</span></div>` : ''}
-      ${state.userInlineEditor === 'rename' ? `
-        <div class="snap-inline-panel" style="border-radius:9px;border:1px solid var(--snap-line);">
-          <input type="text" class="snap-input" id="snap-p-rename-input" spellcheck="false" value="${escapeHtml(curP.name)}" placeholder="输入新名字…" />
-          <div class="snap-inline-foot">
-            <button type="button" class="snap-btn compact" id="snap-p-inline-cancel">取消</button>
-            <button type="button" class="snap-btn compact primary" id="snap-p-rename-save">保存名字</button>
-          </div>
-        </div>
-      ` : state.userInlineEditor === 'body' ? `
-        <div class="snap-inline-panel" style="border-radius:9px;border:1px solid var(--snap-line);">
-          <textarea class="snap-textarea" id="snap-p-body-input" spellcheck="false">${escapeHtml(curP.description || '')}</textarea>
-          <div class="snap-inline-foot">
-            <button type="button" class="snap-btn compact" id="snap-p-inline-cancel">取消</button>
-            <button type="button" class="snap-btn compact primary" id="snap-p-body-save">保存正文</button>
-          </div>
-        </div>
-      ` : state.userInlineEditor === 'savever' ? `
-        <div class="snap-inline-panel" style="border-radius:9px;border:1px solid var(--snap-line);">
-          <input type="text" class="snap-input" id="snap-pv-new-name" spellcheck="false" placeholder="版本名称（如：古风版）" />
-          <input type="text" class="snap-input" id="snap-pv-new-dn" spellcheck="false" value="${escapeHtml(curP.name)}" placeholder="切换时 User 名字（留空沿用当前）" />
-          <div class="snap-inline-foot">
-            <button type="button" class="snap-btn compact" id="snap-p-inline-cancel">取消</button>
-            <button type="button" class="snap-btn compact primary" id="snap-pv-create-save">存为版本</button>
-          </div>
-        </div>
-      ` : `<div class="snap-note">${escapeHtml(makeSnippet(curP.description, state.userSearch))}</div>`}
-    </div>
-    <div class="snap-tb-row">
-      <div class="snap-input-wrap">
-        ${ICONS.search}
-        <input type="text" id="snap-user-search" spellcheck="false" placeholder="搜索内部版本名称或正文…" value="${escapeHtml(state.userSearch)}" />
-      </div>
-      ${state.userSearch ? '<button type="button" class="snap-btn compact" id="snap-user-search-clear">清空</button>' : ''}
-    </div>
-  `;
-
-  if (!filteredVersions.length) {
-    html += `<div class="snap-empty"><span>${pVersions.length ? '没有匹配的内部版本' : '暂无内部版本。点上方「存为版本」或「整理分身」统一管理一槽多版。'}</span></div>`;
-  } else {
-    html += `<div class="snap-entry-list">` + filteredVersions.map(v => {
-      const vid = escapeHtml(v.id);
-      const isCur = matchingVer && matchingVer.id === v.id;
-      const expanded = state.expandedPvIds.has(v.id);
-      const delArmed = shell.isConfirmArmed(`pv-del:${v.id}`);
-      return `
-        <div class="snap-entry-wrap ${expanded ? 'is-expanded' : ''}">
-          <div class="snap-entry-row ${isCur ? 'is-on' : ''}">
-            <button type="button" class="snap-entry-main" data-pv-toggle-open="${vid}">
-              <span class="snap-entry-chev">${ICONS.chevron}</span>
-              <div class="snap-entry-text">
-                <div class="snap-entry-name">${escapeHtml(v.name)} ${isCur ? '<span class="snap-badge accent">使用中</span>' : ''}</div>
-                <div class="snap-entry-preview">${escapeHtml(makeSnippet(v.description, state.userSearch))}</div>
-              </div>
-            </button>
-            <button type="button" class="snap-btn compact ${isCur ? '' : 'primary'}" data-pv-apply="${vid}" ${isCur ? 'disabled' : ''}>${isCur ? '当前' : '切换'}</button>
-            <button type="button" class="snap-btn compact danger ${delArmed ? 'armed' : ''}" data-pv-del="${vid}">${delArmed ? '确认' : ICONS.trash}</button>
-          </div>
-          ${expanded ? `
-            <div class="snap-inline-panel">
-              <input type="text" class="snap-input" spellcheck="false" data-pv-name="${vid}" value="${escapeHtml(v.name)}" placeholder="版本名" />
-              <input type="text" class="snap-input" spellcheck="false" data-pv-dn="${vid}" value="${escapeHtml(v.displayName || '')}" placeholder="切换时 User 名字（留空沿用当前）" />
-              <textarea class="snap-textarea" spellcheck="false" data-pv-desc="${vid}">${escapeHtml(v.description || '')}</textarea>
-              <div class="snap-inline-foot">
-                <button type="button" class="snap-btn compact" data-pv-release="${vid}">放回原生</button>
-                <button type="button" class="snap-btn compact" data-pv-close="${vid}">收起</button>
-                <button type="button" class="snap-btn compact primary" data-pv-save="${vid}">保存</button>
-              </div>
-            </div>
-          ` : ''}
-        </div>
-      `;
-    }).join('') + `</div>`;
-  }
-
-  shell.elBody.innerHTML = html;
-}
-
-// =========================
-// Tab 3: Worldbook
+// Tab 4: Worldbook
 // =========================
 
 export function buildWorldbookInlinePanelHtml(e, warnList, uidKey) {
@@ -574,7 +273,7 @@ export function buildWorldbookInlinePanelHtml(e, warnList, uidKey) {
         <button type="button" class="snap-btn compact" data-wb-tall="${k}" aria-pressed="false">加高</button>
         <button type="button" class="snap-btn compact" data-wb-copy="${k}">${ICONS.copy}</button>
         <button type="button" class="snap-btn compact" data-wb-close="${k}">收起</button>
-        <button type="button" class="snap-btn compact primary" data-wb-save="${k}">保存</button>
+        <button type="button" class="snap-btn compact soft" data-wb-save="${k}">保存</button>
       </div>
     </div>
   `;
@@ -596,15 +295,24 @@ export function renderWorldbookTab(shell, state, entries = []) {
         <span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(label)}</span>
         ${ICONS.chevron}
       </button>
-      <button type="button" class="snap-icon-btn ${isPinned ? 'pinned' : ''}" id="snap-pin-book-btn" title="${isPinned ? '取消置顶' : '置顶常用'}" ${activeBook ? '' : 'disabled'}>${isPinned ? ICONS.starFill : ICONS.star}</button>
+      <details class="snap-more">
+        <summary aria-label="世界书更多操作">···</summary>
+        <div class="snap-more-menu">
+          <button type="button" id="snap-pin-book-btn" ${activeBook ? '' : 'disabled'}>${isPinned ? '取消置顶' : '置顶常用'}</button>
+          ${hasOrg ? '<button type="button" id="snap-open-wbo-btn">整理分组</button>' : ''}
+          <button type="button" id="snap-wb-new-btn" ${activeBook ? '' : 'disabled'}>新建条目</button>
+          <button type="button" id="snap-wb-copy-btn" ${activeBook ? '' : 'disabled'}>复制已开条目</button>
+          <button type="button" id="snap-wb-onlyon-btn">${state.wbOnlyOn ? '显示全部条目' : '只看已开'}</button>
+          <button type="button" class="danger ${allOffArmed ? 'armed' : ''}" id="snap-wb-alloff-btn" ${activeBook ? '' : 'disabled'}>${allOffArmed ? '确认全部关闭' : '全部关闭'}</button>
+        </div>
+      </details>
     </div>
-    <div class="snap-chip-strip">
-      <button type="button" class="snap-chip ${isGlobal ? 'active' : ''}" id="snap-wb-global-btn" ${activeBook ? '' : 'disabled'}>${isGlobal ? '已全局启用' : '全局启用'}</button>
-      ${hasOrg ? '<button type="button" class="snap-chip" id="snap-open-wbo-btn">整理分组</button>' : ''}
-      <button type="button" class="snap-chip" id="snap-wb-new-btn" ${activeBook ? '' : 'disabled'}>${ICONS.plus}新建</button>
-      <button type="button" class="snap-chip" id="snap-wb-copy-btn" ${activeBook ? '' : 'disabled'}>${ICONS.copy}复制已开</button>
-      <button type="button" class="snap-chip ${state.wbOnlyOn ? 'active' : ''}" id="snap-wb-onlyon-btn">只看已开</button>
-      <button type="button" class="snap-chip danger ${allOffArmed ? 'armed' : ''}" id="snap-wb-alloff-btn" ${activeBook ? '' : 'disabled'}>${allOffArmed ? '确认全关' : '全关'}</button>
+    <div class="snap-tb-row">
+      <div class="snap-input-wrap">
+        ${ICONS.search}
+        <input type="text" id="snap-wb-search" spellcheck="false" placeholder="搜索条目标题或正文…" value="${escapeHtml(state.wbEntrySearch)}" />
+      </div>
+      <button type="button" class="snap-switch" role="switch" aria-label="全局启用世界书" aria-checked="${!!isGlobal}" id="snap-wb-global-btn" ${activeBook ? '' : 'disabled'}></button>
     </div>
   `;
 
@@ -621,12 +329,7 @@ export function renderWorldbookTab(shell, state, entries = []) {
     return true;
   });
 
-  let html = `
-    <div class="snap-input-wrap" style="flex:0 0 auto;">
-      ${ICONS.search}
-      <input type="text" id="snap-wb-search" spellcheck="false" placeholder="搜索条目标题或正文…" value="${escapeHtml(state.wbEntrySearch)}" />
-    </div>
-  `;
+  let html = '';
 
   if (hygiene.unclosedCount > 0 || hygiene.duplicateTags.length > 0) {
     const notes = [];
@@ -679,7 +382,7 @@ export function renderWorldbookTab(shell, state, entries = []) {
 }
 
 // =========================
-// Tab 4: Preset
+// Tab 5: Preset
 // =========================
 
 function renderPresetPromptRowHtml(state, p) {
@@ -714,7 +417,7 @@ function renderPresetPromptRowHtml(state, p) {
           <div class="snap-inline-foot">
             <button type="button" class="snap-btn compact" data-pr-copy="${pid}">${ICONS.copy}</button>
             <button type="button" class="snap-btn compact" data-pr-close="${pid}">收起</button>
-            ${foreign ? '' : `<button type="button" class="snap-btn compact primary" data-pr-save="${pid}">保存</button>`}
+            ${foreign ? '' : `<button type="button" class="snap-btn compact soft" data-pr-save="${pid}">保存</button>`}
           </div>
         </div>
       ` : ''}
@@ -733,39 +436,33 @@ export function renderPresetTab(shell, state) {
   const defFoldOn = state.store.settings.presetGroupsDefaultCollapsed !== false;
   const onCount = (state.livePresetNorm.prompts || []).filter(p => p.enabled).length;
   const saveArmed = shell.isConfirmArmed('preset-save-disk');
+  const switchArmed = shell.isConfirmArmed('preset-switch');
 
   shell.elToolbar.innerHTML = `
     <div class="snap-tb-row">
       <select class="snap-select" id="snap-preset-select" style="flex:1;" title="浏览不会切换酒馆当前预设">${presetOpts || '<option value="">无可用预设</option>'}</select>
-    </div>
-    <div class="snap-chip-strip">
-      <button type="button" class="snap-chip" id="snap-pr-sync-btn" ${foreign ? 'disabled' : ''}>同步到快照</button>
-      <button type="button" class="snap-chip ${saveArmed ? 'danger armed' : ''}" id="snap-pr-save-disk-btn" ${foreign ? 'disabled' : ''}>${saveArmed ? '确认写入文件' : '保存预设'}</button>
-      ${groupNodes.length ? `<button type="button" class="snap-chip" id="snap-pr-fold-all-btn">${anyExpanded ? '全部折叠' : '全部展开'}</button>` : ''}
-      ${groupNodes.length ? `<button type="button" class="snap-chip ${defFoldOn ? 'active' : ''}" id="snap-pr-def-fold-btn">默认折叠: ${defFoldOn ? '开' : '关'}</button>` : ''}
-      <button type="button" class="snap-chip ${state.presetOnlyOn ? 'active' : ''}" id="snap-pr-onlyon-btn">${state.presetOnlyOn ? `只看已开 · ${onCount}` : '只看已开'}</button>
-    </div>
-  `;
-
-  let html = `
-    <div class="snap-input-wrap" style="flex:0 0 auto;">
-      ${ICONS.search}
-      <input type="text" id="snap-pr-search" spellcheck="false" placeholder="搜索分组、提示词标题或正文…" value="${escapeHtml(state.presetSearch)}" />
-    </div>
-  `;
-
-  if (foreign) {
-    const useArmed = shell.isConfirmArmed('preset-switch');
-    html += `
-      <div class="snap-strip ${useArmed ? 'is-warn' : ''}">
-        <span>${useArmed ? `确认切换预设为「${escapeHtml(state.viewPresetName)}」？` : `查看中「${escapeHtml(state.viewPresetName)}」· 未切换`}</span>
-        <div class="snap-row-nowrap">
-          <button type="button" class="snap-btn compact ${useArmed ? 'warn armed' : 'primary'}" id="snap-pr-use-btn">${useArmed ? '确认切换' : '设为当前'}</button>
-          <button type="button" class="snap-btn compact" id="snap-pr-back-cur-btn">看回当前</button>
+      <details class="snap-more">
+        <summary aria-label="预设更多操作">···</summary>
+        <div class="snap-more-menu">
+          <button type="button" id="snap-pr-sync-btn" ${foreign ? 'disabled' : ''}>同步到快照</button>
+          <button type="button" class="${saveArmed ? 'danger armed' : ''}" id="snap-pr-save-disk-btn" ${foreign ? 'disabled' : ''}>${saveArmed ? '确认写入文件' : '保存预设文件'}</button>
+          ${groupNodes.length ? `<button type="button" id="snap-pr-fold-all-btn">${anyExpanded ? '全部折叠' : '全部展开'}</button>` : ''}
+          ${groupNodes.length ? `<button type="button" id="snap-pr-def-fold-btn">默认折叠：${defFoldOn ? '开' : '关'}</button>` : ''}
+          ${foreign ? '<button type="button" id="snap-pr-back-cur-btn">看回当前预设</button>' : ''}
         </div>
+      </details>
+    </div>
+    <div class="snap-tb-row">
+      <div class="snap-input-wrap">
+        ${ICONS.search}
+        <input type="text" id="snap-pr-search" spellcheck="false" placeholder="搜索分组、提示词标题或正文…" value="${escapeHtml(state.presetSearch)}" />
       </div>
-    `;
-  }
+      <button type="button" class="snap-chip ${state.presetOnlyOn ? 'active' : ''}" id="snap-pr-onlyon-btn" title="仅显示已开启项">${state.presetOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
+      ${foreign ? `<button type="button" class="snap-btn compact ${switchArmed ? 'warn armed' : 'soft'}" id="snap-pr-use-btn">${switchArmed ? '确认切换' : '设为当前'}</button>` : ''}
+    </div>
+  `;
+
+  let html = '';
 
   const { nodes } = buildPresetRenderNodes(state.livePresetNorm, {
     search: state.presetSearch,
@@ -804,7 +501,7 @@ export function renderPresetTab(shell, state) {
 }
 
 // =========================
-// Tab 5: Regex
+// Tab 6: Regex
 // =========================
 
 export function renderRegexTab(shell, state) {
@@ -814,18 +511,18 @@ export function renderRegexTab(shell, state) {
   const onCount = list.filter(r => r.enabled).length;
 
   shell.elToolbar.innerHTML = `
-    <div class="snap-chip-strip">
-      <button type="button" class="snap-chip ${state.regexScope === 'global' ? 'active' : ''}" data-rg-scope="global">全局</button>
-      <button type="button" class="snap-chip ${state.regexScope === 'character' ? 'active' : ''}" data-rg-scope="character">当前角色</button>
-      <button type="button" class="snap-chip ${state.regexScope === 'preset' ? 'active' : ''}" data-rg-scope="preset">当前预设</button>
-      <button type="button" class="snap-chip ${state.regexOnlyOn ? 'active' : ''}" id="snap-rg-onlyon-btn">只看已开</button>
-      <span class="snap-badge" style="margin-left:auto;">${rgEnabled && rgEngine !== false ? `${onCount}/${list.length}` : '不可用'}</span>
-    </div>
     <div class="snap-tb-row">
       <div class="snap-input-wrap">
         ${ICONS.search}
         <input type="text" id="snap-rg-search" spellcheck="false" placeholder="搜索正则名称或规则…" value="${escapeHtml(state.regexSearch)}" />
       </div>
+      <button type="button" class="snap-chip ${state.regexOnlyOn ? 'active' : ''}" id="snap-rg-onlyon-btn">${state.regexOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
+    </div>
+    <div class="snap-chip-strip">
+      <button type="button" class="snap-chip ${state.regexScope === 'global' ? 'active' : ''}" data-rg-scope="global">全局</button>
+      <button type="button" class="snap-chip ${state.regexScope === 'character' ? 'active' : ''}" data-rg-scope="character">当前角色</button>
+      <button type="button" class="snap-chip ${state.regexScope === 'preset' ? 'active' : ''}" data-rg-scope="preset">当前预设</button>
+      <span class="snap-badge" style="margin-left:auto;">${rgEnabled && rgEngine !== false ? `${onCount}/${list.length}` : '不可用'}</span>
     </div>
   `;
 

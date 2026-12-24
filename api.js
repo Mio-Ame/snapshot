@@ -228,6 +228,11 @@ export function loadStore() {
     raw.settings = clean.settings;
     raw.snapshots = clean.snapshots;
     raw.personaVersions = clean.personaVersions;
+    raw.personaTags = clean.personaTags;
+    raw.personaMeta = clean.personaMeta;
+    raw.personaTrash = clean.personaTrash;
+    raw.charTags = clean.charTags;
+    raw.charMeta = clean.charMeta;
     raw.bindings = clean.bindings;
     return raw;
   }
@@ -245,6 +250,11 @@ export function persistStore(store) {
     store.settings = clean.settings;
     store.snapshots = clean.snapshots;
     store.personaVersions = clean.personaVersions;
+    store.personaTags = clean.personaTags;
+    store.personaMeta = clean.personaMeta;
+    store.personaTrash = clean.personaTrash;
+    store.charTags = clean.charTags;
+    store.charMeta = clean.charMeta;
     store.bindings = clean.bindings;
     try { saveSettingsDebounced(); } catch (_) {}
     return store;
@@ -539,19 +549,41 @@ export const Host = {
   listAllCharacters() {
     if (!Array.isArray(characters)) return [];
     const seen = new Set();
-    return characters
-      .filter(ch => ch && ch.name && ch.name !== 'SillyTavern System')
-      .map(ch => ({
-        id: String(ch.avatar || ch.name),
+    const out = [];
+    characters.forEach((ch, chid) => {
+      if (!ch || !ch.name || ch.name === 'SillyTavern System') return;
+      const id = String(ch.avatar || ch.name);
+      if (seen.has(id)) return;
+      seen.add(id);
+      out.push({
+        chid,
+        id,
         name: String(ch.name),
         avatar: String(ch.avatar || ''),
-      }))
-      .filter(ch => {
-        if (seen.has(ch.id)) return false;
-        seen.add(ch.id);
-        return true;
-      })
-      .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+      });
+    });
+    return out.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+  },
+  async selectCharacterById(charIdOrAvatar) {
+    const target = String(charIdOrAvatar || '').trim();
+    if (!target || !Array.isArray(characters)) return false;
+    const chid = characters.findIndex(ch => ch && (String(ch.avatar || ch.name) === target || String(ch.avatar) === target));
+    if (chid < 0) throw new Error('未找到目标角色卡');
+    if (this_chid === chid) return true;
+    const ctx = getContext();
+    if (typeof ctx?.selectCharacterById !== 'function') {
+      throw new Error('当前酒馆版本不支持直接切换角色');
+    }
+    const settled = new Promise(resolve => {
+      const timer = window.setTimeout(resolve, 1600);
+      eventSource.once(event_types.CHAT_CHANGED, () => {
+        window.clearTimeout(timer);
+        resolve();
+      });
+    });
+    await ctx.selectCharacterById(chid);
+    await settled;
+    return true;
   },
   async listCharacterChats(avatarUrl) {
     if (!avatarUrl) return [];
@@ -1311,11 +1343,14 @@ export async function captureLiveSnapshot(opts, store) {
     api: !!opts.scope.api,
   };
 
+  const curChar = readCurrentCharInfo();
   const snap = {
     id: opts.id || uid('snap'),
     name: String(opts.name || '未命名快照').trim().slice(0, 60),
     group: String(opts.group || '').trim().slice(0, 30),
     note: String(opts.note || '').trim().slice(0, 120),
+    charId: curChar.id || '',
+    charName: curChar.name || '',
     updatedAt: Date.now(),
     scope,
     persona: null,
@@ -1491,6 +1526,12 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
   let regexChanged = false;
 
   try {
+    // 仅在用户显式勾选「同时切换角色」时才调用原生角色切换接口
+    if (opts.switchCharacterId && opts.switchCharacterId !== readCurrentCharInfo().id) {
+      await Host.selectCharacterById(opts.switchCharacterId);
+      await new Promise(r => window.setTimeout(r, 120));
+    }
+
     let globalDecision = 'replace';
     let globalDiff = null;
     if (snap.scope?.worldbooks && snap.worldbooks && Array.isArray(snap.worldbooks.global)) {

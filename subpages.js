@@ -12,6 +12,7 @@ import {
   groupWorldbooksByOrganizer,
   inspectSnapshotHealth,
   normalizeText,
+  resolveSnapshotTargetCharId,
   splitSnapshotRoute,
   suggestSnapshotNames,
 } from './core.js';
@@ -25,6 +26,7 @@ import {
   SKIN_PRESETS,
   sanitizeSkinSettings,
 } from './skin.js';
+import { renderSnapshotCharSwitchOption } from './snapshot-char-switch.js';
 
 function subHeadHtml(title, rightHtml = '') {
   return `
@@ -285,6 +287,11 @@ export function renderViewSnapshotSubpage(shell, state, d) {
     }
   }
 
+  const targetCharId = resolveSnapshotTargetCharId(snap, state.store.bindings);
+  const targetChar = targetCharId && targetCharId !== state.charInfo?.id
+    ? (state.characters || []).find(c => c.id === targetCharId)
+    : null;
+  body += renderSnapshotCharSwitchOption(targetChar, 'snap-vs-switch-char', d.switchChar);
   shell.elSubBody.innerHTML = body;
   shell.elSubFoot.innerHTML = `
     <button type="button" class="snap-btn" id="snap-vs-save-btn" ${d.dirty ? '' : 'disabled'}>${ICONS.save}<span>保存修改</span></button>
@@ -443,7 +450,7 @@ export function renderBindSnapshotSubpage(shell, state, d) {
           return `
             <div class="snap-entry-row is-on">
               <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(c.name)}</div></div>
-              <button type="button" class="snap-btn compact ${isMine ? 'primary' : ''}" data-bind-char="${escapeHtml(c.id)}">${isMine ? '已绑定' : '绑定'}</button>
+              <button type="button" class="snap-btn compact ${isMine ? 'soft' : ''}" data-bind-char="${escapeHtml(c.id)}">${isMine ? '已绑定' : '绑定'}</button>
             </div>
           `;
         }).join('') : '<div class="snap-note">未找到角色</div>'}
@@ -468,14 +475,14 @@ export function renderBindSnapshotSubpage(shell, state, d) {
                 <div class="snap-entry-name">${escapeHtml(ch.chatId)}</div>
                 <div class="snap-entry-preview">${escapeHtml(ch.preview || `${ch.count} 条消息`)}</div>
               </div>
-              <button type="button" class="snap-btn compact ${isMine ? 'primary' : ''}" data-bind-chat="${escapeHtml(ch.chatId)}">${isMine ? '已绑定' : '绑定'}</button>
+              <button type="button" class="snap-btn compact ${isMine ? 'soft' : ''}" data-bind-chat="${escapeHtml(ch.chatId)}">${isMine ? '已绑定' : '绑定'}</button>
             </div>
           `;
         }).join('') : `<div class="snap-note">${d.selectedCharAvatar ? '点击「扫描」读取该角色聊天记录' : '先在上方选择角色'}</div>`}
       </div>
     </div>
   `;
-  shell.elSubFoot.innerHTML = '<button type="button" class="snap-btn primary" id="snap-sub-cancel-btn">完成</button>';
+  shell.elSubFoot.innerHTML = '<button type="button" class="snap-btn soft" id="snap-sub-cancel-btn">完成</button>';
 }
 
 // =========================
@@ -601,7 +608,13 @@ export function renderMissingAuditSubpage(shell, state, d) {
   });
   const issues = healthIssueList(health);
   shell.elSubHead.innerHTML = subHeadHtml(`缺失诊断 · ${snap.name}`);
-  shell.elSubBody.innerHTML = issues.length ? issues.map(it => `
+  const targetCharId = resolveSnapshotTargetCharId(snap, state.store.bindings);
+  const targetChar = targetCharId && targetCharId !== state.charInfo?.id
+    ? (state.characters || []).find(c => c.id === targetCharId)
+    : null;
+  const switchCharHtml = renderSnapshotCharSwitchOption(targetChar, 'snap-ma-switch-char', d.switchChar);
+
+  shell.elSubBody.innerHTML = (issues.length ? issues.map(it => `
     <div class="snap-card">
       <div class="snap-card-title">${ICONS.warn} ${escapeHtml(it.title)}</div>
       <div class="snap-note">${escapeHtml(it.detail)}</div>
@@ -618,7 +631,7 @@ export function renderMissingAuditSubpage(shell, state, d) {
         </select>
       ` : ''}
     </div>
-  `).join('') : '<div class="snap-strip is-ok"><span>所有引用均完好，可直接应用。</span></div>';
+  `).join('') : '<div class="snap-strip is-ok"><span>所有引用均完好，可直接应用。</span></div>') + switchCharHtml;
 
   shell.elSubFoot.innerHTML = `
     <button type="button" class="snap-btn" id="snap-sub-cancel-btn">取消</button>
@@ -866,7 +879,7 @@ export function renderAppearanceSubpage(shell, state, d) {
     </div>
   `;
 
-  shell.elSubFoot.innerHTML = '<button type="button" class="snap-btn primary" id="snap-sub-cancel-btn">完成</button>';
+  shell.elSubFoot.innerHTML = '<button type="button" class="snap-btn soft" id="snap-sub-cancel-btn">完成</button>';
 }
 
 // =========================
@@ -934,5 +947,5 @@ export function renderSettingsSubpage(shell, state) {
       </div>
     </div>
   `;
-  shell.elSubFoot.innerHTML = '<button type="button" class="snap-btn primary" id="snap-sub-cancel-btn">完成</button>';
+  shell.elSubFoot.innerHTML = '<button type="button" class="snap-btn soft" id="snap-sub-cancel-btn">完成</button>';
 }

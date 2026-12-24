@@ -489,6 +489,33 @@ export async function clearBgImage() {
   } catch (_) {}
 }
 
+// Generic IndexedDB blob helpers (used for persona Recycle Bin avatars)
+export async function saveMediaBlob(key, blob) {
+  if (!key || !blob) return false;
+  try {
+    await idbPut(String(key), blob);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+export async function loadMediaBlob(key) {
+  if (!key) return null;
+  try {
+    return await idbGet(String(key));
+  } catch (_) {
+    return null;
+  }
+}
+
+export async function deleteMediaBlob(key) {
+  if (!key) return;
+  try {
+    await idbDelete(String(key));
+  } catch (_) {}
+}
+
 // =========================
 // Custom CSS Profile JSON Import / Export
 // =========================

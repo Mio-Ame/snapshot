@@ -60,6 +60,11 @@ export function createEmptyStore() {
       skin: null,
     },
     personaVersions: {},
+    personaTags: [],
+    personaMeta: {},
+    personaTrash: [],
+    charTags: [],
+    charMeta: {},
     snapshots: [],
     bindings: {
       chats: {},
@@ -85,6 +90,19 @@ export function sanitizeBoolMap(obj) {
     if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
     if (typeof obj[k] === 'boolean') out[k] = obj[k];
   });
+  return out;
+}
+
+export function sanitizeTagList(arr, maxCount = 40, maxLen = 24) {
+  if (!Array.isArray(arr)) return [];
+  const seen = new Set();
+  const out = [];
+  for (let i = 0; i < arr.length && out.length < maxCount; i++) {
+    const clean = String(arr[i] == null ? '' : arr[i]).trim().slice(0, maxLen);
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+  }
   return out;
 }
 
@@ -145,6 +163,47 @@ export function sanitizeStore(raw) {
     if (cleanList.length) base.personaVersions[avatarId] = cleanList;
   });
 
+  base.personaTags = sanitizeTagList(raw.personaTags, 40, 24);
+  const pMetaRaw = sanitizePlainMap(raw.personaMeta);
+  Object.keys(pMetaRaw).forEach(aid => {
+    const m = pMetaRaw[aid];
+    if (!m || typeof m !== 'object' || Array.isArray(m)) return;
+    const tags = sanitizeTagList(m.tags, 20, 24);
+    const locked = !!m.locked;
+    if (tags.length || locked) {
+      base.personaMeta[aid] = { tags, locked };
+    }
+  });
+
+  if (Array.isArray(raw.personaTrash)) {
+    base.personaTrash = raw.personaTrash
+      .filter(it => it && typeof it === 'object')
+      .slice(0, 50)
+      .map(it => ({
+        id: String(it.id || uid('ptrash')).slice(0, 80),
+        avatarId: String(it.avatarId || '').slice(0, 120),
+        name: String(it.name || '未命名 User').slice(0, 60),
+        description: String(it.description || ''),
+        lorebook: typeof it.lorebook === 'string' ? it.lorebook : '',
+        tags: sanitizeTagList(it.tags, 20, 24),
+        deletedAt: Number(it.deletedAt) || Date.now(),
+      }));
+  }
+
+  base.charTags = sanitizeTagList(raw.charTags, 40, 24);
+  const cMetaRaw = sanitizePlainMap(raw.charMeta);
+  Object.keys(cMetaRaw).forEach(cid => {
+    const m = cMetaRaw[cid];
+    if (!m || typeof m !== 'object' || Array.isArray(m)) return;
+    const series = String(m.series || '').trim().slice(0, 40);
+    const versionLabel = String(m.versionLabel || '').trim().slice(0, 24);
+    const note = String(m.note || '').trim().slice(0, 100);
+    const tags = sanitizeTagList(m.tags, 20, 24);
+    if (series || versionLabel || note || tags.length) {
+      base.charMeta[cid] = { series, versionLabel, note, tags };
+    }
+  });
+
   if (Array.isArray(raw.snapshots)) {
     base.snapshots = raw.snapshots
       .filter(s => s && typeof s === 'object' && typeof s.name === 'string')
@@ -183,6 +242,8 @@ export function sanitizeStore(raw) {
           name: String(s.name || '未命名快照').slice(0, 60),
           group: String(s.group || '').trim().slice(0, 30),
           note: String(s.note || '').trim().slice(0, 120),
+          charId: String(s.charId || '').trim().slice(0, 120),
+          charName: String(s.charName || '').trim().slice(0, 80),
           updatedAt: Number(s.updatedAt) || Date.now(),
           scope: {
             persona: sc.persona !== false && !!psRaw,
@@ -1897,4 +1958,161 @@ export function isBuiltinModuleEnabled(disabledExtensions, moduleName) {
   const key = String(moduleName == null ? '' : moduleName).trim();
   if (!key) return false;
   return isExtensionEnabled(disabledExtensions, key);
+}
+
+// =========================
+// User Persona Card Filtering, Lock Protection & Char Grouping Helpers (Zero-DOM)
+// =========================
+
+export function getUnlockedPersonaIds(avatarIds, personaMeta = {}) {
+  const list = Array.isArray(avatarIds) ? avatarIds : [];
+  const meta = personaMeta && typeof personaMeta === 'object' ? personaMeta : {};
+  return list.filter(id => !meta[id]?.locked);
+}
+
+export function filterAndSortPersonas(personas, personaMeta = {}, opts = {}) {
+  const list = Array.isArray(personas) ? personas : [];
+  const meta = personaMeta && typeof personaMeta === 'object' ? personaMeta : {};
+  const activeAvatarId = String(opts.activeAvatarId || '');
+  const tagFilter = String(opts.tag || '');
+  const q = normalizeText(opts.search || '');
+  const versionsMap = opts.personaVersions && typeof opts.personaVersions === 'object' ? opts.personaVersions : {};
+
+  return list
+    .filter(p => p && p.avatar_id)
+    .map(p => {
+      const m = meta[p.avatar_id] || {};
+      const tags = Array.isArray(m.tags) ? m.tags : [];
+      const locked = !!m.locked;
+      const isActive = p.avatar_id === activeAvatarId;
+      const versions = Array.isArray(versionsMap[p.avatar_id]) ? versionsMap[p.avatar_id] : [];
+      return {
+        ...p,
+        tags,
+        locked,
+        isActive,
+        versionCount: versions.length,
+        _versionNames: versions.map(v => `${v.name || ''} ${v.displayName || ''}`).join(' '),
+      };
+    })
+    .filter(item => {
+      if (tagFilter === '__uncategorized__' && item.tags.length > 0) return false;
+      if (tagFilter && tagFilter !== '__uncategorized__' && !item.tags.includes(tagFilter)) return false;
+      if (q) {
+        const hay = normalizeText(`${item.name} ${item.description} ${item.tags.join(' ')} ${item._versionNames}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+      if (a.locked !== b.locked) return a.locked ? -1 : 1;
+      return String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN');
+    })
+    .map(({ _versionNames, ...rest }) => rest);
+}
+
+export function resolveSnapshotTargetCharId(snap, bindings = {}) {
+  if (!snap || typeof snap !== 'object') return '';
+  const charBindings = bindings && typeof bindings.characters === 'object' && bindings.characters ? bindings.characters : {};
+  const matchedKey = Object.keys(charBindings).find(cid => charBindings[cid] === snap.id);
+  if (matchedKey) return matchedKey;
+  return String(snap.charId || '').trim();
+}
+
+export function groupCharactersForView(characters, charMeta = {}, bindings = {}, snapshots = [], opts = {}) {
+  const list = Array.isArray(characters) ? characters : [];
+  const meta = charMeta && typeof charMeta === 'object' ? charMeta : {};
+  const charBindings = bindings && typeof bindings.characters === 'object' && bindings.characters ? bindings.characters : {};
+  const snapList = Array.isArray(snapshots) ? snapshots : [];
+  const activeCharId = String(opts.activeCharId || '');
+  const filterTag = String(opts.filterTag || '');
+  const q = normalizeText(opts.search || '');
+  const presetTags = sanitizeTagList(opts.charTags || [], 40, 24);
+
+  const filterSet = new Set(presetTags);
+  const enriched = list
+    .filter(c => c && c.id)
+    .map(c => {
+      const m = meta[c.id] || {};
+      const series = String(m.series || '').trim();
+      const versionLabel = String(m.versionLabel || '').trim();
+      const note = String(m.note || '').trim();
+      const tags = Array.isArray(m.tags) ? m.tags : [];
+      if (series) filterSet.add(series);
+      tags.forEach(t => filterSet.add(t));
+
+      const defaultSnapshotId = charBindings[c.id] || '';
+      const boundSnapIds = new Set();
+      if (defaultSnapshotId && snapList.some(s => s && s.id === defaultSnapshotId)) {
+        boundSnapIds.add(defaultSnapshotId);
+      }
+      snapList.forEach(s => {
+        if (s && s.id && s.charId === c.id) boundSnapIds.add(s.id);
+      });
+
+      return {
+        ...c,
+        series,
+        versionLabel,
+        note,
+        tags,
+        defaultSnapshotId,
+        boundCount: boundSnapIds.size,
+        isActive: c.id === activeCharId,
+      };
+    });
+
+  const filtered = enriched.filter(c => {
+    if (filterTag === '__ungrouped__' && (c.series || c.tags.length > 0)) return false;
+    if (filterTag && filterTag !== '__ungrouped__' && c.series !== filterTag && !c.tags.includes(filterTag)) return false;
+    if (q) {
+      const hay = normalizeText(`${c.name} ${c.series} ${c.versionLabel} ${c.note} ${c.tags.join(' ')}`);
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const seriesMap = new Map();
+  const standalone = [];
+  filtered.forEach(c => {
+    if (c.series) {
+      if (!seriesMap.has(c.series)) seriesMap.set(c.series, []);
+      seriesMap.get(c.series).push(c);
+    } else {
+      standalone.push(c);
+    }
+  });
+
+  const sortItems = arr => arr.sort((a, b) => {
+    if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+    const vl = String(a.versionLabel || '').localeCompare(String(b.versionLabel || ''), 'zh-CN');
+    if (vl !== 0 && a.series && a.series === b.series) return vl;
+    return String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN');
+  });
+
+  const sections = [];
+  Array.from(seriesMap.entries())
+    .sort(([sa, ia], [sb, ib]) => {
+      const aAct = ia.some(x => x.isActive);
+      const bAct = ib.some(x => x.isActive);
+      if (aAct !== bAct) return aAct ? -1 : 1;
+      return sa.localeCompare(sb, 'zh-CN');
+    })
+    .forEach(([series, items]) => {
+      sections.push({ type: 'series', series, items: sortItems(items) });
+    });
+
+  if (standalone.length) {
+    sections.push({ type: 'standalone', series: '', items: sortItems(standalone) });
+  }
+
+  return {
+    totalCount: enriched.length,
+    filteredCount: filtered.length,
+    ungroupedCount: enriched.filter(c => !c.series && !c.tags.length).length,
+    allFilterTags: Array.from(filterSet),
+    sections,
+    items: filtered,
+  };
 }

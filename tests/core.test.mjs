@@ -23,8 +23,10 @@ import {
   exportStoreJson,
   extractPersonaBaseName,
   extractPresetGroups,
+  filterAndSortPersonas,
   formatTimeShort,
   formatWorldbookDisplay,
+  groupCharactersForView,
   groupWorldbooksByOrganizer,
   inferThemeFromTextColor,
   inspectSnapshotHealth,
@@ -60,6 +62,9 @@ import {
   parseCssProfilesJson,
   sanitizeSkinSettings,
 } from '../skin.js';
+import { renderSnapshotCharSwitchOption } from '../snapshot-char-switch.js';
+import { renderPersonaDiffSubpage } from '../persona-diff-subpage.js';
+import { renderCharTab, renderUserTab } from '../card-tabs.js';
 
 test('constants & basic text utilities (APP_VERSION, handle helpers, uid, normalizeText, escapeHtml)', () => {
   assert.equal(APP_VERSION, '1.0.0');
@@ -1284,4 +1289,118 @@ test('skin.js presets, sanitization, CSS vars & profile JSON round-trip', () => 
   assert.equal(parsed.length, 1);
   assert.equal(parsed[0].name, '方案一');
   assert.throws(() => parseCssProfilesJson('{bad'), /JSON/);
+});
+
+test('User card filtering keeps current and locked state while applying tags and search', () => {
+  const personas = [
+    { avatar_id: 'p-a', name: 'Alpha', description: 'calm narrator' },
+    { avatar_id: 'p-b', name: 'Beta', description: 'bold narrator' },
+    { avatar_id: 'p-c', name: 'Gamma', description: 'quiet observer' },
+  ];
+  const view = filterAndSortPersonas(personas, {
+    'p-a': { tags: ['story'], locked: false },
+    'p-b': { tags: ['story'], locked: true },
+  }, { activeAvatarId: 'p-c', tag: 'story', search: 'narrator' });
+
+  assert.deepEqual(view.map(item => item.avatar_id), ['p-b', 'p-a']);
+  assert.equal(view[0].locked, true);
+  assert.equal(view[0].isActive, false);
+  assert.equal(view.every(item => item.tags.includes('story')), true);
+  assert.equal(filterAndSortPersonas(personas, {}, { tag: '__uncategorized__' }).length, 3);
+});
+
+test('Char card grouping reports bound snapshots and keeps native-current identity explicit', () => {
+  const view = groupCharactersForView([
+    { id: 'char-a', name: 'A' },
+    { id: 'char-b', name: 'B' },
+    { id: 'char-c', name: 'C' },
+  ], {
+    'char-a': { series: 'A-series', versionLabel: 'v1', tags: ['test'] },
+    'char-b': { series: 'A-series', versionLabel: 'v2', tags: ['test'] },
+  }, {
+    characters: { 'char-a': 'snap-1' },
+  }, [
+    { id: 'snap-1', charId: 'char-a' },
+    { id: 'snap-2', charId: 'char-a' },
+  ], { activeCharId: 'char-b', filterTag: 'test', charTags: ['test'] });
+
+  assert.equal(view.totalCount, 3);
+  assert.equal(view.filteredCount, 2);
+  assert.equal(view.sections.length, 1);
+  assert.equal(view.sections[0].series, 'A-series');
+  assert.deepEqual(view.sections[0].items.map(item => item.versionLabel), ['v2', 'v1']);
+  assert.equal(view.sections[0].items[1].boundCount, 2);
+  assert.equal(view.sections[0].items[0].isActive, true);
+});
+
+test('snapshot Char switch option is explicit, escaped and absent without a target', () => {
+  const markup = renderSnapshotCharSwitchOption({ id: 'char-1', name: '<A>' }, 'snap-switch', true);
+  assert.match(markup, /id="snap-switch"/);
+  assert.match(markup, /data-char-id="char-1"/);
+  assert.match(markup, /checked/);
+  assert.match(markup, /&lt;A&gt;/);
+  assert.equal(renderSnapshotCharSwitchOption(null, 'snap-switch'), '');
+});
+
+test('User version comparison renders in an isolated subpage surface', () => {
+  const shell = {
+    elSubHead: { innerHTML: '' },
+    elSubBody: { innerHTML: '' },
+    elSubFoot: { innerHTML: '' },
+  };
+  const state = {
+    currentPersona: { avatar_id: 'p1', name: 'Reader', description: 'new line' },
+    store: { personaVersions: { p1: [{ id: 'v1', name: 'Old', description: 'old line' }] } },
+  };
+  const page = { leftId: 'v1', rightId: '__live__' };
+
+  renderPersonaDiffSubpage(shell, state, page);
+  assert.match(shell.elSubHead.innerHTML, /User 版本对比/);
+  assert.match(shell.elSubBody.innerHTML, /old line/);
+  assert.match(shell.elSubBody.innerHTML, /new line/);
+  assert.match(shell.elSubFoot.innerHTML, /snap-sub-cancel-btn/);
+  assert.equal(page.leftId, 'v1');
+});
+
+test('User and Char cards separate plugin selection from host-current state', () => {
+  const shell = { elToolbar: { innerHTML: '' }, elBody: { innerHTML: '' }, elFooter: { innerHTML: '', hidden: false }, isConfirmArmed: () => false };
+  const state = {
+    tab: 'user', userSearch: '', userTagFilter: '', userCreatingTag: false, userView: 'main', selectedPersonaId: 'p2',
+    selectedCharId: 'c2', charSearch: '', charTagFilter: '', charCreatingTag: false, charSwitchApplySnap: false,
+    currentPersona: { avatar_id: 'p1', name: 'Current User', description: 'active profile', lorebook: '' },
+    personas: [
+      { avatar_id: 'p1', name: 'Current User', description: 'active profile', lorebook: '' },
+      { avatar_id: 'p2', name: 'Preview User', description: 'preview profile', lorebook: '' },
+    ],
+    characters: [{ id: 'c1', name: 'Host Char', avatar: 'host.png' }, { id: 'c2', name: 'Browse Char', avatar: 'browse.png' }],
+    charInfo: { id: 'c1', name: 'Host Char' },
+    store: {
+      personaTags: ['writer'], personaMeta: { p1: { tags: [], locked: false }, p2: { tags: ['writer'], locked: true } },
+      personaTrash: [], personaVersions: {}, charTags: [], charMeta: {}, snapshots: [],
+      bindings: { characters: {} },
+    },
+    expandedPvIds: new Set(), userMerge: { keepId: 'p1', absorbIds: [], query: '', deleteOld: true, orphanAvatars: [] },
+  };
+
+  renderUserTab(shell, state);
+  assert.match(shell.elBody.innerHTML, /酒馆当前/);
+  assert.match(shell.elBody.innerHTML, /预览中/);
+  assert.match(shell.elBody.innerHTML, /data-p-activate="p2"/);
+  assert.match(shell.elBody.innerHTML, /snap-lock-indicator is-locked/);
+  assert.equal((shell.elBody.innerHTML.match(/class="snap-more"/g) || []).length, 1);
+  assert.equal((shell.elToolbar.innerHTML.match(/class="snap-more"/g) || []).length, 0);
+  assert.equal(shell.elFooter.hidden, false);
+
+  state.userView = 'trash';
+  renderUserTab(shell, state);
+  assert.equal(shell.elFooter.hidden, true);
+  assert.doesNotMatch(shell.elToolbar.innerHTML, /snap-user-search/);
+
+  state.userView = 'main';
+  state.tab = 'char';
+  renderCharTab(shell, state);
+  assert.match(shell.elBody.innerHTML, /酒馆当前/);
+  assert.match(shell.elBody.innerHTML, /插件选中/);
+  assert.match(shell.elBody.innerHTML, /data-char-select="c2"/);
+  assert.match(shell.elBody.innerHTML, /data-char-enter="c2"/);
 });
