@@ -4,7 +4,6 @@
 import {
   buildPresetRenderNodes,
   escapeHtml,
-  formatWorldbookDisplay,
   inspectTagHygiene,
   normalizeText,
   resolveBindingForContext,
@@ -21,6 +20,7 @@ import { ICONS } from './drawer.js';
 import { renderDashboard } from './dashboard.js';
 import { getRegexGroupDefinition } from './regex-groups.js';
 import { groupRegexScripts } from './regex-group-model.js';
+import { getWorldbookDisplayMode, resolveWorldbookDisplayLabel } from './worldbook-display.js';
 
 export const MAIN_TABS = Object.freeze([
   { id: 'snapshots', label: '快照' },
@@ -170,7 +170,7 @@ export function renderSnapshotsTab(shell, state) {
   if (!filtered.length) {
     html += `
       <div class="snap-empty">
-        <span>${snaps.length ? '没有匹配的快照' : '在各 Tab 调好状态后，点击右下角「保存快照」即可记录'}</span>
+        <span>${snaps.length ? '没有匹配的快照' : '点击上方磁贴调整状态，或点击右下角「保存快照」记录'}</span>
       </div>
     `;
     shell.elBody.innerHTML = html;
@@ -288,14 +288,14 @@ export function renderWorldbookTab(shell, state, entries = []) {
   const isGlobal = activeBook && state.globalWorldbooks.includes(activeBook);
   const org = getOrganizerSettings();
   const hasOrg = hasActiveOrganizer();
-  const fmt = activeBook ? formatWorldbookDisplay(activeBook, org, buildCombinedCharNameMap(org)) : null;
+  const fmt = activeBook ? resolveWorldbookDisplayLabel(activeBook, buildCombinedCharNameMap(org), getWorldbookDisplayMode(), org) : null;
   const label = fmt ? fmt.primary : '选择世界书';
   const allOffArmed = shell.isConfirmArmed('wb-all-off');
 
   shell.elToolbar.innerHTML = `
     <div class="snap-tb-row">
       <button type="button" class="snap-btn" id="snap-book-picker-btn" style="flex:1;justify-content:space-between;min-width:0;">
-        <span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(label)}</span>
+        <span class="snap-wb-active-label"><strong>${escapeHtml(label)}</strong>${fmt?.subtitle ? `<small>${escapeHtml(fmt.subtitle)}</small>` : ''}</span>
         ${ICONS.chevron}
       </button>
       <details class="snap-more">

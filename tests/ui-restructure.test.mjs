@@ -7,6 +7,9 @@ import { groupRegexScripts, isRegexScriptInGroup } from '../regex-group-model.js
 import { togglePersonaCardSelection } from '../persona-card-selection.js';
 import { DRAWER_DESKTOP_STYLE } from '../drawer-desktop-style.js';
 import { renderUserTab } from '../card-tabs.js';
+import { renderCharTab } from '../card-tabs.js';
+import { buildSkinCssVars, createDefaultSkinSettings, sanitizeSkinSettings } from '../skin.js';
+import { resolveWorldbookDisplayLabel } from '../worldbook-display.js';
 
 test('dashboard summarizes effective status and deduplicates mounted worldbooks', () => {
   const rows = getDashboardRows({
@@ -23,7 +26,49 @@ test('dashboard summarizes effective status and deduplicates mounted worldbooks'
   assert.equal(rows[2].value, '5 本');
   assert.equal(rows[3].detail, '已启用 2 个条目');
   assert.equal(rows[4].value, '4 个已启用');
-  assert.equal((renderDashboard({}).match(/data-dashboard-tab=/g) || []).length, 5);
+  const dashboard = renderDashboard({});
+  assert.equal((dashboard.match(/data-dashboard-tab=/g) || []).length, 5);
+  assert.equal((dashboard.match(/snap-dashboard-persona snap-dashboard-tile/g) || []).length, 2);
+  assert.equal((dashboard.match(/snap-dashboard-stat snap-dashboard-tile/g) || []).length, 3);
+  assert.match(dashboard, /未选择角色/);
+});
+
+test('Char list always pins the Tavern-current conversation above filtered cards', () => {
+  const shell = { elToolbar: {}, elBody: {} };
+  const state = {
+    charInfo: { id: 'active' },
+    characters: [{ id: 'other', name: 'Search match' }, { id: 'active', name: 'Current conversation' }],
+    store: { charMeta: {}, bindings: { characters: {} }, snapshots: [], charTags: [] },
+    selectedCharId: '',
+    charTagFilter: '',
+    charSearch: 'Search match',
+    charCreatingTag: false,
+  };
+  renderCharTab(shell, state);
+  const activeIndex = shell.elBody.innerHTML.indexOf('data-char-select="active"');
+  const otherIndex = shell.elBody.innerHTML.indexOf('data-char-select="other"');
+  assert.ok(activeIndex >= 0 && otherIndex > activeIndex);
+  assert.match(shell.elBody.innerHTML, /当前对话/);
+});
+
+test('worldbook display mode gives bound role names a subtitle and preserves original names', () => {
+  const names = new Map([['Character Book', ['Role A', 'Role B']]]);
+  assert.deepEqual(resolveWorldbookDisplayLabel('Character Book', names, 'role'), {
+    primary: 'Role A / Role B', subtitle: 'Character Book', isCharLabel: true,
+  });
+  assert.deepEqual(resolveWorldbookDisplayLabel('Character Book', names, 'original'), {
+    primary: 'Character Book', subtitle: '', isCharLabel: false,
+  });
+});
+
+test('floating glass skin keeps requested defaults and honors DIY opacity and blur', () => {
+  const defaults = createDefaultSkinSettings();
+  assert.equal(defaults.opacity, 46);
+  assert.equal(defaults.blur, 28);
+  const custom = sanitizeSkinSettings({ ...defaults, opacity: 73, blur: 13 });
+  const vars = buildSkinCssVars(custom).vars;
+  assert.equal(vars['--snap-glass'], 'rgba(255, 255, 255, 0.73)');
+  assert.equal(vars['--snap-glass-filter'], 'blur(13px) saturate(190%) brightness(1.06)');
 });
 
 test('regex grouping maps scripts and keeps unassigned scripts together', () => {
@@ -83,6 +128,10 @@ test('User lock is an accessible direct button with the required protection mean
 
 test('desktop layout sets 440px width, readable type and independent worldbook scroll', () => {
   assert.match(DRAWER_DESKTOP_STYLE, /width: 440px/);
+  assert.match(DRAWER_DESKTOP_STYLE, /top: calc\(var\(--snap-vv-top, 0px\) \+ 14px\)/);
+  assert.match(DRAWER_DESKTOP_STYLE, /bottom: 14px/);
+  assert.match(DRAWER_DESKTOP_STYLE, /right: 14px/);
+  assert.match(DRAWER_DESKTOP_STYLE, /border-radius: 26px/);
   assert.match(DRAWER_DESKTOP_STYLE, /font-size: 17px/);
   assert.match(DRAWER_DESKTOP_STYLE, /font-size: 14\.5px/);
   assert.match(DRAWER_DESKTOP_STYLE, /font-size: 12\.5px/);

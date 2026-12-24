@@ -55,7 +55,7 @@ function renderCharCardHtml(shell, state, c) {
             <div class="snap-item-title-row">
               <span class="snap-item-name">${escapeHtml(c.name)}</span>
               ${c.versionLabel ? `<span class="snap-badge accent">${escapeHtml(c.versionLabel)}</span>` : ''}
-              ${c.isActive ? '<span class="snap-badge ok">酒馆当前</span>' : ''}
+              ${c.isActive ? '<span class="snap-badge ok">当前对话</span>' : ''}
               ${selected ? '<span class="snap-badge">插件选中</span>' : ''}
             </div>
             ${c.note ? `<div class="snap-clamp-2">${escapeHtml(c.note)}</div>` : ''}
@@ -130,6 +130,19 @@ export function renderCharTab(shell, state) {
       charTags: state.store.charTags,
     },
   );
+  const activeView = activeCharId ? groupCharactersForView(
+    state.characters,
+    state.store.charMeta,
+    state.store.bindings,
+    state.store.snapshots,
+    { activeCharId, charTags: state.store.charTags },
+  ) : null;
+  const activeCharacter = activeView?.items.find(character => character.isActive) || null;
+  const listSections = view.sections.map(section => ({
+    ...section,
+    items: section.items.filter(character => !character.isActive),
+  })).filter(section => section.items.length);
+  if (activeCharacter) listSections.unshift({ type: 'current', series: '', items: [activeCharacter] });
   shell.elToolbar.innerHTML = `
     <div class="snap-tb-row">
       <div class="snap-input-wrap">
@@ -155,13 +168,16 @@ export function renderCharTab(shell, state) {
   `;
 
   let html = '';
-  if (!view.sections.length) {
+  if (!listSections.length) {
     html += `<div class="snap-empty">${state.characters.length ? '没有匹配的角色卡' : '未读取到酒馆角色卡'}</div>`;
     shell.elBody.innerHTML = html;
     return;
   }
 
-  html += view.sections.map(sec => {
+  html += listSections.map(sec => {
+    if (sec.type === 'current') {
+      return `<div class="snap-current-char-heading"><span class="snap-current-char-dot"></span>当前对话</div>${sec.items.map(c => renderCharCardHtml(shell, state, c)).join('')}`;
+    }
     if (sec.type === 'series') {
       return `
         <div class="snap-series-head">

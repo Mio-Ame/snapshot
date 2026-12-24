@@ -7,7 +7,7 @@
   "main": "index.js",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check core.js && node --check api.js && node --check skin.js && node --check drawer.js && node --check drawer-base-style.js && node --check drawer-card-style.js && node --check drawer-control-style.js && node --check drawer-desktop-style.js && node --check dashboard.js && node --check regex-group-model.js && node --check regex-groups.js && node --check persona-card-selection.js && node --check worldbook-picker.js && node --check tabs.js && node --check card-tabs.js && node --check card-actions.js && node --check list-tab-actions.js && node --check persona-trash-assets.js && node --check snapshot-char-switch.js && node --check persona-diff-subpage.js && node --check subpages.js && node --check index.js && node --check tests/ui-restructure.test.mjs"
+    "check": "node --check core.js && node --check api.js && node --check skin.js && node --check drawer.js && node --check drawer-base-style.js && node --check drawer-card-style.js && node --check drawer-control-style.js && node --check drawer-desktop-style.js && node --check dashboard.js && node --check regex-group-model.js && node --check regex-groups.js && node --check persona-card-selection.js && node --check worldbook-display.js && node --check worldbook-picker.js && node --check tabs.js && node --check card-tabs.js && node --check card-actions.js && node --check list-tab-actions.js && node --check persona-trash-assets.js && node --check snapshot-char-switch.js && node --check persona-diff-subpage.js && node --check subpages.js && node --check index.js && node --check tests/ui-restructure.test.mjs && node --check tests/agents-contract.test.mjs"
   },
   "engines": {
     "node": ">=20.0.0"

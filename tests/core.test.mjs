@@ -1247,20 +1247,28 @@ test('skin.js presets, sanitization, CSS vars & profile JSON round-trip', () => 
   const def = createDefaultSkinSettings();
   assert.equal(def.preset, 'liquid');
   assert.equal(def.panelColor, '#ffffff');
-  assert.equal(def.opacity, 62);
-  assert.equal(def.blur, 26);
+  assert.equal(def.opacity, 46);
+  assert.equal(def.blur, 28);
   const lightVars = buildSkinCssVars(def).vars;
-  assert.equal(lightVars['--snap-glass'], 'rgba(255, 255, 255, 0.62)');
-  assert.equal(lightVars['--snap-glass-filter'], 'blur(26px) saturate(185%) brightness(1.08)');
-  assert.equal(lightVars['--snap-glass-border'], 'rgba(255, 255, 255, 0.78)');
-  assert.equal(lightVars['--snap-glass-shadow'], '0 16px 40px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.92)');
+  assert.equal(lightVars['--snap-glass'], 'rgba(255, 255, 255, 0.46)');
+  assert.equal(lightVars['--snap-glass-filter'], 'blur(28px) saturate(190%) brightness(1.06)');
+  assert.equal(lightVars['--snap-glass-border'], 'rgba(255, 255, 255, 0.85)');
+  assert.equal(lightVars['--snap-glass-shadow'], '0 20px 50px rgba(15, 23, 42, 0.14), inset 0 1px 1px rgba(255, 255, 255, 0.95)');
+  assert.equal(lightVars['--snap-tile'], 'rgba(255, 255, 255, 0.62)');
+  assert.equal(lightVars['--snap-tile-border'], 'rgba(255, 255, 255, 0.82)');
+  assert.equal(lightVars['--snap-tile-shadow'], '0 4px 14px rgba(15, 23, 42, 0.04)');
 
   const migratedDefaults = sanitizeSkinSettings({
     preset: 'liquid', panelColor: '#f4f7fc', opacity: 72, blur: 32, backdropOpacity: 36,
   });
   assert.equal(migratedDefaults.panelColor, '#ffffff');
-  assert.equal(migratedDefaults.opacity, 62);
-  assert.equal(migratedDefaults.blur, 26);
+  assert.equal(migratedDefaults.opacity, 46);
+  assert.equal(migratedDefaults.blur, 28);
+  const migratedPreviousDefaults = sanitizeSkinSettings({
+    preset: 'liquid', panelColor: '#ffffff', opacity: 62, blur: 26, backdropOpacity: 36,
+  });
+  assert.equal(migratedPreviousDefaults.opacity, 46);
+  assert.equal(migratedPreviousDefaults.blur, 28);
   const customSkin = sanitizeSkinSettings({
     preset: 'liquid', panelColor: '#f4f7fc', opacity: 74, blur: 30, backdropOpacity: 36,
   });
@@ -1294,10 +1302,21 @@ test('skin.js presets, sanitization, CSS vars & profile JSON round-trip', () => 
   assert.equal(dark.preset, 'obsidian');
   const varsDark = buildSkinCssVars(dark);
   assert.equal(varsDark.theme, 'dark');
-  assert.equal(varsDark.vars['--snap-blur'], '32px');
+  assert.equal(varsDark.vars['--snap-blur'], '30px');
+  assert.equal(varsDark.vars['--snap-glass'], 'rgba(19, 24, 36, 0.68)');
   assert.ok(varsDark.vars['--snap-glass'].startsWith('rgba('));
-  assert.match(varsDark.vars['--snap-glass-filter'], /brightness\(0\.82\)/);
+  assert.match(varsDark.vars['--snap-glass-filter'], /brightness\(0\.88\)/);
   assert.equal(varsDark.vars['--snap-glass-border'], 'rgba(255, 255, 255, 0.16)');
+  const migratedDarkDefaults = sanitizeSkinSettings({
+    preset: 'obsidian', panelColor: '#131824', opacity: 78, blur: 32, backdropOpacity: 52,
+  });
+  assert.equal(migratedDarkDefaults.opacity, 68);
+  assert.equal(migratedDarkDefaults.blur, 30);
+  const customDark = sanitizeSkinSettings({
+    preset: 'obsidian', panelColor: '#131824', opacity: 74, blur: 24, backdropOpacity: 52,
+  });
+  assert.equal(customDark.opacity, 74);
+  assert.equal(customDark.blur, 24);
 
   const hostVars = buildSkinCssVars({ preset: 'host', opacity: 80, blur: 20 }, {
     panelColor: '#112233',

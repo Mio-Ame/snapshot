@@ -12,8 +12,8 @@ export const SKIN_PRESETS = Object.freeze([
     panelColor: '#ffffff',
     inkColor: '#172030',
     accentColor: '#2f6fed',
-    opacity: 62,
-    blur: 26,
+    opacity: 46,
+    blur: 28,
     backdropOpacity: 36,
     isDark: false,
   }),
@@ -24,8 +24,8 @@ export const SKIN_PRESETS = Object.freeze([
     panelColor: '#ffffff',
     inkColor: '#13273b',
     accentColor: '#0284c7',
-    opacity: 62,
-    blur: 26,
+    opacity: 46,
+    blur: 28,
     backdropOpacity: 26,
     isDark: false,
   }),
@@ -36,8 +36,8 @@ export const SKIN_PRESETS = Object.freeze([
     panelColor: '#131824',
     inkColor: '#edf2fa',
     accentColor: '#7ca2ff',
-    opacity: 78,
-    blur: 32,
+    opacity: 68,
+    blur: 30,
     backdropOpacity: 52,
     isDark: true,
   }),
@@ -48,8 +48,8 @@ export const SKIN_PRESETS = Object.freeze([
     panelColor: '',
     inkColor: '',
     accentColor: '',
-    opacity: 62,
-    blur: 26,
+    opacity: 46,
+    blur: 28,
     backdropOpacity: 40,
     isDark: null,
   }),
@@ -174,20 +174,33 @@ export function sanitizeSkinSettings(raw) {
 
   const presetId = SKIN_PRESET_IDS.includes(raw.preset) ? raw.preset : 'liquid';
   const preset = getSkinPreset(presetId);
-  const legacyDefaults = {
-    liquid: { panelColor: '#f4f7fc', opacity: 72, blur: 32 },
-    frost: { panelColor: '#eaf3fb', opacity: 60, blur: 36 },
-    obsidian: { panelColor: '#131824', opacity: 78, blur: 32 },
-    host: { panelColor: '', opacity: 76, blur: 28 },
-  }[presetId];
-  const legacyPanelColor = presetId === 'host'
-    ? String(raw.panelColor || '').trim() === ''
-    : !raw.panelColor || normalizeHexColor(raw.panelColor, '') === legacyDefaults.panelColor;
-  const migrateLegacyLightDefaults = !preset.isDark
-    && legacyPanelColor
-    && Number(raw.opacity) === legacyDefaults.opacity
-    && Number(raw.blur) === legacyDefaults.blur;
-  const panelColorValue = migrateLegacyLightDefaults ? preset.panelColor : raw.panelColor;
+  const lightDefaultCandidates = {
+    liquid: [
+      { panelColor: '#f4f7fc', opacity: 72, blur: 32 },
+      { panelColor: '#ffffff', opacity: 62, blur: 26 },
+    ],
+    frost: [
+      { panelColor: '#eaf3fb', opacity: 60, blur: 36 },
+      { panelColor: '#ffffff', opacity: 62, blur: 26 },
+    ],
+    host: [
+      { panelColor: '', opacity: 76, blur: 28 },
+      { panelColor: '', opacity: 62, blur: 26 },
+    ],
+  }[presetId] || [];
+  const darkDefaultCandidate = presetId === 'obsidian'
+    ? { panelColor: '#131824', opacity: 78, blur: 32 }
+    : null;
+  const matchesPresetDefault = candidate => {
+    const panelMatches = candidate.panelColor
+      ? (!raw.panelColor || normalizeHexColor(raw.panelColor, '') === candidate.panelColor)
+      : String(raw.panelColor || '').trim() === '';
+    return panelMatches && Number(raw.opacity) === candidate.opacity && Number(raw.blur) === candidate.blur;
+  };
+  const migrateLegacyLightDefaults = !preset.isDark && lightDefaultCandidates.some(matchesPresetDefault);
+  const migrateLegacyDarkDefaults = !!preset.isDark && !!darkDefaultCandidate && matchesPresetDefault(darkDefaultCandidate);
+  const migrateLegacyDefaults = migrateLegacyLightDefaults || migrateLegacyDarkDefaults;
+  const panelColorValue = migrateLegacyDefaults ? preset.panelColor : raw.panelColor;
 
   base.preset = presetId;
   base.panelColor = presetId === 'host'
@@ -199,8 +212,8 @@ export function sanitizeSkinSettings(raw) {
   base.accentColor = presetId === 'host'
     ? (raw.accentColor ? normalizeHexColor(raw.accentColor, '') : '')
     : normalizeHexColor(raw.accentColor, preset.accentColor || '#2f6fed');
-  base.opacity = migrateLegacyLightDefaults ? preset.opacity : clampInt(raw.opacity, 15, 100, preset.opacity);
-  base.blur = migrateLegacyLightDefaults ? preset.blur : clampInt(raw.blur, 0, 40, preset.blur);
+  base.opacity = migrateLegacyDefaults ? preset.opacity : clampInt(raw.opacity, 15, 100, preset.opacity);
+  base.blur = migrateLegacyDefaults ? preset.blur : clampInt(raw.blur, 0, 40, preset.blur);
   base.backdropOpacity = clampInt(raw.backdropOpacity, 0, 90, preset.backdropOpacity);
   base.hasBgImage = !!raw.hasBgImage;
   base.bgDim = clampInt(raw.bgDim, 0, 80, 24);
@@ -306,17 +319,20 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-ink': inkHex,
       '--snap-muted': `rgba(${iRgb.r}, ${iRgb.g}, ${iRgb.b}, ${isDark ? '0.68' : '0.62'})`,
       '--snap-card': isDark ? 'rgba(255, 255, 255, 0.065)' : 'rgba(255, 255, 255, 0.54)',
+      '--snap-tile': isDark ? 'rgba(255, 255, 255, 0.075)' : 'rgba(255, 255, 255, 0.62)',
+      '--snap-tile-border': isDark ? 'rgba(255, 255, 255, 0.17)' : 'rgba(255, 255, 255, 0.82)',
+      '--snap-tile-shadow': isDark ? '0 4px 14px rgba(0, 0, 0, 0.18)' : '0 4px 14px rgba(15, 23, 42, 0.04)',
       '--snap-card-strong': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.78)',
       '--snap-inset': isDark ? 'rgba(0, 0, 0, 0.24)' : 'rgba(15, 23, 42, 0.055)',
       '--snap-line': isDark ? 'rgba(255, 255, 255, 0.13)' : 'rgba(15, 23, 42, 0.11)',
       '--snap-specular': isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.92)',
-      '--snap-glass-border': isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.78)',
+      '--snap-glass-border': isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.85)',
       '--snap-glass-filter': isDark
-        ? `blur(${skin.blur}px) saturate(170%) brightness(0.82)`
-        : `blur(${skin.blur}px) saturate(185%) brightness(1.08)`,
+        ? `blur(${skin.blur}px) saturate(175%) brightness(0.88)`
+        : `blur(${skin.blur}px) saturate(190%) brightness(1.06)`,
       '--snap-glass-shadow': isDark
-        ? '0 16px 40px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.18)'
-        : '0 16px 40px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.92)',
+        ? '0 20px 50px rgba(0, 0, 0, 0.36), inset 0 1px 1px rgba(255, 255, 255, 0.2)'
+        : '0 20px 50px rgba(15, 23, 42, 0.14), inset 0 1px 1px rgba(255, 255, 255, 0.95)',
       '--snap-accent': accentHex,
       '--snap-accent-soft': `rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, ${isDark ? '0.24' : '0.14'})`,
       '--snap-accent-ink': accentInk,

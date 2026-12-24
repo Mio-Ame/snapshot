@@ -23,22 +23,25 @@ export const DRAWER_BASE_STYLE = `host {
 .snap-root {
   --snap-vv-h: 100dvh;
   --snap-vv-top: 0px;
-  --snap-glass: rgba(255, 255, 255, 0.62);
+  --snap-glass: rgba(255, 255, 255, 0.46);
   --snap-solid: #ffffff;
   --snap-ink: #172030;
   --snap-muted: rgba(23, 32, 48, 0.62);
   --snap-card: rgba(255, 255, 255, 0.54);
+  --snap-tile: rgba(255, 255, 255, 0.62);
+  --snap-tile-border: rgba(255, 255, 255, 0.82);
+  --snap-tile-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
   --snap-card-strong: rgba(255, 255, 255, 0.78);
   --snap-inset: rgba(15, 23, 42, 0.055);
   --snap-line: rgba(255, 255, 255, 0.78);
   --snap-specular: rgba(255, 255, 255, 0.92);
-  --snap-glass-border: rgba(255, 255, 255, 0.78);
-  --snap-glass-filter: blur(var(--snap-blur, 26px)) saturate(185%) brightness(1.08);
-  --snap-glass-shadow: 0 16px 40px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --snap-glass-border: rgba(255, 255, 255, 0.85);
+  --snap-glass-filter: blur(var(--snap-blur, 28px)) saturate(190%) brightness(1.06);
+  --snap-glass-shadow: 0 20px 50px rgba(15, 23, 42, 0.14), inset 0 1px 1px rgba(255, 255, 255, 0.95);
   --snap-accent: #2f6fed;
   --snap-accent-soft: rgba(47, 111, 237, 0.14);
   --snap-accent-ink: #ffffff;
-  --snap-blur: 26px;
+  --snap-blur: 28px;
   --snap-backdrop-alpha: 0.36;
   --snap-bg-dim: 0.24;
   --snap-bg-image: none;
@@ -168,10 +171,39 @@ export const DRAWER_BASE_STYLE = `host {
   transform: translateX(0);
 }
 
+@media (min-width: 681px) and (max-width: 1023px) {
+  .snap-drawer {
+    top: calc(var(--snap-vv-top, 0px) + 10px);
+    bottom: 10px;
+    height: auto;
+    border: 1px solid var(--snap-glass-border);
+    border-radius: 24px;
+    transform: translateX(calc(-100% - 10px));
+  }
+  .snap-drawer.is-right {
+    right: 10px;
+    border: 1px solid var(--snap-glass-border);
+    border-radius: 24px;
+    transform: translateX(calc(100% + 10px));
+  }
+}
+
 @media (max-width: 680px) {
   .snap-drawer {
     width: 82vw;
     max-width: 340px;
+    top: calc(var(--snap-vv-top, 0px) + 8px);
+    bottom: auto;
+    height: calc(var(--snap-vv-h, 100dvh) - 16px);
+    border: 1px solid var(--snap-glass-border);
+    border-radius: 22px;
+    transform: translateX(calc(-100% - 8px));
+  }
+  .snap-drawer.is-right {
+    right: 8px;
+    border: 1px solid var(--snap-glass-border);
+    border-radius: 22px;
+    transform: translateX(calc(100% + 8px));
   }
 }
 
