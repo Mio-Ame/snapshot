@@ -1,0 +1,11 @@
+{
+  "display_name": "Snapshot · 快照管家",
+  "loading_order": 200,
+  "js": "index.js",
+  "css": "style.css",
+  "author": "Mio-Ame",
+  "version": "1.0.0",
+  "homePage": "https://github.com/Mio-Ame/snapshot",
+  "auto_update": true,
+  "minimum_client_version": "1.12.0"
+}

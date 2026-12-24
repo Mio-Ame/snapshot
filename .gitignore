@@ -1,0 +1,9 @@
+node_modules/
+NEXT.md
+.claude/
+_repro/
+_shots/
+意见/
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,15 @@
+{
+  "name": "snapshot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SillyTavern / TauriTavern native extension for managing snapshots, user personas, worldbooks, presets, regex rules, and liquid glass skins.",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test tests/core.test.mjs",
+    "check": "node --check core.js && node --check api.js && node --check skin.js && node --check drawer.js && node --check tabs.js && node --check subpages.js && node --check index.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

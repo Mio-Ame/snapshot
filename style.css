@@ -1,0 +1,90 @@
+/* Host-side minimal styling only; drawer, handle, and all subpages are isolated inside Shadow DOM. */
+#snapshot-menu-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#snapshot-ext-settings .snap-ext-settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+#snapshot-ext-settings .snap-ext-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#snapshot-ext-settings .snap-ext-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#snapshot-ext-settings .snap-ext-hint {
+  font-size: 12px;
+  opacity: 0.72;
+  line-height: 1.4;
+}
+
+.snap-native-persona-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.snap-native-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.35));
+  background: var(--SmartThemeBlurTintColor, transparent);
+  color: var(--SmartThemeBodyColor, inherit);
+  font-size: 12.5px;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.snap-native-btn:hover:not(:disabled) {
+  border-color: var(--SmartThemeEmColor, currentColor);
+}
+
+.snap-native-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.snap-native-select {
+  min-height: 30px;
+  max-width: 180px;
+  min-width: 110px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.35));
+  background: var(--SmartThemeBlurTintColor, transparent);
+  color: var(--SmartThemeBodyColor, inherit);
+  font-size: 12.5px;
+}
+
+@media (max-width: 680px), (pointer: coarse) {
+  .snap-native-select {
+    min-height: 34px;
+    font-size: 16px;
+  }
+  .snap-native-btn {
+    min-height: 34px;
+  }
+}
