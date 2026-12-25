@@ -143,7 +143,7 @@ export async function openAvatarCropper(shell, fileOrBlob, {
     overlay.innerHTML = `
       <div class="snap-cropper-sheet">
         <div class="snap-selector-head snap-cropper-head">
-          <div class="snap-sub-title">${title}</div>
+          <div class="snap-sub-title">${String(title ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}</div>
           ${allowAspectSwitch ? `
             <div class="snap-seg snap-cropper-aspect">
               <button type="button" data-crop-aspect="2:3" class="${curAspect === '2:3' ? 'active' : ''}">2:3</button>

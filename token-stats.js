@@ -379,24 +379,34 @@ export async function computeTokenBreakdownAsync(parts = {}, cachedCounter = nul
     norm.includeChat ? countOne(norm.chatHistory) : Promise.resolve(0),
     countOne(norm.otherInject),
   ]);
-  const bookResults = await Promise.all(norm.worldbooks.map(async b => {
-    const [constantTokens, greenTokens] = await Promise.all([
-      countOne(b.constantText),
-      countOne(b.greenText),
-    ]);
-    return {
-      name: b.name,
-      displayName: b.displayName,
-      role: b.role,
-      roleTag: b.roleTag,
-      constantCount: b.constantCount,
-      greenCount: b.greenCount,
-      totalEntries: b.totalEntries,
-      status: b.status || 'ready',
-      constantTokens,
-      greenTokens,
-    };
-  }));
+  const bookResults = new Array(norm.worldbooks.length);
+  const maxConc = Math.min(4, Math.max(1, norm.worldbooks.length));
+  let nextBookIdx = 0;
+  const runWorker = async () => {
+    while (nextBookIdx < norm.worldbooks.length) {
+      const idx = nextBookIdx++;
+      const b = norm.worldbooks[idx];
+      const [constantTokens, greenTokens] = await Promise.all([
+        countOne(b.constantText),
+        countOne(b.greenText),
+      ]);
+      bookResults[idx] = {
+        name: b.name,
+        displayName: b.displayName,
+        role: b.role,
+        roleTag: b.roleTag,
+        constantCount: b.constantCount,
+        greenCount: b.greenCount,
+        totalEntries: b.totalEntries,
+        status: b.status || 'ready',
+        constantTokens,
+        greenTokens,
+      };
+    }
+  };
+  if (norm.worldbooks.length) {
+    await Promise.all(Array.from({ length: maxConc }, runWorker));
+  }
   return finalizeStructuredBreakdown({
     norm,
     presetTokens,

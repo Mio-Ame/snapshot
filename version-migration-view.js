@@ -512,8 +512,10 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
       else page.excluded.add(input.dataset.vmSnapshot);
     } else return;
     renderVersionMigration(shell, state, page);
-    Array.from(shell.elSubBody.querySelectorAll('[data-vm-snapshot]'))
-      .find(control => control.dataset.vmSnapshot === input.dataset.vmSnapshot)?.focus({ preventScroll: true });
+    if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)')?.matches) {
+      Array.from(shell.elSubBody.querySelectorAll('[data-vm-snapshot]'))
+        .find(control => control.dataset.vmSnapshot === input.dataset.vmSnapshot)?.focus({ preventScroll: true });
+    }
   }, { signal });
 
   shell.elSubpage.addEventListener('click', async event => {

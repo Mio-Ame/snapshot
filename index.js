@@ -1599,42 +1599,48 @@ function initExtension() {
       if (statusMap.get(bk) !== 'unreadable') statusMap.set(bk, 'loading');
     });
     let changed = false;
-    await Promise.all(missing.map(async bk => {
-      if (!isStillValid()) return;
-      try {
-        const res = typeof Host.fetchWorldbookEntriesResult === 'function'
-          ? await Host.fetchWorldbookEntriesResult(bk)
-          : { ok: true, entries: await Host.getWorldbookEntries(bk) };
+    const maxConc = Math.min(4, Math.max(1, missing.length));
+    let nextIdx = 0;
+    const runWorker = async () => {
+      while (nextIdx < missing.length) {
+        const bk = missing[nextIdx++];
         if (!isStillValid()) return;
-        if (res?.ok && Array.isArray(res.entries)) {
-          setCachedBookEntries(bk, res.entries);
-          statusMap.set(bk, 'ready');
-          embeddedBookFallbackMap.delete(bk);
-          changed = true;
-          return;
-        }
-      } catch (_) {
-        // Fall through to embedded fallback / unreadable status.
-      }
-      if (!isStillValid()) return;
-      if (bk === primaryBook && charId && typeof Host.fetchRawCharacterCard === 'function') {
         try {
-          const rawCard = await Host.fetchRawCharacterCard(charId);
+          const res = typeof Host.fetchWorldbookEntriesResult === 'function'
+            ? await Host.fetchWorldbookEntriesResult(bk)
+            : { ok: true, entries: await Host.getWorldbookEntries(bk) };
           if (!isStillValid()) return;
-          const embedded = normalizeEmbeddedCharacterBookEntries(rawCard?.character_book);
-          if (embedded.length) {
-            embeddedBookFallbackMap.set(bk, embedded);
+          if (res?.ok && Array.isArray(res.entries)) {
+            setCachedBookEntries(bk, res.entries);
             statusMap.set(bk, 'ready');
+            embeddedBookFallbackMap.delete(bk);
             changed = true;
-            return;
+            continue;
           }
         } catch (_) {
-          // Ignore card fallback errors.
+          // Fall through to embedded fallback / unreadable status.
         }
+        if (!isStillValid()) return;
+        if (bk === primaryBook && charId && typeof Host.fetchRawCharacterCard === 'function') {
+          try {
+            const rawCard = await Host.fetchRawCharacterCard(charId);
+            if (!isStillValid()) return;
+            const embedded = normalizeEmbeddedCharacterBookEntries(rawCard?.character_book);
+            if (embedded.length) {
+              embeddedBookFallbackMap.set(bk, embedded);
+              statusMap.set(bk, 'ready');
+              changed = true;
+              continue;
+            }
+          } catch (_) {
+            // Ignore card fallback errors.
+          }
+        }
+        statusMap.set(bk, 'unreadable');
+        changed = true;
       }
-      statusMap.set(bk, 'unreadable');
-      changed = true;
-    }));
+    };
+    await Promise.all(Array.from({ length: maxConc }, runWorker));
     return changed;
   }
 
@@ -2698,11 +2704,16 @@ function initExtension() {
       nodes.forEach(n => {
         state.presetFoldState[presetFoldKey(state, n.group.id)] = nextCollapsed;
       });
-      shell.elBody?.querySelectorAll?.('.snap-preset-group-box').forEach(box => {
-        box.classList.toggle('is-collapsed', nextCollapsed);
-        const btn = box.querySelector('[data-prg-fold]');
-        if (btn) btn.setAttribute('aria-expanded', String(!nextCollapsed));
-      });
+      const needsLazyRender = !nextCollapsed && Array.from(shell.elBody?.querySelectorAll?.('.snap-preset-group-box .snap-group-items') || []).some(el => !el.children.length);
+      if (needsLazyRender) {
+        preserveScrollPosition(foldAllBtn, () => renderPresetBody(shell, state), { scrollEl: shell.elBody, root: shell.elBody });
+      } else {
+        shell.elBody?.querySelectorAll?.('.snap-preset-group-box').forEach(box => {
+          box.classList.toggle('is-collapsed', nextCollapsed);
+          const btn = box.querySelector('[data-prg-fold]');
+          if (btn) btn.setAttribute('aria-expanded', String(!nextCollapsed));
+        });
+      }
       const labelSpan = foldAllBtn.querySelector('span:last-child');
       if (labelSpan) labelSpan.textContent = nextCollapsed ? '全部展开' : '全部折叠';
       return;
@@ -2737,12 +2748,16 @@ function initExtension() {
     // Regex toolbar
     const rgScopeBtn = t.closest('[data-rg-scope]');
     if (rgScopeBtn) {
+      const nextScope = rgScopeBtn.dataset.rgScope || 'global';
+      const seq = (state._regexScopeSeq = (state._regexScopeSeq || 0) + 1);
       state.regexScopeManual = true;
-      state.regexScope = rgScopeBtn.dataset.rgScope || 'global';
-      state.regexList = await Host.getRegexes(state.regexScope);
+      state.regexScope = nextScope;
+      const list = await Host.getRegexes(nextScope);
+      if (seq !== state._regexScopeSeq || state.regexScope !== nextScope || state.tab !== 'regex') return;
+      state.regexList = list;
       state.regexScopeCounts = {
         ...(state.regexScopeCounts || {}),
-        [state.regexScope]: state.regexList.length,
+        [nextScope]: list.length,
       };
       renderRegexTab(shell, state);
       renderFooter(shell, state);
@@ -3597,7 +3612,8 @@ function initExtension() {
       const nextCollapsed = !curCollapsed;
       state.presetFoldState[key] = nextCollapsed;
       const groupBox = prgFold.closest('.snap-group-box');
-      if (groupBox) {
+      const itemsEl = groupBox?.querySelector?.('.snap-group-items');
+      if (groupBox && (nextCollapsed || (itemsEl && itemsEl.children.length > 0))) {
         groupBox.classList.toggle('is-collapsed', nextCollapsed);
         prgFold.setAttribute('aria-expanded', nextCollapsed ? 'false' : 'true');
         syncPresetToolbarCountersInPlace();
@@ -3805,7 +3821,8 @@ function initExtension() {
       const nextCollapsed = rgGroupFold.getAttribute('aria-expanded') === 'true';
       state.regexGroupCollapsed[key] = nextCollapsed;
       const groupBox = rgGroupFold.closest('.snap-group-box');
-      if (groupBox) {
+      const itemsEl = groupBox?.querySelector?.('.snap-group-items');
+      if (groupBox && (nextCollapsed || (itemsEl && itemsEl.children.length > 0))) {
         groupBox.classList.toggle('is-collapsed', nextCollapsed);
         rgGroupFold.setAttribute('aria-expanded', nextCollapsed ? 'false' : 'true');
       } else {
@@ -6103,7 +6120,9 @@ function initExtension() {
         return;
       }
       if (t.closest('#snap-export-store-btn')) {
-        downloadJsonFile('snapshot-backup.json', exportStoreJson(state.store));
+        const now = new Date();
+        const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+        downloadJsonFile(`curio-backup-${ymd}.json`, exportStoreJson(state.store));
         shell.toast('已导出全部方案备份', 'success');
         return;
       }

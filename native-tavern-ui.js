@@ -777,7 +777,9 @@ export function createNativeTavernUiController({
       const input = document.getElementById(id);
       if (!input || boundSearchInputs.has(input)) continue;
       boundSearchInputs.add(input);
-      input.addEventListener('input', () => {
+      let isComposing = false;
+      const triggerNativeFilter = () => {
+        if (isComposing) return;
         if (kind === 'user' && activeUserTag) {
           activeUserPage = 1;
           if (userFilterTimer) clearTimeout(userFilterTimer);
@@ -788,6 +790,12 @@ export function createNativeTavernUiController({
           if (charFilterTimer) clearTimeout(charFilterTimer);
           charFilterTimer = setTimeout(() => { charFilterTimer = null; applyCharFilter(); }, 80);
         }
+      };
+      input.addEventListener('compositionstart', () => { isComposing = true; }, { signal });
+      input.addEventListener('compositionend', () => { isComposing = false; triggerNativeFilter(); }, { signal });
+      input.addEventListener('input', ev => {
+        if (ev?.isComposing || isComposing) return;
+        triggerNativeFilter();
       }, { signal });
     }
   }

@@ -810,7 +810,7 @@ function renderPresetBodyInner(shell, state) {
         ${renderGroupHead('prg', gid, g.name, node.enabledCount, node.totalCount, collapsed,
           g.managedByMembers ? node.enabledCount === node.totalCount : !!g.enabled, foreign)}
         <div class="snap-group-items snap-preset-group-items">
-          ${node.items.map(item => `<div class="snap-preset-member">${renderPresetPromptRowHtml(state, item)}</div>`).join('')}
+          ${collapsed ? '' : node.items.map(item => `<div class="snap-preset-member">${renderPresetPromptRowHtml(state, item)}</div>`).join('')}
         </div>
       </div>
     `;
@@ -945,7 +945,7 @@ function renderRegexBodyInner(shell, state) {
       const gid = escapeHtml(group.id);
       return `<section class="snap-group-box snap-preset-group-box ${collapsed ? 'is-collapsed' : ''}" data-group-id="${gid}" data-anchor-id="rg-grp:${gid}">
         ${renderGroupHead('rg-group', gid, group.name, onCount, group.scripts.length, collapsed, enabled)}
-        <div class="snap-group-items snap-preset-group-items">${group.scripts.map(renderRow).join('')}</div>
+        <div class="snap-group-items snap-preset-group-items">${collapsed ? '' : group.scripts.map(renderRow).join('')}</div>
       </section>`;
     }).join('')}</div>`;
     return;

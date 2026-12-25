@@ -287,21 +287,25 @@ export function bindCardTabEvents(shell, state, services, signal) {
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-label', '开场白放大阅读');
 
+    let renderSeq = 0;
     const draw = async () => {
-      const raw = greetings[curIdx] || '';
+      const seq = ++renderSeq;
+      const drawIdx = curIdx;
+      const drawMode = mode;
+      const raw = greetings[drawIdx] || '';
       const userName = resolveGreetingUserName();
-      const cacheKey = buildGreetingCacheKey(charId, curIdx, userName);
-      const rendered = mode === 'rendered'
+      const cacheKey = buildGreetingCacheKey(charId, drawIdx, userName);
+      const rendered = drawMode === 'rendered'
         ? (state.charGreetingRenderedCache?.[cacheKey] || formatGreetingPreviewSync(raw, { charName: c?.name || '', userName }))
         : '';
       overlay.innerHTML = `
         <div class="snap-greet-zoom-sheet">
           <div class="snap-greet-zoom-head">
-            <strong class="snap-greet-zoom-title">${escapeHtml(c?.name || '')} · 开场白 ${curIdx + 1}/${greetings.length}</strong>
+            <strong class="snap-greet-zoom-title">${escapeHtml(c?.name || '')} · 开场白 ${drawIdx + 1}/${greetings.length}</strong>
             <div class="snap-row" style="gap:5px;flex-wrap:nowrap;">
               <div class="snap-seg" role="group" aria-label="预览模式">
-                <button type="button" class="snap-seg-btn ${mode === 'raw' ? 'active' : ''}" data-gz-mode="raw" aria-pressed="${mode === 'raw' ? 'true' : 'false'}">原文</button>
-                <button type="button" class="snap-seg-btn ${mode === 'rendered' ? 'active' : ''}" data-gz-mode="rendered" aria-pressed="${mode === 'rendered' ? 'true' : 'false'}">渲染</button>
+                <button type="button" class="snap-seg-btn ${drawMode === 'raw' ? 'active' : ''}" data-gz-mode="raw" aria-pressed="${drawMode === 'raw' ? 'true' : 'false'}">原文</button>
+                <button type="button" class="snap-seg-btn ${drawMode === 'rendered' ? 'active' : ''}" data-gz-mode="rendered" aria-pressed="${drawMode === 'rendered' ? 'true' : 'false'}">渲染</button>
               </div>
               <button type="button" class="snap-btn compact" data-gz-copy="1">复制</button>
               <button type="button" class="snap-btn compact" data-gz-close="1">关闭</button>
@@ -309,20 +313,21 @@ export function bindCardTabEvents(shell, state, services, signal) {
           </div>
           ${greetings.length > 1 ? `
             <div class="snap-char-greet-tabs snap-greet-zoom-tabs">
-              ${greetings.map((_, i) => `<button type="button" class="snap-chip snap-char-greet-pill ${i === curIdx ? 'active' : ''}" data-gz-idx="${i}">${i + 1}</button>`).join('')}
+              ${greetings.map((_, i) => `<button type="button" class="snap-chip snap-char-greet-pill ${i === drawIdx ? 'active' : ''}" data-gz-idx="${i}">${i + 1}</button>`).join('')}
             </div>
           ` : ''}
           <div class="snap-greet-zoom-body">
-            ${mode === 'rendered'
+            ${drawMode === 'rendered'
               ? `<div class="snap-char-greet-rendered is-zoom">${rendered}</div>`
               : `<pre class="snap-pre snap-greet-zoom-pre">${escapeHtml(raw || '空开场白')}</pre>`}
           </div>
         </div>
       `;
-      if (mode === 'rendered' && !state.charGreetingRenderedCache?.[cacheKey]) {
-        const html = await ensureGreetingRendered(charId, curIdx, raw, c?.name || '');
+      if (drawMode === 'rendered' && !state.charGreetingRenderedCache?.[cacheKey]) {
+        const html = await ensureGreetingRendered(charId, drawIdx, raw, c?.name || '');
+        if (seq !== renderSeq || mode !== drawMode || curIdx !== drawIdx || !overlay.isConnected) return;
         const bodyEl = overlay.querySelector('.snap-char-greet-rendered');
-        if (bodyEl && overlay.isConnected) bodyEl.innerHTML = html;
+        if (bodyEl) bodyEl.innerHTML = html;
       }
     };
 
