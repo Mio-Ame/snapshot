@@ -77,21 +77,28 @@ export function presetNodeCollapsed(state, node) {
   return isPresetGroupCollapsed(state, node.group, { autoExpand: !state.presetOnlyOn && !!node.forceExpand });
 }
 
-const CHRONO_CAT_URL = new URL('./assets/chrono-cat.png', import.meta.url).href;
+import { applyTintedCatToElements, getCachedTintedChronoCatSrc, normalizeTintHex } from './chrono-cat-tint.js';
+
+function resolveHeaderAccentHex(shell, state) {
+  const liveAccent = shell?.root?.style?.getPropertyValue?.('--snap-accent')?.trim();
+  const cfg = state?.store?.settings?.skin;
+  return normalizeTintHex(liveAccent || cfg?.ambientColor || cfg?.accentColor || '#4e6e81');
+}
 
 export function renderHeader(shell, state) {
   const onHome = state.tab === 'snapshots';
   const showCat = onHome && state.store?.settings?.showHeaderCat !== false;
+  const accentHex = resolveHeaderAccentHex(shell, state);
+  const catSrc = showCat ? getCachedTintedChronoCatSrc(accentHex) : '';
   shell.elDrawerMain?.setAttribute?.('data-tab', state.tab || 'snapshots');
   shell.elHeader.innerHTML = `
     ${onHome ? '' : `<button type="button" class="snap-dashboard-back" data-dashboard-back title="返回首页">${ICONS.back}<span>返回</span></button>`}
     <div class="snap-brand ${onHome ? 'snap-brand-home' : ''}">
       ${onHome ? `
-        <span class="snap-brand-name">时匣</span>
+        ${showCat ? `<img class="snap-header-cat" data-cat-accent="${escapeHtml(accentHex)}" src="${escapeHtml(catSrc)}" alt="" aria-hidden="true" draggable="false" />` : ''}
         <span class="snap-brand-en">Chrono</span>
-      ` : `<div class="snap-title">${escapeHtml(MAIN_TABS.find(tab => tab.id === state.tab)?.label || '时匣')}</div>`}
+      ` : `<div class="snap-title">${escapeHtml(MAIN_TABS.find(tab => tab.id === state.tab)?.label || 'Chrono')}</div>`}
     </div>
-    ${showCat ? `<img class="snap-header-cat" src="${escapeHtml(CHRONO_CAT_URL)}" alt="" aria-hidden="true" draggable="false" />` : ''}
     <div class="snap-head-actions">
       ${onHome && Array.isArray(state.store?.historyStack) && state.store.historyStack.length ? `<button type="button" class="snap-icon-btn" id="snap-open-history-btn" title="回到上一刻" aria-label="回到上一刻">${ICONS.undo}</button>` : ''}
       ${onHome ? `<button type="button" class="snap-icon-btn" id="snap-open-migration-btn" data-open-migration="" title="版本升级迁移" aria-label="版本升级迁移">${ICONS.migrate}</button>` : ''}
@@ -101,6 +108,7 @@ export function renderHeader(shell, state) {
       <button type="button" class="snap-icon-btn" id="snap-close-btn" title="收起面板">${ICONS.close}</button>
     </div>
   `;
+  if (showCat && shell.root) applyTintedCatToElements(shell.root, accentHex);
 }
 
 export function renderTabs(shell, state) {

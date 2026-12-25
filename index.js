@@ -139,6 +139,7 @@ import { buildGreetingLoreIndex, computeGreetingLorePatch } from './greeting-lor
 import { openBackgroundPickerModal, pickDefaultNonEmptyScope } from './background-picker.js';
 import { openPresetSchemesModal, openSavePresetAsModal, openWorldbookSchemesModal } from './local-entry-schemes-modal.js';
 import { createQuickSwitcherController } from './quick-switcher.js';
+import { applyTintedCatToElements } from './chrono-cat-tint.js';
 import { normalizeDefaultOpenMode } from './quick-switcher-model.js';
 
 import {
@@ -278,7 +279,10 @@ function initExtension() {
 
   function applySkinNow() {
     if (!shell) return;
-    applySkinToShadow(shell.root, shell.customStyle, state.store.settings.skin);
+    const resolved = applySkinToShadow(shell.root, shell.customStyle, state.store.settings.skin);
+    if (resolved?.accentColor) {
+      applyTintedCatToElements(shell.root, resolved.accentColor);
+    }
   }
 
   function updateHandleConfig() {

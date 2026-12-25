@@ -2956,15 +2956,20 @@ export const CHRONO_POLISH_STYLE = `
 }
 .snap-qs-title.is-brand {
   display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
+  align-items: flex-end;
+  gap: 6px;
+  overflow: visible;
 }
-.snap-qs-title.is-brand .snap-brand-name {
-  font-size: 14.5px;
-  font-weight: 600;
+.snap-qs-title.is-brand .snap-header-cat {
+  height: 28px;
+  max-width: 34px;
+  margin: -2px 0 -8px 0;
 }
 .snap-qs-title.is-brand .snap-brand-en {
-  font-size: 12.5px;
+  font-size: 16.5px;
+  font-weight: 500;
+  line-height: 1.05;
+  color: var(--snap-ink);
 }
 .snap-root.is-dark .snap-qs-title {
   color: #F1F5F9;

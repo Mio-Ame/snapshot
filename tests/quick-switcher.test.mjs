@@ -12,6 +12,12 @@ import {
 import { createEmptyStore, sanitizeStore } from '../core.js';
 import { extractLightSettings } from '../chrono-db.js';
 import { FONT_STYLES, buildSkinCssVars, createDefaultSkinSettings, sanitizeSkinSettings } from '../skin.js';
+import {
+  isHourglassBluePixel,
+  mixHexWithWhite,
+  normalizeTintHex,
+  recolorHourglassPixel,
+} from '../chrono-cat-tint.js';
 
 test('defaultOpenMode defaults to mini and persists cleanly in extractLightSettings', () => {
   assert.equal(normalizeDefaultOpenMode(undefined), 'mini');
@@ -355,4 +361,45 @@ test('translucent funnel popover, QS contextual filters, entry section headers &
     schemeFilter: '__preset__',
   });
   assert.deepEqual(byPreset.schemeItems.map(i => i.id), ['s1']);
+});
+
+test('chrono-cat hourglass pixel tinting selects only cool-mist blue and wires live header recolor', () => {
+  assert.equal(normalizeTintHex('#B57C8A'), '#b57c8a');
+  assert.equal(normalizeTintHex('#abc'), '#aabbcc');
+  assert.equal(normalizeTintHex('invalid'), '#4e6e81');
+
+  const mixed = mixHexWithWhite('#b57c8a', 0.4);
+  assert.ok(mixed.r > 200 && mixed.g > 165 && mixed.b > 175);
+
+  // Hourglass frame & pale blue glass must match
+  assert.equal(isHourglassBluePixel(169, 198, 205, 255), true);
+  assert.equal(isHourglassBluePixel(190, 216, 224, 255), true);
+  // White cat body, pink blush, warm yellow sand, dark stroke, transparent bg must NOT match
+  assert.equal(isHourglassBluePixel(255, 252, 245, 255), false);
+  assert.equal(isHourglassBluePixel(248, 204, 198, 255), false);
+  assert.equal(isHourglassBluePixel(242, 232, 204, 255), false);
+  assert.equal(isHourglassBluePixel(58, 52, 48, 255), false);
+  assert.equal(isHourglassBluePixel(169, 198, 205, 10), false);
+
+  // Sakura pastel shifts hue toward pink (R > B) while preserving airy brightness
+  const [nr, ng, nb] = recolorHourglassPixel(169, 198, 205, [0.96, 0.35, 0.72]);
+  assert.ok(nr > nb && nr > ng, `expected sakura tint, got (${nr},${ng},${nb})`);
+  assert.ok(nr >= 180 && nr <= 230);
+
+  const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
+  assert.match(tabsSrc, /snap-header-cat[\s\S]*?Chrono/);
+  assert.doesNotMatch(tabsSrc, /snap-brand-name/);
+
+  const qsSrc = readFileSync(new URL('../quick-switcher.js', import.meta.url), 'utf8');
+  assert.match(qsSrc, /snap-header-cat[\s\S]*?Chrono/);
+  assert.doesNotMatch(qsSrc, /snap-brand-name/);
+  assert.match(qsSrc, /applyTintedCatToElements/);
+
+  const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  assert.match(idxSrc, /applyTintedCatToElements\(shell\.root,\s*resolved\.accentColor\)/);
+  assert.match(idxSrc, /时匣 · Chrono/);
+
+  const baseCss = readFileSync(new URL('../drawer-base-style.js', import.meta.url), 'utf8');
+  assert.match(baseCss, /\.snap-brand-home\s*\{[\s\S]*?inline-flex;[\s\S]*?align-items:\s*flex-end;/);
+  assert.match(baseCss, /\.snap-brand-en\s*\{[\s\S]*?font-size:\s*18\.5px;/);
 });

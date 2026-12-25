@@ -409,24 +409,24 @@ details > summary::marker {
   flex: 1;
 }
 .snap-brand-home {
-  display: flex;
-  align-items: baseline;
+  display: inline-flex;
+  align-items: flex-end;
   gap: 6px;
   min-width: 0;
   white-space: nowrap;
-  overflow: hidden;
+  overflow: visible;
+  flex: 0 1 auto;
 }
 .snap-header-cat {
-  height: 38px;
+  height: 36px;
   width: auto;
-  max-width: 52px;
+  max-width: 44px;
   object-fit: contain;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
   flex: 0 0 auto;
-  align-self: flex-end;
-  margin: -6px 4px -9px auto;
+  margin: -4px 0 -9px 0;
   transition: filter 0.18s ease, opacity 0.18s ease;
 }
 .snap-root.is-dark .snap-header-cat {
@@ -465,13 +465,24 @@ details > summary::marker {
 .snap-brand-en {
   font-family: "Georgia", "New York", "Songti SC", "STSong", serif;
   font-style: italic;
-  font-size: 13.5px;
-  font-weight: 400;
+  font-size: 18.5px;
+  font-weight: 500;
   letter-spacing: 0.02em;
-  color: var(--snap-muted);
-  opacity: 0.88;
+  line-height: 1.05;
+  color: var(--snap-ink);
+  opacity: 0.96;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+@media (max-width: 400px) {
+  .snap-header-cat {
+    height: 30px;
+    max-width: 36px;
+    margin: -2px 0 -8px 0;
+  }
+  .snap-brand-en {
+    font-size: 16.5px;
+  }
 }
 .snap-title {
   font-size: 14.5px;

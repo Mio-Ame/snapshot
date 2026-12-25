@@ -10,6 +10,7 @@ import {
   computeQuickSwitcherPosition,
   normalizeQuickSwitcherPos,
 } from './quick-switcher-model.js';
+import { applyTintedCatToElements, getCachedTintedChronoCatSrc, normalizeTintHex } from './chrono-cat-tint.js';
 
 const QS_DRAG_IGNORE_SELECTOR = '.snap-qs-head-actions, button, a, input, select, textarea, summary, label, [role="button"]';
 
@@ -238,10 +239,15 @@ export function createQuickSwitcherController(shell, state, {
 
     if (!hasEntryTab && activeTab === 'entries') activeTab = 'schemes';
     const hasHistory = Array.isArray(state.store?.historyStack) && state.store.historyStack.length > 0;
-    const title = charName || '时匣 Chrono';
+    const showCat = !charName && state.store?.settings?.showHeaderCat !== false;
+    const liveAccent = shell?.root?.style?.getPropertyValue?.('--snap-accent')?.trim();
+    const skinCfg = state.store?.settings?.skin;
+    const accentHex = normalizeTintHex(liveAccent || skinCfg?.ambientColor || skinCfg?.accentColor || '#4e6e81');
+    const catSrc = showCat ? getCachedTintedChronoCatSrc(accentHex) : '';
+    const title = charName || 'Chrono';
     const titleHtml = charName
       ? escapeHtml(charName)
-      : '<span class="snap-brand-name">时匣</span><span class="snap-brand-en">Chrono</span>';
+      : `${showCat ? `<img class="snap-header-cat" data-cat-accent="${escapeHtml(accentHex)}" src="${escapeHtml(catSrc)}" alt="" aria-hidden="true" draggable="false" />` : ''}<span class="snap-brand-en">Chrono</span>`;
 
     let filterStripHtml = '';
     if (activeTab === 'schemes' && schemeFilters.length > 1) {
@@ -322,6 +328,7 @@ export function createQuickSwitcherController(shell, state, {
     `;
     const headEl = el.querySelector('.snap-qs-head');
     if (headEl) bindHeaderDrag(el, headEl);
+    if (showCat) applyTintedCatToElements(el, accentHex);
   }
 
   async function handlePanelClick(ev) {
