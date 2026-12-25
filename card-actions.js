@@ -885,7 +885,9 @@ export function bindCardTabEvents(shell, state, services, signal) {
           live = await Host.fetchFullCharacterDetails(cid);
         }
         state.charDescEditingId = cid;
-        state.charDescDraft = resolveCharacterDescriptionText(live);
+        const initialDesc = resolveCharacterDescriptionText(live);
+        state.charDescBaseline = initialDesc;
+        state.charDescDraft = initialDesc;
         state.charDescSaveNewOpen = false;
         updateCharPreviewZoneInPlace(cid);
         if (window.matchMedia?.('(pointer: fine)').matches) shell.elBody.querySelector(`[data-char-desc-textarea="${CSS.escape(cid)}"]`)?.focus({ preventScroll: true });
@@ -896,6 +898,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         event.stopPropagation();
         const cid = descCancelBtn.dataset.charDescCancel;
         state.charDescEditingId = '';
+        state.charDescBaseline = '';
         state.charDescDraft = '';
         state.charDescSaveNewOpen = false;
         updateCharPreviewZoneInPlace(cid);
@@ -925,6 +928,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
           persistStore(state.store);
         }
         state.charDescEditingId = '';
+        state.charDescBaseline = '';
         state.charDescDraft = '';
         state.charDescSaveNewOpen = false;
         renderCharBodyPreservingScroll();
@@ -1445,6 +1449,22 @@ export function bindCardTabEvents(shell, state, services, signal) {
     } catch (error) {
       shell.toast(error?.message || String(error), 'error');
     }
+  }, { signal });
+
+  shell.elBody.addEventListener('input', event => {
+    const ta = event.target?.closest?.('[data-char-desc-textarea]');
+    if (!ta) return;
+    const cid = ta.dataset.charDescTextarea;
+    state.charDescDraft = ta.value;
+    const wrap = ta.closest('.snap-char-desc-edit-wrap');
+    if (!wrap) return;
+    const base = state.charDescBaseline ?? '';
+    const dirty = String(ta.value ?? '') !== String(base ?? '');
+    const esc = CSS.escape ? CSS.escape(cid) : cid;
+    const saveBtn = wrap.querySelector(`[data-char-desc-save="${esc}"]`);
+    const saveNewBtn = wrap.querySelector(`[data-char-desc-save-new="${esc}"]`);
+    if (saveBtn) saveBtn.hidden = !dirty;
+    if (saveNewBtn) saveNewBtn.hidden = !dirty;
   }, { signal });
 
   return () => {

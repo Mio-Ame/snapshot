@@ -42,7 +42,36 @@ export function createPersonaEditorSubpageData(state, persona) {
     pendingAvatarFile: null,
     previewAvatarUrl: '',
     deleteConfirmOpen: false,
+    baseline: {
+      name: String(persona.name || ''),
+      title: String(persona.title || ''),
+      description: String(persona.description || ''),
+      lorebook: String(persona.lorebook || ''),
+      position: Number.isFinite(Number(persona.position)) ? Number(persona.position) : 0,
+      depth: Number.isFinite(Number(persona.depth)) ? Number(persona.depth) : 2,
+      role: Number.isFinite(Number(persona.role)) ? Number(persona.role) : PERSONA_DESCRIPTION_ROLES.SYSTEM,
+      isDefault: !!persona.isDefault,
+      bindCurrentChar: !!persona.isBoundToCurrentChar,
+      bindCurrentChat: !!persona.isBoundToCurrentChat,
+    },
   };
+}
+
+export function isPersonaEditorDirty(d) {
+  if (!d) return false;
+  if (d.pendingAvatarFile) return true;
+  const b = d.baseline;
+  if (!b) return true;
+  return String(d.name ?? '') !== String(b.name ?? '')
+    || String(d.title ?? '') !== String(b.title ?? '')
+    || String(d.description ?? '') !== String(b.description ?? '')
+    || String(d.lorebook ?? '') !== String(b.lorebook ?? '')
+    || Number(d.position) !== Number(b.position)
+    || Number(d.depth) !== Number(b.depth)
+    || Number(d.role) !== Number(b.role)
+    || !!d.isDefault !== !!b.isDefault
+    || !!d.bindCurrentChar !== !!b.bindCurrentChar
+    || !!d.bindCurrentChat !== !!b.bindCurrentChat;
 }
 
 function autoResizeTextarea(ta) {
@@ -183,9 +212,10 @@ export function renderPersonaEditorSubpage(shell, state, d) {
     </details>
   `;
 
+  const peDirty = isPersonaEditorDirty(d);
   shell.elSubFoot.innerHTML = `
     <button type="button" class="snap-btn" id="snap-sub-cancel-btn">取消</button>
-    <button type="button" class="snap-btn primary" id="snap-pe-save-btn">${ICONS.save}<span>保存人设</span></button>
+    <button type="button" class="snap-btn ${peDirty ? 'primary' : ''}" id="snap-pe-save-btn" ${peDirty ? '' : 'disabled'}>${ICONS.save}<span>保存人设</span></button>
   `;
 
   if (typeof queueMicrotask === 'function') {
@@ -199,6 +229,14 @@ export function renderPersonaEditorSubpage(shell, state, d) {
 export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll, syncNativePersonaBar, glassSelector, signal }) {
   const composing = new WeakSet();
   const posEnum = getPersonaDescriptionPositions();
+
+  function syncSaveBtn(d) {
+    const btn = shell.shadow?.getElementById?.('snap-pe-save-btn');
+    if (!btn) return;
+    const dirty = isPersonaEditorDirty(d);
+    btn.disabled = !dirty;
+    btn.classList.toggle('primary', dirty);
+  }
 
   function syncDraftField(el) {
     const d = shell.getSubpage();
@@ -214,6 +252,7 @@ export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll
       const n = Math.round(Number(el.value));
       d.depth = Number.isFinite(n) ? Math.min(999, Math.max(0, n)) : d.depth;
     }
+    syncSaveBtn(d);
   }
 
   shell.elSubpage.addEventListener('compositionstart', ev => {
@@ -241,10 +280,13 @@ export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll
       d.position = Number(el.value);
       const row = shell.shadow.getElementById('snap-pe-depth-row');
       if (row) row.hidden = Number(d.position) !== Number(posEnum.AT_DEPTH);
+      syncSaveBtn(d);
     } else if (el.id === 'snap-pe-role') {
       d.role = Number(el.value);
+      syncSaveBtn(d);
     } else if (el.id === 'snap-pe-lorebook') {
       d.lorebook = el.value;
+      syncSaveBtn(d);
     } else if (el.id === 'snap-pe-avatar-file' && el.files?.[0]) {
       const file = el.files[0];
       el.value = '';
@@ -317,18 +359,21 @@ export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll
       d.isDefault = !d.isDefault;
       const btn = shell.shadow.getElementById('snap-pe-default');
       if (btn) btn.setAttribute('aria-checked', String(d.isDefault));
+      syncSaveBtn(d);
       return;
     }
     if (t.closest('#snap-pe-bind-char') && d.hasChar) {
       d.bindCurrentChar = !d.bindCurrentChar;
       const btn = shell.shadow.getElementById('snap-pe-bind-char');
       if (btn) btn.setAttribute('aria-checked', String(d.bindCurrentChar));
+      syncSaveBtn(d);
       return;
     }
     if (t.closest('#snap-pe-bind-chat') && d.hasChat) {
       d.bindCurrentChat = !d.bindCurrentChat;
       const btn = shell.shadow.getElementById('snap-pe-bind-chat');
       if (btn) btn.setAttribute('aria-checked', String(d.bindCurrentChat));
+      syncSaveBtn(d);
       return;
     }
     if (t.closest('#snap-pe-delete-open')) {

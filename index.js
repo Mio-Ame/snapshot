@@ -119,6 +119,10 @@ import {
 
 import {
   buildHomeGroupPopoverHtml,
+  isPresetPromptDirty,
+  isWorldbookEntryDirty,
+  makePresetPromptSnapshot,
+  makeWorldbookEntrySnapshot,
   renderFooter,
   renderHeader,
   renderHomeGroupPopoverGrid,
@@ -255,6 +259,8 @@ function initExtension() {
     wbEntrySearch: '',
     wbOnlyOn: false,
     expandedWbUids: new Set(),
+    wbEntryBaselines: new Map(),
+    wbEntryDrafts: new Map(),
     bookEntriesCache: new Map(),
 
     // Preset tab
@@ -263,6 +269,8 @@ function initExtension() {
     presetOnlyOn: false,
     presetFoldState: {},
     expandedPresetIds: new Set(),
+    presetEntryBaselines: new Map(),
+    presetEntryDrafts: new Map(),
     presetDirtyCount: 0,
 
     // Regex tab
@@ -2231,6 +2239,8 @@ function initExtension() {
       return;
     }
     if (t.closest('#snap-pr-save-preset-btn')) {
+      const dirtyCount = Math.max(0, Number(state.presetDirtyCount) || 0);
+      if (dirtyCount === 0) return;
       try {
         await Host.saveActivePresetToDisk();
         state.presetDirtyCount = 0;
@@ -2326,8 +2336,91 @@ function initExtension() {
   // Body Events (Delegated across all 6 tabs; search inputs handled via IME controller)
   // =========================
 
+  const escAttr = val => (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') ? CSS.escape(val) : String(val);
+
+  const syncPresetEntryDirtyUi = pid => {
+    if (!pid) return;
+    const esc = escAttr(pid);
+    const wrap = shell.elBody.querySelector(`[data-pr-wrap="${esc}"]`);
+    if (!wrap) return;
+    const nameEl = wrap.querySelector(`[data-pr-name="${esc}"]`);
+    const roleEl = wrap.querySelector(`[data-pr-role="${esc}"]`);
+    const contentEl = wrap.querySelector(`[data-pr-content="${esc}"]`);
+    const livePrompt = (state.livePresetNorm?.prompts || []).find(p => p.id === pid);
+    const base = state.presetEntryBaselines.get(pid) || (livePrompt ? makePresetPromptSnapshot(livePrompt) : null);
+    if (!base) return;
+    const cur = {
+      name: nameEl?.value ?? base.name,
+      role: roleEl?.value || base.role,
+      content: contentEl?.value ?? base.content,
+    };
+    const dirty = isPresetPromptDirty(cur, base);
+    if (dirty) state.presetEntryDrafts.set(pid, cur);
+    else state.presetEntryDrafts.delete(pid);
+    const countEl = wrap.querySelector(`[data-pr-charcount="${esc}"]`);
+    if (countEl) countEl.textContent = `${String(cur.content || '').length} 字`;
+    const discardBtn = wrap.querySelector(`[data-pr-discard="${esc}"]`);
+    const saveBtn = wrap.querySelector(`[data-pr-save="${esc}"]`);
+    if (discardBtn) discardBtn.hidden = !dirty;
+    if (saveBtn) saveBtn.hidden = !dirty;
+  };
+
+  const syncWorldbookEntryDirtyUi = uidKey => {
+    if (!uidKey) return;
+    const esc = escAttr(uidKey);
+    const panel = shell.elBody.querySelector(`[data-wb-panel="${esc}"]`);
+    if (!panel) return;
+    const entries = getCachedBookEntries(state.activeBook) || [];
+    const entry = entries.find(e => String(e.uid) === String(uidKey));
+    const base = state.wbEntryBaselines.get(uidKey) || (entry ? makeWorldbookEntrySnapshot(entry) : null);
+    if (!base) return;
+    const cur = {
+      name: panel.querySelector(`[data-wb-name="${esc}"]`)?.value ?? base.name,
+      strategyType: panel.querySelector(`[data-wb-strategy="${esc}"]`)?.value || base.strategyType,
+      content: panel.querySelector(`[data-wb-content="${esc}"]`)?.value ?? base.content,
+      keys: panel.querySelector(`[data-wb-keys="${esc}"]`)?.value ?? base.keys,
+      position: String(panel.querySelector(`[data-wb-pos="${esc}"]`)?.value ?? base.position),
+      depth: String(panel.querySelector(`[data-wb-depth="${esc}"]`)?.value ?? base.depth),
+    };
+    const dirty = isWorldbookEntryDirty(cur, base);
+    if (dirty) state.wbEntryDrafts.set(uidKey, cur);
+    else state.wbEntryDrafts.delete(uidKey);
+    const metaEl = panel.querySelector(`[data-wb-meta="${esc}"]`);
+    if (metaEl && entry) {
+      const tokens = Math.ceil(String(cur.content || '').replace(/[\x00-\x7f]+/g, t => 'x'.repeat(Math.ceil(t.length / 4))).length);
+      metaEl.textContent = `顺序 ${entry.order} · 约 ${tokens} Token`;
+    }
+    const discardBtn = panel.querySelector(`[data-wb-discard="${esc}"]`);
+    const saveBtn = panel.querySelector(`[data-wb-save="${esc}"]`);
+    if (discardBtn) discardBtn.hidden = !dirty;
+    if (saveBtn) saveBtn.hidden = !dirty;
+  };
+
+  shell.elBody.addEventListener('input', ev => {
+    const el = ev.target;
+    if (!el?.dataset) return;
+    const pid = el.dataset.prName ?? el.dataset.prContent ?? el.dataset.prRole;
+    if (pid !== undefined) {
+      syncPresetEntryDirtyUi(pid);
+      return;
+    }
+    const uidKey = el.dataset.wbName ?? el.dataset.wbContent ?? el.dataset.wbKeys ?? el.dataset.wbDepth;
+    if (uidKey !== undefined) {
+      syncWorldbookEntryDirtyUi(uidKey);
+    }
+  }, { signal: ac.signal });
+
   shell.elBody.addEventListener('change', ev => {
     const el = ev.target;
+    if (el.dataset?.prRole !== undefined) {
+      syncPresetEntryDirtyUi(el.dataset.prRole);
+      return;
+    }
+    if (el.dataset?.wbStrategy !== undefined || el.dataset?.wbPos !== undefined || el.dataset?.wbDepth !== undefined) {
+      const uidKey = el.dataset.wbStrategy ?? el.dataset.wbPos ?? el.dataset.wbDepth;
+      syncWorldbookEntryDirtyUi(uidKey);
+      return;
+    }
     if (el.dataset.snapCheck) {
       if (el.checked) state.snapSelectedIds.add(el.dataset.snapCheck);
       else state.snapSelectedIds.delete(el.dataset.snapCheck);
@@ -2786,11 +2879,19 @@ function initExtension() {
     if (wbOpen) {
       const k = wbOpen.dataset.wbOpen;
       const opening = !state.expandedWbUids.has(k);
-      if (opening) state.expandedWbUids.add(k);
-      else state.expandedWbUids.delete(k);
+      if (opening) {
+        state.expandedWbUids.add(k);
+        const liveEntry = (getCachedBookEntries(state.activeBook) || []).find(e => String(e.uid) === String(k));
+        if (liveEntry) state.wbEntryBaselines.set(k, makeWorldbookEntrySnapshot(liveEntry));
+        state.wbEntryDrafts.delete(k);
+      } else {
+        state.expandedWbUids.delete(k);
+        state.wbEntryBaselines.delete(k);
+        state.wbEntryDrafts.delete(k);
+      }
       renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
       if (opening) {
-        const panel = shell.elBody?.querySelector?.(`[data-wb-panel="${CSS.escape ? CSS.escape(k) : k}"]`);
+        const panel = shell.elBody?.querySelector?.(`[data-wb-panel="${escAttr(k)}"]`);
         const ta = panel?.querySelector?.('textarea');
         if (ta) ta.scrollTop = 0;
       }
@@ -2808,7 +2909,7 @@ function initExtension() {
     const wbTall = t.closest('[data-wb-tall]');
     if (wbTall) {
       const k = wbTall.dataset.wbTall;
-      const ta = shell.shadow.querySelector(`[data-wb-content="${CSS.escape(k)}"]`);
+      const ta = shell.shadow.querySelector(`[data-wb-content="${escAttr(k)}"]`);
       if (ta) {
         const isTall = ta.classList.toggle('is-tall');
         wbTall.setAttribute('aria-pressed', isTall ? 'true' : 'false');
@@ -2819,32 +2920,46 @@ function initExtension() {
     const wbCopy = t.closest('[data-wb-copy]');
     if (wbCopy) {
       const k = wbCopy.dataset.wbCopy;
-      const val = shell.shadow.querySelector(`[data-wb-content="${CSS.escape(k)}"]`)?.value ?? '';
+      const val = shell.shadow.querySelector(`[data-wb-content="${escAttr(k)}"]`)?.value ?? '';
       await copyTextSafe(val, shell.toast);
       return;
     }
     const wbClose = t.closest('[data-wb-close]');
     if (wbClose) {
-      state.expandedWbUids.delete(wbClose.dataset.wbClose);
+      const k = wbClose.dataset.wbClose;
+      state.expandedWbUids.delete(k);
+      state.wbEntryBaselines.delete(k);
+      state.wbEntryDrafts.delete(k);
+      renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
+      return;
+    }
+    const wbDiscard = t.closest('[data-wb-discard]');
+    if (wbDiscard) {
+      const k = wbDiscard.dataset.wbDiscard;
+      state.wbEntryDrafts.delete(k);
       renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
       return;
     }
     const wbSave = t.closest('[data-wb-save]');
     if (wbSave && state.activeBook) {
       const k = wbSave.dataset.wbSave;
-      const name = shell.shadow.querySelector(`[data-wb-name="${CSS.escape(k)}"]`)?.value ?? '';
-      const strategyType = shell.shadow.querySelector(`[data-wb-strategy="${CSS.escape(k)}"]`)?.value || 'constant';
-      const content = shell.shadow.querySelector(`[data-wb-content="${CSS.escape(k)}"]`)?.value ?? '';
-      const rawKeys = shell.shadow.querySelector(`[data-wb-keys="${CSS.escape(k)}"]`)?.value ?? '';
+      const name = shell.shadow.querySelector(`[data-wb-name="${escAttr(k)}"]`)?.value ?? '';
+      const strategyType = shell.shadow.querySelector(`[data-wb-strategy="${escAttr(k)}"]`)?.value || 'constant';
+      const content = shell.shadow.querySelector(`[data-wb-content="${escAttr(k)}"]`)?.value ?? '';
+      const rawKeys = shell.shadow.querySelector(`[data-wb-keys="${escAttr(k)}"]`)?.value ?? '';
       const keys = rawKeys.split(',').map(x => x.trim()).filter(Boolean);
-      const posVal = Number(shell.shadow.querySelector(`[data-wb-pos="${CSS.escape(k)}"]`)?.value);
-      const depthVal = Number(shell.shadow.querySelector(`[data-wb-depth="${CSS.escape(k)}"]`)?.value);
+      const posVal = Number(shell.shadow.querySelector(`[data-wb-pos="${escAttr(k)}"]`)?.value);
+      const depthVal = Number(shell.shadow.querySelector(`[data-wb-depth="${escAttr(k)}"]`)?.value);
       await Host.updateWorldbookEntry(state.activeBook, k, name, content, strategyType, {
         keys,
         position: Number.isInteger(posVal) && posVal >= 0 ? posVal : undefined,
         depth: Number.isInteger(depthVal) && depthVal >= 0 ? depthVal : undefined,
       });
       await ensureBookEntries(state.activeBook, true);
+      const freshEntry = (getCachedBookEntries(state.activeBook) || []).find(e => String(e.uid) === String(k));
+      if (freshEntry) state.wbEntryBaselines.set(k, makeWorldbookEntrySnapshot(freshEntry));
+      else state.wbEntryBaselines.delete(k);
+      state.wbEntryDrafts.delete(k);
       renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
       shell.toast('已保存世界书条目', 'success');
       return;
@@ -2861,6 +2976,8 @@ function initExtension() {
       await Host.selectPresetByName(state.viewPresetName);
       state.viewPresetName = '';
       state.presetDirtyCount = 0;
+      state.presetEntryBaselines.clear();
+      state.presetEntryDrafts.clear();
       await refreshAll(false);
       shell.toast('已切换当前预设', 'success');
       return;
@@ -2890,10 +3007,12 @@ function initExtension() {
       if (state.livePresetNorm.groupsById[gid]?.managedByMembers) {
         const members = state.livePresetNorm.prompts.filter(prompt => state.livePresetNorm.promptGroupMap[prompt.id] === gid);
         await Host.batchTogglePresetStates(Object.fromEntries(members.map(prompt => [prompt.id, on])), {});
+        state.presetDirtyCount = (Number(state.presetDirtyCount) || 0) + 1;
       } else {
-        await Host.togglePresetGroup(gid, on);
+        const res = await Host.togglePresetGroup(gid, on);
+        if (res?.persisted) state.presetDirtyCount = 0;
+        else state.presetDirtyCount = (Number(state.presetDirtyCount) || 0) + 1;
       }
-      state.presetDirtyCount = (Number(state.presetDirtyCount) || 0) + 1;
       syncPresetViewData();
       renderPresetTab(shell, state);
       return;
@@ -2902,11 +3021,19 @@ function initExtension() {
     if (prOpen) {
       const pid = prOpen.dataset.prOpen;
       const opening = !state.expandedPresetIds.has(pid);
-      if (opening) state.expandedPresetIds.add(pid);
-      else state.expandedPresetIds.delete(pid);
+      if (opening) {
+        state.expandedPresetIds.add(pid);
+        const livePrompt = (state.livePresetNorm?.prompts || []).find(p => p.id === pid);
+        if (livePrompt) state.presetEntryBaselines.set(pid, makePresetPromptSnapshot(livePrompt));
+        state.presetEntryDrafts.delete(pid);
+      } else {
+        state.expandedPresetIds.delete(pid);
+        state.presetEntryBaselines.delete(pid);
+        state.presetEntryDrafts.delete(pid);
+      }
       renderPresetTab(shell, state);
       if (opening) {
-        const ta = shell.elBody?.querySelector?.(`[data-pr-content="${CSS.escape ? CSS.escape(pid) : pid}"]`);
+        const ta = shell.elBody?.querySelector?.(`[data-pr-content="${escAttr(pid)}"]`);
         if (ta) ta.scrollTop = 0;
       }
       return;
@@ -2924,27 +3051,47 @@ function initExtension() {
     const prCopy = t.closest('[data-pr-copy]');
     if (prCopy) {
       const pid = prCopy.dataset.prCopy;
-      const val = shell.shadow.querySelector(`[data-pr-content="${CSS.escape(pid)}"]`)?.value ?? '';
+      const val = shell.shadow.querySelector(`[data-pr-content="${escAttr(pid)}"]`)?.value ?? '';
       await copyTextSafe(val, shell.toast);
       return;
     }
     const prClose = t.closest('[data-pr-close]');
     if (prClose) {
-      state.expandedPresetIds.delete(prClose.dataset.prClose);
+      const pid = prClose.dataset.prClose;
+      state.expandedPresetIds.delete(pid);
+      state.presetEntryBaselines.delete(pid);
+      state.presetEntryDrafts.delete(pid);
+      renderPresetTab(shell, state);
+      return;
+    }
+    const prDiscard = t.closest('[data-pr-discard]');
+    if (prDiscard) {
+      const pid = prDiscard.dataset.prDiscard;
+      state.presetEntryDrafts.delete(pid);
       renderPresetTab(shell, state);
       return;
     }
     const prSave = t.closest('[data-pr-save]');
     if (prSave) {
       const pid = prSave.dataset.prSave;
-      const name = shell.shadow.querySelector(`[data-pr-name="${CSS.escape(pid)}"]`)?.value ?? '';
-      const content = shell.shadow.querySelector(`[data-pr-content="${CSS.escape(pid)}"]`)?.value ?? '';
-      const role = shell.shadow.querySelector(`[data-pr-role="${CSS.escape(pid)}"]`)?.value || undefined;
-      await Host.updatePresetPrompt(pid, name, content, role);
-      state.presetDirtyCount = (Number(state.presetDirtyCount) || 0) + 1;
+      const name = shell.shadow.querySelector(`[data-pr-name="${escAttr(pid)}"]`)?.value ?? '';
+      const content = shell.shadow.querySelector(`[data-pr-content="${escAttr(pid)}"]`)?.value ?? '';
+      const role = shell.shadow.querySelector(`[data-pr-role="${escAttr(pid)}"]`)?.value || undefined;
+      const saveRes = await Host.updatePresetPrompt(pid, name, content, role);
       syncPresetViewData();
-      renderPresetTab(shell, state);
-      shell.toast('已保存预设条目', 'success');
+      const freshPrompt = (state.livePresetNorm?.prompts || []).find(p => p.id === pid);
+      if (freshPrompt) state.presetEntryBaselines.set(pid, makePresetPromptSnapshot(freshPrompt));
+      else state.presetEntryBaselines.set(pid, makePresetPromptSnapshot({ name, role, content }));
+      state.presetEntryDrafts.delete(pid);
+      if (saveRes?.persisted !== false) {
+        state.presetDirtyCount = 0;
+        renderPresetTab(shell, state);
+        shell.toast('已保存到当前预设', 'success');
+      } else {
+        state.presetDirtyCount = (Number(state.presetDirtyCount) || 0) + 1;
+        renderPresetTab(shell, state);
+        shell.toast(`已更新当前会话，写入预设文件失败：${saveRes.error || '未知错误'}`, 'warning');
+      }
       return;
     }
 

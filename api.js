@@ -1602,11 +1602,19 @@ export const Host = {
     if (!oai) throw new Error('未能读取 chatCompletionSettings');
     const { changed, matched } = this.applyPresetGroupMapInMemory({ [String(groupId)]: !!enabled }, { syncToDiskCache: true });
     if (matched.size === 0) throw new Error('未找到对应的预设分组');
+    let persisted = false;
+    let error = '';
     if (changed > 0 || matched.size > 0) {
       saveSettingsDebounced();
-      try { await this.saveActivePresetToDisk(); } catch (_) {}
+      try {
+        await this.saveActivePresetToDisk();
+        persisted = true;
+      } catch (err) {
+        error = err?.message || String(err);
+      }
       try { await eventSource.emit(event_types.OAI_PRESET_CHANGED_AFTER); } catch (_) {}
     }
+    return { persisted, error };
   },
   async updatePresetPrompt(promptId, name, content, role) {
     const oai = getContext()?.chatCompletionSettings;
@@ -1619,8 +1627,16 @@ export const Host = {
       target.role = role;
     }
     saveSettingsDebounced();
-    try { await this.saveActivePresetToDisk(); } catch (_) {}
+    let persisted = false;
+    let error = '';
+    try {
+      await this.saveActivePresetToDisk();
+      persisted = true;
+    } catch (err) {
+      error = err?.message || String(err);
+    }
     try { await eventSource.emit(event_types.OAI_PRESET_CHANGED_AFTER); } catch (_) {}
+    return { persisted, error };
   },
   async batchTogglePresetStates(promptMap, groupMap) {
     const oai = getContext()?.chatCompletionSettings;

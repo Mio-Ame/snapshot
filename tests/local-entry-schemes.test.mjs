@@ -242,3 +242,40 @@ test('UI wiring for non-sticky home toolbar, header tap-to-top, WB sort, 条目�
   assert.doesNotMatch(tabsSrc, /class="[^"]*\bsoft\b[^"]*" id="snap-pr-save-as-btn"/);
 });
 
+test('inline editors enforce strict dirty-state controls and preset save persists in one step', () => {
+  const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
+  assert.match(tabsSrc, /export function makePresetPromptSnapshot/);
+  assert.match(tabsSrc, /export function isPresetPromptDirty/);
+  assert.match(tabsSrc, /export function makeWorldbookEntrySnapshot/);
+  assert.match(tabsSrc, /export function isWorldbookEntryDirty/);
+  assert.match(tabsSrc, /data-pr-discard="\$\{pid\}" \$\{dirty \? '' : 'hidden'\}/);
+  assert.match(tabsSrc, /data-pr-save="\$\{pid\}" \$\{dirty \? '' : 'hidden'\}/);
+  assert.match(tabsSrc, /data-wb-discard="\$\{k\}" \$\{dirty \? '' : 'hidden'\}/);
+  assert.match(tabsSrc, /data-wb-save="\$\{k\}" \$\{dirty \? '' : 'hidden'\}/);
+
+  const apiSrc = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
+  assert.match(apiSrc, /return \{ persisted, error \};/);
+
+  const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  assert.match(idxSrc, /if \(dirtyCount === 0\) return;/);
+  assert.match(idxSrc, /syncPresetEntryDirtyUi/);
+  assert.match(idxSrc, /syncWorldbookEntryDirtyUi/);
+  assert.match(idxSrc, /shell\.toast\('已保存到当前预设', 'success'\)/);
+  assert.match(idxSrc, /state\.presetDirtyCount = 0;\s*renderPresetTab\(shell, state\);\s*shell\.toast\('已保存到当前预设'/);
+  assert.doesNotMatch(idxSrc, /请点击上方「更新预设」/);
+
+  const ctSrc = readFileSync(new URL('../card-tabs.js', import.meta.url), 'utf8');
+  assert.match(ctSrc, /state\.charDescBaseline/);
+  assert.match(ctSrc, /data-char-desc-save="\$\{cid\}" \$\{isDescDirty \? '' : 'hidden'\}/);
+
+  const caSrc = readFileSync(new URL('../card-actions.js', import.meta.url), 'utf8');
+  assert.match(caSrc, /state\.charDescBaseline = initialDesc/);
+  assert.match(caSrc, /saveBtn\.hidden = !dirty/);
+
+  const peSrc = readFileSync(new URL('../persona-editor-subpage.js', import.meta.url), 'utf8');
+  assert.match(peSrc, /export function isPersonaEditorDirty/);
+  assert.match(peSrc, /id="snap-pe-save-btn" \$\{peDirty \? '' : 'disabled'\}/);
+  assert.match(peSrc, /btn\.disabled = !dirty;/);
+});
+
+

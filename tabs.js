@@ -418,34 +418,72 @@ function migrationLink({ mode, source }) {
 // Tab 4: Worldbook
 // =========================
 
-export function buildWorldbookInlinePanelHtml(e, warnList, uidKey) {
-  const tokens = Math.ceil(String(e.content || '').replace(/[\x00-\x7f]+/g, t => 'x'.repeat(Math.ceil(t.length / 4))).length);
+export function makeWorldbookEntrySnapshot(e) {
+  return {
+    name: String(e?.name ?? ''),
+    strategyType: String(e?.strategyType || 'constant'),
+    content: String(e?.content ?? ''),
+    keys: Array.isArray(e?.keys) ? e.keys.map(x => String(x).trim()).filter(Boolean).join(', ') : String(e?.keys ?? '').trim(),
+    position: String(e?.position ?? 0),
+    depth: String(e?.depth ?? 0),
+  };
+}
+
+export function isWorldbookEntryDirty(cur, base) {
+  if (!cur || !base) return false;
+  return String(cur.name ?? '') !== String(base.name ?? '')
+    || String(cur.strategyType || 'constant') !== String(base.strategyType || 'constant')
+    || String(cur.content ?? '') !== String(base.content ?? '')
+    || String(cur.keys ?? '').trim() !== String(base.keys ?? '').trim()
+    || String(cur.position ?? 0) !== String(base.position ?? 0)
+    || String(cur.depth ?? 0) !== String(base.depth ?? 0);
+}
+
+export function makePresetPromptSnapshot(p) {
+  return {
+    name: String(p?.name ?? ''),
+    role: p?.role === 'user' || p?.role === 'assistant' ? p.role : 'system',
+    content: String(p?.content ?? ''),
+  };
+}
+
+export function isPresetPromptDirty(cur, base) {
+  if (!cur || !base) return false;
+  return String(cur.name ?? '') !== String(base.name ?? '')
+    || String(cur.role || 'system') !== String(base.role || 'system')
+    || String(cur.content ?? '') !== String(base.content ?? '');
+}
+
+export function buildWorldbookInlinePanelHtml(e, warnList, uidKey, { draft = null, dirty = false } = {}) {
+  const cur = draft || makeWorldbookEntrySnapshot(e);
+  const tokens = Math.ceil(String(cur.content || '').replace(/[\x00-\x7f]+/g, t => 'x'.repeat(Math.ceil(t.length / 4))).length);
   const k = escapeHtml(uidKey);
+  const curPos = Number(cur.position ?? e.position ?? 0);
   return `
     <div class="snap-inline-panel" data-wb-panel="${k}">
       <div class="snap-inline-meta">
-        <span>顺序 ${e.order} · 约 ${tokens} Token</span>
+        <span data-wb-meta="${k}">顺序 ${e.order} · 约 ${tokens} Token</span>
         ${warnList.length ? `<span class="snap-badge warn">${ICONS.warn} ${escapeHtml(warnList.join('；'))}</span>` : ''}
       </div>
       <div class="snap-row">
-        <input type="text" class="snap-input" style="flex:1;min-width:120px;" spellcheck="false" data-wb-name="${k}" value="${escapeHtml(e.name || '')}" placeholder="条目名称" />
+        <input type="text" class="snap-input" style="flex:1;min-width:120px;" spellcheck="false" data-wb-name="${k}" value="${escapeHtml(cur.name || '')}" placeholder="条目名称" />
         <select class="snap-select" data-wb-strategy="${k}">
-          <option value="constant" ${e.strategyType === 'constant' ? 'selected' : ''}>蓝灯常驻</option>
-          <option value="selective" ${e.strategyType === 'selective' ? 'selected' : ''}>绿灯触发</option>
-          <option value="vectorized" ${e.strategyType === 'vectorized' ? 'selected' : ''}>向量</option>
+          <option value="constant" ${cur.strategyType === 'constant' ? 'selected' : ''}>蓝灯常驻</option>
+          <option value="selective" ${cur.strategyType === 'selective' ? 'selected' : ''}>绿灯触发</option>
+          <option value="vectorized" ${cur.strategyType === 'vectorized' ? 'selected' : ''}>向量</option>
         </select>
       </div>
-      <textarea class="snap-textarea" spellcheck="false" data-wb-content="${k}">${escapeHtml(e.content || '')}</textarea>
+      <textarea class="snap-textarea" spellcheck="false" data-wb-content="${k}">${escapeHtml(cur.content || '')}</textarea>
       <details class="snap-details">
         <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>触发词 / 位置 / 深度</span></summary>
         <div class="snap-field">
-          <label>触发词（逗号分隔）<input type="text" class="snap-input" spellcheck="false" data-wb-keys="${k}" value="${escapeHtml((e.keys || []).join(', '))}" /></label>
+          <label>触发词（逗号分隔）<input type="text" class="snap-input" spellcheck="false" data-wb-keys="${k}" value="${escapeHtml(cur.keys || '')}" /></label>
           <div class="snap-row">
             <label style="flex:1;">位置<select class="snap-select" style="width:100%;" data-wb-pos="${k}">
-              ${['角色前', '角色后', '作者注释前', '作者注释后', '聊天深度', '示例对话前', '示例对话后', 'Outlet'].map((nm, pos) => `<option value="${pos}" ${e.position === pos ? 'selected' : ''}>${nm}</option>`).join('')}
-              ${e.position > 7 ? `<option value="${e.position}" selected>位置 ${e.position}</option>` : ''}
+              ${['角色前', '角色后', '作者注释前', '作者注释后', '聊天深度', '示例对话前', '示例对话后', 'Outlet'].map((nm, pos) => `<option value="${pos}" ${curPos === pos ? 'selected' : ''}>${nm}</option>`).join('')}
+              ${curPos > 7 ? `<option value="${curPos}" selected>位置 ${curPos}</option>` : ''}
             </select></label>
-            <label style="width:76px;">深度<input type="number" min="0" step="1" class="snap-input" style="width:100%;" data-wb-depth="${k}" value="${e.depth}" /></label>
+            <label style="width:76px;">深度<input type="number" min="0" step="1" class="snap-input" style="width:100%;" data-wb-depth="${k}" value="${escapeHtml(cur.depth)}" /></label>
           </div>
         </div>
       </details>
@@ -453,7 +491,8 @@ export function buildWorldbookInlinePanelHtml(e, warnList, uidKey) {
         <button type="button" class="snap-btn compact" data-wb-tall="${k}" aria-pressed="false">加高</button>
         <button type="button" class="snap-btn compact" data-wb-copy="${k}">${ICONS.copy}</button>
         <button type="button" class="snap-btn compact" data-wb-close="${k}">收起</button>
-        <button type="button" class="snap-btn compact soft" data-wb-save="${k}">保存</button>
+        <button type="button" class="snap-btn compact" data-wb-discard="${k}" ${dirty ? '' : 'hidden'}>放弃修改</button>
+        <button type="button" class="snap-btn compact soft" data-wb-save="${k}" ${dirty ? '' : 'hidden'}>保存</button>
       </div>
     </div>
   `;
@@ -522,7 +561,12 @@ function renderWorldbookBodyInner(shell, state, entries = []) {
           </button>
           <button type="button" class="snap-switch" role="switch" aria-checked="${!!e.enabled}" data-wb-toggle="${k}"></button>
         </div>
-        ${expanded ? buildWorldbookInlinePanelHtml(e, warnList, uidKey) : ''}
+        ${expanded ? (() => {
+          const base = state.wbEntryBaselines?.get?.(uidKey) || makeWorldbookEntrySnapshot(e);
+          const draft = state.wbEntryDrafts?.get?.(uidKey) || null;
+          const dirty = !!draft && isWorldbookEntryDirty(draft, base);
+          return buildWorldbookInlinePanelHtml(e, warnList, uidKey, { draft, dirty });
+        })() : ''}
       </div>
     `;
   }).join('') + `</div>`;
@@ -644,6 +688,10 @@ function renderPresetPromptRowHtml(state, p) {
   const expanded = !isPh && state.expandedPresetIds.has(p.id);
   const pid = escapeHtml(p.id);
   const foreign = isViewingForeignPreset(state);
+  const base = state.presetEntryBaselines?.get?.(p.id) || makePresetPromptSnapshot(p);
+  const draft = !foreign ? (state.presetEntryDrafts?.get?.(p.id) || null) : null;
+  const cur = draft || makePresetPromptSnapshot(p);
+  const dirty = !foreign && !!draft && isPresetPromptDirty(draft, base);
 
   return `
     <div class="snap-entry-wrap ${expanded ? 'is-expanded' : ''}" data-pr-wrap="${pid}">
@@ -663,19 +711,20 @@ function renderPresetPromptRowHtml(state, p) {
           <div class="snap-inline-meta">
             ${foreign ? '<span>只读查看</span>' : `
               <select class="snap-select snap-pr-role-select" data-pr-role="${pid}" aria-label="发送角色">
-                <option value="system" ${p.role === 'system' ? 'selected' : ''}>System</option>
-                <option value="user" ${p.role === 'user' ? 'selected' : ''}>User</option>
-                <option value="assistant" ${p.role === 'assistant' ? 'selected' : ''}>Assistant</option>
+                <option value="system" ${cur.role === 'system' ? 'selected' : ''}>System</option>
+                <option value="user" ${cur.role === 'user' ? 'selected' : ''}>User</option>
+                <option value="assistant" ${cur.role === 'assistant' ? 'selected' : ''}>Assistant</option>
               </select>
             `}
-            <span>${String(p.content || '').length} 字</span>
+            <span data-pr-charcount="${pid}">${String(cur.content || '').length} 字</span>
           </div>
-          <input type="text" class="snap-input" spellcheck="false" data-pr-name="${pid}" value="${escapeHtml(p.name || '')}" ${foreign ? 'readonly' : ''} />
-          <textarea class="snap-textarea" spellcheck="false" data-pr-content="${pid}" ${foreign ? 'readonly' : ''}>${escapeHtml(p.content || '')}</textarea>
+          <input type="text" class="snap-input" spellcheck="false" data-pr-name="${pid}" value="${escapeHtml(cur.name || '')}" ${foreign ? 'readonly' : ''} />
+          <textarea class="snap-textarea" spellcheck="false" data-pr-content="${pid}" ${foreign ? 'readonly' : ''}>${escapeHtml(cur.content || '')}</textarea>
           <div class="snap-inline-foot">
             <button type="button" class="snap-btn compact" data-pr-copy="${pid}">${ICONS.copy}</button>
             <button type="button" class="snap-btn compact" data-pr-close="${pid}">收起</button>
-            ${foreign ? '' : `<button type="button" class="snap-btn compact soft" data-pr-save="${pid}">保存</button>`}
+            ${foreign ? '' : `<button type="button" class="snap-btn compact" data-pr-discard="${pid}" ${dirty ? '' : 'hidden'}>放弃修改</button>`}
+            ${foreign ? '' : `<button type="button" class="snap-btn compact soft" data-pr-save="${pid}" ${dirty ? '' : 'hidden'}>保存</button>`}
           </div>
         </div>
       ` : ''}

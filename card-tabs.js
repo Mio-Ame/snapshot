@@ -249,13 +249,17 @@ export function renderCharPreviewZoneHtml(state, c) {
             <button type="button" class="snap-btn compact" data-char-desc-newver-cancel="${cid}">取消</button>
             <button type="button" class="snap-btn compact primary" data-char-desc-newver-confirm="${cid}">保存新版本</button>
           </div>
-        ` : `
+        ` : (() => {
+          const descBase = state.charDescBaseline ?? descText;
+          const isDescDirty = String(draftDesc ?? '') !== String(descBase ?? '');
+          return `
           <div class="snap-inline-foot snap-char-desc-edit-foot">
             <button type="button" class="snap-btn compact" data-char-desc-cancel="${cid}">取消</button>
-            <button type="button" class="snap-btn compact soft" data-char-desc-save-new="${cid}">另存为新版本</button>
-            <button type="button" class="snap-btn compact primary" data-char-desc-save="${cid}">保存修改</button>
+            <button type="button" class="snap-btn compact soft" data-char-desc-save-new="${cid}" ${isDescDirty ? '' : 'hidden'}>另存为新版本</button>
+            <button type="button" class="snap-btn compact primary" data-char-desc-save="${cid}" ${isDescDirty ? '' : 'hidden'}>保存修改</button>
           </div>
-        `}
+        `;
+        })()}
       </div>
     ` : `
       <pre class="snap-pre snap-char-preview-pre">${isLoading ? '加载中…' : escapeHtml(descText || '暂无角色描述')}</pre>
