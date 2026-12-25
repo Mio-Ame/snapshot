@@ -4,7 +4,10 @@ import { readFileSync } from 'node:fs';
 
 import {
   BG_PICKER_PAGE_SIZE,
+  buildBackgroundThumbUrls,
+  extractBackgroundFilename,
   filterAndPaginateBackgrounds,
+  parseBackgroundListPayload,
   pickDefaultNonEmptyScope,
 } from '../background-picker.js';
 
@@ -33,6 +36,41 @@ test('filterAndPaginateBackgrounds filters by filename and slices 24/page', () =
   assert.equal(filtered.totalPages, 1);
 });
 
+test('extractBackgroundFilename, buildBackgroundThumbUrls & parseBackgroundListPayload prevent [object Object] and dedupe', () => {
+  assert.equal(extractBackgroundFilename('room 1.jpg'), 'room 1.jpg');
+  assert.equal(extractBackgroundFilename({ file: 'a.png' }), 'a.png');
+  assert.equal(extractBackgroundFilename({ name: 'b.webp' }), 'b.webp');
+  assert.equal(extractBackgroundFilename({ bgfile: 'c.jpg' }), 'c.jpg');
+  assert.equal(extractBackgroundFilename({}), '');
+  assert.equal(extractBackgroundFilename(null), '');
+  assert.equal(extractBackgroundFilename('[object Object]'), '');
+  assert.equal(extractBackgroundFilename({ file: '[object Object]' }), '');
+
+  const urls = buildBackgroundThumbUrls('夜晚 客厅.png');
+  assert.equal(urls.thumb, '/thumbnail?type=bg&file=%E5%A4%9C%E6%99%9A%20%E5%AE%A2%E5%8E%85.png');
+  assert.equal(urls.full, '/backgrounds/%E5%A4%9C%E6%99%9A%20%E5%AE%A2%E5%8E%85.png');
+
+  const fromObj = parseBackgroundListPayload({
+    images: [
+      'a.jpg',
+      { file: 'b.png' },
+      { name: 'c.webp' },
+      { bgfile: 'd.jpg' },
+      {},
+      null,
+      '[object Object]',
+      'a.jpg',
+      { file: 'b.png' },
+    ],
+  });
+  assert.deepEqual(fromObj.map(x => x.name), ['a.jpg', 'b.png', 'c.webp', 'd.jpg']);
+  assert.equal(fromObj[0].thumb, '/thumbnail?type=bg&file=a.jpg');
+  assert.equal(fromObj[0].path, '/backgrounds/a.jpg');
+
+  const fromArr = parseBackgroundListPayload([{ file: 'x.jpg' }, 'y.png', { bad: true }]);
+  assert.deepEqual(fromArr.map(x => x.name), ['x.jpg', 'y.png']);
+});
+
 test('UI wiring exposes smart scope counts, manual selection lock, theme selector & lazy bg gallery', () => {
   const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
   assert.match(tabsSrc, /state\.regexScopeCounts/);
@@ -47,13 +85,23 @@ test('UI wiring exposes smart scope counts, manual selection lock, theme selecto
 
   const bgSrc = readFileSync(new URL('../background-picker.js', import.meta.url), 'utf8');
   assert.match(bgSrc, /loading="lazy"/);
+  assert.match(bgSrc, /data-bg-fallback=/);
+  assert.match(bgSrc, /addEventListener\('error'/);
   assert.match(bgSrc, /跟随当前背景/);
 
   const apiSrc = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
   assert.match(apiSrc, /export function listInstalledThemes/);
   assert.match(apiSrc, /export async function listAvailableBackgrounds/);
-  assert.match(apiSrc, /\/api\/backgrounds\/all/);
-  assert.match(apiSrc, /#bg_menu_content \.bg_example/);
+  assert.match(apiSrc, /fetch\('\/api\/backgrounds\/all',\s*\{\s*method:\s*'POST',\s*headers:\s*getRequestHeaders\(\)\s*\}\)/);
+  assert.match(apiSrc, /parseBackgroundListPayload\(data\)/);
+  assert.match(apiSrc, /#bg_menu_content \.bg_example\[bgfile\]/);
+  assert.match(apiSrc, /#bg_system \.bg_example\[bgfile\]/);
+
+  const styleSrc = readFileSync(new URL('../chrono-polish-style.js', import.meta.url), 'utf8');
+  assert.match(styleSrc, /\.snap-bg-picker-sheet\s*\{[\s\S]*?max-height:\s*min\(78vh,\s*100%\)/);
+  assert.match(styleSrc, /\.snap-bg-picker-sheet\s*>\s*\.snap-input-wrap\s*\{[\s\S]*?flex:\s*0 0 auto;[\s\S]*?height:\s*36px;/);
+  assert.match(styleSrc, /\.snap-bg-grid\s*\{[\s\S]*?flex:\s*1 1 auto;[\s\S]*?minmax\(96px,\s*1fr\)[\s\S]*?gap:\s*10px;/);
+  assert.match(styleSrc, /\.snap-bg-tile-img\s*\{[\s\S]*?aspect-ratio:\s*4\s*\/\s*3;/);
 
   const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
   assert.match(idxSrc, /state\.regexScopeManual = true/);

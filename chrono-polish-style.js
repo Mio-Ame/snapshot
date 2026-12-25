@@ -2641,8 +2641,7 @@ export const CHRONO_POLISH_STYLE = `
 }
 .snap-bg-picker-sheet {
   width: 100%;
-  height: 90%;
-  max-height: 92%;
+  max-height: min(78vh, 100%);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2654,13 +2653,23 @@ export const CHRONO_POLISH_STYLE = `
   -webkit-backdrop-filter: blur(28px) saturate(180%);
   box-shadow: 0 18px 44px rgba(15, 23, 42, 0.18);
   min-height: 0;
+  box-sizing: border-box;
 }
 .snap-bg-picker-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-shrink: 0;
+  flex: 0 0 auto;
+}
+.snap-bg-picker-sheet > .snap-input-wrap {
+  flex: 0 0 auto;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 10px;
+}
+.snap-bg-picker-sheet > .snap-chip-strip {
+  flex: 0 0 auto;
 }
 .snap-bg-picker-head strong {
   font-size: 13.5px;
@@ -2668,12 +2677,12 @@ export const CHRONO_POLISH_STYLE = `
   color: var(--snap-ink);
 }
 .snap-bg-grid {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 8px;
+  gap: 10px;
   align-content: start;
 }
 .snap-bg-tile {
@@ -2696,7 +2705,7 @@ export const CHRONO_POLISH_STYLE = `
 }
 .snap-bg-tile-img {
   width: 100%;
-  aspect-ratio: 16 / 10;
+  aspect-ratio: 4 / 3;
   border-radius: 7px;
   overflow: hidden;
   background: var(--snap-inset);
@@ -2719,7 +2728,7 @@ export const CHRONO_POLISH_STYLE = `
   align-items: center;
   justify-content: center;
   gap: 10px;
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 
 /* Enhanced Theme Picker (with optional theme-mgr read-only metadata) */

@@ -5,6 +5,46 @@ import { escapeHtml } from './core.js';
 
 export const BG_PICKER_PAGE_SIZE = 24;
 
+export function extractBackgroundFilename(item) {
+  let raw = '';
+  if (typeof item === 'string') {
+    raw = item;
+  } else if (item && typeof item === 'object') {
+    if (typeof item.file === 'string' && item.file.trim()) raw = item.file;
+    else if (typeof item.name === 'string' && item.name.trim()) raw = item.name;
+    else if (typeof item.bgfile === 'string' && item.bgfile.trim()) raw = item.bgfile;
+  }
+  const name = raw.trim();
+  if (!name || /^\[object\s+[^\]]+\]$/i.test(name)) return '';
+  return name;
+}
+
+export function buildBackgroundThumbUrls(file) {
+  const name = extractBackgroundFilename(file);
+  if (!name) return { thumb: '', full: '' };
+  const encoded = encodeURIComponent(name);
+  return {
+    thumb: `/thumbnail?type=bg&file=${encoded}`,
+    full: `/backgrounds/${encoded}`,
+  };
+}
+
+export function parseBackgroundListPayload(data) {
+  const rawList = Array.isArray(data?.images)
+    ? data.images
+    : (Array.isArray(data) ? data : []);
+  const seen = new Set();
+  const out = [];
+  for (const item of rawList) {
+    const name = extractBackgroundFilename(item);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    const { thumb, full } = buildBackgroundThumbUrls(name);
+    out.push({ kind: 'global', name, path: full, thumb });
+  }
+  return out;
+}
+
 export function filterAndPaginateBackgrounds(list = [], query = '', page = 1, pageSize = BG_PICKER_PAGE_SIZE) {
   const arr = Array.isArray(list) ? list : [];
   const q = String(query || '').trim().toLowerCase();
@@ -41,6 +81,7 @@ export function openBackgroundPickerModal(shell, {
   if (!host) return;
   host.querySelector('.snap-bg-picker-overlay')?.remove();
 
+  const items = parseBackgroundListPayload(backgrounds);
   let query = '';
   let page = 1;
 
@@ -52,17 +93,17 @@ export function openBackgroundPickerModal(shell, {
   const renderGrid = () => {
     const grid = overlay.querySelector('#snap-bg-grid');
     const pager = overlay.querySelector('#snap-bg-pager');
-    const paged = filterAndPaginateBackgrounds(backgrounds, query, page, BG_PICKER_PAGE_SIZE);
+    const paged = filterAndPaginateBackgrounds(items, query, page, BG_PICKER_PAGE_SIZE);
     page = paged.page;
     if (grid) {
       grid.innerHTML = paged.items.length ? paged.items.map(bg => {
         const nameEsc = escapeHtml(bg.name);
-        const path = bg.path || `/backgrounds/${encodeURIComponent(bg.name)}`;
+        const { thumb, full } = buildBackgroundThumbUrls(bg.name);
         const isSel = selectedName && bg.name === selectedName;
         return `
           <button type="button" class="snap-bg-tile ${isSel ? 'active' : ''}" data-bg-pick-name="${nameEsc}" title="${nameEsc}">
             <div class="snap-bg-tile-img">
-              <img src="${escapeHtml(path)}" alt="${nameEsc}" loading="lazy" decoding="sync" />
+              <img src="${escapeHtml(thumb)}" data-bg-fallback="${escapeHtml(full)}" alt="${nameEsc}" loading="lazy" decoding="async" />
             </div>
             <span class="snap-bg-tile-name">${nameEsc}</span>
           </button>
@@ -94,6 +135,15 @@ export function openBackgroundPickerModal(shell, {
       <div class="snap-bg-pager" id="snap-bg-pager"></div>
     </div>
   `;
+
+  overlay.addEventListener('error', ev => {
+    const img = ev.target;
+    if (!img || img.tagName !== 'IMG') return;
+    const fallback = img.dataset?.bgFallback;
+    if (!fallback || img.dataset.bgFallbackDone === '1') return;
+    img.dataset.bgFallbackDone = '1';
+    img.src = fallback;
+  }, true);
 
   const searchInput = overlay.querySelector('#snap-bg-search');
   let composing = false;
@@ -133,8 +183,8 @@ export function openBackgroundPickerModal(shell, {
     const pick = t.closest('[data-bg-pick-name]');
     if (pick) {
       const name = pick.dataset.bgPickName;
-      const found = backgrounds.find(b => b.name === name);
-      if (found) onSelect?.({ kind: 'global', name: found.name, path: found.path || `/backgrounds/${encodeURIComponent(found.name)}` });
+      const found = items.find(b => b.name === name);
+      if (found) onSelect?.({ kind: 'global', name: found.name, path: found.path });
       overlay.remove();
     }
   });

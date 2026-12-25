@@ -75,6 +75,11 @@ import {
   resolveWorldbookOrganizerAdapter,
 } from './ecosystem-adapters.js';
 import { isThemeMgrInstalled } from './theme-mgr-bridge.js';
+import {
+  buildBackgroundThumbUrls,
+  extractBackgroundFilename,
+  parseBackgroundListPayload,
+} from './background-picker.js';
 
 export { eventSource, event_types };
 
@@ -2608,26 +2613,23 @@ export function getCurrentHostTheme() {
 }
 
 export async function listAvailableBackgrounds() {
-  const seen = new Set();
-  const out = [];
-  const pushItem = rawName => {
-    const name = String(rawName || '').trim();
-    if (!name || seen.has(name)) return;
-    seen.add(name);
-    out.push({ kind: 'global', name, path: `/backgrounds/${encodeURIComponent(name)}` });
-  };
+  let out = [];
   try {
     const res = await fetch('/api/backgrounds/all', { method: 'POST', headers: getRequestHeaders() });
     if (res.ok) {
       const data = await res.json();
-      if (Array.isArray(data?.images)) data.images.forEach(pushItem);
-      else if (Array.isArray(data)) data.forEach(item => pushItem(typeof item === 'string' ? item : item?.name));
+      out = parseBackgroundListPayload(data);
     }
   } catch (_) {}
   if (!out.length) {
-    document.querySelectorAll('#bg_menu_content .bg_example').forEach(el => {
-      const bgFile = el.getAttribute('bgfile') || el.dataset?.bgfile || '';
-      if (bgFile) pushItem(bgFile);
+    const seen = new Set();
+    document.querySelectorAll('#bg_menu_content .bg_example[bgfile], #bg_system .bg_example[bgfile]').forEach(el => {
+      if (el.id === 'bg_add' || el.classList?.contains('add_bg_but') || el.classList?.contains('bg_upload')) return;
+      const bgFile = extractBackgroundFilename(el.getAttribute('bgfile') || el.dataset?.bgfile || '');
+      if (!bgFile || seen.has(bgFile)) return;
+      seen.add(bgFile);
+      const { thumb, full } = buildBackgroundThumbUrls(bgFile);
+      out.push({ kind: 'global', name: bgFile, path: full, thumb });
     });
   }
   return out;
