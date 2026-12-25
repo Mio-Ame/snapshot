@@ -102,7 +102,7 @@ export function createPopoverManager({
       if (!matchesSelector(target, 'input, textarea, select')) return;
       const path = getEventPath(ev);
       const insidePopover = closestInPath(path, n =>
-        matchesSelector(n, '.snap-tag-create-pop, .snap-more, .snap-batch-tag-pop, .snap-group-popover'));
+        matchesSelector(n, '.snap-tag-create-pop, .snap-more, .snap-batch-tag-pop, .snap-group-popover, .snap-local-schemes-overlay, .snap-local-schemes-sheet'));
       if (insidePopover) return;
       closeAll();
     }, opts);
@@ -119,7 +119,7 @@ export function createPopoverManager({
         return;
       }
       const inCustomWrap = closestInPath(path, n =>
-        matchesSelector(n, '#snap-quick-switcher, .snap-qs-panel, .snap-tag-create-wrap, .snap-batch-tag-wrap, .snap-group-popover, [data-action="toggle-group-popover"], #snap-group-expand-btn'));
+        matchesSelector(n, '#snap-quick-switcher, .snap-qs-panel, .snap-tag-create-wrap, .snap-batch-tag-wrap, .snap-group-popover, [data-action="toggle-group-popover"], #snap-group-expand-btn, .snap-local-schemes-overlay, .snap-local-schemes-sheet, #snap-wb-schemes-btn, #snap-pr-schemes-btn, #snap-vs-pr-schemes-btn, [data-action="open-wb-schemes"], [data-action="open-preset-schemes"]'));
       if (inCustomWrap) {
         closeAll({ preserveCustom: true });
         return;

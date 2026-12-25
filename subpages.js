@@ -417,7 +417,8 @@ export function renderViewSnapshotSubpage(shell, state, d) {
             <div class="snap-section-title" style="min-width:0;flex:1;">
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(snap.preset.name || '当前预设')}</span>
               <span class="snap-badge accent">${model.effectiveOnTotal}/${model.totalPrompts}</span>
-              <button type="button" class="snap-btn compact soft" id="snap-vs-change-preset-btn" title="更换为任意其他预设">更换预设</button>
+              <button type="button" class="snap-btn compact snap-tb-action-btn" id="snap-vs-pr-schemes-btn" data-action="open-preset-schemes" title="当前预设的条目开关方案">条目方案</button>
+              <button type="button" class="snap-btn compact snap-tb-action-btn" id="snap-vs-change-preset-btn" title="更换为任意其他预设">更换预设</button>
             </div>
             <label class="snap-vs-dim-toggle-label">
               <span>包含预设</span>

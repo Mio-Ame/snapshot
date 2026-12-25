@@ -2070,7 +2070,7 @@ function initExtension() {
       shell.openSubpage({ type: 'bookPicker', query: '', groupFilter: '' });
       return;
     }
-    if (t.closest('#snap-wb-schemes-btn') && state.activeBook) {
+    if ((t.closest('#snap-wb-schemes-btn') || t.closest('[data-action="open-wb-schemes"]')) && state.activeBook) {
       const bookName = state.activeBook;
       await ensureBookEntries(bookName, false);
       openWorldbookSchemesModal(shell, state, {
@@ -2080,6 +2080,11 @@ function initExtension() {
         onAfterApply: async () => {
           await ensureBookEntries(bookName, true);
           renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
+        },
+        onSchemesChange: () => {
+          const btn = shell.elToolbar?.querySelector?.('#snap-wb-schemes-btn');
+          const count = Array.isArray(state.store?.worldbookSchemes?.[bookName]) ? state.store.worldbookSchemes[bookName].length : 0;
+          if (btn) btn.textContent = `条目方案${count ? ` ${count}` : ''}`;
         },
         signal: ac.signal,
       });
@@ -2144,16 +2149,32 @@ function initExtension() {
     }
 
     // Preset toolbar
-    if (t.closest('#snap-pr-schemes-btn')) {
-      const presetName = viewingPresetName(state);
-      if (!presetName) return;
+    if (t.closest('#snap-pr-schemes-btn') || t.closest('[data-action="open-preset-schemes"]')) {
+      const presetName = viewingPresetName(state) || Host.getLoadedPresetName() || '';
+      if (!presetName) {
+        shell.toast('当前没有可用的预设', 'warning');
+        return;
+      }
+      const isForeign = !!(state.viewPresetName && state.viewPresetName !== state.loadedPresetName);
       openPresetSchemesModal(shell, state, {
         presetName,
         getPrompts: () => state.livePresetNorm?.prompts || [],
+        applyScheme: isForeign
+          ? async () => {
+              shell.toast('当前处于预设预览模式，请先「设为当前」再应用条目方案', 'warning');
+              return { changed: 0, skipped: true };
+            }
+          : null,
         onAfterApply: async res => {
+          if (res?.skipped) return;
           if (res?.changed > 0) state.presetDirtyCount = (Number(state.presetDirtyCount) || 0) + res.changed;
           syncPresetViewData();
           renderPresetTab(shell, state);
+        },
+        onSchemesChange: () => {
+          const btn = shell.elToolbar?.querySelector?.('#snap-pr-schemes-btn');
+          const count = Array.isArray(state.store?.presetSchemes?.[presetName]) ? state.store.presetSchemes[presetName].length : 0;
+          if (btn) btn.textContent = `条目方案${count ? ` ${count}` : ''}`;
         },
         signal: ac.signal,
       });
@@ -3826,6 +3847,51 @@ function initExtension() {
         d.draft.helperScripts[sc][id] = hsSw.getAttribute('aria-checked') !== 'true';
         d.dirty = true;
         renderSubpage();
+        return;
+      }
+      if (t.closest('#snap-vs-pr-schemes-btn')) {
+        const presetName = d.draft?.preset?.name || state.loadedPresetName || Host.getLoadedPresetName() || '';
+        if (!presetName) {
+          shell.toast('当前方案未关联预设', 'warning');
+          return;
+        }
+        const getPromptsFromDraft = () => {
+          const norm = (presetName === state.loadedPresetName ? state.currentPresetNorm : null)
+            || Host.getPresetByNameNormalized(presetName, { disk: true })
+            || { prompts: [] };
+          const savedMap = d.draft?.preset?.prompts || {};
+          return (norm.prompts || []).map(p => ({
+            ...p,
+            enabled: Object.prototype.hasOwnProperty.call(savedMap, p.identifier)
+              ? !!savedMap[p.identifier]
+              : !!p.enabled,
+          }));
+        };
+        openPresetSchemesModal(shell, state, {
+          presetName,
+          getPrompts: getPromptsFromDraft,
+          applyScheme: async scheme => {
+            if (!d.draft.preset) d.draft.preset = { name: presetName, prompts: {} };
+            const nextPrompts = { ...(d.draft.preset.prompts || {}) };
+            let changed = 0;
+            for (const [pid, en] of Object.entries(scheme?.prompts || {})) {
+              const nextVal = !!en;
+              if (nextPrompts[pid] !== nextVal) {
+                nextPrompts[pid] = nextVal;
+                changed += 1;
+              }
+            }
+            d.draft.preset.prompts = nextPrompts;
+            d.draft.scope.preset = true;
+            d.dirty = true;
+            d.tokenStats = null;
+            return { changed };
+          },
+          onAfterApply: async () => {
+            renderSubpage();
+          },
+          signal: ac.signal,
+        });
         return;
       }
       if (t.closest('#snap-vs-change-preset-btn') && glassSelector) {

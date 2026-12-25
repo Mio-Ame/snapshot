@@ -21,7 +21,7 @@ import {
 const MODAL_CLASS = 'snap-local-schemes-overlay';
 
 function getModalHost(shell) {
-  return shell.elDrawerMain || shell.shadow?.querySelector?.('.snap-drawer') || shell.elOverlayRoot || shell.shadow;
+  return shell.shadow?.querySelector?.('.snap-drawer') || shell.elDrawerMain || shell.elOverlayRoot || shell.shadow;
 }
 
 function removeExistingModals(shell) {
@@ -70,6 +70,7 @@ export function openWorldbookSchemesModal(shell, state, {
   getEntries,
   ensureEntries,
   onAfterApply,
+  onSchemesChange,
   signal,
 } = {}) {
   if (!bookName) return;
@@ -229,6 +230,7 @@ export function openWorldbookSchemesModal(shell, state, {
       armedDeleteId = '';
       armedOverwriteId = '';
       render();
+      onSchemesChange?.();
       shell.toast(`已保存条目方案「${item.name}」`, 'success');
       return;
     }
@@ -258,6 +260,7 @@ export function openWorldbookSchemesModal(shell, state, {
       persistStore(state.store);
       armedOverwriteId = '';
       render();
+      onSchemesChange?.();
       shell.toast(`已覆盖更新「${existing.name}」`, 'success');
       return;
     }
@@ -277,13 +280,15 @@ export function openWorldbookSchemesModal(shell, state, {
     const renOkBtn = t.closest('[data-ls-rename-ok]');
     if (renOkBtn) {
       const sid = renOkBtn.dataset.lsRenameOk;
-      const inp = overlay.querySelector(`[data-ls-rename-input="${CSS.escape ? CSS.escape(sid) : sid}"]`);
+      const escSid = (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') ? CSS.escape(sid) : sid;
+      const inp = overlay.querySelector(`[data-ls-rename-input="${escSid}"]`);
       const nextName = String(inp?.value || '').trim();
       if (!nextName) { shell.toast('名称不能为空', 'warning'); return; }
       state.store.worldbookSchemes = renameLocalScheme(state.store.worldbookSchemes, bookName, sid, nextName);
       persistStore(state.store);
       renamingId = '';
       render();
+      onSchemesChange?.();
       shell.toast('已重命名方案', 'success');
       return;
     }
@@ -300,6 +305,7 @@ export function openWorldbookSchemesModal(shell, state, {
       persistStore(state.store);
       armedDeleteId = '';
       render();
+      onSchemesChange?.();
       shell.toast('已删除条目方案', 'success');
     }
   });
@@ -308,10 +314,15 @@ export function openWorldbookSchemesModal(shell, state, {
 export function openPresetSchemesModal(shell, state, {
   presetName,
   getPrompts,
+  applyScheme,
   onAfterApply,
+  onSchemesChange,
   signal,
 } = {}) {
-  if (!presetName) return;
+  if (!presetName) {
+    shell?.toast?.('当前没有可用的预设', 'warning');
+    return;
+  }
   removeExistingModals(shell);
   const host = getModalHost(shell);
   if (!host) return;
@@ -417,6 +428,7 @@ export function openPresetSchemesModal(shell, state, {
       armedDeleteId = '';
       armedOverwriteId = '';
       render();
+      onSchemesChange?.();
       shell.toast(`已保存预设条目方案「${item.name}」`, 'success');
       return;
     }
@@ -425,9 +437,14 @@ export function openPresetSchemesModal(shell, state, {
       const sid = applyBtn.dataset.lsApply;
       const scheme = (state.store?.presetSchemes?.[presetName] || []).find(s => s.id === sid);
       if (!scheme) return;
-      const res = await applyPresetLocalSchemeLive(presetName, scheme, state.store);
+      const res = typeof applyScheme === 'function'
+        ? await applyScheme(scheme)
+        : await applyPresetLocalSchemeLive(presetName, scheme, state.store);
       await onAfterApply?.(res);
-      shell.toast(`已应用「${scheme.name}」：变更 ${res.changed} 条（已备份可撤回）`, 'success');
+      if (!res?.skipped) {
+        const tail = typeof applyScheme === 'function' ? '（保存后生效）' : '（已备份可撤回）';
+        shell.toast(`已应用「${scheme.name}」：变更 ${res?.changed || 0} 条${tail}`, 'success');
+      }
       return;
     }
     const ovBtn = t.closest('[data-ls-overwrite]');
@@ -446,6 +463,7 @@ export function openPresetSchemesModal(shell, state, {
       persistStore(state.store);
       armedOverwriteId = '';
       render();
+      onSchemesChange?.();
       shell.toast(`已覆盖更新「${existing.name}」`, 'success');
       return;
     }
@@ -465,13 +483,15 @@ export function openPresetSchemesModal(shell, state, {
     const renOkBtn = t.closest('[data-ls-rename-ok]');
     if (renOkBtn) {
       const sid = renOkBtn.dataset.lsRenameOk;
-      const inp = overlay.querySelector(`[data-ls-rename-input="${CSS.escape ? CSS.escape(sid) : sid}"]`);
+      const escSid = (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') ? CSS.escape(sid) : sid;
+      const inp = overlay.querySelector(`[data-ls-rename-input="${escSid}"]`);
       const nextName = String(inp?.value || '').trim();
       if (!nextName) { shell.toast('名称不能为空', 'warning'); return; }
       state.store.presetSchemes = renameLocalScheme(state.store.presetSchemes, presetName, sid, nextName);
       persistStore(state.store);
       renamingId = '';
       render();
+      onSchemesChange?.();
       shell.toast('已重命名方案', 'success');
       return;
     }
@@ -488,6 +508,7 @@ export function openPresetSchemesModal(shell, state, {
       persistStore(state.store);
       armedDeleteId = '';
       render();
+      onSchemesChange?.();
       shell.toast('已删除条目方案', 'success');
     }
   });

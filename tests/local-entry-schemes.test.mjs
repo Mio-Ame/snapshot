@@ -121,4 +121,33 @@ test('UI wiring for non-sticky home toolbar, header tap-to-top, WB sort, 条目�
   assert.match(idxSrc, /openWorldbookSchemesModal/);
   assert.match(idxSrc, /openPresetSchemesModal/);
   assert.match(idxSrc, /openSavePresetAsModal/);
+  assert.match(idxSrc, /#snap-vs-pr-schemes-btn/);
+  assert.match(idxSrc, /data-action="open-preset-schemes"/);
+
+  const pmSrc = readFileSync(new URL('../popover-manager.js', import.meta.url), 'utf8');
+  assert.match(pmSrc, /\.snap-local-schemes-overlay/);
+  assert.match(pmSrc, /#snap-wb-schemes-btn/);
+  assert.match(pmSrc, /#snap-pr-schemes-btn/);
+  assert.match(pmSrc, /#snap-vs-pr-schemes-btn/);
+
+  const modalSrc = readFileSync(new URL('../local-entry-schemes-modal.js', import.meta.url), 'utf8');
+  assert.match(modalSrc, /querySelector\?\.\('\.snap-drawer'\)\s*\|\|\s*shell\.elDrawerMain/);
+  assert.match(modalSrc, /applyScheme/);
+  assert.match(modalSrc, /onSchemesChange/);
+  assert.match(modalSrc, /暂无方案，输入名称后点击「保存当前开关」即可记录当前预设开关。/);
+
+  const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
+  assert.match(subSrc, /id="snap-vs-pr-schemes-btn"/);
+
+  // Sort select must not clip 「自定义排序」 and toolbar controls must be unified
+  assert.doesNotMatch(styleSrc, /\.snap-wb-sort-select\s*\{[^}]*max-width:\s*106px/);
+  assert.match(styleSrc, /\.snap-wb-sort-select\s*\{[^}]*appearance:\s*none;[^}]*padding:\s*0 28px 0 12px/);
+  assert.match(styleSrc, /\.snap-tb-filter-chip\s*\{[^}]*height:\s*34px !important;[^}]*border-radius:\s*999px !important;/);
+  assert.match(styleSrc, /\.snap-tb-action-btn,[\s\S]*?height:\s*32px !important;[\s\S]*?border-radius:\s*10px !important;/);
+
+  // Secondary action buttons must not carry loud .soft class
+  assert.doesNotMatch(tabsSrc, /id="snap-wb-schemes-btn"[^>]*\bsoft\b|class="[^"]*\bsoft\b[^"]*" id="snap-wb-schemes-btn"/);
+  assert.doesNotMatch(tabsSrc, /class="[^"]*\bsoft\b[^"]*" id="snap-pr-schemes-btn"/);
+  assert.doesNotMatch(tabsSrc, /class="[^"]*\bsoft\b[^"]*" id="snap-pr-save-as-btn"/);
 });
+

@@ -2706,26 +2706,125 @@ export const CHRONO_POLISH_STYLE = `
 }
 
 /* Worldbook sort selector, schemes buttons & Preset action row */
+.snap-home-search-row .snap-input-wrap {
+  flex: 1 1 0;
+  min-width: 0;
+}
 .snap-wb-sort-select {
+  -webkit-appearance: none;
+  appearance: none;
   height: 34px !important;
   min-height: 34px;
   width: auto !important;
-  max-width: 106px;
-  padding: 0 22px 0 9px !important;
-  font-size: 11.5px !important;
+  max-width: none !important;
+  padding: 0 28px 0 12px !important;
+  font-size: 12px !important;
+  font-weight: 500;
+  border-radius: 999px !important;
+  background-color: rgba(255, 255, 255, 0.56);
+  background-position: right 9px center;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  color: var(--snap-ink);
+  box-shadow: none;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.snap-wb-sort-select:hover,
+.snap-wb-sort-select:focus {
+  background-color: rgba(255, 255, 255, 0.78);
+  border-color: rgba(15, 23, 42, 0.16);
+}
+.snap-root.is-dark .snap-wb-sort-select {
+  background-color: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.10);
+  color: #E2E8F0;
+}
+.snap-root.is-dark .snap-wb-sort-select:hover,
+.snap-root.is-dark .snap-wb-sort-select:focus {
+  background-color: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.snap-tb-filter-chip {
+  height: 34px !important;
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 12px;
   font-weight: 500;
   border-radius: 999px !important;
   flex-shrink: 0;
+  white-space: nowrap;
 }
+.snap-tb-filter-chip:not(.active) {
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  color: var(--snap-ink);
+  box-shadow: none;
+}
+.snap-tb-filter-chip:not(.active):hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(15, 23, 42, 0.15);
+}
+.snap-root.is-dark .snap-tb-filter-chip:not(.active) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.10);
+  color: #E2E8F0;
+  box-shadow: none;
+}
+.snap-root.is-dark .snap-tb-filter-chip:not(.active):hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.snap-tb-action-btn,
 .snap-wb-schemes-btn {
-  height: 34px !important;
-  min-height: 34px;
-  padding: 0 10px;
+  height: 32px !important;
+  min-height: 32px;
+  padding: 0 12px;
   font-size: 12px;
   font-weight: 500;
-  border-radius: 999px;
+  border-radius: 10px !important;
   flex-shrink: 0;
   white-space: nowrap;
+  box-shadow: none;
+}
+.snap-tb-action-btn:not(.primary):not(.armed),
+.snap-wb-schemes-btn:not(.primary):not(.armed) {
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  color: var(--snap-ink);
+  box-shadow: none;
+}
+.snap-tb-action-btn:not(.primary):not(.armed):hover:not(:disabled),
+.snap-wb-schemes-btn:not(.primary):not(.armed):hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(15, 23, 42, 0.15);
+}
+.snap-root.is-dark .snap-tb-action-btn:not(.primary):not(.armed),
+.snap-root.is-dark .snap-wb-schemes-btn:not(.primary):not(.armed) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.10);
+  color: #E2E8F0;
+  box-shadow: none;
+}
+.snap-root.is-dark .snap-tb-action-btn:not(.primary):not(.armed):hover:not(:disabled),
+.snap-root.is-dark .snap-wb-schemes-btn:not(.primary):not(.armed):hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.snap-wb-head-row .snap-more > summary,
+.snap-pr-head-row .snap-more > summary {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  box-shadow: none;
+}
+.snap-root.is-dark .snap-wb-head-row .snap-more > summary,
+.snap-root.is-dark .snap-pr-head-row .snap-more > summary {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.10);
+  color: #E2E8F0;
 }
 .snap-pr-action-row {
   align-items: center;
@@ -2735,7 +2834,8 @@ export const CHRONO_POLISH_STYLE = `
   flex: 1 1 auto;
 }
 .snap-pr-action-row .snap-btn {
-  height: 28px;
+  height: 32px;
+  border-radius: 10px;
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;

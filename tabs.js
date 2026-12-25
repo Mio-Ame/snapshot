@@ -576,12 +576,12 @@ export function renderWorldbookTab(shell, state, entries = []) {
 
   withPreservedHorizontalScroll(shell.elToolbar, () => {
     shell.elToolbar.innerHTML = `
-    <div class="snap-tb-row">
+    <div class="snap-tb-row snap-wb-head-row">
       <button type="button" class="snap-btn snap-wb-selector-btn" id="snap-book-picker-btn" style="flex:1;justify-content:space-between;min-width:0;">
         <span class="snap-wb-active-label"><strong>${escapeHtml(label)}</strong>${fmt?.subtitle ? `<small>${escapeHtml(fmt.subtitle)}</small>` : ''}</span>
         ${ICONS.chevron}
       </button>
-      <button type="button" class="snap-btn compact soft snap-wb-schemes-btn" id="snap-wb-schemes-btn" ${activeBook ? '' : 'disabled'} title="单册条目方案与作者开场配置">条目方案${wbSchemeCount ? ` ${wbSchemeCount}` : ''}</button>
+      <button type="button" class="snap-btn snap-tb-action-btn snap-wb-schemes-btn" id="snap-wb-schemes-btn" data-action="open-wb-schemes" ${activeBook ? '' : 'disabled'} title="单册条目方案与作者开场配置">条目方案${wbSchemeCount ? ` ${wbSchemeCount}` : ''}</button>
       <details class="snap-more">
         <summary aria-label="世界书更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
@@ -614,7 +614,7 @@ export function renderWorldbookTab(shell, state, entries = []) {
       <select class="snap-select snap-wb-sort-select" id="snap-wb-sort" aria-label="条目排序" title="世界书条目排序">
         ${WB_SORT_MODES.map(m => `<option value="${m.id}" ${wbSort === m.id ? 'selected' : ''}>${m.label}</option>`).join('')}
       </select>
-      <button type="button" class="snap-chip ${state.wbOnlyOn ? 'active' : ''}" id="snap-wb-onlyon-btn" title="仅显示已开启条目">${state.wbOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
+      <button type="button" class="snap-chip snap-tb-filter-chip ${state.wbOnlyOn ? 'active' : ''}" id="snap-wb-onlyon-btn" title="仅显示已开启条目">${state.wbOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
     </div>
   `;
   });
@@ -720,7 +720,7 @@ export function renderPresetTab(shell, state) {
   const switchArmed = shell.isConfirmArmed('preset-switch');
 
   shell.elToolbar.innerHTML = `
-    <div class="snap-tb-row">
+    <div class="snap-tb-row snap-pr-head-row">
       ${renderGlassSelectTrigger({
         id: 'snap-preset-picker-btn',
         valueLabel: viewName,
@@ -741,13 +741,13 @@ export function renderPresetTab(shell, state) {
       </details>
     </div>
     <div class="snap-tb-row snap-pr-action-row">
-      <button type="button" class="snap-btn compact soft" id="snap-pr-schemes-btn" ${viewName ? '' : 'disabled'} title="当前预设的条目开关方案">条目方案${prSchemeCount ? ` ${prSchemeCount}` : ''}</button>
+      <button type="button" class="snap-btn snap-tb-action-btn" id="snap-pr-schemes-btn" data-action="open-preset-schemes" ${viewName ? '' : 'disabled'} title="当前预设的条目开关方案">条目方案${prSchemeCount ? ` ${prSchemeCount}` : ''}</button>
       <div class="snap-pr-action-spacer"></div>
       ${foreign
-        ? `<button type="button" class="snap-btn compact ${switchArmed ? 'warn armed' : 'soft'}" id="snap-pr-use-btn">${switchArmed ? '确认切换' : '设为当前'}</button>`
+        ? `<button type="button" class="snap-btn snap-tb-action-btn ${switchArmed ? 'warn armed' : ''}" id="snap-pr-use-btn">${switchArmed ? '确认切换' : '设为当前'}</button>`
         : `
-          <button type="button" class="snap-btn compact ${dirtyCount > 0 ? 'primary' : 'soft'}" id="snap-pr-save-preset-btn" title="将当前预设改动写回酒馆预设文件">${dirtyCount > 0 ? `更新预设 · ${dirtyCount}` : '更新预设'}</button>
-          <button type="button" class="snap-btn compact" id="snap-pr-save-as-btn" title="另存为新预设文件">另存为</button>
+          <button type="button" class="snap-btn snap-tb-action-btn ${dirtyCount > 0 ? 'primary' : ''}" id="snap-pr-save-preset-btn" title="将当前预设改动写回酒馆预设文件">${dirtyCount > 0 ? `更新预设 · ${dirtyCount}` : '更新预设'}</button>
+          <button type="button" class="snap-btn snap-tb-action-btn" id="snap-pr-save-as-btn" title="另存为新预设文件">另存为</button>
         `}
     </div>
     <div class="snap-tb-row snap-home-search-row">
@@ -755,7 +755,7 @@ export function renderPresetTab(shell, state) {
         ${ICONS.search}
         <input type="text" id="snap-pr-search" spellcheck="false" placeholder="搜索分组、提示词标题或正文…" value="${escapeHtml(state.presetSearch)}" />
       </div>
-      <button type="button" class="snap-chip ${state.presetOnlyOn ? 'active' : ''}" id="snap-pr-onlyon-btn" title="仅显示已开启项">${state.presetOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
+      <button type="button" class="snap-chip snap-tb-filter-chip ${state.presetOnlyOn ? 'active' : ''}" id="snap-pr-onlyon-btn" title="仅显示已开启项">${state.presetOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
     </div>
   `;
 
@@ -868,7 +868,7 @@ export function renderRegexTab(shell, state) {
         ${ICONS.search}
         <input type="text" id="snap-rg-search" spellcheck="false" placeholder="搜索正则名称或规则…" value="${escapeHtml(state.regexSearch)}" />
       </div>
-      <button type="button" class="snap-chip ${state.regexOnlyOn ? 'active' : ''}" id="snap-rg-onlyon-btn">${state.regexOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
+      <button type="button" class="snap-chip snap-tb-filter-chip ${state.regexOnlyOn ? 'active' : ''}" id="snap-rg-onlyon-btn">${state.regexOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
     </div>
     <div class="snap-chip-strip">
       ${renderScopeChip('global', '全局')}
