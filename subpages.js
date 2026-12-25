@@ -1573,7 +1573,7 @@ export function renderAppearanceSubpage(shell, state) {
       </div>
       <div class="snap-swatch-row" role="radiogroup" aria-label="氛围色调">
         ${AMBIENT_SWATCHES.map(sw => `
-          <button type="button" class="snap-swatch-dot ${String(skin.ambientColor || '').toLowerCase() === sw.hex ? 'active' : ''}" data-skin-ambient="${sw.hex}" style="--swatch:${sw.hex};" title="${escapeHtml(sw.label)}" aria-label="${escapeHtml(sw.label)}" aria-pressed="${String(skin.ambientColor || '').toLowerCase() === sw.hex}"></button>
+          <button type="button" class="snap-swatch-dot ${String(skin.ambientColor || '').toLowerCase() === sw.hex ? 'active' : ''}" data-skin-ambient="${sw.hex}" style="--swatch:${sw.hex};--swatch-glow:${sw.glow || sw.hex};" title="${escapeHtml(sw.label)}" aria-label="${escapeHtml(sw.label)}" aria-pressed="${String(skin.ambientColor || '').toLowerCase() === sw.hex}"></button>
         `).join('')}
         <label class="snap-swatch-dot snap-swatch-custom ${!activeSwatchMatch ? 'active' : ''}" style="--swatch:${escapeHtml(skin.ambientColor || '#4e6e81')};" title="自定义颜色" aria-label="自定义颜色">
           <input type="color" id="snap-skin-ambient-custom" value="${escapeHtml(skin.ambientColor || '#4e6e81')}" />

@@ -266,7 +266,7 @@ test('editorial typography toggle, serif masthead, frameless 16x16 icons & ambie
   assert.equal(darkSerif.fontStyle, 'serif');
   assert.match(darkSerif.vars['--snap-font-body'], /Songti SC/);
   assert.doesNotMatch(darkSerif.vars['--snap-font-body'], /Georgia/);
-  assert.match(darkSerif.vars['--snap-head-bg'], /linear-gradient\(180deg, rgba\([^)]+, 0\.44\) 0%, rgba\([^)]+, 0\.18\) 100%\)/);
+  assert.match(darkSerif.vars['--snap-head-bg'], /linear-gradient\(180deg, rgba\([^)]+, 0\.22\) 0%, rgba\([^)]+, 0\.20\) 100%\)/);
   assert.equal(darkSerif.vars['--snap-head-icon-ink'], '#CBD5E1');
 
   const spSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');

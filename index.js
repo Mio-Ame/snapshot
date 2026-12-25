@@ -42,6 +42,7 @@ import { planPresetUpgrade } from './version-migration.js';
 import { createLiveHostSync } from './live-host-sync.js';
 import { bindPersonaDiffSubpageEvents, renderPersonaDiffSubpage } from './persona-diff-subpage.js';
 import { bindPersonaEditorEvents, renderPersonaEditorSubpage } from './persona-editor-subpage.js';
+import { bindPersonaCreateEvents, renderPersonaCreateSubpage } from './persona-create-subpage.js';
 import { bindImeSearchRoot, isEventComposing } from './ime-search.js';
 import { createPopoverManager } from './popover-manager.js';
 import { createNavStack } from './nav-stack.js';
@@ -888,6 +889,12 @@ function initExtension() {
       const p = Host.getCurrentPersona();
       const ver = p ? (state.store.personaVersions?.[p.avatar_id] || []).find(v => v.id === vid) : null;
       if (!p || !ver) return;
+      state.lastPersonaOverwriteUndo = {
+        avatarId: p.avatar_id,
+        name: p.name || '',
+        description: String(p.description || ''),
+        lorebook: typeof p.lorebook === 'string' ? p.lorebook : '',
+      };
       autoBackupPersonaBeforeOverwrite(state.store, p);
       persistStore(state.store);
       if (ver.displayName && ver.displayName !== p.name) {
@@ -953,6 +960,12 @@ function initExtension() {
     refreshAll,
     syncNativePersonaBar,
     glassSelector,
+    signal: ac.signal,
+  });
+  bindPersonaCreateEvents(shell, state, {
+    persistStore,
+    refreshAll,
+    syncNativePersonaBar,
     signal: ac.signal,
   });
 
@@ -1354,11 +1367,11 @@ function initExtension() {
     state.personas = Host.listPersonas();
     state.currentPersona = Host.getCurrentPersona();
     state.characters = Host.listAllCharacters();
-    if (!state.characters.some(character => character.id === state.selectedCharId)) {
-      state.selectedCharId = state.charInfo?.id || state.characters[0]?.id || '';
+    if (state.selectedCharId && !state.characters.some(character => character.id === state.selectedCharId)) {
+      state.selectedCharId = '';
     }
-    if (!state.personas.some(persona => persona.avatar_id === state.selectedPersonaId)) {
-      state.selectedPersonaId = state.currentPersona?.avatar_id || state.personas[0]?.avatar_id || '';
+    if (state.selectedPersonaId && !state.personas.some(persona => persona.avatar_id === state.selectedPersonaId)) {
+      state.selectedPersonaId = '';
     }
     state.worldbooks = Host.listWorldbooks();
     state.globalWorldbooks = Host.getGlobalWorldbooks();
@@ -1753,6 +1766,7 @@ function initExtension() {
         }
         else if (d.type === 'personaDiff') renderPersonaDiffSubpage(shell, state, d);
         else if (d.type === 'editPersona') renderPersonaEditorSubpage(shell, state, d);
+        else if (d.type === 'createPersona') renderPersonaCreateSubpage(shell, state, d);
         else if (d.type === 'saveSnapshot') renderSaveSnapshotSubpage(shell, state, d);
         else if (d.type === 'editSnapshotMeta') renderEditSnapshotMetaSubpage(shell, d);
         else if (d.type === 'bindSnapshot') renderBindSnapshotSubpage(shell, state, d);
@@ -2061,6 +2075,14 @@ function initExtension() {
     state.userBatchPopover = '';
     state.userConfirmDeleteId = '';
     state.tab = nextTab;
+    if (nextTab === 'char' && !state.charAutoExpandedOnce) {
+      state.charAutoExpandedOnce = true;
+      state.selectedCharId = state.charInfo?.id || '';
+    }
+    if (nextTab === 'user' && !state.userAutoExpandedOnce) {
+      state.userAutoExpandedOnce = true;
+      state.selectedPersonaId = state.currentPersona?.avatar_id || '';
+    }
     shell.clearConfirm();
     renderTabs(shell, state);
     if (nextTab === 'worldbook') {
@@ -2168,7 +2190,17 @@ function initExtension() {
       snapSearchCtrl.cancelAll();
       listSearchCtrl?.cancelAll?.();
       state.tab = dashboardTab.dataset.dashboardTab;
-      if (state.tab === 'user') state.userView = 'main';
+      if (state.tab === 'char' && !state.charAutoExpandedOnce) {
+        state.charAutoExpandedOnce = true;
+        state.selectedCharId = state.charInfo?.id || '';
+      }
+      if (state.tab === 'user') {
+        state.userView = 'main';
+        if (!state.userAutoExpandedOnce) {
+          state.userAutoExpandedOnce = true;
+          state.selectedPersonaId = state.currentPersona?.avatar_id || '';
+        }
+      }
       if (state.tab === 'worldbook') {
         if (!state.wbManualSelectedBook) state.activeBook = resolveDefaultActiveWorldbook();
         if (state.activeBook) await ensureBookEntries(state.activeBook, false);
@@ -3059,6 +3091,12 @@ function initExtension() {
       const list = state.store.personaVersions[state.currentPersona.avatar_id] || [];
       const ver = list.find(x => x.id === vid);
       if (!ver) return;
+      state.lastPersonaOverwriteUndo = {
+        avatarId: state.currentPersona.avatar_id,
+        name: state.currentPersona.name || '',
+        description: String(state.currentPersona.description || ''),
+        lorebook: typeof state.currentPersona.lorebook === 'string' ? state.currentPersona.lorebook : '',
+      };
       autoBackupPersonaBeforeOverwrite(state.store, state.currentPersona);
       persistStore(state.store);
       if (ver.displayName && ver.displayName !== state.currentPersona.name) {

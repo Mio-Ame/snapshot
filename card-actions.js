@@ -1,4 +1,4 @@
-import { applyGreetingLoreSchemeLive, autoBackupPersonaBeforeOverwrite, formatGreetingForPreview } from './api.js';
+import { applyGreetingLoreSchemeLive, formatGreetingForPreview } from './api.js';
 import { buildGreetingLoreIndex, computeGreetingLorePatch } from './greeting-lore-scheme.js';
 import { applyBatchTagsToMeta, escapeHtml, needsLazyCharacterFetch, resolveCharacterDescriptionText, resolveMergeGroupForKeeper, sanitizeTagList, uid } from './core.js';
 import { formatGreetingPreviewSync } from './greeting-preview.js';
@@ -24,6 +24,7 @@ import {
 } from './card-tabs.js';
 import { renderHeader } from './tabs.js';
 import { createPersonaEditorSubpageData } from './persona-editor-subpage.js';
+import { createPersonaSubpageData } from './persona-create-subpage.js';
 import { deleteTrashAvatar, loadTrashAvatar, saveTrashAvatar } from './persona-trash-assets.js';
 import { togglePersonaCardSelection } from './persona-card-selection.js';
 import { bindImeSearchRoot } from './ime-search.js';
@@ -74,7 +75,10 @@ export function createCardTabState() {
     userDiff: { leftId: '', rightId: '' },
     userMerge: { keepId: '', absorbIds: [], query: '', deleteOld: true, orphanAvatars: [] },
     lastPersonaMergeUndo: null,
-    lastPersonaSwitchUndo: null,
+    lastPersonaOverwriteUndo: null,
+    lastCharOverwriteUndo: null,
+    charAutoExpandedOnce: false,
+    userAutoExpandedOnce: false,
   };
 }
 
@@ -524,6 +528,13 @@ export function bindCardTabEvents(shell, state, services, signal) {
       state.charBatchDraftTags.clear();
       state.charCreatingTag = false;
       renderCharTab(shell, state);
+      return;
+    }
+    if (target.closest('#snap-user-create-btn')) {
+      state.userCreatingTag = false;
+      state.userBatchMode = false;
+      state.userConfirmDeleteId = '';
+      shell.openSubpage(createPersonaSubpageData());
       return;
     }
     if (target.closest('#snap-user-batch-btn')) {
@@ -1153,12 +1164,40 @@ export function bindCardTabEvents(shell, state, services, signal) {
           renderCharBodyPreservingScroll();
           return;
         }
+        const prevActiveVerId = state.store.activeCharVersions?.[charId] || '';
+        state.lastCharOverwriteUndo = {
+          charId,
+          name: live?.name || charId,
+          activeVersionId: prevActiveVerId,
+          fields: {
+            description: String(live?.description ?? ''),
+            personality: String(live?.personality ?? ''),
+            scenario: String(live?.scenario ?? ''),
+            firstMes: String(live?.firstMes ?? live?.first_mes ?? ''),
+            alternateGreetings: Array.isArray(live?.alternateGreetings) ? [...live.alternateGreetings] : undefined,
+          },
+        };
         await Host.updateCharacterTextFieldsInPlace(charId, ver);
         if (!state.store.activeCharVersions) state.store.activeCharVersions = {};
         state.store.activeCharVersions[charId] = ver.id;
         persistStore(state.store);
         renderCharBodyPreservingScroll();
         shell.toast(`已切换到角色版本「${ver.name}」`, 'success');
+        return;
+      }
+      const cvUndo = target.closest('[data-cv-undo-overwrite]');
+      if (cvUndo && state.lastCharOverwriteUndo) {
+        event.stopPropagation();
+        const charId = cvUndo.dataset.cvUndoOverwrite;
+        const undo = state.lastCharOverwriteUndo;
+        if (undo.charId !== charId) return;
+        await Host.updateCharacterTextFieldsInPlace(charId, undo.fields);
+        if (!state.store.activeCharVersions) state.store.activeCharVersions = {};
+        if (undo.activeVersionId) state.store.activeCharVersions[charId] = undo.activeVersionId;
+        state.lastCharOverwriteUndo = null;
+        persistStore(state.store);
+        renderCharBodyPreservingScroll();
+        shell.toast('已撤销上次角色版本覆盖', 'success');
         return;
       }
       const cvConflict = target.closest('[data-cv-conflict]');
@@ -1169,6 +1208,14 @@ export function bindCardTabEvents(shell, state, services, signal) {
         ensureCharSectionOpen(charId, 'versions');
         const list = state.store.charVersions?.[charId] || [];
         const targetVer = list.find(v => v.id === targetVersionId);
+        if (targetVer) {
+          state.lastCharOverwriteUndo = {
+            charId,
+            name: charId,
+            activeVersionId,
+            fields: { ...(liveFields || {}) },
+          };
+        }
         if (action === 'update') {
           state.store.charVersions[charId] = updateCharVersionEntry(list, activeVersionId, liveFields);
           if (targetVer) {
@@ -1396,36 +1443,33 @@ export function bindCardTabEvents(shell, state, services, signal) {
       if (activate) {
         const avatarId = activate.dataset.pActivate;
         if (!state.personas.some(persona => persona.avatar_id === avatarId)) return;
-        const previousPersona = state.currentPersona;
-        if (previousPersona && previousPersona.avatar_id !== avatarId) {
-          autoBackupPersonaBeforeOverwrite(state.store, previousPersona);
-          persistStore(state.store);
-        }
         const switched = await Host.switchPersona(avatarId);
         if (!switched) throw new Error('User 切换未完成');
-        state.lastPersonaSwitchUndo = previousPersona && previousPersona.avatar_id !== avatarId
-          ? { avatarId: previousPersona.avatar_id, name: previousPersona.name }
-          : null;
         state.selectedPersonaId = avatarId;
         state.userConfirmDeleteId = '';
         await refreshAll(false);
-        shell.toast(previousPersona && previousPersona.avatar_id !== avatarId
-          ? '已切换当前 User，切换前版本已备份'
-          : '已切换当前 User', 'success');
+        shell.toast('已切换当前 User', 'success');
         return;
       }
-      if (target.closest('#snap-p-undo-switch-btn') && state.lastPersonaSwitchUndo) {
-        const previousId = state.lastPersonaSwitchUndo.avatarId;
-        if (!state.personas.some(persona => persona.avatar_id === previousId)) {
-          shell.toast('上一步 User 已不存在，无法还原', 'error');
+      const pUndoOverwrite = target.closest('[data-p-undo-overwrite]');
+      if (pUndoOverwrite && state.lastPersonaOverwriteUndo) {
+        event.preventDefault();
+        event.stopPropagation();
+        const undo = state.lastPersonaOverwriteUndo;
+        const targetId = pUndoOverwrite.dataset.pUndoOverwrite;
+        if (undo.avatarId !== targetId) return;
+        const curP = state.personas.find(p => p.avatar_id === targetId);
+        if (!curP) {
+          shell.toast('目标 User 已不存在，无法撤销', 'error');
           return;
         }
-        const switched = await Host.switchPersona(previousId);
-        if (!switched) throw new Error('上一步 User 还原未完成');
-        state.lastPersonaSwitchUndo = null;
-        state.selectedPersonaId = previousId;
+        if (undo.name && undo.name !== curP.name) {
+          await Host.renamePersonaInPlace(targetId, undo.name);
+        }
+        await Host.updatePersonaInPlace(targetId, undo.description, undo.lorebook || undefined);
+        state.lastPersonaOverwriteUndo = null;
         await refreshAll(false);
-        shell.toast('已还原上一步 User', 'success');
+        shell.toast('已撤销上次内部版本覆盖', 'success');
         return;
       }
       const trashPromptBtn = target.closest('[data-p-trash-prompt]');

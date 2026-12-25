@@ -366,6 +366,7 @@ function renderCharDetailSectionsHtml(shell, state, c) {
         <div class="snap-row">
           <button type="button" class="snap-btn compact soft" data-cv-new="${cid}">${ICONS.plus}<span>新建版本</span></button>
           <button type="button" class="snap-btn compact" data-cv-diff="${cid}" ${charVersions.length >= 2 ? '' : 'disabled'}>${ICONS.diff}<span>对比版本</span></button>
+          ${state.lastCharOverwriteUndo?.charId === c.id ? `<button type="button" class="snap-btn compact soft" data-cv-undo-overwrite="${cid}" style="margin-left:auto;" title="撤销上次内部版本覆盖">${ICONS.undo}<span>撤销上次覆盖</span></button>` : ''}
         </div>
         ${conflict ? `
           <div class="snap-strip is-warn snap-confirm-box" role="alert">
@@ -601,7 +602,7 @@ function renderCharBodyInner(shell, state) {
   const isWideSplit = !state.charBatchMode && !!state.charWideSplit;
   if (isWideSplit) {
     const allItems = [...(activeCharacter ? [activeCharacter] : []), ...view.items.filter(c => !c.isActive)];
-    const selectedChar = allItems.find(c => c.id === state.selectedCharId) || activeCharacter || allItems[0] || null;
+    const selectedChar = (state.selectedCharId ? allItems.find(c => c.id === state.selectedCharId) : null) || activeCharacter || null;
     const listHtml = paged.items.map(r => renderCharCardHtml(shell, state, r.item, { inlineExpand: false })).join('');
     const detailThumb = selectedChar?.avatar ? `/thumbnail?type=avatar&file=${encodeURIComponent(selectedChar.avatar)}` : '';
     const detailHtml = selectedChar ? `
@@ -619,7 +620,7 @@ function renderCharBodyInner(shell, state) {
         </div>
         ${renderCharDetailSectionsHtml(shell, state, selectedChar)}
       </aside>
-    ` : '<aside class="snap-char-detail-pane"><div class="snap-empty">请选择一张角色卡查看详情</div></aside>';
+    ` : '<aside class="snap-char-detail-pane"><div class="snap-empty">点选左侧角色查看详情</div></aside>';
     shell.elBody.innerHTML = `<div class="snap-char-layout is-wide-split"><div class="snap-char-list-pane"><div class="snap-char-shelf-grid">${listHtml}</div></div>${detailHtml}</div>`;
     return;
   }
@@ -791,7 +792,6 @@ export function renderPersonaCardHtml(shell, state, p) {
         </button>
         ${batchMode ? '' : `<div class="snap-item-tools">
           ${selected && !p.isActive ? `<button type="button" class="snap-btn compact primary" data-p-activate="${aid}">${ICONS.check}<span>设为当前</span></button>` : ''}
-          ${p.isActive && state.lastPersonaSwitchUndo ? `<button type="button" class="snap-btn compact soft" id="snap-p-undo-switch-btn" title="切回上一个 User 并保留默认原版">${ICONS.undo}<span>还原上一步</span></button>` : ''}
           <button type="button" class="snap-lock-button ${p.isBoundToCurrentChat ? 'is-locked' : ''}" data-p-lock="${aid}" title="${p.isBoundToCurrentChat ? '取消聊天锁定' : '锁定到当前聊天'}" aria-label="${p.isBoundToCurrentChat ? '取消聊天锁定' : '锁定到当前聊天'}">
             ${p.isBoundToCurrentChat ? ICONS.lock : ICONS.unlock}
           </button>
@@ -837,8 +837,6 @@ export function renderPersonaCardHtml(shell, state, p) {
           ` : ''}
           ${!(p.isActive && state.userInlineEditor === 'body') ? `<pre class="snap-pre snap-user-preview-pre">${escapeHtml(p.description || '这个 User 还没有正文')}</pre>` : ''}
 
-          ${p.isActive && state.lastPersonaSwitchUndo ? `<div class="snap-note">切换前已备份「${escapeHtml(state.lastPersonaSwitchUndo.name)}」，可在卡片操作区还原上一步。</div>` : ''}
-
           ${p.isActive && state.userInlineEditor === 'rename' ? `
             <div class="snap-inline-panel" style="border-radius:9px;border:1px solid var(--snap-line);">
               <input type="text" class="snap-input" id="snap-p-rename-input" spellcheck="false" value="${escapeHtml(p.name)}" placeholder="输入新名字…" />
@@ -876,9 +874,13 @@ export function renderPersonaCardHtml(shell, state, p) {
             </div>
           ` : ''}
 
-          ${p.isActive && pVersions.length ? `
-            <details class="snap-details" ${state.expandedPvIds.size ? 'open' : ''}>
-              <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>内部版本 (${pVersions.length})</span></summary>
+          ${p.isActive && (pVersions.length || state.lastPersonaOverwriteUndo?.avatarId === p.avatar_id) ? `
+            <details class="snap-details" ${state.expandedPvIds.size || state.lastPersonaOverwriteUndo?.avatarId === p.avatar_id ? 'open' : ''}>
+              <summary class="snap-pv-summary">
+                <span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span>
+                <span>内部版本 (${pVersions.length})</span>
+                ${state.lastPersonaOverwriteUndo?.avatarId === p.avatar_id ? `<button type="button" class="snap-btn compact soft" data-p-undo-overwrite="${aid}" style="margin-left:auto;" title="撤销上次内部版本覆盖">${ICONS.undo}<span>撤销上次覆盖</span></button>` : ''}
+              </summary>
               <div class="snap-entry-list">
                 ${pVersions.map(v => {
                   const vid = escapeHtml(v.id);
@@ -1096,6 +1098,7 @@ export function renderUserTab(shell, state) {
         ${ICONS.search}
         <input type="text" id="snap-user-search" spellcheck="false" placeholder="搜索 User 名称、标签或简介正文…" value="${escapeHtml(state.userSearch)}" />
       </div>
+      <button type="button" class="snap-chip" id="snap-user-create-btn" title="新建酒馆原生 User 人设">${ICONS.plus}<span>新建</span></button>
       <button type="button" class="snap-chip ${state.userBatchMode ? 'active' : ''}" id="snap-user-batch-btn" title="批量添加或移除 User 标签">${state.userBatchMode ? '退出批量' : '批量打标'}</button>
       <div class="snap-tag-create-wrap">
         <button type="button" class="snap-chip ${state.userCreatingTag ? 'active' : ''}" id="snap-user-new-tag-btn">${ICONS.tag}<span>+ 标签</span></button>

@@ -865,10 +865,12 @@ export const CHRONO_POLISH_STYLE = `
   --snap-tok-trigger: #74BD98;
 }
 .snap-token-bar {
-  border-radius: 14px;
+  border-radius: var(--snap-radius-card, 16px);
   border: 1px solid var(--snap-tile-border);
   background: var(--snap-tile);
   box-shadow: var(--snap-tile-shadow);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
   overflow: hidden;
 }
 .snap-token-bar-toggle {
@@ -1422,7 +1424,7 @@ export const CHRONO_POLISH_STYLE = `
   border-radius: 50%;
   padding: 0;
   border: 2px solid rgba(255, 255, 255, 0.85);
-  background: var(--swatch, #4e6e81);
+  background: radial-gradient(circle at 30% 28%, var(--swatch-glow, var(--swatch, #4e6e81)) 0%, var(--swatch, #4e6e81) 72%);
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
   cursor: pointer;
   transition: transform 0.14s ease, box-shadow 0.14s ease;
@@ -1442,7 +1444,7 @@ export const CHRONO_POLISH_STYLE = `
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: conic-gradient(#b57c8a, #9c7e63, #5e7d71, #4c7c96, #7d7199, #b57c8a);
+  background: conic-gradient(#e07a9f, #c27b3a, #4a8569, #2a86b5, #7c5fb8, #8d4356, #e07a9f);
 }
 .snap-swatch-custom input[type="color"] {
   position: absolute;
@@ -1683,8 +1685,13 @@ export const CHRONO_POLISH_STYLE = `
   max-height: 200px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  line-height: 1.6;
-  margin: 0;
+  line-height: 1.55;
+  margin: 2px 0 0;
+}
+.snap-pv-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .snap-page-size-wrap {
   display: inline-flex;

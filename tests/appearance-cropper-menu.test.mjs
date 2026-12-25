@@ -157,9 +157,9 @@ test('dark mode enforces outer-dark obsidian shell, inner-light cards, themed sw
   const alpha = Number(glassMatch[4]);
   assert.ok(alpha >= 0.82, `dark shell opacity must be >= 0.82, got ${alpha}`);
 
-  assert.equal(built.vars['--snap-tile'], 'rgba(255, 255, 255, 0.06)');
-  assert.equal(built.vars['--snap-tile-hover'], 'rgba(255, 255, 255, 0.09)');
-  assert.equal(built.vars['--snap-tile-border'], 'rgba(255, 255, 255, 0.09)');
+  assert.match(built.vars['--snap-tile'], /^rgba\(\d+, \d+, \d+, 0\.065\)$/);
+  assert.match(built.vars['--snap-tile-hover'], /^rgba\(\d+, \d+, \d+, 0\.11\)$/);
+  assert.match(built.vars['--snap-tile-border'], /^rgba\(\d+, \d+, \d+, 0\.20\)$/);
   assert.equal(built.vars['--snap-tile-shadow'], 'none');
   assert.equal(built.vars['--snap-slider-track'], 'rgba(255, 255, 255, 0.14)');
   assert.equal(built.vars['--snap-switch-on'], built.vars['--chrono-accent']);
@@ -182,4 +182,60 @@ test('dark mode enforces outer-dark obsidian shell, inner-light cards, themed sw
   assert.match(CHRONO_POLISH_STYLE, /\.snap-root\.is-dark \.snap-qs-item\s*\{[^}]*rgba\(255,\s*255,\s*255,\s*0\.06\)/);
   assert.doesNotMatch(CHRONO_POLISH_STYLE, /rgba\(148,\s*197,\s*224,\s*0\.48\)/);
 });
+
+test('overwrite-only undo, native persona create subpage, no list[0] fallback, distinct swatches, and token bar glass', () => {
+  // 1. Overwrite-only undo & Lucide undo-2 icon
+  const cardActionsSrc = readFileSync(new URL('../card-actions.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(cardActionsSrc, /autoBackupPersonaBeforeOverwrite/);
+  assert.doesNotMatch(cardActionsSrc, /lastPersonaSwitchUndo/);
+  assert.match(cardActionsSrc, /lastPersonaOverwriteUndo/);
+  assert.match(cardActionsSrc, /lastCharOverwriteUndo/);
+
+  const cardTabsSrc = readFileSync(new URL('../card-tabs.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(cardTabsSrc, /snap-p-undo-switch-btn/);
+  assert.doesNotMatch(cardTabsSrc, /切换前已备份/);
+  assert.match(cardTabsSrc, /data-p-undo-overwrite=/);
+  assert.match(cardTabsSrc, /data-cv-undo-overwrite=/);
+  assert.match(cardTabsSrc, /id="snap-user-create-btn"/);
+
+  const drawerSrc = readFileSync(new URL('../drawer.js', import.meta.url), 'utf8');
+  assert.match(drawerSrc, /undo:.*stroke-width="1\.45".*M9 14 4 9l5-5/);
+
+  // 2. Native persona creation subpage
+  const pcSrc = readFileSync(new URL('../persona-create-subpage.js', import.meta.url), 'utf8');
+  assert.match(pcSrc, /type:\s*'createPersona'/);
+  assert.match(pcSrc, /switchAfterCreate:\s*false/);
+  assert.match(pcSrc, /hasDuplicatePersonaName/);
+  assert.match(pcSrc, /Host\.createNativePersona/);
+  assert.match(pcSrc, /applyBatchTagsToMeta/);
+  assert.match(pcSrc, /openAvatarCropper/);
+
+  const indexSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  assert.match(indexSrc, /bindPersonaCreateEvents\(/);
+  assert.match(indexSrc, /d\.type === 'createPersona'/);
+
+  // 3. No list[0] fallback in refreshAll or Char wide split
+  assert.doesNotMatch(indexSrc, /state\.characters\[0\]\?\.id/);
+  assert.doesNotMatch(indexSrc, /state\.personas\[0\]\?\.avatar_id/);
+  assert.match(indexSrc, /charAutoExpandedOnce/);
+  assert.match(indexSrc, /userAutoExpandedOnce/);
+  assert.doesNotMatch(cardTabsSrc, /allItems\[0\]/);
+  assert.match(cardTabsSrc, /点选左侧角色查看详情/);
+
+  // 4. Distinct 8-swatch palette with glow values
+  assert.equal(AMBIENT_SWATCHES.length, 8);
+  const byId = Object.fromEntries(AMBIENT_SWATCHES.map(s => [s.id, s]));
+  assert.equal(byId['rose-bean'].hex, '#8d4356');
+  assert.equal(byId['sakura-mist'].hex, '#e07a9f');
+  assert.equal(byId['sea-salt'].hex, '#2a86b5');
+  assert.equal(byId['mist-blue'].hex, '#4e6882');
+  for (const sw of AMBIENT_SWATCHES) {
+    assert.match(sw.glow, /^#[0-9a-f]{6}$/);
+  }
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-swatch-dot\s*\{[^}]*radial-gradient[^}]*--swatch-glow/);
+
+  // 5. Token bar shares exact Liquid Glass card surface with Home tiles
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-token-bar\s*\{[^}]*var\(--snap-tile\)[^}]*backdrop-filter:\s*blur\(18px\)/);
+});
+
 

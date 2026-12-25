@@ -91,14 +91,14 @@ export const TEXTURE_PRESETS = Object.freeze([
 ]);
 
 export const AMBIENT_SWATCHES = Object.freeze([
-  Object.freeze({ id: 'mist-blue', label: '冷雾蓝', hex: '#4e6e81' }),
-  Object.freeze({ id: 'sakura-mist', label: '樱花粉雾', hex: '#b57c8a' }),
-  Object.freeze({ id: 'sage-green', label: '鼠尾草绿', hex: '#5e7d71' }),
-  Object.freeze({ id: 'lilac-mist', label: '丁香紫雾', hex: '#7d7199' }),
-  Object.freeze({ id: 'warm-apricot', label: '暖杏奶茶', hex: '#9c7e63' }),
-  Object.freeze({ id: 'sea-salt', label: '海盐天青', hex: '#4c7c96' }),
-  Object.freeze({ id: 'rose-bean', label: '玫瑰豆沙', hex: '#a66e76' }),
-  Object.freeze({ id: 'graphite', label: '极简石墨', hex: '#4a515b' }),
+  Object.freeze({ id: 'mist-blue', label: '静谧雾蓝', hex: '#4e6882', glow: '#bfd2e4' }),
+  Object.freeze({ id: 'sakura-mist', label: '樱花粉雾', hex: '#e07a9f', glow: '#ffd9e7' }),
+  Object.freeze({ id: 'sage-green', label: '鼠尾草绿', hex: '#4a8569', glow: '#bfe0cf' }),
+  Object.freeze({ id: 'lilac-mist', label: '薰衣草紫', hex: '#7c5fb8', glow: '#d8ccf4' }),
+  Object.freeze({ id: 'warm-apricot', label: '燕麦琥珀', hex: '#c27b3a', glow: '#f4d9ba' }),
+  Object.freeze({ id: 'sea-salt', label: '冰川晴蓝', hex: '#2a86b5', glow: '#bae4f7' }),
+  Object.freeze({ id: 'rose-bean', label: '玫瑰豆沙', hex: '#8d4356', glow: '#e3bac4' }),
+  Object.freeze({ id: 'graphite', label: '月光石墨', hex: '#4b525c', glow: '#cdd3dc' }),
 ]);
 
 export const RADIUS_STYLES = Object.freeze([
@@ -192,26 +192,38 @@ export function deriveAmbientPalette(ambientHex, { isDark = false, texture = 'li
   const isNeutral = s < 8;
   const tex = getTexturePreset(texture);
 
-  // Tame any user-picked hue (even neon) into a refined low-saturation glass shell & readable accent.
-  const shellS = isNeutral ? 4 : (isDark ? Math.min(8, Math.max(4, Math.round(s * 0.16))) : Math.min(16, Math.max(10, Math.round(s * 0.42))));
-  const shellL = isDark ? 8 : (tex.id === 'minimal' ? 98 : 96.5);
+  // Tame any user-picked hue (even neon) into a refined glass shell & clearly distinguishable accent.
+  const shellS = isNeutral ? 4 : (isDark ? Math.min(10, Math.max(5, Math.round(s * 0.2))) : Math.min(15, Math.max(10, Math.round(s * 0.42))));
+  const shellL = isDark ? 8 : (tex.id === 'minimal' ? 97.5 : 96);
   const panelHex = hslToHex(h, shellS, shellL);
 
-  const accentS = isNeutral ? 10 : (isDark ? Math.min(34, Math.max(18, Math.round(s * 0.72))) : Math.min(38, Math.max(20, Math.round(s * 0.85))));
-  const accentL = isDark ? 72 : 39;
+  // Preserve distinct hue/lightness personality across swatches (e.g. sakura pink vs deep rose-bean vs sea-salt vs mist-blue)
+  const { l: seedL } = hexToHsl(cleanHex);
+  const accentS = isNeutral ? 10 : (isDark ? Math.min(39, Math.max(20, Math.round(s * 0.78))) : Math.min(40, Math.max(22, Math.round(s * 0.85))));
+  const lightAccentTarget = seedL >= 62 ? Math.min(54, Math.max(44, seedL - 12)) : Math.max(32, Math.min(44, seedL));
+  const accentL = isDark ? Math.min(78, Math.max(66, seedL + 18)) : lightAccentTarget;
   const accentHex = hslToHex(h, accentS, accentL);
 
-  const ctaL = isDark ? 42 : 40;
-  const ctaHex = hslToHex(h, isNeutral ? 12 : Math.min(38, Math.max(22, accentS)), ctaL);
+  const ctaL = isDark ? 45 : (seedL >= 62 ? 48 : Math.max(34, Math.min(43, seedL)));
+  const ctaHex = hslToHex(h, isNeutral ? 12 : Math.min(42, Math.max(24, Math.round(s * 0.88))), ctaL);
   const ctaRgb = hexToRgb(ctaHex, { r: 78, g: 110, b: 129 });
 
-  const solidHex = isDark ? hslToHex(h, Math.min(6, shellS), 8) : hslToHex(h, Math.min(12, shellS), 96);
+  const tintS = isNeutral ? 8 : Math.min(58, Math.max(26, Math.round(s * 0.92)));
+  const tintL = isDark ? 56 : Math.min(68, Math.max(44, seedL + 6));
+  const tintRgb = hslToRgb(h, tintS, tintL);
+
+  const solidHex = isDark ? hslToHex(h, Math.min(8, shellS), 8) : hslToHex(h, Math.min(14, shellS), 96);
   const inkHex = isDark ? '#F1F5F9' : '#1f2429';
   const tileAlphaLight = tex.id === 'minimal' ? 0.76 : (tex.id === 'frost' ? 0.66 : 0.60);
-  const tileAlphaDark = 0.06;
-  const lineAlphaLight = tex.id === 'minimal' ? 0.1 : 0.085;
-  const lineRgb = hslToRgb(h, Math.min(20, shellS + 4), isDark ? 92 : 20);
-  const lineColor = isDark ? 'rgba(255, 255, 255, 0.09)' : `rgba(${lineRgb.r}, ${lineRgb.g}, ${lineRgb.b}, ${lineAlphaLight})`;
+  const tileAlphaDark = 0.065;
+  const tileLightRgb = isNeutral ? { r: 255, g: 255, b: 255 } : hslToRgb(h, Math.min(36, Math.max(18, Math.round(s * 0.5))), 98.5);
+  const tileLightBorderRgb = isNeutral ? { r: 255, g: 255, b: 255 } : hslToRgb(h, Math.min(38, Math.max(16, Math.round(s * 0.55))), 90);
+  const tileDarkRgb = isNeutral ? { r: 255, g: 255, b: 255 } : hslToRgb(h, Math.min(28, Math.max(12, Math.round(s * 0.45))), 88);
+  const lineAlphaLight = tex.id === 'minimal' ? 0.11 : 0.095;
+  const lineRgb = hslToRgb(h, Math.min(24, shellS + 8), isDark ? 92 : 24);
+  const lineColor = isDark
+    ? (isNeutral ? 'rgba(255, 255, 255, 0.09)' : `rgba(${tintRgb.r}, ${tintRgb.g}, ${tintRgb.b}, 0.18)`)
+    : `rgba(${lineRgb.r}, ${lineRgb.g}, ${lineRgb.b}, ${lineAlphaLight})`;
 
   return {
     panelHex,
@@ -219,8 +231,12 @@ export function deriveAmbientPalette(ambientHex, { isDark = false, texture = 'li
     inkHex,
     accentHex,
     ctaRgb,
+    tintRgb,
     tileAlphaLight,
     tileAlphaDark,
+    tileLightRgb,
+    tileLightBorderRgb,
+    tileDarkRgb,
     lineColor,
     saturate: tex.saturate,
   };
@@ -524,6 +540,11 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
   let ctaRgb;
   let tileLight;
   let tileDark;
+  let tileHoverLight = 'rgba(255, 255, 255, 0.72)';
+  let tileHoverDark = 'rgba(255, 255, 255, 0.09)';
+  let tileBorderLight = 'rgba(255, 255, 255, 0.68)';
+  let tileBorderDark = 'rgba(255, 255, 255, 0.09)';
+  let tintRgb = null;
   let lineColorOverride = null;
   let saturateVal = null;
 
@@ -540,8 +561,16 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
     inkHex = derived.inkHex;
     accentHex = derived.accentHex;
     ctaRgb = derived.ctaRgb;
-    tileLight = `rgba(255, 255, 255, ${derived.tileAlphaLight})`;
-    tileDark = `rgba(255, 255, 255, ${derived.tileAlphaDark})`;
+    tintRgb = derived.tintRgb;
+    const tl = derived.tileLightRgb;
+    const tlb = derived.tileLightBorderRgb;
+    const td = derived.tileDarkRgb;
+    tileLight = `rgba(${tl.r}, ${tl.g}, ${tl.b}, ${derived.tileAlphaLight})`;
+    tileDark = `rgba(${td.r}, ${td.g}, ${td.b}, ${derived.tileAlphaDark})`;
+    tileHoverLight = `rgba(${tl.r}, ${tl.g}, ${tl.b}, ${Math.min(0.86, derived.tileAlphaLight + 0.14).toFixed(2)})`;
+    tileHoverDark = `rgba(${td.r}, ${td.g}, ${td.b}, 0.11)`;
+    tileBorderLight = `rgba(${tlb.r}, ${tlb.g}, ${tlb.b}, 0.78)`;
+    tileBorderDark = `rgba(${tintRgb.r}, ${tintRgb.g}, ${tintRgb.b}, 0.20)`;
     lineColorOverride = derived.lineColor;
     saturateVal = derived.saturate;
   } else {
@@ -566,17 +595,19 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
   const pRgb = hexToRgb(panelHex, isDark ? { r: 16, g: 18, b: 24 } : { r: 244, g: 245, b: 242 });
   const iRgb = hexToRgb(inkHex, isDark ? { r: 241, g: 245, b: 249 } : { r: 41, g: 50, b: 56 });
   const aRgb = hexToRgb(accentHex, isDark ? { r: 187, g: 205, b: 209 } : { r: 82, g: 109, b: 119 });
+  const glowRgb = tintRgb || (isDark ? aRgb : ctaRgb);
   const accentInk = isDarkHex(accentHex) ? '#ffffff' : '#131619';
   const rawAlpha = skin.opacity / 100;
   // Floor dark-mode shell opacity at >= 0.82 (default 0.86) so obsidian never turns muddy grey on light ST themes.
   const effectiveAlpha = isDark ? Math.max(0.82, rawAlpha >= 0.82 ? rawAlpha : 0.86) : rawAlpha;
   const alpha = effectiveAlpha.toFixed(2);
-  // Blend pure obsidian (16, 18, 24) with a subtle 4% ambient accent tint in dark mode.
+  // Blend pure obsidian (16, 18, 24) with a subtle ambient tint in dark mode.
+  const darkTintMix = isAmbient ? 0.06 : 0.04;
   const shellRgb = isDark
     ? {
-        r: Math.round(16 * 0.96 + aRgb.r * 0.04),
-        g: Math.round(18 * 0.96 + aRgb.g * 0.04),
-        b: Math.round(24 * 0.96 + aRgb.b * 0.04),
+        r: Math.round(16 * (1 - darkTintMix) + glowRgb.r * darkTintMix),
+        g: Math.round(18 * (1 - darkTintMix) + glowRgb.g * darkTintMix),
+        b: Math.round(24 * (1 - darkTintMix) + glowRgb.b * darkTintMix),
       }
     : pRgb;
   const isDefaultLightInk = !isDark && inkHex === '#1f2429';
@@ -585,10 +616,26 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
     ? '#5f6772'
     : (isDefaultDarkInk ? '#CBD5E1' : `rgba(${iRgb.r}, ${iRgb.g}, ${iRgb.b}, ${isDark ? '0.82' : '0.66'})`);
 
-  const ctaAlpha = isDark ? '0.84' : '1';
-  const ctaHoverAlpha = isDark ? '0.94' : '0.92';
+  const ctaAlpha = isDark ? (isAmbient ? '0.88' : '0.84') : '1';
+  const ctaHoverAlpha = isDark ? (isAmbient ? '0.96' : '0.94') : '0.92';
   const lightSat = saturateVal || 185;
   const darkSat = saturateVal ? Math.max(120, Math.min(180, saturateVal)) : 165;
+
+  const glassGlowVar = isAmbient
+    ? (isDark
+        ? `radial-gradient(120% 70% at 15% 0%, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.22) 0%, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.08) 45%, transparent 78%)`
+        : `linear-gradient(155deg, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.13) 0%, rgba(255, 255, 255, 0.22) 48%, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.08) 100%)`)
+    : (isDark
+        ? `linear-gradient(155deg, rgba(255, 255, 255, 0.05) 0%, transparent 42%, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.04) 100%)`
+        : `linear-gradient(150deg, rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.08), rgba(255, 255, 255, 0.22) 50%, rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.04))`);
+
+  const headBgVar = isAmbient
+    ? (isDark
+        ? `linear-gradient(180deg, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.22) 0%, rgba(${shellRgb.r}, ${shellRgb.g}, ${shellRgb.b}, 0.20) 100%)`
+        : `linear-gradient(180deg, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.18) 0%, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.11) 100%)`)
+    : (isDark
+        ? `linear-gradient(180deg, rgba(${Math.round(shellRgb.r * 0.92 + aRgb.r * 0.08)}, ${Math.round(shellRgb.g * 0.92 + aRgb.g * 0.08)}, ${Math.round(shellRgb.b * 0.92 + aRgb.b * 0.08)}, 0.44) 0%, rgba(${shellRgb.r}, ${shellRgb.g}, ${shellRgb.b}, 0.18) 100%)`
+        : `linear-gradient(180deg, rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.095) 0%, rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.06) 100%)`);
 
   return {
     theme: isDark ? 'dark' : 'light',
@@ -602,12 +649,8 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-radius-card': radius.card,
       '--snap-radius-ctrl': radius.ctrl,
       '--snap-glass': `rgba(${shellRgb.r}, ${shellRgb.g}, ${shellRgb.b}, ${alpha})`,
-      '--snap-glass-glow': isDark
-        ? `linear-gradient(155deg, rgba(255, 255, 255, 0.05) 0%, transparent 42%, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.04) 100%)`
-        : `linear-gradient(150deg, rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.08), rgba(255, 255, 255, 0.22) 50%, rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.04))`,
-      '--snap-head-bg': isDark
-        ? `linear-gradient(180deg, rgba(${Math.round(shellRgb.r * 0.92 + aRgb.r * 0.08)}, ${Math.round(shellRgb.g * 0.92 + aRgb.g * 0.08)}, ${Math.round(shellRgb.b * 0.92 + aRgb.b * 0.08)}, 0.44) 0%, rgba(${shellRgb.r}, ${shellRgb.g}, ${shellRgb.b}, 0.18) 100%)`
-        : `linear-gradient(180deg, rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.095) 0%, rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.06) 100%)`,
+      '--snap-glass-glow': glassGlowVar,
+      '--snap-head-bg': headBgVar,
       '--snap-head-icon-ink': isDark ? '#CBD5E1' : '#525B66',
       '--snap-head-hover-bg': isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(15, 23, 42, 0.055)',
       '--snap-head-active-bg': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(15, 23, 42, 0.10)',
@@ -624,8 +667,8 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--chrono-accent-rgb': `${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}`,
       '--snap-card': isDark ? tileDark : tileLight,
       '--snap-tile': isDark ? tileDark : tileLight,
-      '--snap-tile-hover': isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(255, 255, 255, 0.72)',
-      '--snap-tile-border': isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(255, 255, 255, 0.68)',
+      '--snap-tile-hover': isDark ? tileHoverDark : tileHoverLight,
+      '--snap-tile-border': isDark ? tileBorderDark : tileBorderLight,
       '--snap-tile-shadow': isDark
         ? 'none'
         : 'inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 2px 10px rgba(15, 23, 42, 0.04)',
@@ -634,7 +677,9 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-inset': isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(34, 49, 59, 0.045)',
       '--snap-line': lineColorOverride || (isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(34, 49, 59, 0.085)'),
       '--snap-specular': isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.86)',
-      '--snap-glass-border': isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.78)',
+      '--snap-glass-border': isDark
+        ? (isAmbient ? `rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.20)` : 'rgba(255, 255, 255, 0.12)')
+        : (isAmbient ? `rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.28)` : 'rgba(255, 255, 255, 0.78)'),
       '--snap-glass-filter': isDark
         ? `blur(${skin.blur}px) saturate(${darkSat}%) brightness(0.92)`
         : `blur(${skin.blur}px) saturate(${lightSat}%)`,
@@ -649,7 +694,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-cta-border': isDark ? 'rgba(255, 255, 255, 0.20)' : 'rgba(255, 255, 255, 0.35)',
       '--snap-cta-shadow': `0 1px 3px rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.08)`,
       '--snap-accent': accentHex,
-      '--snap-accent-soft': `rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, ${isDark ? '0.16' : '0.12'})`,
+      '--snap-accent-soft': `rgba(${(isAmbient ? glowRgb : aRgb).r}, ${(isAmbient ? glowRgb : aRgb).g}, ${(isAmbient ? glowRgb : aRgb).b}, ${isDark ? '0.20' : '0.14'})`,
       '--snap-accent-ink': accentInk,
       '--snap-slider-track': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(15, 23, 42, 0.12)',
       '--snap-switch-track': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(34, 49, 59, 0.15)',
