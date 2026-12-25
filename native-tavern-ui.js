@@ -16,6 +16,43 @@ export const NATIVE_POPOVER_ID = 'chrono-native-inline-popover';
 
 export const NATIVE_CHAR_FILTER_PAGE_SIZE = 50;
 
+const NATIVE_GROUP_ICON_SVG = '<svg class="chrono-inline-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>';
+
+export function sortCharactersForNativeBar(chars = [], { field = 'name', order = 'asc' } = {}) {
+  if (!Array.isArray(chars)) return [];
+  const copy = [...chars];
+  const dir = String(order || 'asc').toLowerCase() === 'desc' ? -1 : 1;
+  const f = String(field || 'name').toLowerCase();
+  const toTs = val => {
+    if (typeof val === 'number' && Number.isFinite(val)) return val;
+    const n = Number(val);
+    if (Number.isFinite(n) && n > 0) return n;
+    const parsed = Date.parse(String(val || ''));
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  copy.sort((a, b) => {
+    if (f === 'date_added') {
+      const diff = (Number(a?.dateAdded) || 0) - (Number(b?.dateAdded) || 0);
+      if (diff !== 0) return diff * dir;
+    } else if (f === 'date_last_chat') {
+      const diff = (Number(a?.dateLastChat) || 0) - (Number(b?.dateLastChat) || 0);
+      if (diff !== 0) return diff * dir;
+    } else if (f === 'create_date') {
+      const diff = toTs(a?.createDate) - toTs(b?.createDate);
+      if (diff !== 0) return diff * dir;
+    } else if (f === 'chat_size') {
+      const diff = (Number(a?.chatSize) || 0) - (Number(b?.chatSize) || 0);
+      if (diff !== 0) return diff * dir;
+    } else if (f === 'fav') {
+      const fa = a?.fav ? 1 : 0;
+      const fb = b?.fav ? 1 : 0;
+      if (fa !== fb) return (fa - fb) * dir;
+    }
+    return String(a?.name || '').localeCompare(String(b?.name || ''), 'zh-CN') * (f === 'name' ? dir : 1);
+  });
+  return copy;
+}
+
 export function filterCharactersForNativeBar(chars = [], charMeta = {}, activeTag = '') {
   if (!Array.isArray(chars)) return [];
   const tag = String(activeTag || '');
@@ -231,10 +268,33 @@ function findPersonaVersionAnchor() {
 function setTriggerContent(btn, label, { withIcon = false } = {}) {
   const safeLabel = escapeHtml(label);
   if (withIcon) {
-    btn.innerHTML = `<i class="fa-solid fa-folder-open chrono-inline-ico" aria-hidden="true"></i><span>${safeLabel}</span><span class="chrono-inline-caret" aria-hidden="true">▾</span>`;
+    btn.innerHTML = `${NATIVE_GROUP_ICON_SVG}<span>${safeLabel}</span><span class="chrono-inline-caret" aria-hidden="true">▾</span>`;
   } else {
     btn.innerHTML = `<span>${safeLabel}</span><span class="chrono-inline-caret" aria-hidden="true">▾</span>`;
   }
+}
+
+function readNativeCharSortSpec() {
+  if (typeof document === 'undefined') return { field: 'name', order: 'asc' };
+  const sel = document.getElementById('character_sort_order');
+  if (!sel || !sel.options) return { field: 'date_added', order: 'desc' };
+  const opt = sel.options[sel.selectedIndex];
+  const field = opt?.getAttribute?.('data-field') || opt?.dataset?.field || 'name';
+  const order = opt?.getAttribute?.('data-order') || opt?.dataset?.order || 'asc';
+  return { field, order };
+}
+
+function extractNativeCharCardAvatar(card) {
+  if (!card) return '';
+  const direct = card.getAttribute?.('data-avatar') || card.dataset?.avatar || '';
+  if (direct) return String(direct);
+  const img = card.querySelector?.('img');
+  const src = String(img?.getAttribute?.('src') || '');
+  const m = src.match(/[?&]file=([^&]+)/);
+  if (m) {
+    try { return decodeURIComponent(m[1]); } catch (_) { return m[1]; }
+  }
+  return '';
 }
 
 function placeButtonAtAnchor(btn, anchor) {
@@ -285,6 +345,8 @@ export function createNativeTavernUiController({
   let charPanelObsRoot = null;
   let userPanelObs = null;
   let userPanelObsRoot = null;
+  let charListClickBoundRoot = null;
+  let isMutatingCharList = false;
   let userFilterTimer = null;
   let charFilterTimer = null;
   let charPanelTimer = null;
@@ -520,100 +582,227 @@ export function createNativeTavernUiController({
     filterList.appendChild(frag);
   }
 
+  function cleanupClonedCharNodes(nativeList) {
+    if (!nativeList) return;
+    nativeList.querySelectorAll('[data-chrono-cloned="1"]').forEach(el => el.remove());
+  }
+
   function removeCharFilterList() {
     if (typeof document === 'undefined') return;
     document.getElementById(NATIVE_CHAR_FILTER_LIST_ID)?.remove();
     const nativeList = document.getElementById('rm_print_characters_block');
-    nativeList?.classList?.remove('chrono-native-hidden');
+    if (!nativeList) return;
+    isMutatingCharList = true;
+    try {
+      cleanupClonedCharNodes(nativeList);
+      nativeList.classList?.remove('chrono-native-hidden');
+      nativeList.querySelectorAll('.character_select.chrono-native-hidden, .group_select.chrono-native-hidden').forEach(el => {
+        el.classList.remove('chrono-native-hidden');
+      });
+    } finally {
+      isMutatingCharList = false;
+    }
+  }
+
+  function bindNativeCharListClick(nativeList) {
+    if (!nativeList || charListClickBoundRoot === nativeList) return;
+    charListClickBoundRoot = nativeList;
+    nativeList.addEventListener('click', ev => {
+      const pageBtn = ev.target?.closest?.('[data-chrono-cpage]');
+      if (pageBtn) {
+        ev.stopPropagation();
+        if (pageBtn.disabled) return;
+        activeCharPage = Math.max(1, Number(pageBtn.getAttribute('data-chrono-cpage')) || 1);
+        applyCharFilter();
+        nativeList.scrollTop = 0;
+        return;
+      }
+      const clonedCard = ev.target?.closest?.('[data-chrono-cloned="1"].character_select');
+      if (clonedCard) {
+        ev.stopPropagation();
+        const avatar = clonedCard.getAttribute('data-chrono-char-avatar') || '';
+        const cid = clonedCard.getAttribute('data-chrono-char-id') || '';
+        if ((avatar || cid) && typeof onSelectCharacter === 'function') {
+          onSelectCharacter(avatar || cid, cid);
+        }
+      }
+    }, { signal });
+  }
+
+  function buildClonedNativeCharCard(templateCard, ch) {
+    const avFile = String(ch?.avatar || '');
+    const src = avFile ? `/thumbnail?type=avatar&file=${encodeURIComponent(avFile)}` : '';
+    const nameText = String(ch?.name || avFile);
+    const chidStr = ch?.chid != null ? String(ch.chid) : '';
+
+    if (templateCard && typeof templateCard.cloneNode === 'function') {
+      const card = templateCard.cloneNode(true);
+      card.classList.remove('chrono-native-hidden', 'selected', 'active', 'is_fav', 'group_select');
+      card.classList.add('character_select');
+      card.setAttribute('data-chrono-cloned', '1');
+      card.setAttribute('data-chrono-char-avatar', avFile);
+      card.setAttribute('data-chrono-char-id', String(ch?.id || avFile));
+      if (chidStr) card.setAttribute('chid', chidStr);
+      card.setAttribute('title', nameText);
+
+      const favIcon = card.querySelector('.fav_icon, .fa-star.fav_icon');
+      if (favIcon) {
+        favIcon.classList.toggle('is_fav', !!ch?.fav);
+        if (!ch?.fav) favIcon.style.display = 'none';
+        else favIcon.style.display = '';
+      }
+
+      const img = card.querySelector('img');
+      if (img) {
+        if (src) img.setAttribute('src', src);
+        img.setAttribute('alt', nameText);
+        img.setAttribute('loading', 'lazy');
+      }
+
+      const nameEl = card.querySelector('.ch_name');
+      if (nameEl) nameEl.textContent = nameText;
+
+      const descEl = card.querySelector('.ch_description');
+      if (descEl) descEl.textContent = String(ch?.descSnippet || '');
+
+      const verEl = card.querySelector('.character_version_number, .ch_version, .character_version');
+      if (verEl) {
+        const ver = String(ch?.characterVersion || '');
+        verEl.textContent = ver;
+        verEl.style.display = ver ? '' : 'none';
+      }
+
+      // Clear stale chat size / date counters if present on cloned template
+      const favBadge = card.querySelector('.ch_fav');
+      if (favBadge) favBadge.style.display = ch?.fav ? '' : 'none';
+      return card;
+    }
+
+    const fallback = document.createElement('div');
+    fallback.className = 'character_select flex-container';
+    fallback.setAttribute('data-chrono-cloned', '1');
+    fallback.setAttribute('data-chrono-char-avatar', avFile);
+    fallback.setAttribute('data-chrono-char-id', String(ch?.id || avFile));
+    if (chidStr) fallback.setAttribute('chid', chidStr);
+    fallback.setAttribute('title', nameText);
+    const nameEsc = escapeHtml(nameText);
+    const descEsc = escapeHtml(ch?.descSnippet || '');
+    const verEsc = escapeHtml(ch?.characterVersion || '');
+    fallback.innerHTML = `
+      <div class="avatar">${src ? `<img src="${src}" alt="${nameEsc}" loading="lazy" />` : ''}</div>
+      <div class="character_select_container">
+        <div class="ch_name">${nameEsc}</div>
+        ${descEsc ? `<div class="ch_description">${descEsc}</div>` : ''}
+      </div>
+      ${verEsc ? `<div class="character_version_number">${verEsc}</div>` : ''}
+    `;
+    return fallback;
   }
 
   function applyCharFilter() {
     if (typeof document === 'undefined') return;
+    // Remove legacy fake list container if ever present
+    document.getElementById(NATIVE_CHAR_FILTER_LIST_ID)?.remove();
     const nativeList = document.getElementById('rm_print_characters_block');
     if (!nativeList) return;
+    nativeList.classList?.remove('chrono-native-hidden');
     if (!activeCharTag) {
       removeCharFilterList();
       return;
     }
+
+    bindNativeCharListClick(nativeList);
     const store = getStore?.();
     const meta = store?.charMeta || {};
     const allChars = typeof getCharacters === 'function' ? (getCharacters() || []) : [];
-    const matched = filterCharactersForNativeBar(allChars, meta, activeCharTag);
+    const matchedRaw = filterCharactersForNativeBar(allChars, meta, activeCharTag);
+    const sortSpec = readNativeCharSortSpec();
+    const matched = sortCharactersForNativeBar(matchedRaw, sortSpec);
 
-    nativeList.classList.add('chrono-native-hidden');
+    isMutatingCharList = true;
+    try {
+      cleanupClonedCharNodes(nativeList);
+      const nativeCards = Array.from(nativeList.querySelectorAll('.character_select, .group_select'))
+        .filter(el => el.getAttribute('data-chrono-cloned') !== '1');
+      const nativeCharCards = nativeCards.filter(el => el.classList.contains('character_select') && !el.classList.contains('group_select'));
 
-    let filterList = document.getElementById(NATIVE_CHAR_FILTER_LIST_ID);
-    if (!filterList || filterList.previousElementSibling !== nativeList) {
-      filterList?.remove();
-      filterList = document.createElement('div');
-      filterList.id = NATIVE_CHAR_FILTER_LIST_ID;
-      filterList.className = 'chrono-native-char-filter-list';
-      filterList.setAttribute('aria-label', '角色分组筛选结果');
-      filterList.addEventListener('click', ev => {
-        const pageBtn = ev.target?.closest?.('[data-chrono-cpage]');
-        if (pageBtn) {
-          ev.stopPropagation();
-          if (pageBtn.disabled) return;
-          activeCharPage = Math.max(1, Number(pageBtn.getAttribute('data-chrono-cpage')) || 1);
-          applyCharFilter();
-          filterList.scrollIntoView?.({ block: 'nearest' });
-          return;
-        }
-        const card = ev.target?.closest?.('[data-chrono-char-avatar],[data-chrono-char-id]');
-        if (!card) return;
-        ev.stopPropagation();
-        const avatar = card.getAttribute('data-chrono-char-avatar') || '';
-        const cid = card.getAttribute('data-chrono-char-id') || '';
-        if ((avatar || cid) && typeof onSelectCharacter === 'function') {
-          onSelectCharacter(avatar || cid, cid);
-        }
-      }, { signal });
-      nativeList.insertAdjacentElement('afterend', filterList);
+      if (!matched.length) {
+        nativeCards.forEach(c => c.classList.add('chrono-native-hidden'));
+        const emptyEl = document.createElement('div');
+        emptyEl.className = 'chrono-native-char-empty';
+        emptyEl.setAttribute('data-chrono-cloned', '1');
+        emptyEl.textContent = '该分组下暂无角色卡';
+        nativeList.appendChild(emptyEl);
+        return;
+      }
+
+      const nativeByChid = new Map();
+      const nativeByAvatar = new Map();
+      nativeCharCards.forEach(card => {
+        const chid = card.getAttribute('chid');
+        if (chid != null && chid !== '') nativeByChid.set(String(chid), card);
+        const av = extractNativeCharCardAvatar(card);
+        if (av) nativeByAvatar.set(av, card);
+      });
+
+      const canFilterInPlace = nativeCharCards.length > 0
+        && matched.length <= NATIVE_CHAR_FILTER_PAGE_SIZE
+        && matched.every(ch => nativeByChid.has(String(ch.chid)) || nativeByAvatar.has(ch.avatar) || nativeByAvatar.has(ch.id));
+
+      // Case A: All matches exist in the current native page — pure in-place show/hide (100% original DOM & listeners)
+      if (canFilterInPlace) {
+        const showSet = new Set();
+        matched.forEach(ch => {
+          const hit = nativeByChid.get(String(ch.chid)) || nativeByAvatar.get(ch.avatar) || nativeByAvatar.get(ch.id);
+          if (hit) showSet.add(hit);
+        });
+        nativeCards.forEach(card => card.classList.toggle('chrono-native-hidden', !showSet.has(card)));
+        return;
+      }
+
+      // Case B: Cross-page or > 50 results — hide original nodes and mount cloned native `.character_select` cards directly inside `#rm_print_characters_block`
+      nativeCards.forEach(card => card.classList.add('chrono-native-hidden'));
+
+      const paged = paginateNativeCharList(matched, activeCharPage, NATIVE_CHAR_FILTER_PAGE_SIZE);
+      activeCharPage = paged.page;
+
+      const templateCard = nativeCharCards.find(c => !c.classList.contains('is_fav') && !c.classList.contains('selected'))
+        || nativeCharCards[0]
+        || null;
+
+      const frag = document.createDocumentFragment();
+      paged.items.forEach(ch => {
+        const existingNode = nativeByChid.get(String(ch.chid)) || nativeByAvatar.get(ch.avatar) || nativeByAvatar.get(ch.id);
+        const node = existingNode
+          ? (() => {
+              const cloned = existingNode.cloneNode(true);
+              cloned.classList.remove('chrono-native-hidden');
+              cloned.setAttribute('data-chrono-cloned', '1');
+              cloned.setAttribute('data-chrono-char-avatar', String(ch.avatar || ''));
+              cloned.setAttribute('data-chrono-char-id', String(ch.id || ch.avatar || ''));
+              return cloned;
+            })()
+          : buildClonedNativeCharCard(templateCard, ch);
+        frag.appendChild(node);
+      });
+
+      if (paged.totalPages > 1) {
+        const pager = document.createElement('div');
+        pager.className = 'chrono-native-pager';
+        pager.setAttribute('data-chrono-cloned', '1');
+        pager.setAttribute('aria-label', '分组结果分页');
+        pager.innerHTML = `
+          <button type="button" class="menu_button chrono-native-pager-btn" data-chrono-cpage="${paged.page - 1}" ${paged.page <= 1 ? 'disabled' : ''}>上一页</button>
+          <span class="chrono-native-pager-info">${paged.page} / ${paged.totalPages}</span>
+          <button type="button" class="menu_button chrono-native-pager-btn" data-chrono-cpage="${paged.page + 1}" ${paged.page >= paged.totalPages ? 'disabled' : ''}>下一页</button>
+        `;
+        frag.appendChild(pager);
+      }
+
+      nativeList.appendChild(frag);
+    } finally {
+      isMutatingCharList = false;
     }
-
-    if (!matched.length) {
-      filterList.innerHTML = '<div class="chrono-native-char-empty">该分组下暂无角色卡</div>';
-      return;
-    }
-
-    const paged = paginateNativeCharList(matched, activeCharPage, NATIVE_CHAR_FILTER_PAGE_SIZE);
-    activeCharPage = paged.page;
-
-    const rowsHtml = paged.items.map(ch => {
-      const avFile = String(ch.avatar || '');
-      const src = avFile ? `/thumbnail?type=avatar&file=${encodeURIComponent(avFile)}` : '';
-      const nameEsc = escapeHtml(ch.name || avFile);
-      const cidEsc = escapeHtml(ch.id);
-      const avEsc = escapeHtml(avFile);
-      const m = meta[ch.id] || {};
-      const subParts = [];
-      if (m.series) subParts.push(m.series);
-      if (m.versionLabel) subParts.push(m.versionLabel);
-      if (Array.isArray(m.tags) && m.tags.length) subParts.push(m.tags.slice(0, 2).join(' · '));
-      else if (ch.primaryWorldbook) subParts.push(ch.primaryWorldbook);
-      const subText = subParts.join(' · ');
-      return `
-        <div class="chrono-native-char-row" role="button" tabindex="0" data-chrono-char-avatar="${avEsc}" data-chrono-char-id="${cidEsc}" title="${nameEsc}">
-          <div class="chrono-native-char-avatar">
-            ${src ? `<img src="${src}" alt="${nameEsc}" loading="lazy" decoding="sync" />` : `<span>${escapeHtml((ch.name || '?').slice(0, 1))}</span>`}
-          </div>
-          <div class="chrono-native-char-info">
-            <div class="chrono-native-char-name">${nameEsc}</div>
-            ${subText ? `<div class="chrono-native-char-sub">${escapeHtml(subText)}</div>` : ''}
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    const pagerHtml = paged.totalPages > 1 ? `
-      <div class="chrono-native-pager" aria-label="分组结果分页">
-        <button type="button" class="menu_button chrono-native-pager-btn" data-chrono-cpage="${paged.page - 1}" ${paged.page <= 1 ? 'disabled' : ''}>上一页</button>
-        <span class="chrono-native-pager-info">${paged.page} / ${paged.totalPages}</span>
-        <button type="button" class="menu_button chrono-native-pager-btn" data-chrono-cpage="${paged.page + 1}" ${paged.page >= paged.totalPages ? 'disabled' : ''}>下一页</button>
-      </div>
-    ` : '';
-
-    filterList.innerHTML = rowsHtml + pagerHtml;
   }
 
   function clearAllHiddenClasses() {
@@ -667,7 +856,7 @@ export function createNativeTavernUiController({
     if (root && !(charObs && charObsRoot === root)) {
       if (charObs) charObs.disconnect();
       charObs = new MutationObserver(() => {
-        if (!activeCharTag) return;
+        if (isMutatingCharList || !activeCharTag) return;
         if (charFilterTimer) clearTimeout(charFilterTimer);
         charFilterTimer = setTimeout(() => {
           charFilterTimer = null;

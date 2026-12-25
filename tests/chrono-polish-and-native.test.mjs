@@ -28,6 +28,7 @@ import {
   matchesNativeCharTag,
   matchesNativePersonaTag,
   paginateNativeCharList,
+  sortCharactersForNativeBar,
 } from '../native-tavern-ui.js';
 import { buildSkinCssVars, createDefaultSkinSettings, SKIN_PRESETS } from '../skin.js';
 import { CHRONO_POLISH_STYLE } from '../chrono-polish-style.js';
@@ -219,8 +220,9 @@ test('native-tavern-ui pure tag/category filtering helpers never touch native ta
   assert.doesNotMatch(ctSrc, /点顶部「\+ 标签」可新建标签并给 User 打多个标签。/);
 
   const nativeSrc = readFileSync(new URL('../native-tavern-ui.js', import.meta.url), 'utf8');
-  assert.match(nativeSrc, /class="chrono-native-char-row"/);
-  assert.match(nativeSrc, /data-chrono-char-avatar=/);
+  assert.match(nativeSrc, /data-chrono-cloned/);
+  assert.doesNotMatch(nativeSrc, /class="chrono-native-char-row"/);
+  assert.match(nativeSrc, /setAttribute\('data-chrono-char-avatar'|data-chrono-char-avatar=/);
   assert.match(nativeSrc, /className\s*=\s*`avatar-container|class="avatar-container/);
   assert.match(nativeSrc, /class="chrono-native-pop-item/);
 
@@ -423,23 +425,49 @@ test('enlarged avatars, guide strip height, legacy backup rename, user tag nativ
   const ctSrc = readFileSync(new URL('../card-tabs.js', import.meta.url), 'utf8');
   assert.match(ctSrc, /class="snap-row snap-char-preview-actions"/);
 
-  // Native UI inline positioning, icons, anti-loss observers & native User card fidelity
+  // Native UI inline positioning, thin-line SVG icon, pure in-place char filter, sort fidelity & anti-loss observers
   const nativeSrc = readFileSync(new URL('../native-tavern-ui.js', import.meta.url), 'utf8');
   const styleCss = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   assert.doesNotMatch(styleCss, /object-position:\s*center top/);
   assert.match(styleCss, /\.chrono-inline-trigger\.is-user-group\s*\{[^}]*margin:\s*0 0 0 8px !important;/);
-  assert.match(nativeSrc, /fa-solid fa-folder-open chrono-inline-ico/);
+  assert.match(styleCss, /\.chrono-native-popover\s*\{[\s\S]*?var\(--SmartThemeBlurTintColor/);
+  assert.doesNotMatch(styleCss, /\.chrono-native-char-row/);
+  assert.match(nativeSrc, /const NATIVE_GROUP_ICON_SVG = '<svg class="chrono-inline-ico" width="14" height="14"/);
+  assert.doesNotMatch(nativeSrc, /fa-folder-open/);
   assert.match(nativeSrc, /isActionIconRow/);
   assert.match(nativeSrc, /charPanelObs = new MutationObserver/);
   assert.match(nativeSrc, /userPanelObs = new MutationObserver/);
   assert.match(nativeSrc, /buildClonedNativePersonaCard/);
+  assert.match(nativeSrc, /buildClonedNativeCharCard/);
   assert.match(nativeSrc, /canFilterInPlace/);
   assert.doesNotMatch(nativeSrc, /<div class="persona_description">/);
 
+  // Verify native character sort order helper
+  const sortable = [
+    { name: 'Beta', dateAdded: 100, fav: false },
+    { name: 'Alpha', dateAdded: 300, fav: true },
+    { name: 'Gamma', dateAdded: 200, fav: false },
+  ];
+  assert.deepEqual(sortCharactersForNativeBar(sortable, { field: 'date_added', order: 'desc' }).map(c => c.name), ['Alpha', 'Gamma', 'Beta']);
+  assert.deepEqual(sortCharactersForNativeBar(sortable, { field: 'name', order: 'asc' }).map(c => c.name), ['Alpha', 'Beta', 'Gamma']);
+  assert.deepEqual(sortCharactersForNativeBar(sortable, { field: 'fav', order: 'desc' })[0].name, 'Alpha');
+
+  // Unified magazine serif header typography & 整理分身 cleanup
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-root \.snap-title,\s*\.snap-root \.snap-sub-title\s*\{[^}]*"Songti SC"[^}]*font-size:\s*16\.5px;[^}]*font-weight:\s*600;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-root \.snap-title\.is-serif-en,\s*\.snap-root \.snap-sub-title\.is-serif-en\s*\{[^}]*"Georgia"[^}]*font-style:\s*italic;[^}]*font-size:\s*17\.5px;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-merge-cand-row \.snap-thumb-box,\s*#snap-merge-keep-btn \.snap-picker-thumb\s*\{[^}]*width:\s*40px;[^}]*height:\s*40px;[^}]*border-radius:\s*10px;/);
+  assert.doesNotMatch(ctSrc, /返回 User 列表/);
+
+  const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
+  assert.match(tabsSrc, /isEnglishHeaderTitle/);
+  assert.match(tabsSrc, /'整理分身'/);
+
   const caSrc = readFileSync(new URL('../card-actions.js', import.meta.url), 'utf8');
   assert.match(caSrc, /syncNativePersonaBar\?\.\(\)/);
+  assert.match(caSrc, /renderHeader\(shell, state\)/);
 
   const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
+  assert.match(subSrc, /is-serif-en/);
   assert.match(subSrc, /data-vs-pick-char="1"/);
   assert.match(subSrc, /data-vs-edit-charver="1"/);
   assert.match(subSrc, /data-vs-edit-persona="1"/);
@@ -452,5 +480,6 @@ test('enlarged avatars, guide strip height, legacy backup rename, user tag nativ
   assert.match(idxSrc, /fetchFullCharacterDetails/);
   assert.match(idxSrc, /openDraftCharPicker/);
   assert.match(idxSrc, /openDraftPersonaPicker/);
+  assert.match(idxSrc, /state\.tab === 'user' && state\.userView && state\.userView !== 'main'/);
 });
 

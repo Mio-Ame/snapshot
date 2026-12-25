@@ -86,19 +86,29 @@ function resolveHeaderAccentHex(shell, state) {
   return normalizeTintHex(liveAccent || cfg?.ambientColor || cfg?.accentColor || '#4e6e81');
 }
 
+function isEnglishHeaderTitle(title) {
+  return /^(Char|User|API)$/.test(String(title || '').trim());
+}
+
 export function renderHeader(shell, state) {
   const onHome = state.tab === 'snapshots';
   const showCat = onHome && state.store?.settings?.showHeaderCat !== false;
   const accentHex = resolveHeaderAccentHex(shell, state);
   const catSrc = showCat ? getCachedTintedChronoCatSrc(accentHex) : '';
+  const userSubTitle = state.tab === 'user' && state.userView === 'merge'
+    ? '整理分身'
+    : (state.tab === 'user' && state.userView === 'trash' ? '回收站' : '');
+  const rawTitle = userSubTitle || MAIN_TABS.find(tab => tab.id === state.tab)?.label || 'Chrono';
+  const isEnTitle = isEnglishHeaderTitle(rawTitle);
+  if (shell.elToolbar && state.tab !== 'user') shell.elToolbar.hidden = false;
   shell.elDrawerMain?.setAttribute?.('data-tab', state.tab || 'snapshots');
   shell.elHeader.innerHTML = `
-    ${onHome ? '' : `<button type="button" class="snap-dashboard-back" data-dashboard-back title="返回首页">${ICONS.back}<span>返回</span></button>`}
+    ${onHome ? '' : `<button type="button" class="snap-dashboard-back" data-dashboard-back title="${userSubTitle ? '返回 User 列表' : '返回首页'}">${ICONS.back}<span>返回</span></button>`}
     <div class="snap-brand ${onHome ? 'snap-brand-home' : ''}">
       ${onHome ? `
         ${showCat ? `<img class="snap-header-cat" data-cat-accent="${escapeHtml(accentHex)}" src="${escapeHtml(catSrc)}" alt="" aria-hidden="true" draggable="false" />` : ''}
         <span class="snap-brand-en">Chrono</span>
-      ` : `<div class="snap-title">${escapeHtml(MAIN_TABS.find(tab => tab.id === state.tab)?.label || 'Chrono')}</div>`}
+      ` : `<div class="snap-title ${isEnTitle ? 'is-serif-en' : ''}">${escapeHtml(rawTitle)}</div>`}
     </div>
     <div class="snap-head-actions">
       ${onHome && Array.isArray(state.store?.historyStack) && state.store.historyStack.length ? `<button type="button" class="snap-icon-btn" id="snap-open-history-btn" title="回到上一刻" aria-label="回到上一刻">${ICONS.undo}</button>` : ''}

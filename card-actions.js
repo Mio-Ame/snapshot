@@ -22,6 +22,7 @@ import {
   renderUserBody,
   renderUserTab,
 } from './card-tabs.js';
+import { renderHeader } from './tabs.js';
 import { createPersonaEditorSubpageData } from './persona-editor-subpage.js';
 import { deleteTrashAvatar, loadTrashAvatar, saveTrashAvatar } from './persona-trash-assets.js';
 import { togglePersonaCardSelection } from './persona-card-selection.js';
@@ -627,6 +628,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
           if (state.tab === 'user' && state.userView === 'merge') renderUserTab(shell, state);
         });
       }
+      renderHeader(shell, state);
       renderUserTab(shell, state);
     }
   }, { signal });
@@ -745,6 +747,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
             if (state.tab === 'user' && state.userView === 'merge') renderUserTab(shell, state);
           });
         }
+        renderHeader(shell, state);
         renderUserTab(shell, state);
         return;
       }

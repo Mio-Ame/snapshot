@@ -60,9 +60,10 @@ import {
 } from './token-stats.js';
 
 function subHeadHtml(title, rightHtml = '') {
+  const isEn = /^(Char|User|API)$/.test(String(title || '').trim());
   return `
     <button type="button" class="snap-icon-btn" id="snap-sub-back-btn" title="返回">${ICONS.back}</button>
-    <div class="snap-sub-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
+    <div class="snap-sub-title ${isEn ? 'is-serif-en' : ''}" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
     ${rightHtml}
   `;
 }

@@ -1055,6 +1055,8 @@ export function renderUserTab(shell, state) {
   const selectedCardVisible = !state.userBatchMode && state.userView === 'main' && items.some(p => p.avatar_id === state.selectedPersonaId);
 
   if (shell.elFooter) renderCardBatchFooter(shell, state, 'user');
+  const showToolbar = state.userView === 'main' || (state.userView === 'trash' && trash.length > 0);
+  if (shell.elToolbar) shell.elToolbar.hidden = !showToolbar;
   withPreservedHorizontalScroll(shell.elToolbar, () => {
     shell.elToolbar.innerHTML = state.userView === 'main' ? `
     <div class="snap-tb-row">
@@ -1089,13 +1091,11 @@ export function renderUserTab(shell, state) {
         return `<button type="button" class="snap-chip ${state.userView === 'main' && state.userTagFilter === tg ? 'active' : ''}" data-user-tag="${escapeHtml(tg)}">${escapeHtml(tg)}${cnt ? ` ${cnt}` : ''}</button>`;
       }).join('')}
     </div>
-  ` : `
-    <div class="snap-tb-row">
-      <button type="button" class="snap-btn soft" data-user-view="main">${ICONS.back}<span>返回 User 列表</span></button>
-      <strong>${state.userView === 'merge' ? '整理分身' : '回收站'}</strong>
-      ${state.userView === 'trash' && trash.length ? `<button type="button" class="snap-btn compact danger ${trashEmptyArmed ? 'armed' : ''}" id="snap-trash-empty-btn">${trashEmptyArmed ? '确认清空回收站' : '清空回收站'}</button>` : ''}
+  ` : (state.userView === 'trash' && trash.length ? `
+    <div class="snap-tb-row" style="justify-content:flex-end;">
+      <button type="button" class="snap-btn compact danger ${trashEmptyArmed ? 'armed' : ''}" id="snap-trash-empty-btn">${trashEmptyArmed ? '确认清空回收站' : '清空回收站'}</button>
     </div>
-  `;
+  ` : '');
   });
 
   renderUserBody(shell, state);

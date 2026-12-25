@@ -29,15 +29,17 @@
   transition: background-color 0.14s ease, opacity 0.14s ease, border-color 0.14s ease;
 }
 .chrono-inline-trigger .chrono-inline-ico {
-  font-size: 11.5px;
-  line-height: 1;
-  opacity: 0.88;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--SmartThemeBodyColor, currentColor);
+  opacity: 0.72;
   pointer-events: none;
 }
 .chrono-inline-trigger .chrono-inline-caret {
   font-size: 10px;
   line-height: 1;
-  opacity: 0.82;
+  opacity: 0.76;
   pointer-events: none;
 }
 .chrono-inline-trigger.is-user-group {
@@ -61,6 +63,11 @@
   background: color-mix(in srgb, var(--SmartThemeBodyColor, currentColor) 14%, transparent);
   border-color: color-mix(in srgb, var(--SmartThemeBodyColor, currentColor) 38%, transparent);
 }
+.chrono-inline-trigger:hover .chrono-inline-ico,
+.chrono-inline-trigger.is-open .chrono-inline-ico,
+.chrono-inline-trigger.is-filtered .chrono-inline-ico {
+  opacity: 0.92;
+}
 .chrono-inline-trigger.is-filtered {
   opacity: 1;
   font-weight: 600;
@@ -68,7 +75,7 @@
   border-color: color-mix(in srgb, var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor, currentColor)) 44%, transparent);
 }
 
-/* Floating popover (zero layout height) */
+/* Floating popover (inherits SillyTavern native theme variables cleanly) */
 .chrono-native-popover {
   position: fixed;
   z-index: 2147481000;
@@ -80,12 +87,12 @@
   flex-direction: column;
   gap: 2px;
   padding: 5px;
-  border-radius: 11px;
-  border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor, #ffffff) 16%, transparent);
-  background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #1b1e26) 92%, transparent);
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  border-radius: 10px;
+  border: 1px solid var(--SmartThemeBorderColor, color-mix(in srgb, var(--SmartThemeBodyColor, currentColor) 18%, transparent));
+  background: var(--SmartThemeBlurTintColor, color-mix(in srgb, Canvas 94%, transparent));
+  backdrop-filter: blur(var(--SmartThemeBlurStrength, 16px));
+  -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength, 16px));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.20);
   color: var(--SmartThemeBodyColor, inherit);
   box-sizing: border-box;
 }
@@ -96,7 +103,7 @@
   width: 100%;
   padding: 6px 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
   color: var(--SmartThemeBodyColor, inherit);
   font-size: 12.5px;
@@ -124,8 +131,6 @@
   background: color-mix(in srgb, var(--SmartThemeBodyColor, currentColor) 12%, transparent);
 }
 
-#rm_print_characters_block,
-.chrono-native-char-filter-list,
 .chrono-native-user-filter-list {
   display: flex;
   flex-direction: column;
@@ -136,76 +141,13 @@
   z-index: 1;
   box-sizing: border-box;
 }
-#rm_print_characters_block {
-  display: revert;
-}
-
-.chrono-native-char-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 8px;
-  border-radius: 8px;
-  cursor: pointer;
-  min-width: 0;
-  color: var(--SmartThemeBodyColor, inherit);
-  transition: background-color 0.14s ease;
-}
-.chrono-native-char-row:hover {
-  background: color-mix(in srgb, var(--SmartThemeBodyColor, currentColor) 8%, transparent);
-}
-
-.chrono-native-char-avatar {
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: color-mix(in srgb, var(--SmartThemeBodyColor, currentColor) 10%, transparent);
-  font-size: 14px;
-  font-weight: 500;
-}
-.chrono-native-char-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center center;
-  display: block;
-}
-
-.chrono-native-char-info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.chrono-native-char-name {
-  font-size: 13.5px;
-  font-weight: 500;
-  line-height: 1.3;
-  color: var(--SmartThemeBodyColor, inherit);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.chrono-native-char-sub {
-  font-size: 11.5px;
-  opacity: 0.65;
-  line-height: 1.25;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
 .chrono-native-pager {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
+  width: 100%;
   padding: 8px 0 4px;
 }
 .chrono-native-pager-btn {
@@ -222,6 +164,7 @@
   opacity: 0.78;
 }
 .chrono-native-char-empty {
+  width: 100%;
   padding: 18px 10px;
   text-align: center;
   font-size: 12.5px;

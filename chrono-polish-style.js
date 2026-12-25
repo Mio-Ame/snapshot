@@ -1264,10 +1264,21 @@ export const CHRONO_POLISH_STYLE = `
   height: 16px;
   margin: 0 !important;
 }
-.snap-merge-cand-row .snap-thumb-box {
-  width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
+.snap-merge-cand-row .snap-thumb-box,
+#snap-merge-keep-btn .snap-picker-thumb {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.snap-merge-cand-row .snap-thumb-box img,
+#snap-merge-keep-btn .snap-picker-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
 }
 .snap-merge-cand-copy {
   flex: 1;
@@ -2133,11 +2144,24 @@ export const CHRONO_POLISH_STYLE = `
  * ========================================================= */
 .snap-root .snap-title,
 .snap-root .snap-sub-title {
-  font-size: var(--chrono-fs-page-title, 14.5px);
+  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", serif;
+  font-style: normal;
+  font-size: 16.5px;
   font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.15;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.snap-root .snap-title.is-serif-en,
+.snap-root .snap-sub-title.is-serif-en {
+  font-family: "Georgia", "New York", "Songti SC", "STSong", serif;
+  font-style: italic;
+  font-weight: 500;
+  font-size: 17.5px;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
 }
 .snap-root .snap-section-title,
 .snap-root .snap-group-name,

@@ -925,6 +925,12 @@ export const Host = {
         fileName: getCharaFileNameSafe(ch),
         dateAdded: Number(ch?.date_added || 0),
         dateLastChat: Number(ch?.date_last_chat || 0),
+        createDate: String(ch?.create_date || ch?.data?.create_date || ''),
+        chatSize: Number(ch?.chat_size || 0),
+        fav: ch?.fav === true || ch?.fav === 'true',
+        characterVersion: String(ch?.data?.character_version || ch?.character_version || '').trim().slice(0, 40),
+        descSnippet: String(ch?.description || ch?.data?.description || ch?.creator_notes || ch?.data?.creator_notes || '')
+          .replace(/\s+/g, ' ').trim().slice(0, 120),
       });
     });
     return out.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));

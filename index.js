@@ -1721,6 +1721,14 @@ function initExtension() {
       popoverManager.closeAll();
       snapSearchCtrl.cancelAll();
       listSearchCtrl?.cancelAll?.();
+      if (state.tab === 'user' && state.userView && state.userView !== 'main') {
+        state.userView = 'main';
+        state.userCreatingTag = false;
+        state.userInlineEditor = '';
+        state.userConfirmDeleteId = '';
+        renderAll();
+        return;
+      }
       const prev = navStack.popView();
       if (prev && prev.view && prev.view !== state.tab && prev.view !== 'home') {
         state.tab = prev.view;
