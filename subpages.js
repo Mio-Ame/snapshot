@@ -331,7 +331,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
           <div class="snap-card snap-vs-inline-editor" id="snap-vs-charver-editor">
             <div class="snap-section-title">
               <span>编辑角色设定${snap.charName ? ` · ${escapeHtml(snap.charName)}` : ''}</span>
-              <span class="snap-row" style="gap:5px;flex-wrap:nowrap;">
+              <span class="snap-row" style="gap:5px;flex-wrap:wrap;">
                 <button type="button" class="snap-btn compact" id="snap-vs-pick-char-inline-btn">更换角色</button>
                 <button type="button" class="snap-btn compact" data-vs-close-editor="1">收起</button>
               </span>
@@ -368,7 +368,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
           <div class="snap-card snap-vs-inline-editor" id="snap-vs-persona-editor">
             <div class="snap-section-title">
               <span>编辑用户人设</span>
-              <span class="snap-row" style="gap:5px;flex-wrap:nowrap;">
+              <span class="snap-row" style="gap:5px;flex-wrap:wrap;">
                 <button type="button" class="snap-btn compact" id="snap-vs-pick-persona-btn">更换 User</button>
                 <button type="button" class="snap-btn compact" data-vs-close-editor="1">收起</button>
               </span>

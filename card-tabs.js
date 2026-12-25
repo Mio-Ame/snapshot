@@ -234,7 +234,7 @@ export function renderCharPreviewZoneHtml(state, c) {
   return `
     <div class="snap-char-preview-head">
       <span class="snap-char-preview-label">角色描述</span>
-      <div class="snap-row" style="gap:5px;flex-wrap:nowrap;">
+      <div class="snap-row snap-char-preview-actions">
         <button type="button" class="snap-btn compact ${isEditingDesc ? 'active' : ''}" data-char-desc-edit="${cid}" title="原地编辑角色描述">${ICONS.edit}<span>${isEditingDesc ? '编辑中' : '编辑'}</span></button>
         <button type="button" class="snap-btn compact ${hasTempCharAvatar ? 'active' : ''}" data-char-temp-avatar="${cid}" title="设置或还原当前角色的临时头像（不覆盖原卡面）">${ICONS.camera}<span>临时头像</span></button>
         ${details?.primaryWorldbook ? `<button type="button" class="snap-btn compact soft" data-char-open-wb="${escapeHtml(details.primaryWorldbook)}" title="查看主世界书：${escapeHtml(details.primaryWorldbook)}">${ICONS.book}<span>主世界书</span></button>` : ''}

@@ -221,7 +221,7 @@ test('native-tavern-ui pure tag/category filtering helpers never touch native ta
   const nativeSrc = readFileSync(new URL('../native-tavern-ui.js', import.meta.url), 'utf8');
   assert.match(nativeSrc, /class="chrono-native-char-row"/);
   assert.match(nativeSrc, /data-chrono-char-avatar=/);
-  assert.match(nativeSrc, /class="avatar-container/);
+  assert.match(nativeSrc, /className\s*=\s*`avatar-container|class="avatar-container/);
   assert.match(nativeSrc, /class="chrono-native-pop-item/);
 
   const bigCharList = Array.from({ length: 120 }, (_, i) => ({ id: `c${i}.png`, name: `Role ${i}` }));
@@ -402,11 +402,39 @@ test('enlarged avatars, guide strip height, legacy backup rename, user tag nativ
   assert.equal(sanitized.personaVersions['u1.png'][0].name, '默认原版');
 
   assert.match(CHRONO_POLISH_STYLE, /\.snap-dashboard-avatar\s*\{[^}]*width:\s*48px;[^}]*height:\s*48px;[^}]*border-radius:\s*12px;/);
-  assert.match(CHRONO_POLISH_STYLE, /object-position:\s*center top !important;/);
+  assert.match(CHRONO_POLISH_STYLE, /object-position:\s*center center !important;/);
+  assert.doesNotMatch(CHRONO_POLISH_STYLE, /object-position:\s*center (?:top|20%)/);
+  assert.doesNotMatch(DRAWER_CARD_STYLE, /object-position:\s*center (?:top|20%)/);
   assert.match(DRAWER_CARD_STYLE, /\.snap-thumb-box\s*\{[^}]*width:\s*48px;[^}]*height:\s*48px;[^}]*border-radius:\s*12px;/);
   assert.match(CHRONO_POLISH_STYLE, /\.snap-entry-guide\s*\{[^}]*flex-shrink:\s*0;[^}]*height:\s*auto;[^}]*min-height:\s*fit-content;[^}]*overflow:\s*visible;/);
   assert.match(DRAWER_CONTROL_STYLE, /\.snap-sub-tabs\s*\{[^}]*min-height:\s*36px;[^}]*overflow-y:\s*visible;[^}]*flex-shrink:\s*0;/);
   assert.match(CHRONO_POLISH_STYLE, /\.snap-vs-manifest-switch-slot\s*\{[^}]*flex:\s*0 0 36px;/);
+
+  // Narrow-window zero-overflow & wrapping guards
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-char-preview-head\s*\{[^}]*flex-wrap:\s*wrap;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-char-preview-label\s*\{[^}]*white-space:\s*nowrap;[^}]*flex-shrink:\s*0;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-user-meta-bar\s*\{[^}]*flex-wrap:\s*wrap;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-char-greet-head-top\s*\{[^}]*flex-wrap:\s*wrap;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-plan-foot\s*\{[^}]*flex-wrap:\s*wrap;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-card-actions\s*\{[^}]*flex-wrap:\s*wrap;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-tb-row \.snap-input-wrap\s*\{[^}]*flex:\s*1 1 120px;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-home-search-row \.snap-input-wrap\s*\{[^}]*flex:\s*1 1 120px;/);
+  assert.match(DRAWER_CARD_STYLE, /\.snap-tb-row\s*\{[^}]*flex-wrap:\s*wrap;/);
+  const ctSrc = readFileSync(new URL('../card-tabs.js', import.meta.url), 'utf8');
+  assert.match(ctSrc, /class="snap-row snap-char-preview-actions"/);
+
+  // Native UI inline positioning, icons, anti-loss observers & native User card fidelity
+  const nativeSrc = readFileSync(new URL('../native-tavern-ui.js', import.meta.url), 'utf8');
+  const styleCss = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(styleCss, /object-position:\s*center top/);
+  assert.match(styleCss, /\.chrono-inline-trigger\.is-user-group\s*\{[^}]*margin:\s*0 0 0 8px !important;/);
+  assert.match(nativeSrc, /fa-solid fa-folder-open chrono-inline-ico/);
+  assert.match(nativeSrc, /isActionIconRow/);
+  assert.match(nativeSrc, /charPanelObs = new MutationObserver/);
+  assert.match(nativeSrc, /userPanelObs = new MutationObserver/);
+  assert.match(nativeSrc, /buildClonedNativePersonaCard/);
+  assert.match(nativeSrc, /canFilterInPlace/);
+  assert.doesNotMatch(nativeSrc, /<div class="persona_description">/);
 
   const caSrc = readFileSync(new URL('../card-actions.js', import.meta.url), 'utf8');
   assert.match(caSrc, /syncNativePersonaBar\?\.\(\)/);

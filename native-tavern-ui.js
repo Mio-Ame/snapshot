@@ -90,74 +90,165 @@ export function collectNativeCharCategories(charTags = [], charMeta = {}) {
 
 function findCharInlineAnchor() {
   if (typeof document === 'undefined') return null;
-  const candidates = [
-    '#rm_tag_controls',
-    '.rm_tag_controls',
+  const scope = document.getElementById('rm_characters_block')
+    || document.getElementById('right-nav-panel')
+    || document;
+
+  // Prefer the exact filter funnel button on the ⭐ 👥 📁 ⚙️ 🏷️ ▽ icon row
+  const funnelSelectors = [
+    '#rm_tag_filter_button',
+    '.rm_tag_filter_button',
+    '#tag_filter_type_toggle',
+    '#character_filter_toggle',
+    '.tag_filter_toggle',
+    '#rm_button_panel_pin_div .fa-filter',
+    '#rm_tag_controls .fa-filter',
+    '.rm_tag_controls .fa-filter',
+    '.fa-filter',
+  ];
+  for (const sel of funnelSelectors) {
+    const el = scope.querySelector(sel);
+    if (!el || el.closest?.('#snapshot-ext-root')) continue;
+    const btn = el.closest?.('button, .menu_button, [role="button"], .tag_filter_toggle') || el;
+    const row = btn.parentElement;
+    if (!row || row.id === 'rm_print_characters_block' || row.id === 'rm_characters_block' || row.id === 'right-nav-panel') continue;
+    return { container: row, insertAfter: btn };
+  }
+
+  // Fallback: locate any icon button on the same filter row and append after its last native control
+  const iconSelectors = [
     '#bulk_tag_edit_btn',
     '#manage_tags_button',
     '#filter_by_fav',
     '#rm_group_filter_btn',
-    '.rm_tag_filter',
-    '#right-nav-panel .fa-filter',
-    '#right-nav-panel .fa-star',
-    '#right-nav-panel .fa-users',
+    '.fa-tags',
+    '.fa-gear',
+    '.fa-cog',
+    '.fa-folder',
+    '.fa-star',
   ];
-  for (const sel of candidates) {
-    const el = document.querySelector(sel);
-    if (!el) continue;
-    if (sel === '#rm_tag_controls' || sel === '.rm_tag_controls' || sel === '.rm_tag_filter') {
-      return el;
-    }
-    const row = el.closest?.('.flex-container, .flexrow, .rm_tag_controls, .justifySpaceBetween, .alignItemsCenter');
-    if (row && row.id !== 'rm_print_characters_block' && row.id !== 'rm_characters_block' && row.id !== 'right-nav-panel') {
-      return row;
-    }
-    if (el.parentElement && el.parentElement.id !== 'rm_print_characters_block' && el.parentElement.id !== 'rm_characters_block') {
-      return el.parentElement;
-    }
+  for (const sel of iconSelectors) {
+    const el = scope.querySelector(sel);
+    if (!el || el.closest?.('#snapshot-ext-root')) continue;
+    const btn = el.closest?.('button, .menu_button, [role="button"]') || el;
+    const row = btn.parentElement;
+    if (!row || row.id === 'rm_print_characters_block' || row.id === 'rm_characters_block' || row.id === 'right-nav-panel') continue;
+    const nativeKids = Array.from(row.children).filter(k => k.id !== NATIVE_CHAR_TAGS_ID && !k.classList?.contains('chrono-inline-trigger'));
+    return { container: row, insertAfter: nativeKids[nativeKids.length - 1] || btn };
   }
-  const searchBar = document.querySelector('#character_search_bar, #rm_search_bar');
-  const nextRow = searchBar?.closest?.('.flex-container, .flexrow')?.nextElementSibling;
-  if (nextRow && nextRow.id !== 'rm_print_characters_block') return nextRow;
+
+  // Last resort: `#rm_tag_controls` itself if it's a single-row flex bar
+  const tagCtrl = scope.querySelector('#rm_tag_controls, .rm_tag_controls');
+  if (tagCtrl && tagCtrl.id !== 'rm_print_characters_block') {
+    const nativeKids = Array.from(tagCtrl.children).filter(k => k.id !== NATIVE_CHAR_TAGS_ID && !k.classList?.contains('chrono-inline-trigger'));
+    return { container: tagCtrl, insertAfter: nativeKids[nativeKids.length - 1] || null };
+  }
   return null;
 }
 
 function findUserTagInlineAnchor() {
   if (typeof document === 'undefined') return null;
-  const candidates = [
+  const scope = document.getElementById('persona_management')
+    || document.getElementById('persona_management_block')
+    || document.getElementById('personas_block')
+    || document;
+
+  // Insert immediately after the [⊞] view toggle button
+  const viewSelectors = [
     '#persona_view_toggle',
     '.persona_view_toggle',
     '#persona_grid_toggle',
-    '#persona_management .fa-th',
-    '#persona_management .fa-grip',
-    '#persona_management .fa-table-cells',
-    '#persona_management .fa-border-all',
-    '#persona_management .fa-list',
+    '.fa-table-cells',
+    '.fa-th-large',
+    '.fa-th',
+    '.fa-grip',
+    '.fa-border-all',
+    '.fa-list',
     '#persona_sort_order',
-    '#persona_pagination_container',
   ];
-  for (const sel of candidates) {
-    const el = document.querySelector(sel);
-    if (!el) continue;
-    const row = el.closest?.('.flex-container, .flexrow, .justifySpaceBetween, .alignItemsCenter, .persona_pagination_container');
-    if (row && row.id !== 'user_avatar_block' && row.id !== 'persona_management') {
-      return row;
-    }
-    if (el.parentElement && el.parentElement.id !== 'user_avatar_block' && el.parentElement.id !== 'persona_management') {
-      return el.parentElement;
-    }
+  for (const sel of viewSelectors) {
+    const el = scope.querySelector(sel);
+    if (!el || el.closest?.('#snapshot-ext-root')) continue;
+    const btn = el.closest?.('button, .menu_button, [role="button"], .persona_view_toggle, select') || el;
+    const row = btn.parentElement;
+    if (!row || row.id === 'user_avatar_block' || row.id === 'persona_management') continue;
+    return { container: row, insertAfter: btn };
   }
-  const listEl = document.getElementById('user_avatar_block');
-  const prev = listEl?.previousElementSibling;
-  if (prev && !prev.classList?.contains('chrono-native-tag-bar')) return prev;
+
+  const pag = document.getElementById('persona_pagination_container');
+  if (pag && pag.parentElement && pag.parentElement.id !== 'user_avatar_block') {
+    const nativeKids = Array.from(pag.children).filter(k => k.id !== NATIVE_USER_TAGS_ID);
+    return { container: pag, insertAfter: nativeKids[nativeKids.length - 1] || null };
+  }
   return null;
 }
 
 function findPersonaVersionAnchor() {
   if (typeof document === 'undefined') return null;
-  return document.querySelector('#persona_management .persona_controls_buttons_block')
-    || document.querySelector('.persona_controls_buttons_block')
-    || null;
+  const scope = document.getElementById('persona_management')
+    || document.getElementById('persona_management_block')
+    || document.getElementById('personas_block')
+    || document;
+
+  const isActionIconRow = el => !el || el.classList?.contains('persona_controls_buttons_block') || !!el.closest?.('.persona_controls_buttons_block');
+
+  // 1. Prefer the header row containing `更多...` / `More...` button (if outside the 6-icon row)
+  const moreBtn = Array.from(scope.querySelectorAll('#persona_more_button, #show_persona_controls, .persona_management_current_persona button, .persona_management_current_persona .menu_button, .persona_controls_header button, .persona_controls_header .menu_button'))
+    .find(el => !el.closest?.('#snapshot-ext-root') && !isActionIconRow(el) && /更多|more/i.test(String(el.textContent || '')));
+  if (moreBtn && moreBtn.parentElement && !isActionIconRow(moreBtn.parentElement)) {
+    return { container: moreBtn.parentElement, isHeading: false };
+  }
+
+  // 2. Prefer dedicated header wrapper around `当前用户设定` / `Current Persona`
+  const headerWrap = scope.querySelector('.persona_controls_header, #persona_controls_header');
+  if (headerWrap && !isActionIconRow(headerWrap)) {
+    return { container: headerWrap, isHeading: false };
+  }
+
+  // 3. Heading node matching `当前用户设定` / `Current Persona`
+  const headings = Array.from(scope.querySelectorAll('h3, h4, .persona_management_title, [data-i18n="Current Persona"], .title_restorable'));
+  const heading = headings.find(h => {
+    if (h.closest?.('#snapshot-ext-root') || isActionIconRow(h)) return false;
+    return /当前用户设定|Current Persona/i.test(String(h.textContent || ''));
+  });
+  if (heading) {
+    const parent = heading.parentElement;
+    const parentIsFlexRow = parent
+      && !isActionIconRow(parent)
+      && parent.id !== 'persona_management'
+      && parent.id !== 'persona_management_block'
+      && !parent.querySelector?.('.persona_controls_buttons_block')
+      && (parent.classList?.contains('flex-container') || parent.classList?.contains('flexrow') || parent.classList?.contains('justifySpaceBetween'));
+    if (parentIsFlexRow) {
+      return { container: parent, isHeading: false };
+    }
+    return { container: heading, isHeading: true };
+  }
+
+  return null;
+}
+
+function setTriggerContent(btn, label, { withIcon = false } = {}) {
+  const safeLabel = escapeHtml(label);
+  if (withIcon) {
+    btn.innerHTML = `<i class="fa-solid fa-folder-open chrono-inline-ico" aria-hidden="true"></i><span>${safeLabel}</span><span class="chrono-inline-caret" aria-hidden="true">▾</span>`;
+  } else {
+    btn.innerHTML = `<span>${safeLabel}</span><span class="chrono-inline-caret" aria-hidden="true">▾</span>`;
+  }
+}
+
+function placeButtonAtAnchor(btn, anchor) {
+  if (!btn || !anchor?.container) return;
+  const { container, insertAfter } = anchor;
+  if (insertAfter && insertAfter.parentElement === container && insertAfter !== btn) {
+    if (insertAfter.nextSibling !== btn) {
+      insertAfter.insertAdjacentElement('afterend', btn);
+    }
+    return;
+  }
+  if (btn.parentElement !== container) {
+    container.appendChild(btn);
+  }
 }
 
 function truncateLabel(text, max = 8) {
@@ -190,8 +281,14 @@ export function createNativeTavernUiController({
   let userObsRoot = null;
   let charObs = null;
   let charObsRoot = null;
+  let charPanelObs = null;
+  let charPanelObsRoot = null;
+  let userPanelObs = null;
+  let userPanelObsRoot = null;
   let userFilterTimer = null;
   let charFilterTimer = null;
+  let charPanelTimer = null;
+  let userPanelTimer = null;
 
   const isCharOn = () => typeof isCharBarEnabled === 'function'
     ? !!isCharBarEnabled()
@@ -277,11 +374,73 @@ export function createNativeTavernUiController({
     }, { capture: true, signal });
   }
 
+  function clearUserInPlaceFilter(nativeList) {
+    if (!nativeList) return;
+    nativeList.querySelectorAll('.avatar-container.chrono-native-hidden').forEach(el => {
+      el.classList.remove('chrono-native-hidden');
+    });
+  }
+
   function removeUserFilterList() {
     if (typeof document === 'undefined') return;
     document.getElementById(NATIVE_USER_FILTER_LIST_ID)?.remove();
     const nativeList = document.getElementById('user_avatar_block');
-    nativeList?.classList?.remove('chrono-native-hidden');
+    if (nativeList) {
+      nativeList.classList?.remove('chrono-native-hidden');
+      clearUserInPlaceFilter(nativeList);
+    }
+  }
+
+  function buildClonedNativePersonaCard(templateCard, persona, curAvatarId) {
+    const aid = String(persona.avatar_id || '');
+    const src = aid ? `/User Avatars/${encodeURIComponent(aid)}` : '';
+    const nameText = String(persona.name || aid);
+    const descRaw = String(persona.description || '').replace(/\s+/g, ' ').trim();
+    const descText = descRaw || '[没有用户设定描述]';
+    const isSelected = !!aid && aid === curAvatarId;
+
+    if (templateCard && typeof templateCard.cloneNode === 'function') {
+      const card = templateCard.cloneNode(true);
+      card.classList.remove('chrono-native-hidden', 'selected', 'default_persona', 'locked');
+      if (isSelected) card.classList.add('selected');
+      card.setAttribute('data-avatar-id', aid);
+      card.setAttribute('data-chrono-avatar-id', aid);
+      card.setAttribute('title', nameText);
+
+      // Remove default/lock badges cloned from sample card if present
+      card.querySelectorAll('.default_persona_badge, .fa-crown, .fa-lock, .persona_management_lock_icon').forEach(n => n.remove());
+
+      const img = card.querySelector('img');
+      if (img) {
+        if (src) img.setAttribute('src', src);
+        img.setAttribute('alt', nameText);
+        img.setAttribute('loading', 'lazy');
+      }
+      const nameEl = card.querySelector('.ch_name, .persona_name');
+      if (nameEl) nameEl.textContent = nameText;
+
+      const descEl = card.querySelector('.ch_description, .persona_description, .persona_desc, .ch_additional_info > div:last-child');
+      if (descEl && descEl !== nameEl) {
+        descEl.textContent = descText;
+      }
+      return card;
+    }
+
+    const fallback = document.createElement('div');
+    fallback.className = `avatar-container ${isSelected ? 'selected' : ''}`;
+    fallback.setAttribute('data-avatar-id', aid);
+    fallback.setAttribute('data-chrono-avatar-id', aid);
+    fallback.setAttribute('title', nameText);
+    const nameEsc = escapeHtml(nameText);
+    const descEsc = escapeHtml(descText);
+    fallback.innerHTML = `
+      <div class="avatar">${src ? `<img src="${src}" alt="${nameEsc}" loading="lazy" decoding="sync" />` : ''}</div>
+      <div class="ch_additional_info">
+        <div class="ch_name">${nameEsc}</div>
+        <div class="ch_description">${descEsc}</div>
+      </div>
+    `;
+    return fallback;
   }
 
   function applyUserFilter() {
@@ -297,7 +456,32 @@ export function createNativeTavernUiController({
     const allPersonas = typeof getPersonas === 'function' ? (getPersonas() || []) : [];
     const curAvatarId = getCurrentPersona?.()?.avatar_id || '';
     const matched = filterPersonasForNativeBar(allPersonas, meta, activeUserTag);
+    const matchedIds = new Set(matched.map(p => String(p.avatar_id || '')).filter(Boolean));
 
+    const nativeCards = Array.from(nativeList.querySelectorAll('.avatar-container'));
+    const domIds = new Set();
+    nativeCards.forEach(card => {
+      const id = String(card.getAttribute('data-avatar-id') || card.dataset?.avatarId || '');
+      if (id) domIds.add(id);
+    });
+
+    const canFilterInPlace = nativeCards.length > 0
+      && (!matched.length || matched.every(p => domIds.has(String(p.avatar_id || ''))));
+
+    // Layer 1: Filter native DOM nodes directly in-place (100% native CSS/classes/events)
+    if (canFilterInPlace) {
+      document.getElementById(NATIVE_USER_FILTER_LIST_ID)?.remove();
+      nativeList.classList.remove('chrono-native-hidden');
+      nativeCards.forEach(card => {
+        const id = String(card.getAttribute('data-avatar-id') || card.dataset?.avatarId || '');
+        const visible = !!id && matchedIds.has(id);
+        card.classList.toggle('chrono-native-hidden', !visible);
+      });
+      return;
+    }
+
+    // Layer 2: Cross-page results — clone a real native `.avatar-container` to preserve all native classes/font sizes
+    clearUserInPlaceFilter(nativeList);
     nativeList.classList.add('chrono-native-hidden');
 
     let filterList = document.getElementById(NATIVE_USER_FILTER_LIST_ID);
@@ -324,25 +508,16 @@ export function createNativeTavernUiController({
       return;
     }
 
-    filterList.innerHTML = matched.map(p => {
-      const aid = String(p.avatar_id || '');
-      const src = aid ? `/User Avatars/${encodeURIComponent(aid)}` : '';
-      const nameEsc = escapeHtml(p.name || aid);
-      const desc = String(p.description || '').replace(/\s+/g, ' ').trim();
-      const descEsc = escapeHtml(desc || '[没有用户设定描述]');
-      const isSelected = aid && aid === curAvatarId;
-      return `
-        <div class="avatar-container ${isSelected ? 'selected' : ''}" data-avatar-id="${escapeHtml(aid)}" data-chrono-avatar-id="${escapeHtml(aid)}" title="${nameEsc}">
-          <div class="avatar">
-            ${src ? `<img src="${src}" alt="${nameEsc}" loading="lazy" decoding="sync" />` : ''}
-          </div>
-          <div class="ch_additional_info">
-            <div class="ch_name">${nameEsc}</div>
-            <div class="persona_description">${descEsc}</div>
-          </div>
-        </div>
-      `;
-    }).join('');
+    const templateCard = nativeCards.find(c => !c.classList.contains('selected') && !c.classList.contains('default_persona'))
+      || nativeCards[0]
+      || null;
+
+    filterList.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    matched.forEach(p => {
+      frag.appendChild(buildClonedNativePersonaCard(templateCard, p, curAvatarId));
+    });
+    filterList.appendChild(frag);
   }
 
   function removeCharFilterList() {
@@ -451,35 +626,74 @@ export function createNativeTavernUiController({
   function ensureUserObserver() {
     if (typeof MutationObserver !== 'function') return;
     const root = document.getElementById('user_avatar_block');
-    if (!root || (userObs && userObsRoot === root)) return;
-    if (userObs) userObs.disconnect();
-    userObs = new MutationObserver(() => {
-      if (!activeUserTag) return;
-      if (userFilterTimer) clearTimeout(userFilterTimer);
-      userFilterTimer = setTimeout(() => {
-        userFilterTimer = null;
-        applyUserFilter();
-      }, 60);
-    });
-    userObs.observe(root, { childList: true });
-    userObsRoot = root;
+    if (root && !(userObs && userObsRoot === root)) {
+      if (userObs) userObs.disconnect();
+      userObs = new MutationObserver(() => {
+        if (!activeUserTag) return;
+        if (userFilterTimer) clearTimeout(userFilterTimer);
+        userFilterTimer = setTimeout(() => {
+          userFilterTimer = null;
+          applyUserFilter();
+        }, 60);
+      });
+      userObs.observe(root, { childList: true });
+      userObsRoot = root;
+    }
+    const panelRoot = document.getElementById('persona_management')
+      || document.getElementById('persona_management_block')
+      || document.getElementById('personas_block');
+    if (panelRoot && !(userPanelObs && userPanelObsRoot === panelRoot)) {
+      if (userPanelObs) userPanelObs.disconnect();
+      userPanelObs = new MutationObserver(() => {
+        if (!isUserTagOn() && !isPersonaOn()) return;
+        const needVer = isPersonaOn() && !document.getElementById(NATIVE_VER_BAR_ID)?.isConnected;
+        const needTag = isUserTagOn() && !document.getElementById(NATIVE_USER_TAGS_ID)?.isConnected;
+        if (!needVer && !needTag) return;
+        if (userPanelTimer) clearTimeout(userPanelTimer);
+        userPanelTimer = setTimeout(() => {
+          userPanelTimer = null;
+          if (isPersonaOn()) syncVersionButton();
+          if (isUserTagOn()) syncUserTagButton();
+        }, 100);
+      });
+      userPanelObs.observe(panelRoot, { childList: true, subtree: true });
+      userPanelObsRoot = panelRoot;
+    }
   }
 
   function ensureCharObserver() {
     if (typeof MutationObserver !== 'function') return;
     const root = document.getElementById('rm_print_characters_block');
-    if (!root || (charObs && charObsRoot === root)) return;
-    if (charObs) charObs.disconnect();
-    charObs = new MutationObserver(() => {
-      if (!activeCharTag) return;
-      if (charFilterTimer) clearTimeout(charFilterTimer);
-      charFilterTimer = setTimeout(() => {
-        charFilterTimer = null;
-        applyCharFilter();
-      }, 60);
-    });
-    charObs.observe(root, { childList: true });
-    charObsRoot = root;
+    if (root && !(charObs && charObsRoot === root)) {
+      if (charObs) charObs.disconnect();
+      charObs = new MutationObserver(() => {
+        if (!activeCharTag) return;
+        if (charFilterTimer) clearTimeout(charFilterTimer);
+        charFilterTimer = setTimeout(() => {
+          charFilterTimer = null;
+          applyCharFilter();
+        }, 60);
+      });
+      charObs.observe(root, { childList: true });
+      charObsRoot = root;
+    }
+    const panelRoot = document.getElementById('rm_characters_block')
+      || document.getElementById('right-nav-panel');
+    if (panelRoot && !(charPanelObs && charPanelObsRoot === panelRoot)) {
+      if (charPanelObs) charPanelObs.disconnect();
+      charPanelObs = new MutationObserver(() => {
+        if (!isCharOn()) return;
+        const btn = document.getElementById(NATIVE_CHAR_TAGS_ID);
+        if (btn && btn.isConnected) return;
+        if (charPanelTimer) clearTimeout(charPanelTimer);
+        charPanelTimer = setTimeout(() => {
+          charPanelTimer = null;
+          if (isCharOn()) syncCharTagButton();
+        }, 100);
+      });
+      charPanelObs.observe(panelRoot, { childList: true, subtree: true });
+      charPanelObsRoot = panelRoot;
+    }
   }
 
   function syncVersionButton() {
@@ -488,14 +702,14 @@ export function createNativeTavernUiController({
     const store = getStore?.();
     const curP = getCurrentPersona?.();
     const versions = curP ? (store?.personaVersions?.[curP.avatar_id] || []) : [];
-    if (!anchor || !curP || !versions.length) {
+    if (!anchor?.container || !curP || !versions.length) {
       existing?.remove();
       if (openPopoverKind === 'version') closePopover();
       return;
     }
 
     let btn = existing;
-    if (!btn || btn.parentElement !== anchor || btn.tagName !== 'BUTTON') {
+    if (!btn || btn.tagName !== 'BUTTON') {
       existing?.remove();
       btn = document.createElement('button');
       btn.type = 'button';
@@ -541,8 +755,12 @@ export function createNativeTavernUiController({
           }
         });
       }, { signal });
-      anchor.insertBefore(btn, anchor.firstChild);
     }
+
+    if (anchor.isHeading) {
+      anchor.container.classList?.add('chrono-heading-host');
+    }
+    placeButtonAtAnchor(btn, anchor);
 
     const matched = versions.find(v =>
       String(v.description || '') === String(curP.description || '')
@@ -552,6 +770,7 @@ export function createNativeTavernUiController({
     btn.classList.toggle('is-filtered', !!activeLabel && activeLabel !== '默认原版');
     btn.textContent = '版本 ▾';
     btn.title = activeLabel ? `当前版本：${activeLabel}` : '切换版本';
+    ensureUserObserver();
   }
 
   function syncUserTagButton() {
@@ -560,7 +779,7 @@ export function createNativeTavernUiController({
     const anchor = findUserTagInlineAnchor();
     const store = getStore?.();
     const tags = Array.isArray(store?.personaTags) ? store.personaTags : [];
-    if (!listEl || !anchor || !tags.length) {
+    if (!listEl || !anchor?.container || !tags.length) {
       existing?.remove();
       if (openPopoverKind === 'user') closePopover();
       activeUserTag = '';
@@ -572,12 +791,12 @@ export function createNativeTavernUiController({
     }
 
     let btn = existing;
-    if (!btn || btn.parentElement !== anchor || btn.tagName !== 'BUTTON') {
+    if (!btn || btn.tagName !== 'BUTTON') {
       existing?.remove();
       btn = document.createElement('button');
       btn.type = 'button';
       btn.id = NATIVE_USER_TAGS_ID;
-      btn.className = 'menu_button chrono-inline-trigger';
+      btn.className = 'menu_button chrono-inline-trigger is-user-group';
       btn.setAttribute('aria-haspopup', 'menu');
       btn.setAttribute('aria-expanded', 'false');
       const stop = ev => ev.stopPropagation();
@@ -602,9 +821,9 @@ export function createNativeTavernUiController({
           applyUserFilter();
         });
       }, { signal });
-      anchor.appendChild(btn);
     }
 
+    placeButtonAtAnchor(btn, anchor);
     updateUserBtnLabel(btn);
     ensureUserObserver();
     applyUserFilter();
@@ -615,7 +834,7 @@ export function createNativeTavernUiController({
     const label = activeUserTag === '__uncategorized__'
       ? '未分类'
       : (activeUserTag ? truncateLabel(activeUserTag, 6) : '分组');
-    btn.textContent = `${label} ▾`;
+    setTriggerContent(btn, label, { withIcon: true });
     btn.classList.toggle('is-filtered', !!activeUserTag);
     btn.title = activeUserTag ? `当前筛选：${activeUserTag === '__uncategorized__' ? '未分类' : activeUserTag}` : '按分组筛选';
   }
@@ -626,11 +845,12 @@ export function createNativeTavernUiController({
     const anchor = findCharInlineAnchor();
     const store = getStore?.();
     const categories = collectNativeCharCategories(store?.charTags, store?.charMeta);
-    if (!listEl || !anchor || !categories.length) {
+    if (!listEl || !anchor?.container || !categories.length) {
       existing?.remove();
       if (openPopoverKind === 'char') closePopover();
       activeCharTag = '';
       applyCharFilter();
+      if (listEl && categories.length) ensureCharObserver();
       return;
     }
     if (activeCharTag && activeCharTag !== '__ungrouped__' && !categories.includes(activeCharTag)) {
@@ -638,12 +858,12 @@ export function createNativeTavernUiController({
     }
 
     let btn = existing;
-    if (!btn || btn.parentElement !== anchor || btn.tagName !== 'BUTTON') {
+    if (!btn || btn.tagName !== 'BUTTON') {
       existing?.remove();
       btn = document.createElement('button');
       btn.type = 'button';
       btn.id = NATIVE_CHAR_TAGS_ID;
-      btn.className = 'menu_button chrono-inline-trigger';
+      btn.className = 'menu_button chrono-inline-trigger is-char-group';
       btn.setAttribute('aria-haspopup', 'menu');
       btn.setAttribute('aria-expanded', 'false');
       const stop = ev => ev.stopPropagation();
@@ -670,9 +890,9 @@ export function createNativeTavernUiController({
           applyCharFilter();
         });
       }, { signal });
-      anchor.appendChild(btn);
     }
 
+    placeButtonAtAnchor(btn, anchor);
     updateCharBtnLabel(btn);
     ensureCharObserver();
     applyCharFilter();
@@ -683,7 +903,7 @@ export function createNativeTavernUiController({
     const label = activeCharTag === '__ungrouped__'
       ? '未分组'
       : (activeCharTag ? truncateLabel(activeCharTag, 6) : '分组');
-    btn.textContent = `${label} ▾`;
+    setTriggerContent(btn, label, { withIcon: true });
     btn.classList.toggle('is-filtered', !!activeCharTag);
     btn.title = activeCharTag ? `当前筛选：${activeCharTag === '__ungrouped__' ? '未分组' : activeCharTag}` : '按分组筛选';
   }
@@ -691,6 +911,10 @@ export function createNativeTavernUiController({
   function teardownUserTagUi() {
     if (userObs) { userObs.disconnect(); userObs = null; userObsRoot = null; }
     if (userFilterTimer) { clearTimeout(userFilterTimer); userFilterTimer = null; }
+    if (!isPersonaOn() && userPanelObs) {
+      userPanelObs.disconnect(); userPanelObs = null; userPanelObsRoot = null;
+      if (userPanelTimer) { clearTimeout(userPanelTimer); userPanelTimer = null; }
+    }
     activeUserTag = '';
     if (openPopoverKind === 'user') closePopover();
     if (typeof document !== 'undefined') {
@@ -701,14 +925,21 @@ export function createNativeTavernUiController({
 
   function teardownPersonaVersionUi() {
     if (openPopoverKind === 'version') closePopover();
+    if (!isUserTagOn() && userPanelObs) {
+      userPanelObs.disconnect(); userPanelObs = null; userPanelObsRoot = null;
+      if (userPanelTimer) { clearTimeout(userPanelTimer); userPanelTimer = null; }
+    }
     if (typeof document !== 'undefined') {
       document.getElementById(NATIVE_VER_BAR_ID)?.remove();
+      document.querySelectorAll('.chrono-heading-host').forEach(el => el.classList.remove('chrono-heading-host'));
     }
   }
 
   function teardownCharUi() {
     if (charObs) { charObs.disconnect(); charObs = null; charObsRoot = null; }
+    if (charPanelObs) { charPanelObs.disconnect(); charPanelObs = null; charPanelObsRoot = null; }
     if (charFilterTimer) { clearTimeout(charFilterTimer); charFilterTimer = null; }
+    if (charPanelTimer) { clearTimeout(charPanelTimer); charPanelTimer = null; }
     activeCharTag = '';
     if (openPopoverKind === 'char') closePopover();
     if (typeof document !== 'undefined') {
@@ -719,6 +950,8 @@ export function createNativeTavernUiController({
 
   function teardown() {
     closePopover();
+    if (userPanelObs) { userPanelObs.disconnect(); userPanelObs = null; userPanelObsRoot = null; }
+    if (userPanelTimer) { clearTimeout(userPanelTimer); userPanelTimer = null; }
     teardownUserTagUi();
     teardownPersonaVersionUi();
     teardownCharUi();
