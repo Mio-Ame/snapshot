@@ -69,6 +69,7 @@ export function renderPersonaCreateSubpage(shell, state, d) {
   shell.elSubHead.innerHTML = `
     <button type="button" class="snap-icon-btn" id="snap-sub-back-btn" aria-label="返回">${ICONS.back}</button>
     <div class="snap-sub-title">新建人设</div>
+    <button type="button" class="snap-icon-btn" id="snap-sub-close-btn" title="关闭窗口" aria-label="关闭窗口">${ICONS.close}</button>
   `;
 
   shell.elSubBody.innerHTML = `

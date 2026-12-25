@@ -22,7 +22,7 @@ export function recordRecentWorldbook(name) {
 }
 
 function subHeadHtml(title) {
-  return `<button type="button" class="snap-icon-btn" id="snap-sub-back-btn" title="返回">${ICONS.back}</button><div class="snap-sub-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>`;
+  return `<button type="button" class="snap-icon-btn" id="snap-sub-back-btn" title="返回">${ICONS.back}</button><div class="snap-sub-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div><button type="button" class="snap-icon-btn" id="snap-sub-close-btn" title="关闭窗口" aria-label="关闭窗口">${ICONS.close}</button>`;
 }
 
 export function renderWorldbookPickerList(shell, state, d) {

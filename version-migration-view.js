@@ -215,7 +215,8 @@ function renderFullPresetInspector(shell, state, page, view) {
 
   shell.elSubHead.innerHTML = `
     <button type="button" class="snap-icon-btn" id="snap-vm-inspect-back" aria-label="返回迁移预览">${ICONS.back}</button>
-    <div class="snap-sub-title">预览新版预设 · ${escapeHtml(snap.name)}</div>`;
+    <div class="snap-sub-title">预览新版预设 · ${escapeHtml(snap.name)}</div>
+    <button type="button" class="snap-icon-btn" id="snap-sub-close-btn" title="关闭窗口" aria-label="关闭窗口">${ICONS.close}</button>`;
   shell.elSubBody.innerHTML = `
     <div class="snap-vm-inspector-sheet">
       <div class="snap-card" style="gap:8px;">
@@ -331,7 +332,8 @@ function renderVersionMigrationInner(shell, state, page) {
 
   shell.elSubHead.innerHTML = `
     <button type="button" class="snap-icon-btn" id="snap-sub-back-btn" aria-label="返回">${ICONS.back}</button>
-    <div class="snap-sub-title">版本升级迁移</div>`;
+    <div class="snap-sub-title">版本升级迁移</div>
+    <button type="button" class="snap-icon-btn" id="snap-sub-close-btn" title="关闭窗口" aria-label="关闭窗口">${ICONS.close}</button>`;
   shell.elSubBody.innerHTML = `
     <div class="snap-seg" aria-label="迁移类型">
       ${[['preset', '预设换新版'], ['character', '角色卡换新版']].map(([mode, label]) =>

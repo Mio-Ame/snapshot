@@ -73,6 +73,7 @@ function subHeadHtml(title, rightHtml = '') {
     <button type="button" class="snap-icon-btn" id="snap-sub-back-btn" title="返回">${ICONS.back}</button>
     <div class="snap-sub-title ${isEn ? 'is-serif-en' : ''}" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
     ${rightHtml}
+    <button type="button" class="snap-icon-btn" id="snap-sub-close-btn" title="关闭窗口" aria-label="关闭窗口">${ICONS.close}</button>
   `;
 }
 

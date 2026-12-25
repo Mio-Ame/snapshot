@@ -375,9 +375,10 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
 .snap-sub-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 14px 10px;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: nowrap;
+  padding: 12px 12px 10px 14px;
   background: var(--snap-head-bg);
   border-bottom: 1px solid var(--snap-line);
   flex-shrink: 0;
@@ -386,7 +387,7 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   touch-action: none;
 }
 .snap-sub-title {
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
   font-size: 14.5px;
   font-weight: 600;
@@ -394,6 +395,21 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+#snap-sub-back-btn,
+#snap-sub-close-btn {
+  flex: 0 0 auto;
+}
+#snap-sub-close-btn {
+  order: 99;
+  margin-left: 2px;
+}
+@media (max-width: 680px), (pointer: coarse) {
+  #snap-sub-back-btn,
+  #snap-sub-close-btn {
+    min-width: 36px;
+    min-height: 36px;
+  }
 }
 .snap-sub-body {
   flex: 1;

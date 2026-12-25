@@ -1835,7 +1835,7 @@ function initExtension() {
     } catch (err) {
       console.error('[Chrono] renderSubpage failed:', d?.type, err);
       shell.toast?.(`页面渲染失败：${formatUserError(err, '请稍后重试')}`, 'error');
-      shell.elSubHead.innerHTML = `<button type="button" class="snap-icon-btn" id="snap-sub-back-btn" aria-label="返回">${ICONS.back}</button><div class="snap-sub-title">页面加载出错</div>`;
+      shell.elSubHead.innerHTML = `<button type="button" class="snap-icon-btn" id="snap-sub-back-btn" aria-label="返回">${ICONS.back}</button><div class="snap-sub-title">页面加载出错</div><button type="button" class="snap-icon-btn" id="snap-sub-close-btn" title="关闭窗口" aria-label="关闭窗口">${ICONS.close}</button>`;
       shell.elSubBody.innerHTML = `<div class="snap-card"><p class="snap-note" style="margin:0;">${escapeHtml(err?.message || String(err))}</p></div>`;
       shell.elSubFoot.innerHTML = `<button type="button" class="snap-btn" id="snap-sub-cancel-btn">返回</button>`;
     }
@@ -4153,6 +4153,10 @@ function initExtension() {
   shell.elSubpage.addEventListener('click', async ev => {
     try {
     const t = ev.target;
+    if (t.closest('#snap-sub-close-btn')) {
+      closeDrawer();
+      return;
+    }
     const d = shell.getSubpage();
     if (!d) return;
 
