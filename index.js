@@ -90,15 +90,15 @@ import { normalizeLauncherMode } from './floating-panel.js';
 import { withPreservedScroll } from './scroll-preserve.js';
 import { bindPaginationEvents } from './pagination.js';
 import {
+  buildActualPromptBreakdown,
   collectCharacterTokensText,
   collectPresetTokensText,
   collectWorldbookTokensSplit,
   computeTokenBreakdown,
   computeTokenBreakdownAsync,
   createCachedTokenCounter,
-  formatTokenCompact,
 } from './token-stats.js';
-import { renderTokenBreakdownRows, renderTokenMicroBar } from './dashboard.js';
+import { renderTokenCardContent, renderTokenMicroBar } from './dashboard.js';
 
 import {
   AMBIENT_SWATCHES,
@@ -138,6 +138,7 @@ import {
   visiblePresetGroupNodes,
   presetNodeCollapsed,
   presetFoldKey,
+  viewingPresetName,
 } from './tabs.js';
 
 import { dismissTagPopoversInPlace, renderCharTab, renderUserTab } from './card-tabs.js';
@@ -281,7 +282,11 @@ function initExtension() {
 
     // Token stats & character sheet helper
     tokenBarExpanded: false,
+    tokenViewMode: 'estimate',
+    tokenWbExpanded: false,
     liveTokenStats: null,
+    lastActualTokenStats: null,
+    lastPromptCapture: null,
     getCharacterDetails: id => Host.getCharacterDetails(id),
   };
 
@@ -1169,6 +1174,9 @@ function initExtension() {
   }
 
   function syncPresetViewData() {
+    if (!state.loadedPresetName) {
+      state.loadedPresetName = Host.getLoadedPresetName() || '';
+    }
     state.currentPresetNorm = Host.getLiveNormalizedPreset();
     if (state.viewPresetName
       && (state.viewPresetName === state.loadedPresetName || !state.presets.includes(state.viewPresetName))) {
@@ -1361,43 +1369,64 @@ function initExtension() {
   }
 
   function buildLiveTokenParts() {
-    const roleBooks = new Set([
-      state.charWorldbooks?.primary,
-      ...(state.charWorldbooks?.additional || []),
-    ].filter(Boolean));
+    const primaryBook = state.charWorldbooks?.primary || '';
+    const addSet = new Set(Array.isArray(state.charWorldbooks?.additional) ? state.charWorldbooks.additional : []);
+    const globalSet = new Set(Array.isArray(state.globalWorldbooks) ? state.globalWorldbooks : []);
+    const chatBook = state.chatWorldbook || '';
+    const personaBook = state.currentPersona?.lorebook || '';
     const org = getOrganizerSettings();
     const charNameMap = buildCombinedCharNameMap(org);
     const mounted = Array.from(new Set([
-      ...(state.globalWorldbooks || []),
-      state.charWorldbooks?.primary,
-      ...(state.charWorldbooks?.additional || []),
-      state.chatWorldbook,
-      state.currentPersona?.lorebook,
+      primaryBook,
+      ...addSet,
+      ...globalSet,
+      chatBook,
+      personaBook,
     ].filter(Boolean)));
-    const charWbEntries = [];
-    const otherWbEntries = [];
+    const worldbooks = [];
     for (const bk of mounted) {
+      const role = bk === primaryBook
+        ? 'primary'
+        : addSet.has(bk)
+          ? 'additional'
+          : globalSet.has(bk)
+            ? 'global'
+            : bk === chatBook
+              ? 'chat'
+              : 'persona';
+      const displayName = resolveWorldbookDisplayLabel(bk, charNameMap, 'role', org).primary || bk;
       const cached = getCachedBookEntries(bk);
-      if (!Array.isArray(cached) || !cached.length) continue;
-      if (roleBooks.has(bk) || charNameMap.has(bk)) charWbEntries.push(...cached);
-      else otherWbEntries.push(...cached);
+      if (!Array.isArray(cached) || !cached.length) {
+        worldbooks.push({ name: bk, displayName, role, constantText: '', greenText: '', constantCount: 0, greenCount: 0, totalEntries: 0 });
+        continue;
+      }
+      const split = collectWorldbookTokensSplit(cached);
+      worldbooks.push({
+        name: bk,
+        displayName,
+        role,
+        constantText: split.constantText,
+        greenText: split.greenText,
+        constantCount: split.constantEntryCount,
+        greenCount: split.greenEntryCount,
+        totalEntries: cached.length,
+      });
     }
-    const charSplit = collectWorldbookTokensSplit(charWbEntries);
-    const otherSplit = collectWorldbookTokensSplit(otherWbEntries);
     const presetText = collectPresetTokensText((state.currentPresetNorm || state.livePresetNorm)?.prompts || []);
     const charDetails = state.charInfo?.id && state.chatId ? Host.getCharacterDetails(state.charInfo.id) : null;
     const characterText = collectCharacterTokensText(charDetails);
     const personaText = String(state.currentPersona?.description || '');
+    const chatHistory = state.chatId ? (Host.getActiveChatHistoryText?.() || '') : '';
+    const otherInject = state.chatId ? (Host.getAuthorsNoteText?.() || '') : '';
     return {
       preset: presetText,
-      charWorldbook: charSplit.constantText,
-      otherWorldbook: otherSplit.constantText,
       character: characterText,
       persona: personaText,
-      charWorldbookGreen: charSplit.greenText,
-      otherWorldbookGreen: otherSplit.greenText,
-      charGreenCount: charSplit.greenEntryCount,
-      otherGreenCount: otherSplit.greenEntryCount,
+      chatHistory,
+      otherInject,
+      worldbooks,
+      mountedBookCount: mounted.length,
+      includeChat: true,
     };
   }
 
@@ -1405,7 +1434,11 @@ function initExtension() {
     const existing = shell.elToolbar?.querySelector?.('#snap-token-bar');
     if (!existing || !state.liveTokenStats) return;
     const tpl = document.createElement('div');
-    tpl.innerHTML = renderTokenMicroBar(state.liveTokenStats, !!state.tokenBarExpanded).trim();
+    tpl.innerHTML = renderTokenMicroBar(state.liveTokenStats, !!state.tokenBarExpanded, {
+      viewMode: state.tokenViewMode || 'estimate',
+      actualStats: state.lastActualTokenStats || null,
+      wbExpanded: !!state.tokenWbExpanded,
+    }).trim();
     const nextEl = tpl.firstElementChild;
     if (nextEl) existing.replaceWith(nextEl);
   }
@@ -1424,6 +1457,20 @@ function initExtension() {
     }, 250);
   }
 
+  function patchSnapshotTokenCardInPlace(d) {
+    if (!d || d.type !== 'viewSnapshot' || !d.tokenStats) return;
+    const card = shell.shadow?.getElementById?.('snap-vs-token-card');
+    if (!card) return;
+    const bodyEl = card.querySelector('.snap-token-bar-body');
+    if (bodyEl) {
+      bodyEl.innerHTML = renderTokenCardContent(d.tokenStats, {
+        mode: 'static',
+        wbExpanded: !!d.tokenWbExpanded,
+        wbToggleAttr: 'data-vs-token-wb-toggle="1"',
+      });
+    }
+  }
+
   function refreshSnapshotTokenStats(d) {
     if (!d || d.type !== 'viewSnapshot') return;
     const snap = d.draft || d.snapshot;
@@ -1434,13 +1481,7 @@ function initExtension() {
     void computeTokenBreakdownAsync(parts, tokenCounter).then(stats => {
       if (seq !== tokenSeq || ac.signal.aborted || shell.getSubpage() !== d) return;
       d.tokenStats = stats;
-      const card = shell.shadow?.getElementById?.('snap-vs-token-card');
-      if (card) {
-        const badge = card.querySelector('.snap-badge');
-        if (badge) badge.textContent = formatTokenCompact(stats.total, { approx: stats.approx });
-        const bodyEl = card.querySelector('.snap-token-bar-body');
-        if (bodyEl) bodyEl.innerHTML = renderTokenBreakdownRows(stats);
-      }
+      patchSnapshotTokenCardInPlace(d);
     });
   }
 
@@ -1886,10 +1927,22 @@ function initExtension() {
   }, { signal: ac.signal });
 
   shell.elToolbar.addEventListener('click', async ev => {
+    try {
     const t = ev.target;
 
     if (t.closest('#snap-token-bar-toggle')) {
       state.tokenBarExpanded = !state.tokenBarExpanded;
+      patchLiveTokenBarInPlace();
+      return;
+    }
+    const tokenViewBtn = t.closest('[data-token-view]');
+    if (tokenViewBtn) {
+      state.tokenViewMode = tokenViewBtn.dataset.tokenView === 'actual' ? 'actual' : 'estimate';
+      patchLiveTokenBarInPlace();
+      return;
+    }
+    if (t.closest('[data-token-wb-toggle]')) {
+      state.tokenWbExpanded = !state.tokenWbExpanded;
       patchLiveTokenBarInPlace();
       return;
     }
@@ -2329,6 +2382,10 @@ function initExtension() {
     if (t.closest('#snap-rg-onlyon-btn')) {
       state.regexOnlyOn = !state.regexOnlyOn;
       renderRegexTab(shell, state);
+    }
+    } catch (err) {
+      console.error('[Chrono]', err);
+      shell.toast?.(`操作失败：${err?.message || err}`, 'error');
     }
   }, { signal: ac.signal });
 
@@ -4229,6 +4286,11 @@ function initExtension() {
         renderSubpage();
         return;
       }
+      if (t.closest('[data-vs-token-wb-toggle]')) {
+        d.tokenWbExpanded = !d.tokenWbExpanded;
+        patchSnapshotTokenCardInPlace(d);
+        return;
+      }
       if (t.closest('#snap-vs-open-audit')) {
         shell.openSubpage({
           type: 'missingAudit',
@@ -5134,7 +5196,43 @@ function initExtension() {
     syncNativePersonaBar();
     applySkinNow();
   }
+  function onGenerateAfterData(data) {
+    if (!data || data.dryRun) return;
+    const parts = buildLiveTokenParts();
+    const messages = Array.isArray(data.prompt) ? data.prompt : null;
+    const promptString = typeof data.prompt === 'string' ? data.prompt : '';
+    if (!messages && !promptString) return;
+    state.lastPromptCapture = {
+      messages,
+      promptString,
+      presetText: parts.preset,
+      characterText: parts.character,
+      personaText: parts.persona,
+      timestamp: Date.now(),
+    };
+    state.lastActualTokenStats = buildActualPromptBreakdown({
+      ...state.lastPromptCapture,
+      replyText: '',
+      counter: tokenCounter,
+    });
+    if (state.open && state.tab === 'snapshots') patchLiveTokenBarInPlace();
+  }
+
+  function onMessageReceived() {
+    if (!state.lastPromptCapture) return;
+    const fullChat = Host.getActiveChatHistoryText?.() || '';
+    const lastLine = fullChat.split('\n').filter(Boolean).pop() || '';
+    state.lastActualTokenStats = buildActualPromptBreakdown({
+      ...state.lastPromptCapture,
+      replyText: lastLine,
+      counter: tokenCounter,
+    });
+    if (state.open && state.tab === 'snapshots') patchLiveTokenBarInPlace();
+  }
+
   eventSource.on(event_types.APP_READY, onAppReady);
+  if (event_types.GENERATE_AFTER_DATA) eventSource.on(event_types.GENERATE_AFTER_DATA, onGenerateAfterData);
+  if (event_types.MESSAGE_RECEIVED) eventSource.on(event_types.MESSAGE_RECEIVED, onMessageReceived);
 
   activeCleanup = () => {
     ac.abort();
@@ -5151,8 +5249,12 @@ function initExtension() {
     try {
       eventSource.removeListener?.(event_types.CHAT_CHANGED, scheduleAutoApply);
       eventSource.removeListener?.(event_types.APP_READY, onAppReady);
+      if (event_types.GENERATE_AFTER_DATA) eventSource.removeListener?.(event_types.GENERATE_AFTER_DATA, onGenerateAfterData);
+      if (event_types.MESSAGE_RECEIVED) eventSource.removeListener?.(event_types.MESSAGE_RECEIVED, onMessageReceived);
       eventSource.off?.(event_types.CHAT_CHANGED, scheduleAutoApply);
       eventSource.off?.(event_types.APP_READY, onAppReady);
+      if (event_types.GENERATE_AFTER_DATA) eventSource.off?.(event_types.GENERATE_AFTER_DATA, onGenerateAfterData);
+      if (event_types.MESSAGE_RECEIVED) eventSource.off?.(event_types.MESSAGE_RECEIVED, onMessageReceived);
     } catch (_) {}
     state.bookEntriesCache.clear();
   };

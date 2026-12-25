@@ -44,7 +44,7 @@ import { buildSaveSnapshotWorldbookGroups } from './worldbook-groups.js';
 import { normalizeLauncherMode } from './floating-panel.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
 import { buildCharacterSelectorItems, filterSelectorItems } from './selector-model.js';
-import { renderTokenBreakdownRows } from './dashboard.js';
+import { renderTokenCardContent } from './dashboard.js';
 import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
 import { withPreservedScroll } from './scroll-preserve.js';
 import { diffCharVersionFields } from './char-versions.js';
@@ -56,7 +56,6 @@ import {
   collectPresetTokensText,
   collectWorldbookTokensSplit,
   computeTokenBreakdown,
-  formatTokenCompact,
 } from './token-stats.js';
 
 function subHeadHtml(title, rightHtml = '') {
@@ -329,11 +328,10 @@ export function renderViewSnapshotSubpage(shell, state, d) {
 
       <div class="snap-card" id="snap-vs-token-card">
         <div class="snap-section-title">
-          <span>常驻 Token 估算</span>
-          <span class="snap-badge accent">${escapeHtml(formatTokenCompact(snapTokenStats.total, { approx: snapTokenStats.approx }))}</span>
+          <span>方案 Token 构成</span>
         </div>
         <div class="snap-token-bar-body" style="padding:2px 0 0;border-top:0;">
-          ${renderTokenBreakdownRows(snapTokenStats)}
+          ${renderTokenCardContent(snapTokenStats, { mode: 'static', wbExpanded: !!d.tokenWbExpanded, wbToggleAttr: 'data-vs-token-wb-toggle="1"' })}
         </div>
       </div>
 
@@ -1424,14 +1422,13 @@ export function buildSnapshotTokenParts(snap, state) {
   if (!snap) {
     return {
       preset: '',
-      charWorldbook: '',
-      otherWorldbook: '',
       character: '',
       persona: '',
-      charWorldbookGreen: '',
-      otherWorldbookGreen: '',
-      charGreenCount: 0,
-      otherGreenCount: 0,
+      chatHistory: '',
+      otherInject: '',
+      worldbooks: [],
+      mountedBookCount: 0,
+      includeChat: false,
     };
   }
   let presetText = '';
@@ -1446,21 +1443,40 @@ export function buildSnapshotTokenParts(snap, state) {
       presetText = collectPresetTokensText(effectivePrompts);
     }
   }
-  const roleBookSet = new Set([
-    snap.worldbooks?.char?.primary,
-    ...(Array.isArray(snap.worldbooks?.char?.additional) ? snap.worldbooks.char.additional : []),
-  ].filter(Boolean));
-  const charWbEntries = [];
-  const otherWbEntries = [];
+  const primaryBook = snap.worldbooks?.char?.primary || '';
+  const addSet = new Set(Array.isArray(snap.worldbooks?.char?.additional) ? snap.worldbooks.char.additional : []);
+  const globalSet = new Set(Array.isArray(snap.worldbooks?.global) ? snap.worldbooks.global : []);
+  const chatBook = snap.worldbooks?.chat || '';
+  const personaBook = snap.worldbooks?.persona || snap.persona?.lorebook || '';
+  const worldbooks = [];
+  let mountedBookCount = 0;
+
   if (snap.scope?.worldbooks && snap.worldbooks?.entries) {
     const cache = state?.bookEntriesCache;
     const org = getEffectiveOrganizerSettings(state.store?.settings?.ecosystem);
     const charNameMap = buildCombinedCharNameMap(org);
-    for (const [bookName, states] of Object.entries(snap.worldbooks.entries)) {
+    const entryKeys = Object.keys(snap.worldbooks.entries);
+    mountedBookCount = entryKeys.length;
+    for (const bookName of entryKeys) {
+      const states = snap.worldbooks.entries[bookName];
       const liveEntries = cache?.get?.(bookName);
-      if (!Array.isArray(liveEntries) || !liveEntries.length) continue;
-      const isRoleBook = roleBookSet.has(bookName) || charNameMap.has(bookName);
-      const bucket = isRoleBook ? charWbEntries : otherWbEntries;
+      const role = bookName === primaryBook
+        ? 'primary'
+        : addSet.has(bookName)
+          ? 'additional'
+          : globalSet.has(bookName)
+            ? 'global'
+            : bookName === chatBook
+              ? 'chat'
+              : bookName === personaBook
+                ? 'persona'
+                : (charNameMap.has(bookName) ? 'additional' : 'global');
+      const displayName = resolveWorldbookDisplayLabel(bookName, charNameMap, 'role', org).primary || bookName;
+      if (!Array.isArray(liveEntries) || !liveEntries.length) {
+        worldbooks.push({ name: bookName, displayName, role, constantText: '', greenText: '', constantCount: 0, greenCount: 0, totalEntries: 0 });
+        continue;
+      }
+      const activeEntries = [];
       for (const e of liveEntries) {
         const uidKey = String(e.uid);
         const st = states?.[uidKey];
@@ -1469,12 +1485,21 @@ export function buildSnapshotTokenParts(snap, state) {
         const constant = typeof st === 'object' && st && st.strategyType
           ? st.strategyType === 'constant'
           : (e.constant === true || e.strategyType === 'constant');
-        bucket.push({ enabled: true, constant, content: e.content || '' });
+        activeEntries.push({ enabled: true, constant, content: e.content || '' });
       }
+      const split = collectWorldbookTokensSplit(activeEntries);
+      worldbooks.push({
+        name: bookName,
+        displayName,
+        role,
+        constantText: split.constantText,
+        greenText: split.greenText,
+        constantCount: split.constantEntryCount,
+        greenCount: split.greenEntryCount,
+        totalEntries: liveEntries.length,
+      });
     }
   }
-  const charSplit = collectWorldbookTokensSplit(charWbEntries);
-  const otherSplit = collectWorldbookTokensSplit(otherWbEntries);
   const charId = resolveSnapshotTargetCharId(snap, state?.store?.bindings) || '';
   const charDetails = charId && typeof state?.getCharacterDetails === 'function'
     ? state.getCharacterDetails(charId)
@@ -1483,14 +1508,13 @@ export function buildSnapshotTokenParts(snap, state) {
   const personaText = snap.scope?.persona && snap.persona?.description ? String(snap.persona.description) : '';
   return {
     preset: presetText,
-    charWorldbook: charSplit.constantText,
-    otherWorldbook: otherSplit.constantText,
     character: characterText,
     persona: personaText,
-    charWorldbookGreen: charSplit.greenText,
-    otherWorldbookGreen: otherSplit.greenText,
-    charGreenCount: charSplit.greenEntryCount,
-    otherGreenCount: otherSplit.greenEntryCount,
+    chatHistory: '',
+    otherInject: '',
+    worldbooks,
+    mountedBookCount,
+    includeChat: false,
   };
 }
 

@@ -142,12 +142,12 @@ test('TavernHelper folder grouping, Token paired layout, Bind Chat anti-squash &
     persona: 'qr',
   });
   const collapsed = renderTokenMicroBar(stats, false);
-  assert.match(collapsed, /常驻 .* · 触发 /);
-  const expanded = renderTokenMicroBar(stats, true);
-  assert.match(expanded, /角色世界书/);
-  assert.match(expanded, /其他世界书/);
+  assert.match(collapsed, /当前上下文 /);
+  const expanded = renderTokenMicroBar(stats, true, { wbExpanded: true });
+  assert.match(expanded, /世界书/);
+  assert.match(expanded, /常驻/);
   assert.match(expanded, /按词触发/);
-  assert.doesNotMatch(expanded, /绿灯池/);
+  assert.doesNotMatch(expanded, /绿灯池|蓝灯/);
 
   assert.match(DRAWER_CARD_STYLE, /\.snap-bind-chat-list\s*\{[^}]*height:\s*auto;[^}]*max-height:\s*none;/);
   assert.match(DRAWER_CARD_STYLE, /\.snap-chat-card\s*\{[^}]*flex:\s*0 0 auto;/);

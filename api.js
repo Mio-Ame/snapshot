@@ -1122,6 +1122,21 @@ export const Host = {
     }
     return null;
   },
+  getActiveChatHistoryText() {
+    const chat = getContext()?.chat;
+    if (!Array.isArray(chat) || !chat.length) return '';
+    const parts = [];
+    for (const msg of chat) {
+      if (!msg || msg.is_system) continue;
+      const text = String(msg.mes || '').trim();
+      if (text) parts.push(text);
+    }
+    return parts.join('\n');
+  },
+  getAuthorsNoteText() {
+    const note = chat_metadata?.note_prompt;
+    return typeof note === 'string' ? note.trim() : '';
+  },
   async selectCharacterById(charIdOrAvatar) {
     const target = String(charIdOrAvatar || '').trim();
     if (!target || !Array.isArray(characters)) return false;

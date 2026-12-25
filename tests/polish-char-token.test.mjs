@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import {
+  buildActualPromptBreakdown,
   collectCharacterTokensText,
   collectPresetTokensText,
   collectWorldbookTokensSplit,
@@ -10,22 +11,31 @@ import {
   computeTokenBreakdownAsync,
   createCachedTokenCounter,
   estimateTokensFallback,
-  formatTokenCompact,
+  formatTokenCount,
+  formatTokenPct,
 } from '../token-stats.js';
-import { renderTokenMicroBar } from '../dashboard.js';
+import { renderTokenCardContent, renderTokenMicroBar } from '../dashboard.js';
 import { renderCharTab, renderUserTab } from '../card-tabs.js';
 import { createEmptyStore } from '../core.js';
 import { DRAWER_BASE_STYLE } from '../drawer-base-style.js';
 import { DRAWER_CONTROL_STYLE } from '../drawer-control-style.js';
 import { DRAWER_DESKTOP_STYLE } from '../drawer-desktop-style.js';
 
-test('token-stats estimates CJK/Latin text, caches host counts, splits WB blue/green, and formats compactly', async () => {
+test('token-stats formats exact commas & 万 (zero k), caches host counts, builds 6-category & WB drilldown', async () => {
   assert.equal(estimateTokensFallback(''), 0);
   assert.ok(estimateTokensFallback('你好世界') > 0);
   assert.ok(estimateTokensFallback('Hello world!') > 0);
-  assert.equal(formatTokenCompact(850, { approx: true }), '约 850');
-  assert.equal(formatTokenCompact(1240, { approx: true }), '约 1.2k');
-  assert.equal(formatTokenCompact(2300, { approx: false }), '2.3k');
+  assert.equal(formatTokenCount(0), '0');
+  assert.equal(formatTokenCount(4100), '4,100');
+  assert.equal(formatTokenCount(25200), '25,200');
+  assert.equal(formatTokenCount(4100, { compact: true }), '4,100');
+  assert.equal(formatTokenCount(16000, { compact: true }), '1.6万');
+  assert.equal(formatTokenCount(25200, { compact: true }), '2.52万');
+  assert.equal(formatTokenCount(25200, { estimated: true }), '25,200');
+  assert.doesNotMatch(formatTokenCount(25200, { compact: true }), /[kK~]/);
+  assert.equal(formatTokenPct(0, 100), '0%');
+  assert.equal(formatTokenPct(1, 500), '<1%');
+  assert.equal(formatTokenPct(50, 200), '25%');
 
   let calls = 0;
   const counter = createCachedTokenCounter(async text => {
@@ -59,51 +69,90 @@ test('token-stats estimates CJK/Latin text, caches host counts, splits WB blue/g
 
   const syncStats = computeTokenBreakdown({
     preset: 'System prompt',
-    charWorldbook: wb.constantText,
-    otherWorldbook: '',
     character: 'Character desc',
     persona: 'User bio',
-    charGreenCount: wb.greenEntryCount,
-    charWorldbookGreen: wb.greenText,
+    chatHistory: 'Hello there',
+    otherInject: '',
+    worldbooks: [
+      { name: 'BookA', displayName: 'BookA', role: 'primary', constantText: wb.constantText, greenText: wb.greenText, constantCount: 1, greenCount: 1, totalEntries: 3 },
+    ],
+    mountedBookCount: 1,
+    includeChat: true,
   });
   assert.equal(syncStats.approx, true);
   assert.equal(syncStats.greenEntryCount, 1);
-  assert.equal(syncStats.items.length, 5);
-  assert.equal(syncStats.greenItems.length, 2);
+  assert.equal(syncStats.categories.length, 5); // otherInject hidden when 0
   assert.ok(syncStats.total > 0);
+  assert.equal(syncStats.wbBreakdown.books[0].roleTag, '主绑');
 
   const asyncStats = await computeTokenBreakdownAsync({
     preset: 'abcd',
-    charWorldbook: 'ef',
-    otherWorldbook: '',
-    character: '',
-    persona: '',
-    charGreenCount: 2,
-    charWorldbookGreen: 'gh',
-    otherGreenCount: 1,
-    otherWorldbookGreen: 'ij',
+    character: 'ef',
+    persona: 'gh',
+    chatHistory: 'ij',
+    otherInject: 'kl',
+    worldbooks: [
+      { name: 'MainBook', displayName: '主书', role: 'primary', constantText: 'mnop', greenText: 'qr', constantCount: 2, greenCount: 1, totalEntries: 3 },
+      { name: 'AuxBook', displayName: '副书', role: 'additional', constantText: 'st', greenText: '', constantCount: 1, greenCount: 0, totalEntries: 1 },
+    ],
+    mountedBookCount: 2,
+    includeChat: true,
   }, counter);
   assert.equal(asyncStats.approx, false);
-  assert.equal(asyncStats.total, 12);
-  assert.equal(asyncStats.greenEntryCount, 3);
-  assert.equal(asyncStats.greenTotalTokens, 8);
+  assert.equal(asyncStats.total, 40); // preset 8 + char 4 + persona 4 + chat 4 + other 4 + wb 16
+  assert.equal(asyncStats.categories.length, 6);
+  assert.equal(asyncStats.wbBreakdown.constantTokens, 12);
+  assert.equal(asyncStats.wbBreakdown.greenTokens, 4);
+  assert.equal(asyncStats.wbBreakdown.constantCount, 3);
+  assert.equal(asyncStats.wbBreakdown.greenCount, 1);
 
   const collapsedHtml = renderTokenMicroBar(asyncStats, false);
-  assert.match(collapsedHtml, /常驻 12 · 触发 8/);
+  assert.match(collapsedHtml, /当前上下文 40/);
   assert.doesNotMatch(collapsedHtml, /snap-token-bar-body/);
-  const expandedHtml = renderTokenMicroBar(asyncStats, true);
-  assert.match(expandedHtml, /snap-token-bar-body/);
-  assert.match(expandedHtml, /预设提示词/);
-  assert.match(expandedHtml, /角色世界书/);
-  assert.match(expandedHtml, /其他世界书/);
-  assert.match(expandedHtml, /常驻/);
-  assert.match(expandedHtml, /触发/);
-  assert.match(expandedHtml, /角色设定/);
-  assert.match(expandedHtml, /用户人设/);
-  assert.match(expandedHtml, /常驻合计/);
-  assert.match(expandedHtml, /按词触发/);
-  assert.doesNotMatch(expandedHtml, /绿灯池/);
-  assert.doesNotMatch(expandedHtml, /另有 .* 绿灯按词触发/);
+  assert.doesNotMatch(collapsedHtml, /\d+k\b/i);
+
+  const expandedHtml = renderTokenMicroBar(asyncStats, true, { viewMode: 'estimate', wbExpanded: false });
+  assert.match(expandedHtml, /snap-tok-stack/);
+  assert.match(expandedHtml, /当前预估/);
+  assert.match(expandedHtml, /上轮实际/);
+  assert.match(expandedHtml, /世界书/);
+  assert.match(expandedHtml, /预设/);
+  assert.match(expandedHtml, /角色卡/);
+  assert.match(expandedHtml, /User 人设/);
+  assert.match(expandedHtml, /聊天历史/);
+  assert.match(expandedHtml, /其他注入/);
+  assert.doesNotMatch(expandedHtml, /snap-tok-wb-drill/); // default collapsed
+
+  const drillHtml = renderTokenMicroBar(asyncStats, true, { viewMode: 'estimate', wbExpanded: true });
+  assert.match(drillHtml, /snap-tok-wb-drill/);
+  assert.match(drillHtml, /常驻 · 3 条/);
+  assert.match(drillHtml, /按词触发 · 1 条/);
+  assert.match(drillHtml, /主绑/);
+  assert.match(drillHtml, /附加/);
+  assert.doesNotMatch(drillHtml, /蓝灯|绿灯/);
+
+  const actualEmptyHtml = renderTokenMicroBar(asyncStats, true, { viewMode: 'actual', actualStats: null });
+  assert.match(actualEmptyHtml, /发送一轮对话后可查看上轮实际构成/);
+
+  const actualStats = buildActualPromptBreakdown({
+    messages: [
+      { role: 'system', name: 'world_info', content: 'lore' },
+      { role: 'user', content: 'hi' },
+    ],
+    replyText: 'hello back',
+    counter,
+  });
+  assert.equal(actualStats.isActual, true);
+  assert.ok(actualStats.replyTokens > 0);
+
+  const staticHtml = renderTokenCardContent(asyncStats, { mode: 'static', wbExpanded: false });
+  assert.match(staticHtml, /已收录 2 本世界书 · 启用 4 条/);
+
+  // Guard P0 viewingPresetName fix & elToolbar try/catch
+  const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  assert.match(idxSrc, /import\s*\{[\s\S]*?viewingPresetName[\s\S]*?\}\s*from\s*'\.\/tabs\.js'/);
+  assert.match(idxSrc, /function syncPresetViewData\(\)\s*\{\s*if \(!state\.loadedPresetName\)/);
+  assert.match(idxSrc, /shell\.elToolbar\.addEventListener\('click', async ev => \{\s*try \{/);
 });
 
 test('Appearance and Settings have clean boundaries without Custom CSS library or redundant Done button', () => {

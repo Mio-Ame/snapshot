@@ -1,6 +1,6 @@
 import { escapeHtml } from './core.js';
 import { ICONS } from './drawer.js';
-import { formatTokenCompact } from './token-stats.js';
+import { formatTokenCount } from './token-stats.js';
 
 function formatRegexSub(state, totalCount) {
   const b = state.dashboardRegexBreakdown;
@@ -42,82 +42,193 @@ export function getDashboardRows(state) {
   ];
 }
 
-export function renderTokenBreakdownRows(stats) {
-  if (!stats || !Array.isArray(stats.items)) return '';
-  const greenItems = Array.isArray(stats.greenItems) ? stats.greenItems : [];
-  const baseKeys = new Set(['preset', 'character', 'persona']);
-  const baseRows = stats.items.filter(it => baseKeys.has(it.key));
-  const charWbBlue = stats.items.find(it => it.key === 'charWorldbook');
-  const otherWbBlue = stats.items.find(it => it.key === 'otherWorldbook');
-  const charWbGreen = greenItems.find(g => g.key === 'charWorldbookGreen');
-  const otherWbGreen = greenItems.find(g => g.key === 'otherWorldbookGreen');
-
-  const fmtVal = n => (Number(n) > 0 ? formatTokenCompact(n, { approx: false }) : '0');
-  const renderBarRow = (label, item) => {
-    if (!item) return '';
-    const valStr = Number(item.tokens) > 0 ? `${fmtVal(item.tokens)} (${item.pct}%)` : '0';
-    return `
-      <div class="snap-token-row">
-        <div class="snap-token-row-head">
-          <span class="snap-token-row-label">${escapeHtml(label)}</span>
-          <strong>${escapeHtml(valStr)}</strong>
-        </div>
-        <div class="snap-token-track" aria-hidden="true">
-          <div class="snap-token-fill" style="width:${item.pct}%;"></div>
-        </div>
-      </div>
-    `;
-  };
-  const renderWbInlineRow = (title, blueItem, greenItem) => {
-    if (!blueItem && !greenItem) return '';
-    const blueVal = fmtVal(blueItem?.tokens || 0);
-    const greenVal = fmtVal(greenItem?.tokens || 0);
-    const greenCnt = Math.max(0, Number(greenItem?.count) || 0);
-    const greenPart = greenCnt > 0 ? `${greenVal} (${greenCnt}条)` : greenVal;
-    return `
-      <div class="snap-token-wb-inline">
-        <span class="snap-token-wb-group-title">${escapeHtml(title)}</span>
-        <span class="snap-token-wb-metrics">
-          <span><i class="snap-tok-dot is-blue" aria-hidden="true"></i>常驻 ${escapeHtml(blueVal)}</span>
-          <span class="snap-token-wb-sep" aria-hidden="true">·</span>
-          <span><i class="snap-tok-dot is-green" aria-hidden="true"></i>触发 ${escapeHtml(greenPart)}</span>
-        </span>
-      </div>
-    `;
-  };
-
-  const greenTotal = Math.max(0, Number(stats.greenTotalTokens) || 0);
-
+function renderStackedBarHtml(stats) {
+  const cats = (stats?.categories || []).filter(c => c.tokens > 0);
+  const total = Math.max(0, Number(stats?.total) || 0);
+  if (!cats.length || total <= 0) {
+    return '<div class="snap-tok-stack is-empty" aria-hidden="true"></div>';
+  }
   return `
-    ${baseRows.map(it => renderBarRow(it.label, it)).join('')}
-    ${(charWbBlue || otherWbBlue || charWbGreen || otherWbGreen) ? `
-      <div class="snap-token-wb-section">
-        ${renderWbInlineRow('角色世界书', charWbBlue, charWbGreen)}
-        ${renderWbInlineRow('其他世界书', otherWbBlue, otherWbGreen)}
-      </div>
-    ` : ''}
-    <div class="snap-token-foot">
-      <span>常驻合计 ${escapeHtml(fmtVal(stats.total))}</span>
-      <span>${greenTotal > 0 ? `按词触发 ${escapeHtml(fmtVal(greenTotal))}` : '无按词触发'}</span>
+    <div class="snap-tok-stack" role="img" aria-label="Token 构成比例">
+      ${cats.map(c => {
+        const pct = Math.max(0, Math.min(100, c.exactPct != null ? c.exactPct : c.pct));
+        return `<span class="snap-tok-bar-seg" style="flex-grow:${Math.max(0.01, pct).toFixed(3)};background:var(${c.colorVar});min-width:3px;" title="${escapeHtml(c.label)}：${formatTokenCount(c.tokens)} (${escapeHtml(c.pctLabel)})"></span>`;
+      }).join('')}
     </div>
   `;
 }
 
-export function renderTokenMicroBar(stats, expanded = false) {
+function renderWorldbookDrilldownHtml(wb) {
+  if (!wb) return '';
+  const totalWb = wb.constantTokens + wb.greenTokens;
+  const constBarW = totalWb > 0 ? Math.max(wb.constantTokens > 0 ? 2 : 0, Math.round((wb.constantTokens / totalWb) * 100)) : 0;
+  const greenBarW = totalWb > 0 ? Math.max(wb.greenTokens > 0 ? 2 : 0, Math.round((wb.greenTokens / totalWb) * 100)) : 0;
+  const books = Array.isArray(wb.books) ? wb.books : [];
+  const maxBookTok = books.reduce((m, b) => Math.max(m, b.tokens), 0);
+
+  return `
+    <div class="snap-tok-wb-drill">
+      <div class="snap-tok-wb-split">
+        <div class="snap-tok-wb-metric">
+          <div class="snap-tok-wb-metric-head">
+            <span class="snap-tok-wb-metric-label"><i class="snap-tok-dot is-const" aria-hidden="true"></i>常驻 · ${wb.constantCount} 条</span>
+            <span class="snap-tok-num">${formatTokenCount(wb.constantTokens)} <em>${escapeHtml(wb.constantPctLabel)}</em></span>
+          </div>
+          <div class="snap-tok-mini-track" aria-hidden="true">
+            <div class="snap-tok-mini-fill is-const" style="width:${constBarW}%;"></div>
+          </div>
+        </div>
+        <div class="snap-tok-wb-metric">
+          <div class="snap-tok-wb-metric-head">
+            <span class="snap-tok-wb-metric-label"><i class="snap-tok-dot is-trigger" aria-hidden="true"></i>按词触发 · ${wb.greenCount} 条</span>
+            <span class="snap-tok-num">${formatTokenCount(wb.greenTokens)} <em>${escapeHtml(wb.greenPctLabel)}</em></span>
+          </div>
+          <div class="snap-tok-mini-track" aria-hidden="true">
+            <div class="snap-tok-mini-fill is-trigger" style="width:${greenBarW}%;"></div>
+          </div>
+        </div>
+      </div>
+      ${books.length ? `
+        <div class="snap-tok-wb-books">
+          ${books.map(b => {
+            const relW = maxBookTok > 0 && b.tokens > 0 ? Math.max(2, Math.round((b.tokens / maxBookTok) * 100)) : 0;
+            return `
+              <div class="snap-tok-book-row">
+                <div class="snap-tok-book-head">
+                  <span class="snap-tok-book-name" title="${escapeHtml(b.name)}">
+                    <span class="snap-tok-role-tag">${escapeHtml(b.roleTag || '附加')}</span>
+                    <span class="snap-tok-book-title">${escapeHtml(b.displayName || b.name)}</span>
+                  </span>
+                  <span class="snap-tok-num">${formatTokenCount(b.tokens)} <em>${escapeHtml(b.pctLabel)}</em></span>
+                </div>
+                <div class="snap-tok-mini-track" aria-hidden="true">
+                  <div class="snap-tok-mini-fill is-wb" style="width:${relW}%;"></div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : '<div class="snap-tok-empty-sub">当前暂无启用世界书条目</div>'}
+    </div>
+  `;
+}
+
+export function renderTokenBreakdownRows(stats, { wbExpanded = false, wbToggleAttr = 'data-token-wb-toggle="1"' } = {}) {
+  if (!stats || !Array.isArray(stats.categories)) return '';
+  const hasWbDrill = !!(stats.wbBreakdown && (stats.wbBreakdown.mountedCount > 0 || stats.wbBreakdown.enabledCount > 0));
+  return `
+    ${renderStackedBarHtml(stats)}
+    <div class="snap-tok-cat-list">
+      ${stats.categories.map(c => {
+        const isWb = c.key === 'worldbook' && hasWbDrill;
+        const valText = formatTokenCount(c.tokens);
+        if (isWb) {
+          return `
+            <div class="snap-tok-wb-wrap ${wbExpanded ? 'is-open' : ''}">
+              <button type="button" class="snap-tok-cat-row is-clickable" ${wbToggleAttr} aria-expanded="${wbExpanded ? 'true' : 'false'}">
+                <span class="snap-tok-cat-left">
+                  <i class="snap-tok-dot" style="background:var(${c.colorVar});" aria-hidden="true"></i>
+                  <span class="snap-tok-cat-name">${escapeHtml(c.label)}</span>
+                  <span class="snap-tok-wb-chev" aria-hidden="true">${ICONS.chevron}</span>
+                </span>
+                <span class="snap-tok-num"><strong>${escapeHtml(valText)}</strong><em>${escapeHtml(c.pctLabel)}</em></span>
+              </button>
+              ${wbExpanded ? renderWorldbookDrilldownHtml(stats.wbBreakdown) : ''}
+            </div>
+          `;
+        }
+        return `
+          <div class="snap-tok-cat-row">
+            <span class="snap-tok-cat-left">
+              <i class="snap-tok-dot" style="background:var(${c.colorVar});" aria-hidden="true"></i>
+              <span class="snap-tok-cat-name">${escapeHtml(c.label)}</span>
+            </span>
+            <span class="snap-tok-num"><strong>${escapeHtml(valText)}</strong><em>${escapeHtml(c.pctLabel)}</em></span>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+export function renderTokenCardContent(stats, {
+  mode = 'static',
+  wbExpanded = false,
+  wbToggleAttr = 'data-vs-token-wb-toggle="1"',
+} = {}) {
+  if (!stats) {
+    return '<div class="snap-tok-empty">暂无 Token 统计数据</div>';
+  }
+  const totalStr = formatTokenCount(stats.total);
+  const estBadge = stats.approx ? '<span class="snap-tok-est-badge">估算</span>' : '';
+  const subParts = [];
+  if (stats.isActual) {
+    if (stats.replyTokens > 0) subParts.push(`含回复 ${formatTokenCount(stats.replyTokens)} Token`);
+    else subParts.push('最近一次生成实际提示词构成');
+  } else {
+    const verb = mode === 'static' ? '已收录' : '已挂载';
+    if (stats.mountedBookCount > 0 || stats.enabledEntryCount > 0) {
+      subParts.push(`${verb} ${stats.mountedBookCount} 本世界书 · 启用 ${stats.enabledEntryCount} 条`);
+    } else {
+      subParts.push(mode === 'static' ? '静态配置 Token 构成（不含聊天历史）' : '未挂载世界书');
+    }
+  }
+  return `
+    <div class="snap-tok-hero">
+      <div class="snap-tok-hero-main">
+        <strong class="snap-tok-total">${escapeHtml(totalStr)}</strong>
+        ${estBadge}
+      </div>
+      <div class="snap-tok-sub">${escapeHtml(subParts.join(' · '))}</div>
+    </div>
+    ${renderTokenBreakdownRows(stats, { wbExpanded, wbToggleAttr })}
+  `;
+}
+
+export function renderTokenMicroBar(stats, expanded = false, {
+  viewMode = 'estimate',
+  actualStats = null,
+  wbExpanded = false,
+} = {}) {
   if (!stats) return '';
-  const greenTotal = Math.max(0, Number(stats.greenTotalTokens) || 0);
-  const totalStr = Number(stats.total) > 0 ? formatTokenCompact(stats.total, { approx: false }) : '0';
-  const greenStr = formatTokenCompact(greenTotal, { approx: false });
-  const summary = greenTotal > 0
-    ? `常驻 ${totalStr} · 触发 ${greenStr}`
-    : `常驻 ${totalStr}`;
+  const activeMode = viewMode === 'actual' ? 'actual' : 'estimate';
+  const hasActual = !!(actualStats && actualStats.total >= 0 && actualStats.isActual);
+  const activeStats = activeMode === 'actual' ? actualStats : stats;
+  const compactTotal = formatTokenCount(stats.total, { compact: true });
+  const estTag = stats.approx ? ' · 估算' : '';
+  const summary = `当前上下文 ${compactTotal}${estTag}`;
+
+  let bodyHtml = '';
+  if (expanded) {
+    const segHtml = `
+      <div class="snap-tok-head-row">
+        <span class="snap-tok-head-title">Token 结构</span>
+        <div class="snap-tok-seg" role="tablist" aria-label="Token 统计视角">
+          <button type="button" role="tab" aria-selected="${activeMode === 'estimate'}" class="${activeMode === 'estimate' ? 'active' : ''}" data-token-view="estimate">当前预估</button>
+          <button type="button" role="tab" aria-selected="${activeMode === 'actual'}" class="${activeMode === 'actual' ? 'active' : ''} ${hasActual ? '' : 'is-muted'}" data-token-view="actual">上轮实际</button>
+        </div>
+      </div>
+    `;
+    const innerHtml = (activeMode === 'actual' && !hasActual)
+      ? '<div class="snap-tok-empty">发送一轮对话后可查看上轮实际构成</div>'
+      : renderTokenCardContent(activeStats, {
+          mode: activeMode,
+          wbExpanded,
+          wbToggleAttr: 'data-token-wb-toggle="1"',
+        });
+    bodyHtml = `<div class="snap-token-bar-body">${segHtml}${innerHtml}</div>`;
+  }
+
   return `
     <div class="snap-token-bar ${expanded ? 'is-open' : ''}" id="snap-token-bar">
       <button type="button" class="snap-token-bar-toggle" id="snap-token-bar-toggle" aria-expanded="${expanded ? 'true' : 'false'}">
-        <span class="snap-token-bar-label">${escapeHtml(summary)}</span>
+        <span class="snap-token-bar-label">
+          <span class="snap-tok-summary-text">${escapeHtml(summary)}</span>
+          ${stats.mountedBookCount > 0 ? `<span class="snap-tok-summary-sub">· ${stats.mountedBookCount} 本书</span>` : ''}
+        </span>
         <span class="snap-token-bar-chev" aria-hidden="true">${ICONS.chevron}</span>
       </button>
-      ${expanded ? `<div class="snap-token-bar-body">${renderTokenBreakdownRows(stats)}</div>` : ''}
+      ${bodyHtml}
     </div>
   `;
 }
@@ -158,7 +269,11 @@ export function renderDashboard(state) {
         ${statTile('preset', '预设', preset.count, '条', preset.detail, ICONS.layers)}
         ${statTile('regex', '正则', regex.count, '条', regex.detail, ICONS.code)}
       </div>
-      ${state.liveTokenStats ? renderTokenMicroBar(state.liveTokenStats, !!state.tokenBarExpanded) : ''}
+      ${state.liveTokenStats ? renderTokenMicroBar(state.liveTokenStats, !!state.tokenBarExpanded, {
+        viewMode: state.tokenViewMode || 'estimate',
+        actualStats: state.lastActualTokenStats || null,
+        wbExpanded: !!state.tokenWbExpanded,
+      }) : ''}
     </section>
   `;
 }

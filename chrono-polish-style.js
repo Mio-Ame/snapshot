@@ -843,9 +843,29 @@ export const CHRONO_POLISH_STYLE = `
   padding-bottom: 8px;
 }
 
-/* Lightweight Token Stats micro-bar & breakdown rows */
+/* Token structure card (stacked bar, 6 categories, dual mode & WB drilldown) */
+.snap-root {
+  --snap-tok-wb: #4A8C7D;
+  --snap-tok-preset: #567794;
+  --snap-tok-char: #B06F7A;
+  --snap-tok-persona: #B38B52;
+  --snap-tok-chat: #7A74A8;
+  --snap-tok-other: #8491A0;
+  --snap-tok-const: #5284A8;
+  --snap-tok-trigger: #549474;
+}
+.snap-root.is-dark {
+  --snap-tok-wb: #6BB3A2;
+  --snap-tok-preset: #7CA2C2;
+  --snap-tok-char: #D4909B;
+  --snap-tok-persona: #D4B07A;
+  --snap-tok-chat: #A39DD1;
+  --snap-tok-other: #9AA7B5;
+  --snap-tok-const: #7BAED4;
+  --snap-tok-trigger: #74BD98;
+}
 .snap-token-bar {
-  border-radius: 12px;
+  border-radius: 14px;
   border: 1px solid var(--snap-tile-border);
   background: var(--snap-tile);
   box-shadow: var(--snap-tile-shadow);
@@ -858,7 +878,7 @@ export const CHRONO_POLISH_STYLE = `
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  padding: 7px 11px;
+  padding: 8px 11px;
   border: 0;
   background: transparent;
   color: var(--snap-muted);
@@ -881,6 +901,14 @@ export const CHRONO_POLISH_STYLE = `
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.snap-tok-summary-text {
+  color: var(--snap-ink);
+  font-weight: 550;
+}
+.snap-tok-summary-sub {
+  color: var(--snap-muted);
+  font-size: 11.5px;
+}
 .snap-token-bar-chev {
   display: inline-flex;
   width: 14px;
@@ -899,11 +927,299 @@ export const CHRONO_POLISH_STYLE = `
   transform: rotate(0deg);
 }
 .snap-token-bar-body {
-  padding: 4px 11px 10px;
+  padding: 8px 11px 11px;
   border-top: 1px solid var(--snap-line);
   display: flex;
   flex-direction: column;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.snap-tok-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.snap-tok-head-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--snap-muted);
+}
+.snap-tok-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 999px;
+  background: var(--snap-inset);
+  border: 1px solid var(--snap-line);
+  flex-shrink: 0;
+}
+.snap-tok-seg button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--snap-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.snap-tok-seg button.is-muted {
+  opacity: 0.6;
+}
+.snap-tok-seg button.active {
+  background: var(--snap-tile);
+  color: var(--snap-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+.snap-root.is-dark .snap-tok-seg button.active {
+  background: rgba(255, 255, 255, 0.14);
+  color: #F8FAFC;
+  box-shadow: none;
+}
+.snap-tok-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.snap-tok-hero-main {
+  display: flex;
+  align-items: center;
   gap: 6px;
+}
+.snap-tok-total {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--snap-ink);
+  font-variant-numeric: tabular-nums;
+}
+.snap-tok-est-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--snap-muted);
+  background: var(--snap-inset);
+  border: 1px solid var(--snap-line);
+  white-space: nowrap;
+}
+.snap-tok-sub {
+  font-size: 11.5px;
+  color: var(--snap-muted);
+  font-variant-numeric: tabular-nums;
+}
+.snap-tok-stack {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 7px;
+  gap: 2px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--snap-inset);
+}
+.snap-tok-bar-seg {
+  height: 100%;
+  border-radius: 999px;
+}
+.snap-tok-cat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.snap-tok-cat-row {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--snap-ink);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+.snap-tok-cat-row.is-clickable {
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+.snap-tok-cat-row.is-clickable:hover {
+  background: var(--snap-inset);
+}
+.snap-tok-cat-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.snap-tok-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.snap-tok-dot.is-const { background: var(--snap-tok-const); }
+.snap-tok-dot.is-trigger { background: var(--snap-tok-trigger); }
+.snap-tok-cat-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.snap-tok-wb-chev {
+  display: inline-flex;
+  width: 12px;
+  height: 12px;
+  color: var(--snap-muted);
+  transform: rotate(-90deg);
+  transition: transform 0.16s ease;
+  flex-shrink: 0;
+}
+.snap-tok-wb-chev svg { width: 12px; height: 12px; }
+.snap-tok-wb-wrap.is-open .snap-tok-wb-chev {
+  transform: rotate(0deg);
+}
+.snap-tok-num {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.snap-tok-num strong {
+  font-weight: 600;
+  color: var(--snap-ink);
+}
+.snap-tok-num em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--snap-muted);
+  min-width: 30px;
+  text-align: right;
+}
+.snap-tok-wb-drill {
+  margin: 4px 0 4px 12px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: var(--snap-inset);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.snap-tok-wb-split {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.snap-tok-wb-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.snap-tok-wb-metric-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  min-width: 0;
+}
+.snap-tok-wb-metric-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--snap-muted);
+  white-space: nowrap;
+}
+.snap-tok-mini-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+}
+.snap-root.is-dark .snap-tok-mini-track {
+  background: rgba(255, 255, 255, 0.10);
+}
+.snap-tok-mini-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+.snap-tok-mini-fill.is-const { background: var(--snap-tok-const); }
+.snap-tok-mini-fill.is-trigger { background: var(--snap-tok-trigger); }
+.snap-tok-mini-fill.is-wb { background: var(--snap-tok-wb); opacity: 0.85; }
+.snap-tok-wb-books {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--snap-line);
+}
+.snap-tok-book-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.snap-tok-book-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.snap-tok-book-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+}
+.snap-tok-role-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--snap-muted);
+  background: var(--snap-tile);
+  border: 1px solid var(--snap-line);
+  flex-shrink: 0;
+}
+.snap-tok-book-title {
+  font-size: 11.5px;
+  color: var(--snap-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.snap-tok-empty,
+.snap-tok-empty-sub {
+  font-size: 11.5px;
+  color: var(--snap-muted);
+  padding: 6px 2px;
 }
 .snap-token-row {
   display: flex;
@@ -919,23 +1235,6 @@ export const CHRONO_POLISH_STYLE = `
   font-size: 11.5px;
   color: var(--snap-muted);
   font-variant-numeric: tabular-nums;
-}
-.snap-token-row-head strong {
-  color: var(--snap-ink);
-  font-weight: 550;
-}
-.snap-token-track {
-  width: 100%;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--snap-inset);
-  overflow: hidden;
-}
-.snap-token-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--snap-accent);
-  opacity: 0.72;
 }
 .snap-token-foot {
   display: flex;
