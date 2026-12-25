@@ -378,7 +378,7 @@ export function resolveWorldbookOrganizerAdapter({
   preferredSource = 'auto',
 } = {}) {
   const pref = ECO_WB_SOURCES.includes(preferredSource) ? preferredSource : 'auto';
-  if (pref === 'default') return { source: 'default', label: 'Chrono 默认', settings: null };
+  if (pref === 'default') return { source: 'default', label: 'Curio 默认', settings: null };
 
   const wboNorm = normalizeWboWorldbookGroups(wboSettings);
   const stMateNorm = normalizeStMateWorldbookGroups(stMateSettings);
@@ -387,7 +387,7 @@ export function resolveWorldbookOrganizerAdapter({
   if (pref === 'st_mate' && stMateNorm) return { source: 'st_mate', label: '砚台 (st-mate)', settings: stMateNorm };
   if (wboNorm) return { source: 'wbo', label: 'WBO', settings: wboNorm };
   if (stMateNorm) return { source: 'st_mate', label: '砚台 (st-mate)', settings: stMateNorm };
-  return { source: 'default', label: 'Chrono 默认', settings: null };
+  return { source: 'default', label: 'Curio 默认', settings: null };
 }
 
 /**

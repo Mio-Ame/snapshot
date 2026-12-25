@@ -163,7 +163,15 @@ import { openThemePickerModal } from './theme-picker.js';
 import { isThemeMgrInstalled, loadThemeMgrData } from './theme-mgr-bridge.js';
 import { openPresetSchemesModal, openSavePresetAsModal, openWorldbookSchemesModal } from './local-entry-schemes-modal.js';
 import { createQuickSwitcherController } from './quick-switcher.js';
-import { applyTintedCatToElements } from './chrono-cat-tint.js';
+import {
+  BRAND_ICONS,
+  applyBrandIconToUi,
+  hasCustomBrandIcon,
+  loadCustomBrandIconFromIdb,
+  normalizeBrandIconId,
+  removeCustomBrandIcon,
+  saveCustomBrandIconFile,
+} from './brand-icon.js';
 import { OPEN_MODE_LABELS, normalizeDefaultOpenMode, resolveLauncherTargetMode } from './quick-switcher-model.js';
 
 import {
@@ -313,12 +321,24 @@ function initExtension() {
   let lastRenderedTabKey = '';
   let lastRenderedSubpageKey = '';
 
+  let lastResolvedAccentHex = '#4e6e81';
+
+  function syncBrandIconNow(accentHex = lastResolvedAccentHex) {
+    if (!shell?.root) return;
+    applyBrandIconToUi(
+      [shell.root],
+      { brandIconId: state.store.settings.skin?.brandIconId, showHeaderCat: state.store.settings.showHeaderCat !== false },
+      accentHex,
+    );
+  }
+
   function applySkinNow() {
     if (!shell) return;
     const resolved = applySkinToShadow(shell.root, shell.customStyle, state.store.settings.skin);
     if (resolved?.accentColor) {
-      applyTintedCatToElements(shell.root, resolved.accentColor);
+      lastResolvedAccentHex = resolved.accentColor;
     }
+    syncBrandIconNow(lastResolvedAccentHex);
   }
 
   function updateHandleConfig() {
@@ -330,6 +350,7 @@ function initExtension() {
       handleSide: state.store.settings.handleSide === 'right' ? 'right' : 'left',
       handleY: clampHandleY(state.store.settings.handleY, 0.38),
     });
+    syncBrandIconNow(lastResolvedAccentHex);
   }
 
   let lastEarTapAt = 0;
@@ -3995,6 +4016,25 @@ function initExtension() {
       if (el.id === 'snap-cd-left') { d.leftId = el.value; renderSubpage(); return; }
       if (el.id === 'snap-cd-right') { d.rightId = el.value; renderSubpage(); return; }
     }
+    if (d.type === 'appearance' && el.id === 'snap-brand-icon-file' && el.files?.[0]) {
+      try {
+        await saveCustomBrandIconFile(el.files[0]);
+        const skin = sanitizeSkinSettings(state.store.settings.skin);
+        skin.brandIconId = 'custom';
+        state.store.settings.skin = skin;
+        state.store.settings.showHeaderCat = true;
+        persistStore(state.store);
+        applySkinNow();
+        renderHeader(shell, state);
+        renderSubpage();
+        shell.toast('已上传自定义图标并同步到顶栏与悬浮球', 'success');
+      } catch (err) {
+        console.error('[Chrono]', err);
+        shell.toast(`上传图标失败：${formatUserError(err, '请换一张 PNG/WebP/JPG 图片')}`, 'error');
+      }
+      el.value = '';
+      return;
+    }
     if (d.type === 'settings') {
       if (el.id === 'snap-set-global-mode') {
         state.store.settings.globalBooksMode = el.value;
@@ -5718,9 +5758,45 @@ function initExtension() {
         renderSubpage();
         return;
       }
+      const brandIconBtn = t.closest('[data-skin-brand-icon]');
+      if (brandIconBtn) {
+        const nextId = normalizeBrandIconId(brandIconBtn.dataset.skinBrandIcon);
+        const skin = sanitizeSkinSettings(state.store.settings.skin);
+        skin.brandIconId = nextId;
+        state.store.settings.skin = skin;
+        state.store.settings.showHeaderCat = nextId !== 'text-only';
+        persistStore(state.store);
+        applySkinNow();
+        renderHeader(shell, state);
+        renderSubpage();
+        if (nextId === 'custom' && !hasCustomBrandIcon()) {
+          shell.toast('请先点击「上传自定义图」，当前暂用沙漏猫', 'info');
+        } else {
+          const label = BRAND_ICONS.find(b => b.id === nextId)?.label || nextId;
+          shell.toast(`已切换图标为「${label}」`, 'success');
+        }
+        return;
+      }
+      if (t.closest('#snap-brand-icon-upload-btn')) {
+        shell.shadow.getElementById('snap-brand-icon-file')?.click();
+        return;
+      }
+      if (t.closest('#snap-brand-icon-clear-btn')) {
+        await removeCustomBrandIcon();
+        const skin = sanitizeSkinSettings(state.store.settings.skin);
+        if (skin.brandIconId === 'custom') skin.brandIconId = 'chrono-cat';
+        state.store.settings.skin = skin;
+        persistStore(state.store);
+        applySkinNow();
+        renderHeader(shell, state);
+        renderSubpage();
+        shell.toast('已移除自定义图标并恢复为「沙漏猫」', 'info');
+        return;
+      }
       if (t.closest('[data-skin-header-cat]')) {
         state.store.settings.showHeaderCat = state.store.settings.showHeaderCat === false;
         persistStore(state.store);
+        applySkinNow();
         renderHeader(shell, state);
         renderSubpage();
         return;
@@ -5965,7 +6041,7 @@ function initExtension() {
     item.className = 'list-group-item flex-container flexGap5 interactable';
     item.tabIndex = 0;
     item.setAttribute('role', 'button');
-    item.innerHTML = `<div class="fa-solid fa-hourglass-half fa-fw extensionsMenuExtensionButton"></div><span>时匣 · Chrono</span>`;
+    item.innerHTML = `<div class="fa-solid fa-hourglass-half fa-fw extensionsMenuExtensionButton"></div><span>时匣 · Curio</span>`;
     const toggle = ev => {
       ev.preventDefault();
       const rect = item.getBoundingClientRect ? item.getBoundingClientRect() : null;
@@ -5992,6 +6068,11 @@ function initExtension() {
   updateHandleConfig();
   mountWandMenu();
   syncNativePersonaBar();
+  void loadCustomBrandIconFromIdb().then(url => {
+    if (ac.signal.aborted || !url) return;
+    syncBrandIconNow(lastResolvedAccentHex);
+    if (state.open && shell.getSubpage()?.type === 'appearance') renderSubpage();
+  });
   void hydrateStoreFromIdb().then(hydrated => {
     if (ac.signal.aborted || !hydrated) return;
     state.store = hydrated;

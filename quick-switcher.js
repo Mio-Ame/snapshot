@@ -14,7 +14,14 @@ import {
   normalizeDefaultOpenMode,
   normalizeQuickSwitcherPos,
 } from './quick-switcher-model.js';
-import { applyTintedCatToElements, getCachedTintedChronoCatSrc, normalizeTintHex } from './chrono-cat-tint.js';
+import {
+  applyBrandIconToUi,
+  getCachedBrandIconSrc,
+  getCustomBrandIconVersion,
+  normalizeBrandIconId,
+  resolveEffectiveBrandIconId,
+} from './brand-icon.js';
+import { normalizeTintHex } from './chrono-cat-tint.js';
 
 const QS_DRAG_IGNORE_SELECTOR = '.snap-qs-head-actions, button, a, input, select, textarea, summary, label, [role="button"]';
 
@@ -246,15 +253,19 @@ export function createQuickSwitcherController(shell, state, {
 
     if (!hasEntryTab && activeTab === 'entries') activeTab = 'schemes';
     const hasHistory = Array.isArray(state.store?.historyStack) && state.store.historyStack.length > 0;
-    const showCat = !charName && state.store?.settings?.showHeaderCat !== false;
-    const liveAccent = shell?.root?.style?.getPropertyValue?.('--snap-accent')?.trim();
     const skinCfg = state.store?.settings?.skin;
+    const brandIconId = normalizeBrandIconId(skinCfg?.brandIconId);
+    const effectiveIconId = resolveEffectiveBrandIconId(brandIconId);
+    const showCat = !charName && state.store?.settings?.showHeaderCat !== false && effectiveIconId !== 'text-only';
+    const isDark = !!shell?.root?.classList?.contains?.('is-dark');
+    const liveAccent = shell?.root?.style?.getPropertyValue?.('--snap-accent')?.trim();
     const accentHex = normalizeTintHex(liveAccent || skinCfg?.ambientColor || skinCfg?.accentColor || '#4e6e81');
-    const catSrc = showCat ? getCachedTintedChronoCatSrc(accentHex) : '';
-    const title = charName || 'Chrono';
+    const catSrc = showCat ? getCachedBrandIconSrc(effectiveIconId, accentHex, { isDark }) : '';
+    const brandKey = `${effectiveIconId}:${accentHex}${isDark ? ':dark' : ''}:v${getCustomBrandIconVersion()}`;
+    const title = charName || 'Curio';
     const titleHtml = charName
       ? escapeHtml(charName)
-      : `${showCat ? `<img class="snap-header-cat" data-cat-accent="${escapeHtml(accentHex)}" src="${escapeHtml(catSrc)}" alt="" aria-hidden="true" draggable="false" />` : ''}<span class="snap-brand-en">Chrono</span>`;
+      : `${showCat ? `<img class="snap-header-cat" data-brand-icon-id="${escapeHtml(effectiveIconId)}" data-brand-key="${escapeHtml(brandKey)}" data-cat-accent="${escapeHtml(brandKey)}" src="${escapeHtml(catSrc)}" alt="" aria-hidden="true" draggable="false" />` : ''}<span class="snap-brand-en">Curio</span>`;
 
     let filterStripHtml = '';
     if (activeTab === 'schemes' && schemeFilters.length > 1) {
@@ -325,7 +336,7 @@ export function createQuickSwitcherController(shell, state, {
       bindHeaderDrag(el, headEl);
     }
 
-    const headKey = `${charName}|${showCat ? 1 : 0}|${accentHex}|${hasHistory ? 1 : 0}`;
+    const headKey = `${charName}|${showCat ? 1 : 0}|${effectiveIconId}|${isDark ? 1 : 0}|${accentHex}|${getCustomBrandIconVersion()}|${hasHistory ? 1 : 0}`;
     if (headEl.dataset.headKey !== headKey) {
       headEl.dataset.headKey = headKey;
       headEl.innerHTML = `
@@ -335,7 +346,9 @@ export function createQuickSwitcherController(shell, state, {
           <button type="button" class="snap-qs-full-btn" data-qs-action="full" title="展开完整时匣面板" aria-label="展开完整时匣面板">${ICONS.maximize}<span>完整面板</span></button>
         </div>
       `;
-      if (showCat) applyTintedCatToElements(headEl, accentHex);
+      if (showCat) {
+        applyBrandIconToUi([headEl], { brandIconId, showHeaderCat: state.store?.settings?.showHeaderCat !== false }, accentHex);
+      }
     }
 
     const prevBodyEl = mainEl.querySelector('.snap-qs-body');

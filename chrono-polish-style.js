@@ -5121,4 +5121,100 @@ export const CHRONO_POLISH_STYLE = `
 .snap-ss-wb-list {
   overflow-anchor: none;
 }
+
+/* Brand & FAB Icon Style Picker */
+.snap-icon-style-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 380px) {
+  .snap-icon-style-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.snap-icon-style-card {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 6px 8px;
+  border-radius: var(--snap-r-ctrl, 12px);
+  border: 1px solid var(--snap-btn-border, rgba(15, 23, 42, 0.11));
+  background: var(--snap-btn-bg, rgba(255, 255, 255, 0.56));
+  color: var(--snap-ink);
+  cursor: pointer;
+  min-width: 0;
+  transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.snap-icon-style-card:hover {
+  background: var(--snap-btn-bg-hover, rgba(255, 255, 255, 0.78));
+}
+.snap-icon-style-card.active {
+  border-color: var(--snap-accent);
+  background: var(--snap-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--snap-accent);
+}
+.snap-icon-style-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  flex-shrink: 0;
+}
+.snap-root.is-dark .snap-icon-style-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.10);
+}
+.snap-icon-style-thumb img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
+.snap-root.is-dark .snap-icon-style-thumb img {
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.22));
+}
+.snap-icon-style-thumb.is-text-only {
+  font-family: "Georgia", "New York", "Songti SC", "STSong", serif;
+  font-style: italic;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--snap-ink);
+  letter-spacing: 0.02em;
+}
+.snap-icon-style-thumb.is-custom-empty {
+  border-style: dashed;
+  border-color: var(--snap-line);
+  color: var(--snap-muted);
+}
+.snap-icon-style-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.snap-icon-style-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.snap-qs-title.is-brand .snap-header-cat[data-brand-icon-id="crayon-c-cat"] {
+  height: 26px;
+  max-width: 28px;
+  margin: -1px 0 -5px 0;
+}
 `;

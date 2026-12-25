@@ -309,7 +309,7 @@ test('anti-bounce drag state machine, header cat mascot & Quick Switcher scheme 
   assert.equal(extractLightSettings(createEmptyStore()).settings.showHeaderCat, true);
 
   const spSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
-  assert.match(spSrc, /显示顶栏小猫/);
+  assert.match(spSrc, /显示顶栏图标/);
   assert.match(spSrc, /data-skin-header-cat=/);
 
   const baseCss = readFileSync(new URL('../drawer-base-style.js', import.meta.url), 'utf8');
@@ -431,17 +431,17 @@ test('chrono-cat hourglass pixel tinting selects only cool-mist blue and wires l
   assert.ok(nr >= 180 && nr <= 230);
 
   const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
-  assert.match(tabsSrc, /snap-header-cat[\s\S]*?Chrono/);
+  assert.match(tabsSrc, /snap-header-cat[\s\S]*?Curio/);
   assert.doesNotMatch(tabsSrc, /snap-brand-name/);
 
   const qsSrc = readFileSync(new URL('../quick-switcher.js', import.meta.url), 'utf8');
-  assert.match(qsSrc, /snap-header-cat[\s\S]*?Chrono/);
+  assert.match(qsSrc, /snap-header-cat[\s\S]*?Curio/);
   assert.doesNotMatch(qsSrc, /snap-brand-name/);
-  assert.match(qsSrc, /applyTintedCatToElements/);
+  assert.match(qsSrc, /applyBrandIconToUi/);
 
   const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
-  assert.match(idxSrc, /applyTintedCatToElements\(shell\.root,\s*resolved\.accentColor\)/);
-  assert.match(idxSrc, /时匣 · Chrono/);
+  assert.match(idxSrc, /syncBrandIconNow\(lastResolvedAccentHex\)/);
+  assert.match(idxSrc, /时匣 · Curio/);
 
   const baseCss = readFileSync(new URL('../drawer-base-style.js', import.meta.url), 'utf8');
   assert.match(baseCss, /\.snap-brand-home\s*\{[\s\S]*?inline-flex;[\s\S]*?align-items:\s*flex-end;/);

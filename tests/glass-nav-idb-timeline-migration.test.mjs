@@ -31,7 +31,7 @@ test('glass translucency, wand menu alignment, Home 3-line summary dedupe & invi
   const styleCss = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   assert.match(drawerSrc, /MENU_ENTRY_ID = 'chrono_extensions_menu_item'/);
   assert.match(idxSrc, /fa-solid fa-hourglass-half fa-fw extensionsMenuExtensionButton/);
-  assert.match(idxSrc, /时匣 · Chrono/);
+  assert.match(idxSrc, /时匣 · Curio/);
   assert.doesNotMatch(styleCss, /#snapshot-menu-entry/);
 
   const summary = buildHomeSnapshotSummary({

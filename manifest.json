@@ -1,5 +1,5 @@
 {
-  "display_name": "快照管家",
+  "display_name": "时匣 · Curio",
   "loading_order": 200,
   "js": "index.js",
   "css": "style.css",

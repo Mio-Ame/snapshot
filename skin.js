@@ -3,6 +3,7 @@
 // Zero SillyTavern host imports — pure helpers are directly unit-testable in Node ESM.
 
 import { uid, toOpaqueColor, inferThemeFromTextColor } from './core.js';
+import { DEFAULT_BRAND_ICON_ID, normalizeBrandIconId } from './brand-icon.js';
 
 export const SKIN_PRESETS = Object.freeze([
   Object.freeze({
@@ -344,6 +345,7 @@ export function createDefaultSkinSettings() {
     ambientColor: '#4e6e81',
     radiusStyle: 'rounded',
     fontStyle: 'mixed',
+    brandIconId: DEFAULT_BRAND_ICON_ID,
     useAmbientEngine: false,
     panelColor: def.panelColor,
     inkColor: def.inkColor,
@@ -377,6 +379,7 @@ export function sanitizeSkinSettings(raw) {
   base.ambientColor = normalizeHexColor(raw.ambientColor, inferredAmbient);
   base.radiusStyle = RADIUS_STYLE_IDS.includes(raw.radiusStyle) ? raw.radiusStyle : 'rounded';
   base.fontStyle = FONT_STYLE_IDS.includes(raw.fontStyle) ? raw.fontStyle : 'mixed';
+  base.brandIconId = normalizeBrandIconId(raw.brandIconId);
   base.useAmbientEngine = !!raw.useAmbientEngine;
   const legacyBlueAccents = new Set(['#2f6fed', '#0284c7', '#7ca2ff', '#2563eb']);
   const legacyDefaultCandidates = {

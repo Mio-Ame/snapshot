@@ -98,10 +98,10 @@ export function createDrawerShell({
   const root = document.createElement('div');
   root.className = 'snap-root';
   root.innerHTML = `
-    <button type="button" class="snap-ear is-mode-edge" id="snap-ear" title="打开时匣 · Chrono（可拖动）" aria-label="打开时匣 · Chrono">
+    <button type="button" class="snap-ear is-mode-edge" id="snap-ear" title="打开时匣 · Curio（可拖动）" aria-label="打开时匣 · Curio">
       ${ICONS.earGrip}
     </button>
-    <aside class="snap-drawer" id="snap-drawer" role="dialog" aria-modal="false" aria-label="时匣 · Chrono">
+    <aside class="snap-drawer" id="snap-drawer" role="dialog" aria-modal="false" aria-label="时匣 · Curio">
       <div class="snap-drawer-main" id="snap-drawer-main">
         <header class="snap-header" id="snap-header"></header>
         <nav class="snap-tabs" id="snap-tabs" aria-label="主功能导航"></nav>
@@ -288,8 +288,10 @@ export function createDrawerShell({
     if (elEar.dataset.iconMode !== mode) {
       elEar.innerHTML = expectedIcon;
       elEar.dataset.iconMode = mode;
+      elEar.dataset.fabIconType = isBall ? 'svg' : 'grip';
+      elEar.classList.remove('has-brand-img');
     }
-    elEar.title = isBall ? '打开时匣 · Chrono（可拖拽并自动贴边）' : '打开时匣 · Chrono（可上下拖动贴边）';
+    elEar.title = isBall ? '打开时匣 · Curio（可拖拽并自动贴边）' : '打开时匣 · Curio（可上下拖动贴边）';
     elEar.style.top = `${topPx}px`;
     elEar.style.left = '';
     elEar.style.right = '';

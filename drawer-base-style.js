@@ -211,9 +211,23 @@ details > summary::marker {
 .snap-ear.is-mode-ball {
   width: 44px;
   height: 44px;
+  padding: 6px;
+  overflow: hidden;
   border-radius: 50%;
   transform: translateX(-42%);
   background-image: var(--snap-glass-glow);
+}
+.snap-ear.is-mode-ball img.snap-ear-brand-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  display: block;
+}
+.snap-root.is-dark .snap-ear.is-mode-ball img.snap-ear-brand-img {
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.22));
 }
 .snap-ear.is-mode-ball.is-right {
   left: auto;
@@ -428,6 +442,11 @@ details > summary::marker {
   flex: 0 0 auto;
   margin: -4px 0 -9px 0;
   transition: filter 0.18s ease, opacity 0.18s ease;
+}
+.snap-header-cat[data-brand-icon-id="crayon-c-cat"] {
+  height: 32px;
+  max-width: 34px;
+  margin: -2px 0 -6px 0;
 }
 .snap-root.is-dark .snap-header-cat {
   filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.22));

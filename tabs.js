@@ -78,7 +78,14 @@ export function presetNodeCollapsed(state, node) {
   return isPresetGroupCollapsed(state, node.group, { autoExpand: !state.presetOnlyOn && !!node.forceExpand });
 }
 
-import { applyTintedCatToElements, getCachedTintedChronoCatSrc, normalizeTintHex } from './chrono-cat-tint.js';
+import {
+  applyBrandIconToUi,
+  getCachedBrandIconSrc,
+  getCustomBrandIconVersion,
+  normalizeBrandIconId,
+  resolveEffectiveBrandIconId,
+} from './brand-icon.js';
+import { normalizeTintHex } from './chrono-cat-tint.js';
 
 function resolveHeaderAccentHex(shell, state) {
   const liveAccent = shell?.root?.style?.getPropertyValue?.('--snap-accent')?.trim();
@@ -92,13 +99,18 @@ function isEnglishHeaderTitle(title) {
 
 export function renderHeader(shell, state) {
   const onHome = state.tab === 'snapshots';
-  const showCat = onHome && state.store?.settings?.showHeaderCat !== false;
+  const skinCfg = state.store?.settings?.skin;
+  const brandIconId = normalizeBrandIconId(skinCfg?.brandIconId);
+  const effectiveIconId = resolveEffectiveBrandIconId(brandIconId);
+  const showCat = onHome && state.store?.settings?.showHeaderCat !== false && effectiveIconId !== 'text-only';
+  const isDark = !!shell?.root?.classList?.contains?.('is-dark');
   const accentHex = resolveHeaderAccentHex(shell, state);
-  const catSrc = showCat ? getCachedTintedChronoCatSrc(accentHex) : '';
+  const catSrc = showCat ? getCachedBrandIconSrc(effectiveIconId, accentHex, { isDark }) : '';
+  const brandKey = `${effectiveIconId}:${accentHex}${isDark ? ':dark' : ''}:v${getCustomBrandIconVersion()}`;
   const userSubTitle = state.tab === 'user' && state.userView === 'merge'
     ? '整理分身'
     : (state.tab === 'user' && state.userView === 'trash' ? '回收站' : '');
-  const rawTitle = userSubTitle || MAIN_TABS.find(tab => tab.id === state.tab)?.label || 'Chrono';
+  const rawTitle = userSubTitle || MAIN_TABS.find(tab => tab.id === state.tab)?.label || 'Curio';
   const isEnTitle = isEnglishHeaderTitle(rawTitle);
   if (shell.elToolbar && state.tab !== 'user') shell.elToolbar.hidden = false;
   shell.elDrawerMain?.setAttribute?.('data-tab', state.tab || 'snapshots');
@@ -106,8 +118,8 @@ export function renderHeader(shell, state) {
     ${onHome ? '' : `<button type="button" class="snap-dashboard-back" data-dashboard-back title="${userSubTitle ? '返回 User 列表' : '返回首页'}">${ICONS.back}<span>返回</span></button>`}
     <div class="snap-brand ${onHome ? 'snap-brand-home' : ''}">
       ${onHome ? `
-        ${showCat ? `<img class="snap-header-cat" data-cat-accent="${escapeHtml(accentHex)}" src="${escapeHtml(catSrc)}" alt="" aria-hidden="true" draggable="false" />` : ''}
-        <span class="snap-brand-en">Chrono</span>
+        ${showCat ? `<img class="snap-header-cat" data-brand-icon-id="${escapeHtml(effectiveIconId)}" data-brand-key="${escapeHtml(brandKey)}" data-cat-accent="${escapeHtml(brandKey)}" src="${escapeHtml(catSrc)}" alt="" aria-hidden="true" draggable="false" />` : ''}
+        <span class="snap-brand-en">Curio</span>
       ` : `<div class="snap-title ${isEnTitle ? 'is-serif-en' : ''}">${escapeHtml(rawTitle)}</div>`}
     </div>
     <div class="snap-head-actions">
@@ -119,7 +131,9 @@ export function renderHeader(shell, state) {
       <button type="button" class="snap-icon-btn" id="snap-close-btn" title="收起面板">${ICONS.close}</button>
     </div>
   `;
-  if (showCat && shell.root) applyTintedCatToElements(shell.root, accentHex);
+  if (shell.root) {
+    applyBrandIconToUi([shell.root], { brandIconId, showHeaderCat: state.store?.settings?.showHeaderCat !== false }, accentHex);
+  }
 }
 
 export function renderTabs(shell, state) {

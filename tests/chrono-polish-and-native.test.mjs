@@ -215,9 +215,9 @@ test('native-tavern-ui pure tag/category filtering helpers never touch native ta
   assert.match(subSrc, /id="snap-set-native-char-bar"/);
   assert.match(subSrc, /id="snap-set-native-user-tag-bar"/);
   assert.match(subSrc, /id="snap-set-native-bar"/);
-  assert.match(subSrc, /在酒馆原生角色列表内联 Chrono 分组按钮/);
+  assert.match(subSrc, /在酒馆原生角色列表内联 Curio 分组按钮/);
   assert.match(subSrc, /在原生 User 界面显示分类条/);
-  assert.match(subSrc, /在酒馆原生人设面板内联 Chrono 版本按钮/);
+  assert.match(subSrc, /在酒馆原生人设面板内联 Curio 版本按钮/);
 
   const ctSrc = readFileSync(new URL('../card-tabs.js', import.meta.url), 'utf8');
   assert.doesNotMatch(ctSrc, /snap-current-char-heading/);

@@ -177,11 +177,11 @@ test('UI guards: brand header, streamlined picker, zero long-list native selects
   const cardStyle = readFileSync(new URL('../drawer-card-style.js', import.meta.url), 'utf8');
   const ctrlStyle = readFileSync(new URL('../drawer-control-style.js', import.meta.url), 'utf8');
 
-  // Brand header: [cat] Chrono italic serif masthead (no Chinese 时匣, no old square hourglass)
+  // Brand header: [cat] Curio italic serif masthead (no Chinese 时匣, no old square hourglass)
   assert.doesNotMatch(tabsSrc, /ICONS\.brand/);
   assert.doesNotMatch(tabsSrc, /snap-brand-name">时匣/);
-  assert.match(tabsSrc, /snap-header-cat[\s\S]*?snap-brand-en">Chrono/);
-  assert.match(tabsSrc, /applyTintedCatToElements/);
+  assert.match(tabsSrc, /snap-header-cat[\s\S]*?snap-brand-en">Curio/);
+  assert.match(tabsSrc, /applyBrandIconToUi/);
 
   // Streamlined worldbook picker: no mode toggle row, no bottom close button
   assert.doesNotMatch(pickerSrc, /snap-bp-mode/);

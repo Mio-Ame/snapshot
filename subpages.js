@@ -38,6 +38,14 @@ import {
   TEXTURE_PRESETS,
   sanitizeSkinSettings,
 } from './skin.js';
+import {
+  BRAND_ICONS,
+  applyBrandIconToUi,
+  getCachedBrandIconSrc,
+  hasCustomBrandIcon,
+  normalizeBrandIconId,
+} from './brand-icon.js';
+import { normalizeTintHex } from './chrono-cat-tint.js';
 import { renderWorldbookPickerSubpage as renderPickerPage } from './worldbook-picker.js';
 import { getWorldbookDisplayMode, resolveWorldbookDisplayLabel } from './worldbook-display.js';
 import { buildSaveSnapshotWorldbookGroups } from './worldbook-groups.js';
@@ -1604,6 +1612,45 @@ export function renderAppearanceSubpage(shell, state) {
 
     <div class="snap-card">
       <div class="snap-section-title">
+        <span>图标样式</span>
+        <span class="snap-badge" id="snap-skin-brand-icon-label">${escapeHtml(BRAND_ICONS.find(b => b.id === normalizeBrandIconId(skin.brandIconId))?.label || '沙漏猫')}</span>
+      </div>
+      <div class="snap-icon-style-grid" role="radiogroup" aria-label="品牌与悬浮球图标">
+        ${BRAND_ICONS.map(item => {
+          const active = normalizeBrandIconId(skin.brandIconId) === item.id;
+          const liveAccent = shell?.root?.style?.getPropertyValue?.('--snap-accent')?.trim();
+          const accentHex = normalizeTintHex(liveAccent || skin.ambientColor || skin.accentColor || '#4e6e81');
+          const isDark = !!shell?.root?.classList?.contains?.('is-dark');
+          const hasCustom = hasCustomBrandIcon();
+          let thumbHtml = '';
+          if (item.id === 'text-only') {
+            thumbHtml = `<div class="snap-icon-style-thumb is-text-only" aria-hidden="true">Curio</div>`;
+          } else if (item.id === 'custom') {
+            const customSrc = hasCustom ? getCachedBrandIconSrc('custom', accentHex, { isDark }) : '';
+            thumbHtml = hasCustom
+              ? `<div class="snap-icon-style-thumb" aria-hidden="true"><img data-brand-preview="custom" src="${escapeHtml(customSrc)}" alt="" draggable="false" /></div>`
+              : `<div class="snap-icon-style-thumb is-custom-empty" aria-hidden="true">${ICONS.upload}<img data-brand-preview="custom" alt="" draggable="false" hidden /></div>`;
+          } else {
+            const previewSrc = getCachedBrandIconSrc(item.id, accentHex, { isDark });
+            thumbHtml = `<div class="snap-icon-style-thumb" aria-hidden="true"><img data-brand-preview="${escapeHtml(item.id)}" src="${escapeHtml(previewSrc)}" alt="" draggable="false" /></div>`;
+          }
+          return `
+            <button type="button" class="snap-icon-style-card ${active ? 'active' : ''}" data-skin-brand-icon="${escapeHtml(item.id)}" aria-pressed="${active}">
+              ${thumbHtml}
+              <span class="snap-icon-style-label">${escapeHtml(item.label)}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+      <div class="snap-icon-style-actions">
+        <input type="file" id="snap-brand-icon-file" accept="image/png,image/webp,image/jpeg" hidden />
+        <button type="button" class="snap-btn compact" id="snap-brand-icon-upload-btn">${ICONS.upload}<span>${hasCustomBrandIcon() ? '更换自定义图' : '上传自定义图'}</span></button>
+        ${hasCustomBrandIcon() ? `<button type="button" class="snap-btn compact" id="snap-brand-icon-clear-btn">${ICONS.trash}<span>移除自定义图</span></button>` : ''}
+      </div>
+    </div>
+
+    <div class="snap-card">
+      <div class="snap-section-title">
         <span>细节微调</span>
         <button type="button" class="snap-btn compact" id="snap-skin-reset-btn">恢复默认</button>
       </div>
@@ -1632,11 +1679,17 @@ export function renderAppearanceSubpage(shell, state) {
         </div>
       </div>
       <div class="snap-option-line" style="padding-top:2px;">
-        <span>显示顶栏小猫</span>
-        <button type="button" class="snap-switch" role="switch" id="snap-skin-header-cat" data-skin-header-cat="1" aria-label="显示顶栏小猫" aria-checked="${st.showHeaderCat !== false}"></button>
+        <span>显示顶栏图标</span>
+        <button type="button" class="snap-switch" role="switch" id="snap-skin-header-cat" data-skin-header-cat="1" aria-label="显示顶栏图标" aria-checked="${st.showHeaderCat !== false}"></button>
       </div>
     </div>
   `;
+
+  if (shell.root) {
+    const liveAccent = shell.root.style?.getPropertyValue?.('--snap-accent')?.trim();
+    const accentHex = normalizeTintHex(liveAccent || skin.ambientColor || skin.accentColor || '#4e6e81');
+    applyBrandIconToUi([shell.root], { brandIconId: skin.brandIconId, showHeaderCat: st.showHeaderCat !== false }, accentHex);
+  }
 
   shell.elSubFoot.hidden = true;
   shell.elSubFoot.innerHTML = '';
@@ -1689,7 +1742,7 @@ export function renderSettingsSubpage(shell, state) {
       </div>
       <div class="snap-note">桌面端可拖动顶部标题栏移动面板、拖动边缘/底角缩放，双击标题栏空白处快速复位。快捷键：<strong>Alt + S</strong> 切换面板显隐。</div>
       <div class="snap-option-line">
-        <span>在酒馆原生角色列表内联 Chrono 分组按钮</span>
+        <span>在酒馆原生角色列表内联 Curio 分组按钮</span>
         <button type="button" class="snap-switch" id="snap-set-native-char-bar" role="switch" aria-checked="${st.showNativeCharBar !== false}"></button>
       </div>
       <div class="snap-option-line">
@@ -1697,7 +1750,7 @@ export function renderSettingsSubpage(shell, state) {
         <button type="button" class="snap-switch" id="snap-set-native-user-tag-bar" role="switch" aria-checked="${st.showNativeUserTagBar !== false}"></button>
       </div>
       <div class="snap-option-line">
-        <span>在酒馆原生人设面板内联 Chrono 版本按钮</span>
+        <span>在酒馆原生人设面板内联 Curio 版本按钮</span>
         <button type="button" class="snap-switch" id="snap-set-native-bar" role="switch" aria-checked="${st.showNativePersonaBar === true}"></button>
       </div>
       <div class="snap-option-line">
@@ -1719,7 +1772,7 @@ export function renderSettingsSubpage(shell, state) {
               <option value="auto" ${(ecoPrefs.wbSource || 'auto') === 'auto' ? 'selected' : ''}>自动（WBO ＞ 砚台 ＞ 默认）</option>
               <option value="wbo" ${ecoPrefs.wbSource === 'wbo' ? 'selected' : ''}>WBO 世界书整理</option>
               <option value="st_mate" ${ecoPrefs.wbSource === 'st_mate' ? 'selected' : ''}>砚台 (st-mate)</option>
-              <option value="default" ${ecoPrefs.wbSource === 'default' ? 'selected' : ''}>Chrono 默认</option>
+              <option value="default" ${ecoPrefs.wbSource === 'default' ? 'selected' : ''}>Curio 默认</option>
             </select>
           </label>
         ` : ''}

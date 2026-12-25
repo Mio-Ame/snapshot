@@ -99,6 +99,26 @@ export async function idbPutValue(storeName, key, value, _retry = true) {
   }
 }
 
+export async function idbDeleteValue(storeName, key, _retry = true) {
+  const db = await openChronoDb();
+  if (!db) return false;
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(storeName, 'readwrite');
+      tx.objectStore(storeName).delete(key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error || new Error('idb delete failed'));
+      tx.onabort = () => reject(tx.error || new Error('idb delete aborted'));
+    });
+  } catch (err) {
+    if (_retry && isClosedConnectionError(err)) {
+      resetChronoDb();
+      return idbDeleteValue(storeName, key, false);
+    }
+    return false;
+  }
+}
+
 export function extractLightSettings(store) {
   const st = store?.settings && typeof store.settings === 'object' ? store.settings : {};
   return {
