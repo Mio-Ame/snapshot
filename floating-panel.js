@@ -104,10 +104,25 @@ export function computeMobilePanelRect(viewport, rect = null, half = false) {
   const clamp = (value, min, max) => Math.round(Math.max(min, Math.min(max, value)));
   const width = clamp(rect?.width ?? maxW, Math.min(260, maxW), maxW);
   const height = clamp(rect?.height ?? (half ? maxH * 0.54 : maxH), Math.min(260, maxH), maxH);
+  const hasExplicitPos = rect && Number.isFinite(Number(rect.x)) && Number.isFinite(Number(rect.y));
+  if (!hasExplicitPos) {
+    return {
+      x: Math.round((viewport.width - width) / 2),
+      y: Math.round(half ? top + maxH - height : top),
+      width,
+      height,
+    };
+  }
+  const minY = top;
+  const maxY = Math.max(minY, (viewport.offsetTop || 0) + viewport.height - 56);
+  const minVisibleX = Math.min(110, Math.round(width * 0.45));
+  const minX = Math.min(8, minVisibleX - width);
+  const maxX = Math.max(8, viewport.width - minVisibleX);
   return {
-    x: clamp(rect?.x ?? 8, 8, viewport.width - width - 8),
-    y: clamp(rect?.y ?? (half ? top + maxH - height : top), top, top + maxH - height),
-    width, height,
+    x: clamp(Number(rect.x), minX, maxX),
+    y: clamp(Number(rect.y), minY, maxY),
+    width,
+    height,
   };
 }
 

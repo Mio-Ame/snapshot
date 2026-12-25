@@ -277,9 +277,9 @@ test('symmetric 角色设定/User 人设 card headers and unified 2-level second
   const ctrlCss = readFileSync(new URL('../drawer-control-style.js', import.meta.url), 'utf8');
 
   assert.match(subSrc, /角色设定\$\{snap\.charName \? ` · \$\{escapeHtml\(snap\.charName\)\}` : ''\}/);
-  assert.match(subSrc, /User 人设\$\{pDisplayName \? ` · \$\{escapeHtml\(pDisplayName\)\}` : ''\}/);
-  assert.match(subSrc, /const cvBadgeLabel = .*'原版设定'/);
-  assert.match(subSrc, /const pBadgeLabel = .*'原版人设'/);
+  assert.match(subSrc, /User 人设\$\{curPv\.name \? ` · \$\{escapeHtml\(curPv\.name\)\}` : ''\}/);
+  assert.match(subSrc, /id="snap-vs-cv-pers"/);
+  assert.match(subSrc, /id="snap-vs-cv-scen"/);
   assert.doesNotMatch(subSrc, /id="snap-vs-save-as-btn"[^>]*soft/);
   assert.doesNotMatch(subSrc, /class="snap-btn soft" id="snap-vs-save-as-btn"/);
 

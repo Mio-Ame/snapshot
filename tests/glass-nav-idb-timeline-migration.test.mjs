@@ -15,7 +15,8 @@ import { extractHelperScriptsFromSettings, groupHelperScriptsByFolder } from '..
 import { renderPaginationBar } from '../pagination.js';
 import { renderTokenMicroBar } from '../dashboard.js';
 import { computeTokenBreakdown } from '../token-stats.js';
-import { buildHomeSnapshotSummary } from '../core.js';
+import { buildHomeSnapshotManifestItems, buildHomeSnapshotSummary } from '../core.js';
+import { computeMobilePanelRect } from '../floating-panel.js';
 import { DRAWER_BASE_STYLE } from '../drawer-base-style.js';
 import { DRAWER_CARD_STYLE } from '../drawer-card-style.js';
 import { CHRONO_POLISH_STYLE } from '../chrono-polish-style.js';
@@ -43,8 +44,8 @@ test('glass translucency, wand menu alignment, Home 3-line summary dedupe & invi
     regex: { global: { r1: true, r2: false }, character: { c1: true } },
     api: { model: 'gemini-2.5-pro' },
   });
-  assert.doesNotMatch(summary, /Gemini-v0\.1\.5/);
-  assert.doesNotMatch(summary, /池清涟/);
+  assert.match(summary, /Gemini-v0\.1\.5/);
+  assert.match(summary, /池清涟/);
   assert.match(summary, /1 本书/);
   assert.match(summary, /2 正则/);
   assert.match(summary, /gemini-2\.5-pro/);
@@ -163,4 +164,68 @@ test('TavernHelper folder grouping, Token paired layout, Bind Chat anti-squash &
   assert.match(vmSrc, /只看已开/);
   assert.match(vmSrc, /保存微调并返回/);
   assert.match(vmSrc, /snap-vm-scheme-badge/);
+});
+
+test('computeMobilePanelRect allows partial bottom/side peek while keeping top header safely grabbable', () => {
+  const vp = { width: 390, height: 844, offsetTop: 0 };
+  // First open (no rect) stays safely centered inside viewport
+  const initial = computeMobilePanelRect(vp, null, true);
+  assert.equal(initial.x, 8);
+  assert.ok(initial.y >= 8 && initial.y + initial.height <= vp.height - 8);
+
+  // Hard top clamp prevents dragging above top menu bar
+  const tooHigh = computeMobilePanelRect(vp, { x: 8, y: -120, width: 374, height: 440 });
+  assert.equal(tooHigh.y, 8);
+
+  // Allow dragging down leaving at least 56px header visible
+  const draggedDown = computeMobilePanelRect(vp, { x: 8, y: 900, width: 374, height: 440 });
+  assert.equal(draggedDown.y, 844 - 56);
+
+  // Allow horizontal peek leaving minVisibleX = 110px visible
+  const draggedLeft = computeMobilePanelRect(vp, { x: -500, y: 100, width: 374, height: 440 });
+  assert.equal(draggedLeft.x, 110 - 374);
+  const draggedRight = computeMobilePanelRect(vp, { x: 500, y: 100, width: 374, height: 440 });
+  assert.equal(draggedRight.x, 390 - 110);
+});
+
+test('buildHomeSnapshotManifestItems keeps preset/persona even when in title and shows global bindings without active char', () => {
+  const snap = {
+    id: 's-1',
+    name: '方祁洛 · Gemini-v2',
+    scope: { preset: true, persona: true, charWorldbooks: true, regex: true, api: true, theme: true },
+    preset: { name: 'Gemini-v2' },
+    persona: { name: '方祁洛' },
+    worldbooks: { entries: { wb1: {}, wb2: {} }, deletedBooks: ['missing-wb'] },
+    regex: { global: { r1: true }, character: { r2: true } },
+    api: { model: 'openai/gpt-4.1' },
+    theme: { name: 'Glass' },
+  };
+  const bindings = {
+    characters: { 'char-1': 's-1' },
+    chats: { 'chat-a': 's-1', 'chat-b': 's-1' },
+  };
+  const resNoActive = buildHomeSnapshotManifestItems(snap, bindings, {
+    activeCharId: '',
+    activeChatId: '',
+    charNameMap: { 'char-1': '方祁洛' },
+  });
+  assert.equal(resNoActive.items.find(i => i.kind === 'preset')?.value, 'Gemini-v2');
+  assert.equal(resNoActive.items.find(i => i.kind === 'persona')?.value, '方祁洛');
+  assert.equal(resNoActive.items.find(i => i.kind === 'worldbook')?.label, '2 本书');
+  assert.equal(resNoActive.items.find(i => i.kind === 'worldbook')?.warn, '缺 1 本');
+  assert.equal(resNoActive.items.find(i => i.kind === 'regex')?.label, '2 正则');
+  assert.equal(resNoActive.items.find(i => i.kind === 'api')?.value, 'gpt-4.1');
+  assert.ok(resNoActive.items.some(i => i.kind === 'theme'));
+  assert.deepEqual(
+    resNoActive.bindings.map(b => [b.label, b.isCurrent]),
+    [['绑角色 · 方祁洛', false], ['绑 2 聊天', false]],
+  );
+
+  const resActive = buildHomeSnapshotManifestItems(snap, bindings, {
+    activeCharId: 'char-1',
+    activeChatId: 'chat-a',
+    charNameMap: { 'char-1': '方祁洛' },
+  });
+  assert.equal(resActive.bindings[0].isCurrent, true);
+  assert.equal(resActive.bindings[1].isCurrent, true);
 });

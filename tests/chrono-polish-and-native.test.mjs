@@ -478,17 +478,13 @@ test('enlarged avatars, guide strip height, legacy backup rename, user tag nativ
   assert.doesNotMatch(subSrc, /data-vs-pick-char="1"/);
   assert.match(subSrc, /data-vs-manage-dims="1"/);
   assert.match(subSrc, /id="snap-vs-bind-btn"/);
-  assert.match(subSrc, /data-vs-pick-persona="1"/);
-  assert.match(subSrc, /data-vs-edit-charver="1"/);
-  assert.match(subSrc, /data-vs-edit-persona="1"/);
+  assert.match(subSrc, /data-vs-tab="charver"/);
+  assert.match(subSrc, /data-vs-tab="persona"/);
   assert.match(subSrc, /id="snap-vs-pick-persona-btn"/);
   assert.match(subSrc, /id="snap-vs-charver-editor"/);
   assert.match(subSrc, /id="snap-vs-persona-editor"/);
   assert.match(subSrc, /data-vs-pick-reasoning="1"/);
-  const tokenIdx = subSrc.indexOf('id="snap-vs-token-card"');
-  const cvIdx = subSrc.indexOf('id="snap-vs-charver-editor"');
-  const pvIdx = subSrc.indexOf('id="snap-vs-persona-editor"');
-  assert.ok(tokenIdx > 0 && cvIdx > tokenIdx && pvIdx > cvIdx, 'charver and persona cards must be fixed below token card');
+  assert.match(subSrc, /class="snap-vs-extra-fields"/);
 
   assert.match(ctSrc, /快捷发现：全库疑似分身组/);
   assert.match(ctSrc, /点选任意一组，自动切到该主人设并勾选同组分身/);

@@ -4157,6 +4157,13 @@ function initExtension() {
     if (!d) return;
 
     if (t.closest('#snap-sub-back-btn') || t.closest('#snap-sub-cancel-btn')) {
+      if (d.type === 'viewSnapshot' && (d.subTab === 'charver' || d.subTab === 'persona') && t.closest('#snap-sub-back-btn')) {
+        d.subTab = 'overview';
+        d._tabBack = '';
+        renderSubpage();
+        if (shell.elSubBody) shell.elSubBody.scrollTop = 0;
+        return;
+      }
       if (d.type === 'viewSnapshot' && d.subTab && d.subTab !== 'overview' && d._tabBack === 'overview' && t.closest('#snap-sub-back-btn')) {
         d.subTab = 'overview';
         d._tabBack = '';

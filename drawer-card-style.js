@@ -1013,4 +1013,89 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   white-space: pre-wrap;
 }
 
+.snap-plan-manifest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 1px 0 2px;
+}
+.snap-manifest-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 165px;
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--snap-line);
+  background: var(--snap-inset);
+  color: var(--snap-muted);
+  font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+.snap-manifest-pill > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-manifest-pill.is-warn {
+  color: var(--snap-warn);
+  border-color: color-mix(in srgb, var(--snap-warn) 34%, transparent);
+  background: color-mix(in srgb, var(--snap-warn) 10%, transparent);
+}
+.snap-manifest-pill.is-bind {
+  border-radius: 999px;
+  color: var(--snap-accent);
+  border-color: color-mix(in srgb, var(--snap-accent) 26%, transparent);
+  background: color-mix(in srgb, var(--snap-accent) 8%, transparent);
+}
+.snap-manifest-pill.is-bind.is-current {
+  font-weight: 600;
+  border-color: color-mix(in srgb, var(--snap-accent) 44%, transparent);
+  background: color-mix(in srgb, var(--snap-accent) 16%, transparent);
+}
+.snap-manifest-pill svg {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.snap-vs-extra-fields {
+  border-radius: 11px;
+  border: 1px solid var(--snap-line);
+  background: var(--snap-inset);
+  padding: 0;
+  overflow: hidden;
+}
+.snap-vs-extra-fields > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--snap-muted);
+  cursor: pointer;
+  user-select: none;
+}
+.snap-vs-extra-fields > summary::-webkit-details-marker { display: none; }
+.snap-vs-extra-fields-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px 10px;
+}
+
 `;

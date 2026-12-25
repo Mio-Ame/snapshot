@@ -3039,27 +3039,128 @@ export function duplicateSnapshot(snap, existingNames = []) {
   return copy;
 }
 
+export function buildHomeSnapshotManifestItems(snap, bindings = null, {
+  activeCharId = '',
+  activeChatId = '',
+  charNameMap = null,
+} = {}) {
+  if (!snap || typeof snap !== 'object') return { items: [], bindings: [] };
+  const sc = snap.scope && typeof snap.scope === 'object' ? snap.scope : {};
+  const wbScopes = resolveWorldbookScopes(sc);
+  const items = [];
+
+  // 1. Preset
+  if (sc.preset && snap.preset) {
+    const presetName = String(snap.preset.name || '').trim();
+    if (presetName) {
+      items.push({ kind: 'preset', label: '预设', value: presetName });
+    }
+  }
+
+  // 2. User Persona
+  if (sc.persona && snap.persona) {
+    const pv = formatSnapshotPersonaSummary(snap.persona);
+    if (pv) {
+      items.push({ kind: 'persona', label: '人设', value: pv });
+    }
+  }
+
+  // 3. Worldbooks (compatible with split charWorldbooks/globalWorldbooks and legacy worldbooks)
+  if (wbScopes.any && snap.worldbooks) {
+    const wbNames = new Set([
+      ...Object.keys(snap.worldbooks.entries || {}),
+      ...(Array.isArray(snap.worldbooks.globalBooks) ? snap.worldbooks.globalBooks : []),
+      ...(snap.worldbooks.charPrimary ? [snap.worldbooks.charPrimary] : []),
+      ...(Array.isArray(snap.worldbooks.charAdditional) ? snap.worldbooks.charAdditional : []),
+    ].filter(Boolean));
+    const n = wbNames.size;
+    const deletedCount = Array.isArray(snap.worldbooks.deletedBooks) ? snap.worldbooks.deletedBooks.length : 0;
+    if (n > 0 || deletedCount > 0) {
+      items.push({
+        kind: 'worldbook',
+        label: `${n} 本书`,
+        warn: deletedCount > 0 ? `缺 ${deletedCount} 本` : '',
+      });
+    }
+  }
+
+  // 4. Regex
+  if (sc.regex && snap.regex) {
+    const rgCount = ['global', 'character', 'preset'].reduce(
+      (sum, k) => sum + Object.values(snap.regex[k] || {}).filter(Boolean).length,
+      0,
+    );
+    if (rgCount > 0) {
+      items.push({ kind: 'regex', label: `${rgCount} 正则` });
+    }
+  }
+
+  // 5. API / Model
+  if (sc.api && snap.api) {
+    const rawModel = String(snap.api.model || '').trim();
+    const model = rawModel.replace(/^(?:models|openai|anthropic|google|openrouter|custom)\//i, '').replace(/^[^/]+\//, '');
+    const profile = String(snap.api.profileName || '').trim();
+    const apiLabel = model || profile || formatApiSourceLabel(snap.api.source);
+    if (apiLabel && apiLabel !== '未指定') {
+      items.push({ kind: 'api', label: 'API', value: apiLabel });
+    }
+  }
+
+  // 6. Lightweight modules
+  if (sc.charVersion && snap.charVersion) items.push({ kind: 'charVersion', label: '角色设定' });
+  if (sc.reasoning && snap.reasoning) items.push({ kind: 'reasoning', label: '推理' });
+  if (sc.theme && snap.theme) items.push({ kind: 'theme', label: '主题' });
+  if (sc.background && snap.background) items.push({ kind: 'background', label: '背景' });
+  if (sc.helperScripts && snap.helperScripts) items.push({ kind: 'scripts', label: '脚本' });
+
+  // Global binding badges (always shown even if no active character is open)
+  const bindingItems = [];
+  if (bindings && typeof bindings === 'object' && snap.id) {
+    const { boundChars, boundChats } = getBoundTargetsForSnapshot(bindings, snap.id);
+    const getName = cid => {
+      if (charNameMap instanceof Map) return charNameMap.get(cid) || cid;
+      if (charNameMap && typeof charNameMap === 'object') return charNameMap[cid] || cid;
+      return cid;
+    };
+    if (boundChars.length === 1) {
+      const cid = boundChars[0];
+      bindingItems.push({
+        kind: 'bind-char',
+        label: `绑角色 · ${getName(cid)}`,
+        isCurrent: !!activeCharId && cid === activeCharId,
+      });
+    } else if (boundChars.length > 1) {
+      bindingItems.push({
+        kind: 'bind-char',
+        label: `绑 ${boundChars.length} 角色`,
+        isCurrent: !!activeCharId && boundChars.includes(activeCharId),
+      });
+    }
+    if (boundChats.length > 0) {
+      bindingItems.push({
+        kind: 'bind-chat',
+        label: `绑 ${boundChats.length} 聊天`,
+        isCurrent: !!activeChatId && boundChats.includes(activeChatId),
+      });
+    }
+  }
+
+  return { items, bindings: bindingItems };
+}
+
 export function buildHomeSnapshotSummary(snap, { isChatBound = false, isCharBound = false } = {}) {
   if (!snap || typeof snap !== 'object') return '';
   const sc = snap.scope && typeof snap.scope === 'object' ? snap.scope : {};
-  const titleNorm = normalizeText(snap.name || '');
   const parts = [];
   const charName = String(snap.charName || '').trim();
-  if (charName && !titleNorm.includes(normalizeText(charName))) {
-    parts.push(charName);
-  }
+  if (charName) parts.push(charName);
   if (sc.preset && snap.preset) {
     const presetName = String(snap.preset.name || '').trim();
-    if (presetName && !titleNorm.includes(normalizeText(presetName))) {
-      parts.push(presetName);
-    }
+    if (presetName) parts.push(presetName);
   }
   if (sc.persona && snap.persona) {
     const pv = formatSnapshotPersonaSummary(snap.persona);
-    const pName = String(snap.persona.name || '').trim();
-    if (pv && !(pName && titleNorm.includes(normalizeText(pName)))) {
-      parts.push(pv);
-    }
+    if (pv) parts.push(pv);
   }
   if (sc.worldbooks && snap.worldbooks) {
     const n = Object.keys(snap.worldbooks.entries || {}).length;

@@ -3,7 +3,7 @@
 
 import {
   SNAPSHOT_SORT_MODES,
-  buildHomeSnapshotSummary,
+  buildHomeSnapshotManifestItems,
   buildPresetRenderNodes,
   escapeHtml,
   formatTimeShort,
@@ -231,14 +231,27 @@ function renderSnapshotsBodyInner(shell, state) {
   const paged = paginateList(filtered, state.snapPage || 1, DEFAULT_PAGE_SIZE);
   state.snapPage = paged.page;
 
+  const charNameMap = new Map((state.characters || []).map(c => [c.id, c.name || c.id]));
   html += paged.items.map(s => {
-    const isChatBound = state.chatId && state.store.bindings.chats[state.chatId] === s.id;
-    const isCharBound = state.charInfo.id && state.store.bindings.characters[state.charInfo.id] === s.id;
     const checked = state.snapSelectedIds.has(s.id);
     const delArmed = shell.isConfirmArmed(`snap-del:${s.id}`);
     const ovArmed = shell.isConfirmArmed(`snap-ov:${s.id}`);
     const sid = escapeHtml(s.id);
-    const summaryText = escapeHtml(buildHomeSnapshotSummary(s, { isChatBound, isCharBound }));
+    const { items: manifestItems, bindings: bindingItems } = buildHomeSnapshotManifestItems(s, state.store.bindings, {
+      activeCharId: state.charInfo?.id || '',
+      activeChatId: state.chatId || '',
+      charNameMap,
+    });
+    const manifestHtml = (manifestItems.length || bindingItems.length) ? `
+      <div class="snap-plan-manifest">
+        ${manifestItems.map(it => {
+          const text = it.value ? `${it.label} · ${it.value}` : it.label;
+          const warnHtml = it.warn ? `<span class="snap-manifest-pill is-warn" title="${escapeHtml(it.warn)}">${escapeHtml(it.warn)}</span>` : '';
+          return `<span class="snap-manifest-pill" title="${escapeHtml(text)}"><span>${escapeHtml(text)}</span></span>${warnHtml}`;
+        }).join('')}
+        ${bindingItems.map(b => `<span class="snap-manifest-pill is-bind ${b.isCurrent ? 'is-current' : ''}" title="${escapeHtml(b.label)}">${ICONS.link}<span>${escapeHtml(b.label)}</span></span>`).join('')}
+      </div>
+    ` : '';
 
     return `
       <div class="snap-card snap-plan-card ${state.snapBatchMode && checked ? 'is-selected' : ''}" data-entry-id="${sid}" data-anchor-id="snap:${sid}">
@@ -249,7 +262,7 @@ function renderSnapshotsBodyInner(shell, state) {
           </div>
           <button type="button" class="snap-star-btn ${s.starred ? 'is-starred' : ''}" data-snap-star="${sid}" aria-pressed="${!!s.starred}" title="${s.starred ? '取消收藏' : '收藏此方案'}" aria-label="${s.starred ? '取消收藏' : '收藏此方案'}">${s.starred ? ICONS.starFill : ICONS.star}</button>
         </div>
-        ${summaryText ? `<div class="snap-plan-summary" title="${summaryText}">${summaryText}</div>` : ''}
+        ${manifestHtml}
         ${(broken.get(s.id) || []).map(ref => `<button type="button" class="snap-migration-reference" ${migrationLink(ref)}>${ICONS.warn}<span>${ref.label} · 去迁移</span></button>`).join('')}
         ${s.note ? `<div class="snap-note">${escapeHtml(s.note)}</div>` : ''}
         <div class="snap-plan-foot">
