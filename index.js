@@ -916,7 +916,8 @@ function initExtension() {
     onOpenCharTab: async () => {
       state.tab = 'char';
       const curC = readCurrentCharInfo();
-      if (curC?.id) state.selectedCharId = curC.id;
+      const curChatId = readCurrentChatId();
+      state.selectedCharId = (curC?.id && curChatId) ? curC.id : '';
       if (!state.open) await openDrawer();
       else renderAll();
     },
@@ -2084,7 +2085,7 @@ function initExtension() {
     state.tab = nextTab;
     if (nextTab === 'char' && !state.charAutoExpandedOnce) {
       state.charAutoExpandedOnce = true;
-      state.selectedCharId = state.charInfo?.id || '';
+      state.selectedCharId = (state.charInfo?.id && state.chatId) ? state.charInfo.id : '';
     }
     if (nextTab === 'user' && !state.userAutoExpandedOnce) {
       state.userAutoExpandedOnce = true;
@@ -2199,7 +2200,7 @@ function initExtension() {
       state.tab = dashboardTab.dataset.dashboardTab;
       if (state.tab === 'char' && !state.charAutoExpandedOnce) {
         state.charAutoExpandedOnce = true;
-        state.selectedCharId = state.charInfo?.id || '';
+        state.selectedCharId = (state.charInfo?.id && state.chatId) ? state.charInfo.id : '';
       }
       if (state.tab === 'user') {
         state.userView = 'main';

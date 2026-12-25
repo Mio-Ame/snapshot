@@ -7,12 +7,15 @@ import { bindImeSearchRoot } from './ime-search.js';
 import { computeLineDiff } from './version-diff.js';
 
 const FILTER_DEFS = [
-  ['all', '全部'],
-  ['diff', '有差异'],
-  ['carried', '已继承'],
+  ['changed', '全部变动'],
+  ['diff', '有修改'],
   ['added', '新版新增'],
   ['removed', '旧版移除'],
+  ['carried', '无变动'],
+  ['all', '全部'],
 ];
+
+const STATUS_ORDER = { diff: 0, added: 1, removed: 2, carried: 3 };
 
 const UNIFIED_CHUNK_SIZE = 260;
 
@@ -28,15 +31,36 @@ function renderSegsHtml(segs, fallbackText, highlight) {
   }).join('');
 }
 
+function getNormalizedCounts(model) {
+  const c = model?.counts || {};
+  const diff = Number(c.diff) || 0;
+  const added = Number(c.added) || 0;
+  const removed = Number(c.removed) || 0;
+  const carried = Number(c.carried) || 0;
+  const all = Number.isFinite(Number(c.all)) ? Number(c.all) : (Array.isArray(model?.items) ? model.items.length : 0);
+  const changed = Number.isFinite(Number(c.changed)) ? Number(c.changed) : (diff + added + removed);
+  return { ...c, all, changed, diff, added, removed, carried };
+}
+
 function pickInitialFilter(model) {
-  if (model.counts.diff > 0) return 'diff';
-  if (model.counts.carried > 0) return 'carried';
+  const counts = getNormalizedCounts(model);
+  if (counts.changed > 0) return 'changed';
   return 'all';
 }
 
+function sortByNaturalStatus(items) {
+  return [...items].sort((a, b) => (STATUS_ORDER[a?.status] ?? 9) - (STATUS_ORDER[b?.status] ?? 9));
+}
+
+function matchesFilter(it, filterMode) {
+  if (filterMode === 'all') return true;
+  if (filterMode === 'changed') return it.status === 'diff' || it.status === 'added' || it.status === 'removed';
+  return it.status === filterMode;
+}
+
 function filterItems(items, filterMode) {
-  if (filterMode === 'all') return items;
-  return items.filter(it => it.status === filterMode);
+  const matched = items.filter(it => matchesFilter(it, filterMode));
+  return (filterMode === 'changed' || filterMode === 'all') ? sortByNaturalStatus(matched) : matched;
 }
 
 function sideStatusBadge(side) {
@@ -110,11 +134,19 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
     if (!dirListEl) return;
     const q = normalizeText(dirQuery);
     const activeId = visibleList[curIndex]?.id || '';
-    const html = model.groups.map(group => {
-      const matched = group.items.filter(it => {
-        if (filterMode !== 'all' && it.status !== filterMode) return false;
+    const groupsToShow = model.mode === 'preset'
+      ? [
+          { id: 'diff', label: '有修改', items: model.items.filter(it => it.status === 'diff') },
+          { id: 'added', label: '新版新增', items: model.items.filter(it => it.status === 'added') },
+          { id: 'removed', label: '旧版移除', items: model.items.filter(it => it.status === 'removed') },
+          { id: 'carried', label: '无变动', items: model.items.filter(it => it.status === 'carried') },
+        ].filter(g => g.items.length > 0)
+      : model.groups;
+    const html = groupsToShow.map(group => {
+      const matched = sortByNaturalStatus(group.items.filter(it => {
+        if (!matchesFilter(it, filterMode)) return false;
         return !q || normalizeText(`${it.name} ${it.statusLabel}`).includes(q);
-      });
+      }));
       if (!matched.length) return '';
       return `
         <div class="snap-vd-dir-group">
@@ -284,11 +316,16 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
   };
 
   const render = () => {
+    const counts = getNormalizedCounts(model);
     visibleList = filterItems(model.items, filterMode);
     if (curIndex >= visibleList.length) curIndex = Math.max(0, visibleList.length - 1);
     const curItem = visibleList[curIndex] || null;
     const counterText = visibleList.length ? `${curIndex + 1}/${visibleList.length}` : '0/0';
-    const compactSummary = buildCompactSummary(curItem);
+    const filterLabel = FILTER_DEFS.find(([k]) => k === filterMode)?.[1] || '';
+    const rawSummary = buildCompactSummary(curItem);
+    const row2Summary = (filterMode !== 'changed' && filterLabel)
+      ? (rawSummary ? `${filterLabel} · ${rawSummary}` : filterLabel)
+      : rawSummary;
 
     overlay.innerHTML = `
       <div class="snap-vd-sheet">
@@ -318,14 +355,14 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
                 <span>高亮</span>
               </label>
             </div>
-            <span class="snap-vd-summary" title="${escapeHtml(compactSummary)}">${escapeHtml(compactSummary)}</span>
+            <span class="snap-vd-summary" title="${escapeHtml(row2Summary)}">${escapeHtml(row2Summary)}</span>
           </div>
         </header>
         ${dirOpen ? `
           <div class="snap-vd-dir-pop" role="listbox" aria-label="条目目录">
             <div class="snap-vd-filters" role="tablist" aria-label="差异筛选">
               ${FILTER_DEFS.map(([k, lbl]) => {
-                const cnt = model.counts[k] ?? 0;
+                const cnt = counts[k] ?? 0;
                 return `<button type="button" role="tab" aria-selected="${filterMode === k}" class="snap-chip snap-vd-filter-chip ${filterMode === k ? 'active' : ''}" data-vd-filter="${k}">${lbl} <span>${cnt}</span></button>`;
               }).join('')}
             </div>

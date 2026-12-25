@@ -380,7 +380,7 @@ function renderVersionMigrationInner(shell, state, page) {
                   <span class="snap-vm-item-title">${escapeHtml(snap.name)}</span>
                 </label>
                 <div class="snap-vm-head-actions">
-                  ${match ? `<button type="button" class="snap-btn compact soft snap-vm-inspect-btn" data-vm-inspect-preset="${sid}" title="查看整体新版预设">查看</button>` : `<button type="button" class="snap-btn compact soft snap-vm-inspect-btn" data-vm-view-snap="${sid}" title="查看方案详情">查看</button>`}
+                  ${match ? `<button type="button" class="snap-btn compact soft snap-vm-inspect-btn" data-vm-inspect-preset="${sid}" title="预览并微调迁移后新版预设的条目开关">微调开关</button>` : `<button type="button" class="snap-btn compact soft snap-vm-inspect-btn" data-vm-view-snap="${sid}" title="查看该方案详情">原方案</button>`}
                 </div>
               </div>
               <div class="snap-vm-item-meta">${escapeHtml(metaLine)}</div>

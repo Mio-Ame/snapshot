@@ -415,9 +415,22 @@ export function isNativePersonaBarEnabled() {
 // =========================
 
 export function readCurrentCharInfo() {
-  const ch = (this_chid !== undefined && this_chid !== null && Array.isArray(characters))
-    ? characters[this_chid]
-    : null;
+  const ctx = typeof getContext === 'function' ? (getContext() || null) : null;
+  if (ctx?.groupId) {
+    return { id: '', name: '', avatar: '', raw: null };
+  }
+  if (!readCurrentChatId()) {
+    return { id: '', name: '', avatar: '', raw: null };
+  }
+  const rawId = ctx?.characterId !== undefined ? ctx.characterId : this_chid;
+  if (rawId === undefined || rawId === null || rawId === '') {
+    return { id: '', name: '', avatar: '', raw: null };
+  }
+  const idx = Number(rawId);
+  if (!Number.isInteger(idx) || idx < 0 || !Array.isArray(characters) || idx >= characters.length) {
+    return { id: '', name: '', avatar: '', raw: null };
+  }
+  const ch = characters[idx];
   if (!ch || !ch.name || ch.name === 'SillyTavern System') {
     return { id: '', name: '', avatar: '', raw: null };
   }

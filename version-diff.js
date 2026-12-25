@@ -227,13 +227,14 @@ export function computeLineDiff(oldText, newText, { maxMatrixLines = 360 } = {})
 }
 
 function summarizeCounts(items) {
-  const counts = { all: items.length, diff: 0, carried: 0, added: 0, removed: 0 };
+  const counts = { all: items.length, changed: 0, diff: 0, carried: 0, added: 0, removed: 0 };
   for (const it of items) {
     if (it.status === 'diff') counts.diff += 1;
     else if (it.status === 'carried') counts.carried += 1;
     else if (it.status === 'added') counts.added += 1;
     else if (it.status === 'removed') counts.removed += 1;
   }
+  counts.changed = counts.diff + counts.added + counts.removed;
   return counts;
 }
 

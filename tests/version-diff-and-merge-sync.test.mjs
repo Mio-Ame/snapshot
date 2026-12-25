@@ -56,6 +56,7 @@ test('buildPresetVersionDiffModel groups matched, added, and removed entries wit
   const snap = { name: 'MyPlan', preset: { name: 'OldP', prompts: { p1: true, p2: false, p3: true } } };
   const model = buildPresetVersionDiffModel(oldPreset, newPreset, snap);
   assert.equal(model.counts.all, 4);
+  assert.equal(model.counts.changed, 3);
   assert.equal(model.counts.carried, 1);
   assert.equal(model.counts.diff, 1);
   assert.equal(model.counts.added, 1);
@@ -290,5 +291,39 @@ test('symmetric 角色设定/User 人设 card headers and unified 2-level second
   assert.match(CHRONO_POLISH_STYLE, /\.snap-vs-card-title\s*\{[^}]*min-width:\s*0;[^}]*text-overflow:\s*ellipsis;/);
   assert.match(CHRONO_POLISH_STYLE, /\.snap-vs-card-actions\s*\{[^}]*flex-shrink:\s*0;/);
 });
+
+test('strict active char detection, clear migration card labels, and default 全部变动 diff filter', () => {
+  // 1. readCurrentCharInfo rejects group chats, empty chats, invalid/out-of-bounds indices
+  const apiSrc = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
+  const rcSlice = apiSrc.slice(apiSrc.indexOf('export function readCurrentCharInfo()'), apiSrc.indexOf('export function readCurrentChatId()'));
+  assert.match(rcSlice, /if \(ctx\?\.groupId\)/);
+  assert.match(rcSlice, /if \(!readCurrentChatId\(\)\)/);
+  assert.match(rcSlice, /Number\.isInteger\(idx\)/);
+  assert.match(rcSlice, /idx >= characters\.length/);
+
+  const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  assert.match(idxSrc, /state\.selectedCharId = \(curC\?\.id && curChatId\) \? curC\.id : '';/);
+  assert.match(idxSrc, /state\.selectedCharId = \(state\.charInfo\?\.id && state\.chatId\) \? state\.charInfo\.id : '';/);
+
+  // 2. Migration card buttons no longer use ambiguous 查看
+  const vmSrc = readFileSync(new URL('../version-migration-view.js', import.meta.url), 'utf8');
+  assert.match(vmSrc, />微调开关<\/button>/);
+  assert.match(vmSrc, />原方案<\/button>/);
+  assert.doesNotMatch(vmSrc, /data-vm-inspect-preset="\$\{sid\}"[^>]*>查看</);
+  assert.doesNotMatch(vmSrc, /data-vm-view-snap="\$\{sid\}"[^>]*>查看</);
+
+  // 3. Diff modal defaults to 全部变动 (changed = diff + added + removed) in natural order
+  const vdmSrc = readFileSync(new URL('../version-diff-modal.js', import.meta.url), 'utf8');
+  assert.match(vdmSrc, /\['changed', '全部变动'\]/);
+  assert.match(vdmSrc, /\['diff', '有修改'\]/);
+  assert.match(vdmSrc, /\['added', '新版新增'\]/);
+  assert.match(vdmSrc, /\['removed', '旧版移除'\]/);
+  assert.match(vdmSrc, /\['carried', '无变动'\]/);
+  assert.match(vdmSrc, /\['all', '全部'\]/);
+  assert.match(vdmSrc, /if \(counts\.changed > 0\) return 'changed';/);
+  assert.match(vdmSrc, /STATUS_ORDER = \{ diff: 0, added: 1, removed: 2, carried: 3 \}/);
+  assert.match(vdmSrc, /filterMode !== 'changed' && filterLabel/);
+});
+
 
 
