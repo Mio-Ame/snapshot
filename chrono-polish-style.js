@@ -1362,16 +1362,78 @@ export const CHRONO_POLISH_STYLE = `
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
 }
 .snap-bp-section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   width: 100%;
   border: 0;
   border-radius: 10px;
+  background: rgba(15, 23, 42, 0.045);
   color: var(--snap-ink);
   cursor: pointer;
   font: inherit;
+  font-size: var(--chrono-fs-section, 12.5px);
   font-weight: 600;
   text-align: left;
-  padding: 7px 8px;
-  margin-bottom: 4px;
+  padding: 8px 10px;
+  margin-bottom: 5px;
+  transition: background-color 0.14s ease;
+}
+.snap-bp-section-title:hover {
+  background: rgba(var(--chrono-accent-rgb), 0.08);
+}
+.snap-root.is-dark .snap-bp-section-title {
+  background: rgba(255, 255, 255, 0.06);
+}
+.snap-root.is-dark .snap-bp-section-title:hover {
+  background: rgba(var(--chrono-accent-rgb), 0.16);
+}
+.snap-bp-sec-chev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--snap-muted);
+  flex-shrink: 0;
+  transform: rotate(0deg);
+  transition: transform 0.16s ease;
+}
+.snap-bp-section-title.is-collapsed .snap-bp-sec-chev {
+  transform: rotate(-90deg);
+}
+.snap-bp-sec-chev svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.6;
+}
+.snap-bp-sec-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--snap-muted);
+  flex-shrink: 0;
+}
+.snap-bp-sec-ico svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 1.5;
+}
+.snap-bp-sec-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-bp-sec-count {
+  flex-shrink: 0;
+  font-size: var(--chrono-fs-micro, 11px);
+  font-weight: 500;
+  color: var(--snap-muted);
+  background: rgba(15, 23, 42, 0.05);
 }
 .snap-ss-wb-row {
   display: flex;

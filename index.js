@@ -2294,9 +2294,15 @@ function initExtension() {
     const wbOpen = t.closest('[data-wb-open]');
     if (wbOpen) {
       const k = wbOpen.dataset.wbOpen;
-      if (state.expandedWbUids.has(k)) state.expandedWbUids.delete(k);
-      else state.expandedWbUids.add(k);
+      const opening = !state.expandedWbUids.has(k);
+      if (opening) state.expandedWbUids.add(k);
+      else state.expandedWbUids.delete(k);
       renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
+      if (opening) {
+        const panel = shell.elBody?.querySelector?.(`[data-wb-panel="${CSS.escape ? CSS.escape(k) : k}"]`);
+        const ta = panel?.querySelector?.('textarea');
+        if (ta) ta.scrollTop = 0;
+      }
       return;
     }
     const wbToggle = t.closest('[data-wb-toggle]');
@@ -2402,9 +2408,14 @@ function initExtension() {
     const prOpen = t.closest('[data-pr-open]');
     if (prOpen) {
       const pid = prOpen.dataset.prOpen;
-      if (state.expandedPresetIds.has(pid)) state.expandedPresetIds.delete(pid);
-      else state.expandedPresetIds.add(pid);
+      const opening = !state.expandedPresetIds.has(pid);
+      if (opening) state.expandedPresetIds.add(pid);
+      else state.expandedPresetIds.delete(pid);
       renderPresetTab(shell, state);
+      if (opening) {
+        const ta = shell.elBody?.querySelector?.(`[data-pr-content="${CSS.escape ? CSS.escape(pid) : pid}"]`);
+        if (ta) ta.scrollTop = 0;
+      }
       return;
     }
     const prToggle = t.closest('[data-pr-toggle]');

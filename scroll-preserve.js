@@ -14,6 +14,13 @@ export const SCROLL_CONTAINER_SELECTORS = Object.freeze([
   '.snap-char-shelf-pane',
 ]);
 
+export const HORIZONTAL_STRIP_SELECTORS = Object.freeze([
+  '.snap-chip-strip',
+  '.snap-wb-mounted-strip',
+  '.snap-char-greet-tabs',
+  '.snap-sub-tabs',
+]);
+
 function matchesSelectorSafe(el, selector) {
   if (!el || typeof el.matches !== 'function') return false;
   try {
@@ -68,6 +75,47 @@ export function restoreScrollPositions(root, positions, selectors = SCROLL_CONTA
   return restored;
 }
 
+export function captureHorizontalScrollPositions(root, selectors = HORIZONTAL_STRIP_SELECTORS) {
+  const positions = new Map();
+  for (const { key, el } of queryContainers(root, selectors)) {
+    const left = Number(el.scrollLeft) || 0;
+    if (left > 0) positions.set(key, left);
+  }
+  return positions;
+}
+
+export function restoreHorizontalScrollPositions(root, positions, selectors = HORIZONTAL_STRIP_SELECTORS) {
+  if (!root || !(positions instanceof Map) || !positions.size) return 0;
+  let restored = 0;
+  for (const { key, el } of queryContainers(root, selectors)) {
+    if (!positions.has(key)) continue;
+    const target = Math.max(0, Number(positions.get(key)) || 0);
+    el.scrollLeft = target;
+    restored += 1;
+  }
+  return restored;
+}
+
+export function withPreservedHorizontalScroll(root, renderFn, { selectors = HORIZONTAL_STRIP_SELECTORS } = {}) {
+  if (typeof renderFn !== 'function') return undefined;
+  if (!root) return renderFn();
+  const saved = captureHorizontalScrollPositions(root, selectors);
+  const result = renderFn();
+  if (saved.size) {
+    restoreHorizontalScrollPositions(root, saved, selectors);
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        restoreHorizontalScrollPositions(root, saved, selectors);
+        for (const { el } of queryContainers(root, selectors)) {
+          const active = el.querySelector?.('.active, .is-active');
+          active?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+        }
+      });
+    }
+  }
+  return result;
+}
+
 export function withPreservedScroll(root, renderFn, { reset = false, selectors = SCROLL_CONTAINER_SELECTORS } = {}) {
   if (typeof renderFn !== 'function') return undefined;
   if (!root) return renderFn();
@@ -79,9 +127,13 @@ export function withPreservedScroll(root, renderFn, { reset = false, selectors =
     return result;
   }
   const saved = captureScrollPositions(root, selectors);
+  const savedH = captureHorizontalScrollPositions(root, HORIZONTAL_STRIP_SELECTORS);
   const result = renderFn();
   if (saved.size) {
     restoreScrollPositions(root, saved, selectors);
+  }
+  if (savedH.size) {
+    restoreHorizontalScrollPositions(root, savedH, HORIZONTAL_STRIP_SELECTORS);
   }
   return result;
 }

@@ -29,7 +29,7 @@ import { buildMountedWorldbookChips } from './worldbook-groups.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
 import { renderCardFooter } from './card-tabs.js';
 import { findBrokenSnapshotReferences } from './version-migration.js';
-import { withPreservedScroll } from './scroll-preserve.js';
+import { withPreservedHorizontalScroll, withPreservedScroll } from './scroll-preserve.js';
 import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
 
 export const MAIN_TABS = Object.freeze([
@@ -521,7 +521,8 @@ export function renderWorldbookTab(shell, state, entries = []) {
     organizerSettings: org,
   });
 
-  shell.elToolbar.innerHTML = `
+  withPreservedHorizontalScroll(shell.elToolbar, () => {
+    shell.elToolbar.innerHTML = `
     <div class="snap-tb-row">
       <button type="button" class="snap-btn snap-wb-selector-btn" id="snap-book-picker-btn" style="flex:1;justify-content:space-between;min-width:0;">
         <span class="snap-wb-active-label"><strong>${escapeHtml(label)}</strong>${fmt?.subtitle ? `<small>${escapeHtml(fmt.subtitle)}</small>` : ''}</span>
@@ -561,6 +562,7 @@ export function renderWorldbookTab(shell, state, entries = []) {
       <button type="button" class="snap-chip ${state.wbOnlyOn ? 'active' : ''}" id="snap-wb-onlyon-btn" title="仅显示已开启条目">${state.wbOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
     </div>
   `;
+  });
 
   renderWorldbookBody(shell, state, entries);
 }

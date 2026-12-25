@@ -65,7 +65,9 @@ function computePickerModel(state, d) {
       if (charBookNames.has(item.name)) characterItems.push({ ...item, charNames: charNameMap.get(item.name) || [] });
       else items.push(item);
     }
-    return { ...section, items };
+    const rawName = String(section.name || section.id || '').trim();
+    const renamed = (rawName === '全部世界书' || rawName === '全部') && characterItems.length >= 0 ? '其他世界书' : section.name;
+    return { ...section, name: renamed, items };
   }).filter(section => section.items.length);
   const displaySections = characterItems.length
     ? [{ id: '__character_books__', name: '角色世界书', items: characterItems }, ...normalSections]
@@ -102,7 +104,21 @@ function computePickerModel(state, d) {
 }
 
 function buildPickerListHtml(state, d, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned) {
-  const collapsedMap = d.collapsedSections || {};
+  if (!d.collapsedSections || typeof d.collapsedSections !== 'object') {
+    d.collapsedSections = {};
+    // Default-expand only the first non-empty group so the picker never opens mostly blank
+    let firstExpanded = false;
+    for (const sec of shownSections) {
+      if (!sec.items?.length) continue;
+      if (!firstExpanded) {
+        d.collapsedSections[sec.id] = false;
+        firstExpanded = true;
+      } else {
+        d.collapsedSections[sec.id] = true;
+      }
+    }
+  }
+  const collapsedMap = d.collapsedSections;
   const flatRows = [];
   for (const section of shownSections) {
     const items = section.items || [];
@@ -146,7 +162,7 @@ function buildPickerListHtml(state, d, shownSections, org, charNameMap, favorite
       const nameClass = display.isCharLabel ? 'is-bound-book' : 'is-unbound-book';
       return `<div class="snap-bp-item ${isCur ? 'is-current' : ''}"><button type="button" class="snap-bp-pick" data-bp-pick="${escapeHtml(item.name)}"><span class="snap-bp-name ${nameClass}"><span class="snap-bp-primary">${escapeHtml(display.primary || item.name)}</span>${display.subtitle ? `<small>${escapeHtml(display.subtitle)}</small>` : ''}</span>${isCur ? '<span class="snap-badge ok">当前</span>' : ''}</button><button type="button" class="snap-bp-favorite ${isFavorite ? 'is-favorite' : ''}" ${favoriteAction} ${isOrganizerFavorite ? 'disabled' : ''} title="${favoriteTitle}" aria-label="${favoriteTitle}">${isFavorite ? ICONS.starFill : ICONS.star}</button></div>`;
     }).join('')}</div>`;
-    return `<section class="snap-bp-section"><button type="button" class="snap-bp-section-title" data-bp-section-fold="${sid}" aria-expanded="${!grp.collapsed}"><span>${escapeHtml(grp.section.name || grp.section.id)}</span><span class="snap-badge">${grp.count}</span></button>${itemsHtml}</section>`;
+    return `<section class="snap-bp-section"><button type="button" class="snap-bp-section-title ${grp.collapsed ? 'is-collapsed' : 'is-expanded'}" data-bp-section-fold="${sid}" aria-expanded="${!grp.collapsed}"><span class="snap-bp-sec-chev" aria-hidden="true">${ICONS.chevron}</span><span class="snap-bp-sec-ico" aria-hidden="true">${ICONS.folder || ICONS.book}</span><span class="snap-bp-sec-name">${escapeHtml(grp.section.name || grp.section.id)}</span><span class="snap-badge snap-bp-sec-count">${grp.count} 本</span></button>${itemsHtml}</section>`;
   }).join('');
 
   return sectionsHtml + renderPaginationBar({
