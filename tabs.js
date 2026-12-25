@@ -590,6 +590,7 @@ export function renderWorldbookTab(shell, state, entries = []) {
           ${hasOrg ? `<button type="button" id="snap-open-wbo-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.layers}</span><span>整理分组</span></button>` : ''}
           <button type="button" id="snap-wb-new-btn" ${activeBook ? '' : 'disabled'}><span class="snap-menu-ico" aria-hidden="true">${ICONS.plus}</span><span>新建条目</span></button>
           <button type="button" id="snap-wb-copy-btn" ${activeBook ? '' : 'disabled'}><span class="snap-menu-ico" aria-hidden="true">${ICONS.copy}</span><span>复制已开条目</span></button>
+          <button type="button" data-open-save-snap="1"><span class="snap-menu-ico" aria-hidden="true">${ICONS.save}</span><span>存为整套方案</span></button>
           <div class="snap-more-sep" role="separator"></div>
           <button type="button" class="danger ${allOffArmed ? 'armed' : ''}" id="snap-wb-alloff-btn" ${activeBook ? '' : 'disabled'}><span class="snap-menu-ico" aria-hidden="true">${ICONS.close}</span><span>${allOffArmed ? '确认全部关闭' : '全部关闭'}</span></button>
         </div>
@@ -734,6 +735,7 @@ export function renderPresetTab(shell, state) {
         <div class="snap-more-menu">
           <button type="button" class="${saveArmed ? 'danger armed' : ''}" id="snap-pr-save-disk-btn" ${foreign ? 'disabled' : ''}><span class="snap-menu-ico" aria-hidden="true">${ICONS.save}</span><span>${saveArmed ? '确认写入文件' : '保存预设文件'}</span></button>
           <button type="button" id="snap-pr-save-as-menu-btn" ${foreign ? 'disabled' : ''}><span class="snap-menu-ico" aria-hidden="true">${ICONS.copy}</span><span>另存为新预设</span></button>
+          <button type="button" data-open-save-snap="1"><span class="snap-menu-ico" aria-hidden="true">${ICONS.save}</span><span>存为整套方案</span></button>
           ${groupNodes.length ? `<button type="button" id="snap-pr-fold-all-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.layers}</span><span>${anyExpanded ? '全部折叠' : '全部展开'}</span></button>` : ''}
           ${groupNodes.length ? `<button type="button" id="snap-pr-def-fold-btn" data-keep-menu-open="true" aria-pressed="${defFoldOn}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.settings}</span><span class="snap-menu-label">默认折叠</span><span class="snap-menu-state ${defFoldOn ? 'is-on' : ''}">${defFoldOn ? '开' : '关'}</span></button>` : ''}
           ${foreign ? `<button type="button" id="snap-pr-back-cur-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.undo}</span><span>看回当前预设</span></button>` : ''}
@@ -869,6 +871,12 @@ export function renderRegexTab(shell, state) {
         <input type="text" id="snap-rg-search" spellcheck="false" placeholder="搜索正则名称或规则…" value="${escapeHtml(state.regexSearch)}" />
       </div>
       <button type="button" class="snap-chip snap-tb-filter-chip ${state.regexOnlyOn ? 'active' : ''}" id="snap-rg-onlyon-btn">${state.regexOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
+      <details class="snap-more">
+        <summary aria-label="正则更多操作">${ICONS.more}</summary>
+        <div class="snap-more-menu">
+          <button type="button" data-open-save-snap="1"><span class="snap-menu-ico" aria-hidden="true">${ICONS.save}</span><span>存为整套方案</span></button>
+        </div>
+      </details>
     </div>
     <div class="snap-chip-strip">
       ${renderScopeChip('global', '全局')}

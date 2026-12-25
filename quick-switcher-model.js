@@ -376,6 +376,23 @@ export function buildQuickSwitcherItems({
         });
       });
   }
+  const wbCombos = Array.isArray(store?.worldbookCombos) ? store.worldbookCombos : [];
+  const wbComboItems = wbCombos.map(cb => {
+    const bookSet = new Set([
+      ...(Array.isArray(cb?.globalBooks) ? cb.globalBooks : []),
+      ...(cb?.charPrimary ? [cb.charPrimary] : []),
+      ...(Array.isArray(cb?.charAdditional) ? cb.charAdditional : []),
+      ...Object.keys(cb?.books && typeof cb.books === 'object' ? cb.books : {}),
+    ].filter(Boolean));
+    return {
+      kind: 'wb-combo',
+      id: cb.id,
+      name: String(cb.name || '未命名组合'),
+      subtitle: `${bookSet.size} 本世界书组合`,
+      section: 'wb-combo',
+      isActive: false,
+    };
+  });
   const wbSchemes = activeBook && Array.isArray(store?.worldbookSchemes?.[activeBook])
     ? store.worldbookSchemes[activeBook]
     : [];
@@ -403,10 +420,11 @@ export function buildQuickSwitcherItems({
 
   const entryGroups = [
     ...(greetingItems.length ? [{ id: 'greeting', label: '作者开场白配置', items: greetingItems }] : []),
+    ...(wbComboItems.length ? [{ id: 'wb-combo', label: '多书组合方案', items: wbComboItems }] : []),
     ...(wbItems.length ? [{ id: 'worldbook', label: '当前世界书条目方案', items: wbItems }] : []),
     ...(prItems.length ? [{ id: 'preset', label: '当前预设条目方案', items: prItems }] : []),
   ];
-  const entryItems = [...greetingItems, ...wbItems, ...prItems];
+  const entryItems = [...greetingItems, ...wbComboItems, ...wbItems, ...prItems];
 
   return {
     schemeItems: activeSchemeFilter === '__all__' ? filteredSchemes.slice(0, maxSchemes) : filteredSchemes,

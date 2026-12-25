@@ -52,6 +52,7 @@ import {
   applyPresetLocalSchemeLive,
   applySnapshotLive,
   applyWorldbookLocalSchemeLive,
+  applyWorldbookComboLive,
   autoBackupPersonaBeforeOverwrite,
   buildCombinedCharNameMap,
   captureLiveSnapshot,
@@ -494,6 +495,19 @@ function initExtension() {
       state.greetingLoreDrift = null;
       await ensureBookEntries(primaryBook, true);
       shell.toast(`已切换至：${patch.target.label || name}`, 'success');
+    },
+    onApplyWbCombo: async (comboId, name) => {
+      const cb = (state.store.worldbookCombos || []).find(x => x.id === comboId);
+      if (!cb) return;
+      const res = await applyWorldbookComboLive(cb, state.store);
+      state.globalWorldbooks = Host.getGlobalWorldbooks();
+      state.charWorldbooks = Host.getCharWorldbooks();
+      if (state.activeBook) await ensureBookEntries(state.activeBook, true);
+      if (state.open && state.tab === 'worldbook') {
+        renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
+      }
+      const skipText = res.skippedBooks?.length ? `（跳过缺失 ${res.skippedBooks.length} 本）` : '';
+      shell.toast(`已切换至：${cb.name || name}${skipText}`, 'success');
     },
     onApplyWbScheme: async (bookName, schemeId, name) => {
       const sc = (state.store.worldbookSchemes?.[bookName] || []).find(x => x.id === schemeId);
@@ -1915,7 +1929,9 @@ function initExtension() {
     }
 
     // Snapshots toolbar
-    if (t.closest('#snap-save-new-btn')) {
+    if (t.closest('#snap-save-new-btn') || t.closest('[data-open-save-snap]')) {
+      ev.stopPropagation();
+      t.closest('details')?.removeAttribute?.('open');
       openSaveSnapshotSubpage();
       return;
     }
@@ -2085,22 +2101,31 @@ function initExtension() {
       shell.openSubpage({ type: 'bookPicker', query: '', groupFilter: '' });
       return;
     }
-    if ((t.closest('#snap-wb-schemes-btn') || t.closest('[data-action="open-wb-schemes"]')) && state.activeBook) {
-      const bookName = state.activeBook;
-      await ensureBookEntries(bookName, false);
+    if (t.closest('#snap-wb-schemes-btn') || t.closest('[data-action="open-wb-schemes"]')) {
+      ev.stopPropagation();
+      const bookName = state.activeBook || '';
+      if (bookName) await ensureBookEntries(bookName, false);
       openWorldbookSchemesModal(shell, state, {
         bookName,
-        getEntries: () => getCachedBookEntries(bookName) || [],
+        initialMode: bookName ? 'single' : 'combo',
+        getEntries: () => (bookName ? getCachedBookEntries(bookName) || [] : []),
         ensureEntries: ensureBookEntries,
         onAfterApply: async () => {
-          await ensureBookEntries(bookName, true);
+          if (bookName) await ensureBookEntries(bookName, true);
+          renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
+        },
+        onAfterComboApply: async () => {
+          state.globalWorldbooks = Host.getGlobalWorldbooks();
+          state.charWorldbooks = Host.getCharWorldbooks();
+          if (state.activeBook) await ensureBookEntries(state.activeBook, true);
           renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
         },
         onSchemesChange: () => {
           const btn = shell.elToolbar?.querySelector?.('#snap-wb-schemes-btn');
-          const count = Array.isArray(state.store?.worldbookSchemes?.[bookName]) ? state.store.worldbookSchemes[bookName].length : 0;
+          const count = bookName && Array.isArray(state.store?.worldbookSchemes?.[bookName]) ? state.store.worldbookSchemes[bookName].length : 0;
           if (btn) btn.textContent = `条目方案${count ? ` ${count}` : ''}`;
         },
+        onSaveFullSnapshot: () => openSaveSnapshotSubpage(),
         signal: ac.signal,
       });
       return;
@@ -2165,6 +2190,7 @@ function initExtension() {
 
     // Preset toolbar
     if (t.closest('#snap-pr-schemes-btn') || t.closest('[data-action="open-preset-schemes"]')) {
+      ev.stopPropagation();
       const presetName = viewingPresetName(state) || Host.getLoadedPresetName() || '';
       if (!presetName) {
         shell.toast('当前没有可用的预设', 'warning');
@@ -2191,6 +2217,7 @@ function initExtension() {
           const count = Array.isArray(state.store?.presetSchemes?.[presetName]) ? state.store.presetSchemes[presetName].length : 0;
           if (btn) btn.textContent = `条目方案${count ? ` ${count}` : ''}`;
         },
+        onSaveFullSnapshot: () => openSaveSnapshotSubpage(),
         signal: ac.signal,
       });
       return;
@@ -3466,8 +3493,7 @@ function initExtension() {
         persistStore(state.store);
         shell.closeSubpage();
         shell.toast(`已保存方案「${snap.name}」`, 'success');
-        renderSnapshotsTab(shell, state);
-        renderFooter(shell, state);
+        renderAll();
         return;
       }
     }
@@ -4195,7 +4221,8 @@ function initExtension() {
         renderSubpage();
         return;
       }
-      if (t.closest('#snap-vs-pr-schemes-btn')) {
+      if (t.closest('#snap-vs-pr-schemes-btn') || t.closest('[data-action="open-preset-schemes"]')) {
+        ev.stopPropagation();
         const presetName = d.draft?.preset?.name || state.loadedPresetName || Host.getLoadedPresetName() || '';
         if (!presetName) {
           shell.toast('当前方案未关联预设', 'warning');
@@ -4206,12 +4233,15 @@ function initExtension() {
             || Host.getPresetByNameNormalized(presetName, { disk: true })
             || { prompts: [] };
           const savedMap = d.draft?.preset?.prompts || {};
-          return (norm.prompts || []).map(p => ({
-            ...p,
-            enabled: Object.prototype.hasOwnProperty.call(savedMap, p.identifier)
-              ? !!savedMap[p.identifier]
-              : !!p.enabled,
-          }));
+          return (norm.prompts || []).map(p => {
+            const pid = p.id ?? p.identifier;
+            return {
+              ...p,
+              enabled: pid != null && Object.prototype.hasOwnProperty.call(savedMap, pid)
+                ? !!savedMap[pid]
+                : !!p.enabled,
+            };
+          });
         };
         openPresetSchemesModal(shell, state, {
           presetName,
@@ -4236,6 +4266,7 @@ function initExtension() {
           onAfterApply: async () => {
             renderSubpage();
           },
+          onSaveFullSnapshot: () => openSaveSnapshotSubpage(),
           signal: ac.signal,
         });
         return;

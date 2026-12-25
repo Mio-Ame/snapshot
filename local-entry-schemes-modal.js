@@ -6,16 +6,25 @@ import {
   Host,
   applyGreetingLoreSchemeLive,
   applyPresetLocalSchemeLive,
+  applyWorldbookComboLive,
   applyWorldbookLocalSchemeLive,
+  captureCurrentWorldbookComboData,
   persistStore,
 } from './api.js';
 import { computeGreetingLorePatch } from './greeting-lore-scheme.js';
 import {
   createPresetSchemeEntry,
+  createWorldbookComboEntry,
   createWorldbookSchemeEntry,
   deleteLocalScheme,
+  deleteWorldbookCombo,
   renameLocalScheme,
+  renameWorldbookCombo,
+  summarizePresetSchemeDetail,
+  summarizeWorldbookComboDetail,
+  summarizeWorldbookSchemeDetail,
   upsertLocalScheme,
+  upsertWorldbookCombo,
 } from './local-entry-schemes.js';
 
 const MODAL_CLASS = 'snap-local-schemes-overlay';
@@ -29,29 +38,29 @@ function removeExistingModals(shell) {
   host?.querySelectorAll?.(`.${MODAL_CLASS}`).forEach(el => el.remove());
 }
 
-function countWbSchemeStats(entriesMap = {}) {
-  let on = 0;
-  let constant = 0;
-  let total = 0;
-  for (const val of Object.values(entriesMap || {})) {
-    total += 1;
-    const isOff = typeof val === 'boolean' ? !val : !!val?.disable;
-    if (!isOff) {
-      on += 1;
-      if (val && typeof val === 'object' && val.constant) constant += 1;
-    }
-  }
-  return { on, constant, total };
+function renderNamePills(names = [], { max = 18 } = {}) {
+  if (!names.length) return '<div class="snap-ls-detail-empty">无开启条目</div>';
+  const shown = names.slice(0, max);
+  const rest = names.length - shown.length;
+  return `
+    <div class="snap-ls-detail-pills">
+      ${shown.map(it => {
+        const text = typeof it === 'string' ? it : it.name;
+        const isConst = typeof it === 'object' && it?.constant;
+        return `<span class="snap-ls-detail-pill ${isConst ? 'is-const' : ''}" title="${escapeHtml(text)}">${isConst ? '● ' : ''}${escapeHtml(text)}</span>`;
+      }).join('')}
+      ${rest > 0 ? `<span class="snap-ls-detail-pill is-more">+${rest} 条</span>` : ''}
+    </div>
+  `;
 }
 
-function countPrSchemeStats(promptsMap = {}) {
-  let on = 0;
-  let total = 0;
-  for (const val of Object.values(promptsMap || {})) {
-    total += 1;
-    if (val) on += 1;
-  }
-  return { on, total };
+function renderSaveFullFooterHtml(hasCallback) {
+  if (!hasCallback) return '';
+  return `
+    <div class="snap-ls-footer">
+      <button type="button" class="snap-btn compact soft" id="snap-ls-save-full-btn">存为整套方案</button>
+    </div>
+  `;
 }
 
 function attachEscClose(signal, overlay, closeFn) {
@@ -65,15 +74,24 @@ function attachEscClose(signal, overlay, closeFn) {
   return () => document.removeEventListener('keydown', onKey, { capture: true });
 }
 
+function bindOverlayIsolation(overlay) {
+  ['pointerdown', 'mousedown', 'touchstart'].forEach(evtName => {
+    overlay.addEventListener(evtName, ev => ev.stopPropagation());
+  });
+}
+
 export function openWorldbookSchemesModal(shell, state, {
   bookName,
+  initialMode = 'single',
   getEntries,
   ensureEntries,
   onAfterApply,
+  onAfterComboApply,
   onSchemesChange,
+  onSaveFullSnapshot,
   signal,
 } = {}) {
-  if (!bookName) return;
+  if (!bookName && initialMode !== 'combo') return;
   removeExistingModals(shell);
   const host = getModalHost(shell);
   if (!host) return;
@@ -84,10 +102,13 @@ export function openWorldbookSchemesModal(shell, state, {
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-label', '世界书条目方案');
 
+  let mode = initialMode === 'combo' ? 'combo' : 'single'; // 'single' | 'combo'
   let armedDeleteId = '';
   let armedOverwriteId = '';
   let renamingId = '';
   let draftName = '';
+  let expandedIds = new Set();
+  let busy = false;
   let closed = false;
 
   const close = () => {
@@ -97,16 +118,18 @@ export function openWorldbookSchemesModal(shell, state, {
     overlay.remove();
   };
   const detachEsc = attachEscClose(signal, overlay, close);
+  bindOverlayIsolation(overlay);
 
   const isActivePrimary = !!(state.charWorldbooks?.primary && bookName === state.charWorldbooks.primary);
   const glIndex = (isActivePrimary && state.greetingLoreIndex?.hasAnyScheme) ? state.greetingLoreIndex : null;
   const glSchemes = glIndex ? glIndex.items.filter(it => it.hasLoreScheme) : [];
   const glCurSwipe = Number.isInteger(state.greetingLoreSwipeId) ? state.greetingLoreSwipeId : 0;
 
-  const render = () => {
+  const renderSingleMode = () => {
     const schemes = Array.isArray(state.store?.worldbookSchemes?.[bookName])
       ? state.store.worldbookSchemes[bookName]
       : [];
+    const liveEntries = getEntries?.() || [];
 
     const authorHtml = glSchemes.length ? `
       <div class="snap-ls-section">
@@ -134,7 +157,7 @@ export function openWorldbookSchemesModal(shell, state, {
 
     const mineHtml = `
       <div class="snap-ls-section">
-        <div class="snap-ls-section-title">我的条目方案</div>
+        <div class="snap-ls-section-title">当前书条目方案 · ${escapeHtml(bookName || '未选书')}</div>
         <div class="snap-ls-save-row">
           <input type="text" class="snap-input" id="snap-ls-name-input" spellcheck="false" maxlength="60" placeholder="输入方案名称…" value="${escapeHtml(draftName)}" />
           <button type="button" class="snap-btn compact primary" id="snap-ls-save-btn">保存当前开关</button>
@@ -143,12 +166,13 @@ export function openWorldbookSchemesModal(shell, state, {
           <div class="snap-ls-list">
             ${schemes.map(sc => {
               const sid = escapeHtml(sc.id);
-              const stats = countWbSchemeStats(sc.entries);
+              const detail = summarizeWorldbookSchemeDetail(sc, liveEntries);
               const isRenaming = renamingId === sc.id;
+              const isExpanded = expandedIds.has(sc.id);
               const delArmed = armedDeleteId === sc.id;
               const ovArmed = armedOverwriteId === sc.id;
               return `
-                <div class="snap-ls-item" data-ls-id="${sid}">
+                <div class="snap-ls-item ${isExpanded ? 'is-expanded' : ''}" data-ls-id="${sid}">
                   ${isRenaming ? `
                     <div class="snap-ls-rename-row">
                       <input type="text" class="snap-input" data-ls-rename-input="${sid}" maxlength="60" spellcheck="false" value="${escapeHtml(sc.name)}" />
@@ -158,14 +182,21 @@ export function openWorldbookSchemesModal(shell, state, {
                   ` : `
                     <div class="snap-ls-item-main">
                       <div class="snap-ls-item-name"><span>${escapeHtml(sc.name)}</span></div>
-                      <div class="snap-ls-item-meta">已开 ${stats.on}/${stats.total}${stats.constant ? ` · 蓝灯 ${stats.constant}` : ''} · ${escapeHtml(formatTimeShort(sc.updatedAt))}</div>
+                      <div class="snap-ls-item-meta">已开 ${detail.enabledCount}/${detail.totalCount}${detail.constantCount ? ` · 蓝灯 ${detail.constantCount}` : ''}${detail.diffCount ? ` · 差异 ${detail.diffCount}` : ''} · ${escapeHtml(formatTimeShort(sc.updatedAt))}</div>
                     </div>
                     <div class="snap-ls-item-actions">
+                      <button type="button" class="snap-btn compact" data-ls-expand="${sid}" aria-expanded="${isExpanded}">${isExpanded ? '收起' : '查看'}</button>
                       <button type="button" class="snap-btn compact soft" data-ls-apply="${sid}">应用</button>
                       <button type="button" class="snap-btn compact ${ovArmed ? 'warn armed' : ''}" data-ls-overwrite="${sid}">${ovArmed ? '确认覆盖' : '覆盖'}</button>
                       <button type="button" class="snap-btn compact" data-ls-rename="${sid}">改名</button>
                       <button type="button" class="snap-btn compact ${delArmed ? 'danger armed' : ''}" data-ls-delete="${sid}">${delArmed ? '确认' : '删除'}</button>
                     </div>
+                    ${isExpanded ? `
+                      <div class="snap-ls-detail">
+                        <div class="snap-ls-detail-head">已开启条目（${detail.enabledCount} 条${detail.diffCount ? `，与当前差异 ${detail.diffCount} 条` : '，与当前一致'}）</div>
+                        ${renderNamePills(detail.enabledNames)}
+                      </div>
+                    ` : ''}
                   `}
                 </div>
               `;
@@ -174,17 +205,97 @@ export function openWorldbookSchemesModal(shell, state, {
         ` : '<div class="snap-empty snap-ls-empty">暂无方案，输入名称后点击「保存当前开关」即可记录本书状态。</div>'}
       </div>
     `;
+    return authorHtml + mineHtml;
+  };
 
+  const renderComboMode = () => {
+    const combos = Array.isArray(state.store?.worldbookCombos) ? state.store.worldbookCombos : [];
+    const curGlobal = Host.getGlobalWorldbooks?.() || [];
+    const curCw = Host.getCharWorldbooks?.() || {};
+    const curCount = new Set([curCw.primary, ...(curCw.additional || []), ...curGlobal].filter(Boolean)).size;
+
+    return `
+      <div class="snap-ls-section">
+        <div class="snap-ls-section-title">多书组合（当前已开启 ${curCount} 本书）</div>
+        <div class="snap-ls-save-row">
+          <input type="text" class="snap-input" id="snap-ls-name-input" spellcheck="false" maxlength="60" placeholder="输入组合名称…" value="${escapeHtml(draftName)}" />
+          <button type="button" class="snap-btn compact primary" id="snap-ls-save-combo-btn" ${busy ? 'disabled' : ''}>保存多书组合</button>
+        </div>
+        <div class="snap-note" style="padding:0 2px;">同时记录当前挂载的全局/角色多本世界书清单与各自的条目开关状态。</div>
+        ${combos.length ? `
+          <div class="snap-ls-list">
+            ${combos.map(cb => {
+              const cid = escapeHtml(cb.id);
+              const detail = summarizeWorldbookComboDetail(cb);
+              const isRenaming = renamingId === cb.id;
+              const isExpanded = expandedIds.has(cb.id);
+              const delArmed = armedDeleteId === cb.id;
+              const ovArmed = armedOverwriteId === cb.id;
+              return `
+                <div class="snap-ls-item ${isExpanded ? 'is-expanded' : ''}" data-ls-combo-id="${cid}">
+                  ${isRenaming ? `
+                    <div class="snap-ls-rename-row">
+                      <input type="text" class="snap-input" data-ls-rename-input="${cid}" maxlength="60" spellcheck="false" value="${escapeHtml(cb.name)}" />
+                      <button type="button" class="snap-btn compact primary" data-ls-combo-rename-ok="${cid}">确定</button>
+                      <button type="button" class="snap-btn compact" data-ls-rename-cancel="1">取消</button>
+                    </div>
+                  ` : `
+                    <div class="snap-ls-item-main">
+                      <div class="snap-ls-item-name"><span>${escapeHtml(cb.name)}</span></div>
+                      <div class="snap-ls-item-meta">${detail.bookCount} 本书 · 共开 ${detail.totalEnabled} 条 · ${escapeHtml(formatTimeShort(cb.updatedAt))}</div>
+                    </div>
+                    <div class="snap-ls-item-actions">
+                      <button type="button" class="snap-btn compact" data-ls-expand="${cid}" aria-expanded="${isExpanded}">${isExpanded ? '收起' : '查看'}</button>
+                      <button type="button" class="snap-btn compact soft" data-ls-combo-apply="${cid}">应用</button>
+                      <button type="button" class="snap-btn compact ${ovArmed ? 'warn armed' : ''}" data-ls-combo-overwrite="${cid}">${ovArmed ? '确认覆盖' : '覆盖'}</button>
+                      <button type="button" class="snap-btn compact" data-ls-rename="${cid}">改名</button>
+                      <button type="button" class="snap-btn compact ${delArmed ? 'danger armed' : ''}" data-ls-combo-delete="${cid}">${delArmed ? '确认' : '删除'}</button>
+                    </div>
+                    ${isExpanded ? `
+                      <div class="snap-ls-detail">
+                        <div class="snap-ls-detail-books">
+                          ${detail.books.map(b => `
+                            <div class="snap-ls-detail-book">
+                              <div class="snap-ls-detail-book-head">
+                                <span class="snap-ls-detail-role">${escapeHtml(b.roleLabel)}</span>
+                                <strong>${escapeHtml(b.name)}</strong>
+                                <span class="snap-ls-detail-count">${b.enabledCount}/${b.totalCount}${b.constantCount ? ` · 蓝${b.constantCount}` : ''}</span>
+                              </div>
+                              ${b.enabledNames.length ? renderNamePills(b.enabledNames, { max: 8 }) : ''}
+                            </div>
+                          `).join('')}
+                        </div>
+                      </div>
+                    ` : ''}
+                  `}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : '<div class="snap-empty snap-ls-empty">暂无多书组合，点击「保存多书组合」即可一键记录当前挂载的所有世界书及条目开关。</div>'}
+      </div>
+    `;
+  };
+
+  const render = () => {
+    const comboCount = Array.isArray(state.store?.worldbookCombos) ? state.store.worldbookCombos.length : 0;
+    const singleCount = bookName && Array.isArray(state.store?.worldbookSchemes?.[bookName])
+      ? state.store.worldbookSchemes[bookName].length
+      : 0;
     overlay.innerHTML = `
       <div class="snap-local-schemes-sheet snap-bg-picker-sheet">
         <div class="snap-bg-picker-head">
-          <strong>条目方案 · ${escapeHtml(bookName)}</strong>
+          <strong>${mode === 'combo' ? '多书组合' : `条目方案 · ${escapeHtml(bookName || '')}`}</strong>
           <button type="button" class="snap-icon-btn" id="snap-ls-close-btn" aria-label="关闭">×</button>
         </div>
-        <div class="snap-ls-scroll">
-          ${authorHtml}
-          ${mineHtml}
+        <div class="snap-seg snap-ls-seg" role="tablist" aria-label="世界书方案范围">
+          <button type="button" role="tab" aria-selected="${mode === 'single'}" class="${mode === 'single' ? 'active' : ''}" data-ls-mode="single">当前书条目${singleCount ? ` ${singleCount}` : ''}</button>
+          <button type="button" role="tab" aria-selected="${mode === 'combo'}" class="${mode === 'combo' ? 'active' : ''}" data-ls-mode="combo">多书组合${comboCount ? ` ${comboCount}` : ''}</button>
         </div>
+        <div class="snap-ls-scroll">
+          ${mode === 'combo' ? renderComboMode() : renderSingleMode()}
+        </div>
+        ${renderSaveFullFooterHtml(typeof onSaveFullSnapshot === 'function')}
       </div>
     `;
   };
@@ -197,9 +308,33 @@ export function openWorldbookSchemesModal(shell, state, {
   });
 
   overlay.addEventListener('click', async ev => {
+    ev.stopPropagation();
     const t = ev.target;
     if (t === overlay || t.closest('#snap-ls-close-btn')) {
       close();
+      return;
+    }
+    if (t.closest('#snap-ls-save-full-btn')) {
+      close();
+      onSaveFullSnapshot?.();
+      return;
+    }
+    const modeBtn = t.closest('[data-ls-mode]');
+    if (modeBtn) {
+      mode = modeBtn.dataset.lsMode === 'combo' ? 'combo' : 'single';
+      armedDeleteId = '';
+      armedOverwriteId = '';
+      renamingId = '';
+      draftName = '';
+      render();
+      return;
+    }
+    const expBtn = t.closest('[data-ls-expand]');
+    if (expBtn) {
+      const id = expBtn.dataset.lsExpand;
+      if (expandedIds.has(id)) expandedIds.delete(id);
+      else expandedIds.add(id);
+      render();
       return;
     }
     const glBtn = t.closest('[data-ls-apply-gl]');
@@ -234,6 +369,103 @@ export function openWorldbookSchemesModal(shell, state, {
       shell.toast(`已保存条目方案「${item.name}」`, 'success');
       return;
     }
+    if (t.closest('#snap-ls-save-combo-btn') && !busy) {
+      const input = overlay.querySelector('#snap-ls-name-input');
+      const name = String(input?.value || draftName || '').trim();
+      if (!name) { shell.toast('请先输入组合名称', 'warning'); return; }
+      busy = true;
+      render();
+      try {
+        const comboData = await captureCurrentWorldbookComboData();
+        const item = createWorldbookComboEntry(name, comboData);
+        state.store.worldbookCombos = upsertWorldbookCombo(state.store.worldbookCombos, item);
+        persistStore(state.store);
+        draftName = '';
+        armedDeleteId = '';
+        armedOverwriteId = '';
+        onSchemesChange?.();
+        shell.toast(`已保存多书组合「${item.name}」`, 'success');
+      } finally {
+        busy = false;
+        if (!closed) render();
+      }
+      return;
+    }
+    const comboApplyBtn = t.closest('[data-ls-combo-apply]');
+    if (comboApplyBtn && !busy) {
+      const cid = comboApplyBtn.dataset.lsComboApply;
+      const combo = (state.store?.worldbookCombos || []).find(x => x.id === cid);
+      if (!combo) return;
+      busy = true;
+      try {
+        const res = await applyWorldbookComboLive(combo, state.store);
+        await (onAfterComboApply ? onAfterComboApply(res) : onAfterApply?.());
+        const skipText = res.skippedBooks?.length ? `（跳过缺失 ${res.skippedBooks.length} 本）` : '';
+        shell.toast(`已应用「${combo.name}」：变更 ${res.entriesChanged} 条${skipText}`, 'success');
+      } finally {
+        busy = false;
+      }
+      return;
+    }
+    const comboOvBtn = t.closest('[data-ls-combo-overwrite]');
+    if (comboOvBtn && !busy) {
+      const cid = comboOvBtn.dataset.lsComboOverwrite;
+      if (armedOverwriteId !== cid) {
+        armedOverwriteId = cid;
+        armedDeleteId = '';
+        render();
+        return;
+      }
+      const existing = (state.store?.worldbookCombos || []).find(x => x.id === cid);
+      if (!existing) return;
+      busy = true;
+      try {
+        const comboData = await captureCurrentWorldbookComboData();
+        const updated = { ...createWorldbookComboEntry(existing.name, comboData), id: existing.id };
+        state.store.worldbookCombos = upsertWorldbookCombo(state.store.worldbookCombos, updated);
+        persistStore(state.store);
+        armedOverwriteId = '';
+        onSchemesChange?.();
+        shell.toast(`已覆盖更新「${existing.name}」`, 'success');
+      } finally {
+        busy = false;
+        if (!closed) render();
+      }
+      return;
+    }
+    const comboRenOk = t.closest('[data-ls-combo-rename-ok]');
+    if (comboRenOk) {
+      const cid = comboRenOk.dataset.lsComboRenameOk;
+      const escId = (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') ? CSS.escape(cid) : cid;
+      const inp = overlay.querySelector(`[data-ls-rename-input="${escId}"]`);
+      const nextName = String(inp?.value || '').trim();
+      if (!nextName) { shell.toast('名称不能为空', 'warning'); return; }
+      state.store.worldbookCombos = renameWorldbookCombo(state.store.worldbookCombos, cid, nextName);
+      persistStore(state.store);
+      renamingId = '';
+      render();
+      onSchemesChange?.();
+      shell.toast('已重命名多书组合', 'success');
+      return;
+    }
+    const comboDelBtn = t.closest('[data-ls-combo-delete]');
+    if (comboDelBtn) {
+      const cid = comboDelBtn.dataset.lsComboDelete;
+      if (armedDeleteId !== cid) {
+        armedDeleteId = cid;
+        armedOverwriteId = '';
+        render();
+        return;
+      }
+      state.store.worldbookCombos = deleteWorldbookCombo(state.store.worldbookCombos, cid);
+      persistStore(state.store);
+      armedDeleteId = '';
+      expandedIds.delete(cid);
+      render();
+      onSchemesChange?.();
+      shell.toast('已删除多书组合', 'success');
+      return;
+    }
     const applyBtn = t.closest('[data-ls-apply]');
     if (applyBtn) {
       const sid = applyBtn.dataset.lsApply;
@@ -241,6 +473,7 @@ export function openWorldbookSchemesModal(shell, state, {
       if (!scheme) return;
       const res = await applyWorldbookLocalSchemeLive(bookName, scheme, state.store);
       await onAfterApply?.();
+      render();
       shell.toast(`已应用「${scheme.name}」：变更 ${res.changed} 条（已备份可撤回）`, 'success');
       return;
     }
@@ -304,6 +537,7 @@ export function openWorldbookSchemesModal(shell, state, {
       state.store.worldbookSchemes = deleteLocalScheme(state.store.worldbookSchemes, bookName, sid);
       persistStore(state.store);
       armedDeleteId = '';
+      expandedIds.delete(sid);
       render();
       onSchemesChange?.();
       shell.toast('已删除条目方案', 'success');
@@ -317,6 +551,7 @@ export function openPresetSchemesModal(shell, state, {
   applyScheme,
   onAfterApply,
   onSchemesChange,
+  onSaveFullSnapshot,
   signal,
 } = {}) {
   if (!presetName) {
@@ -337,6 +572,7 @@ export function openPresetSchemesModal(shell, state, {
   let armedOverwriteId = '';
   let renamingId = '';
   let draftName = '';
+  let expandedIds = new Set();
   let closed = false;
 
   const close = () => {
@@ -346,11 +582,13 @@ export function openPresetSchemesModal(shell, state, {
     overlay.remove();
   };
   const detachEsc = attachEscClose(signal, overlay, close);
+  bindOverlayIsolation(overlay);
 
   const render = () => {
     const schemes = Array.isArray(state.store?.presetSchemes?.[presetName])
       ? state.store.presetSchemes[presetName]
       : [];
+    const livePrompts = getPrompts?.() || [];
 
     overlay.innerHTML = `
       <div class="snap-local-schemes-sheet snap-bg-picker-sheet">
@@ -369,12 +607,13 @@ export function openPresetSchemesModal(shell, state, {
               <div class="snap-ls-list">
                 ${schemes.map(sc => {
                   const sid = escapeHtml(sc.id);
-                  const stats = countPrSchemeStats(sc.prompts);
+                  const detail = summarizePresetSchemeDetail(sc, livePrompts);
                   const isRenaming = renamingId === sc.id;
+                  const isExpanded = expandedIds.has(sc.id);
                   const delArmed = armedDeleteId === sc.id;
                   const ovArmed = armedOverwriteId === sc.id;
                   return `
-                    <div class="snap-ls-item" data-ls-id="${sid}">
+                    <div class="snap-ls-item ${isExpanded ? 'is-expanded' : ''}" data-ls-id="${sid}">
                       ${isRenaming ? `
                         <div class="snap-ls-rename-row">
                           <input type="text" class="snap-input" data-ls-rename-input="${sid}" maxlength="60" spellcheck="false" value="${escapeHtml(sc.name)}" />
@@ -384,14 +623,21 @@ export function openPresetSchemesModal(shell, state, {
                       ` : `
                         <div class="snap-ls-item-main">
                           <div class="snap-ls-item-name"><span>${escapeHtml(sc.name)}</span></div>
-                          <div class="snap-ls-item-meta">已开 ${stats.on}/${stats.total} · ${escapeHtml(formatTimeShort(sc.updatedAt))}</div>
+                          <div class="snap-ls-item-meta">已开 ${detail.enabledCount}/${detail.totalCount}${detail.diffCount ? ` · 差异 ${detail.diffCount}` : ''} · ${escapeHtml(formatTimeShort(sc.updatedAt))}</div>
                         </div>
                         <div class="snap-ls-item-actions">
+                          <button type="button" class="snap-btn compact" data-ls-expand="${sid}" aria-expanded="${isExpanded}">${isExpanded ? '收起' : '查看'}</button>
                           <button type="button" class="snap-btn compact soft" data-ls-apply="${sid}">应用</button>
                           <button type="button" class="snap-btn compact ${ovArmed ? 'warn armed' : ''}" data-ls-overwrite="${sid}">${ovArmed ? '确认覆盖' : '覆盖'}</button>
                           <button type="button" class="snap-btn compact" data-ls-rename="${sid}">改名</button>
                           <button type="button" class="snap-btn compact ${delArmed ? 'danger armed' : ''}" data-ls-delete="${sid}">${delArmed ? '确认' : '删除'}</button>
                         </div>
+                        ${isExpanded ? `
+                          <div class="snap-ls-detail">
+                            <div class="snap-ls-detail-head">已开启提示词（${detail.enabledCount} 条${detail.diffCount ? `，与当前差异 ${detail.diffCount} 条` : '，与当前一致'}）</div>
+                            ${renderNamePills(detail.enabledNames)}
+                          </div>
+                        ` : ''}
                       `}
                     </div>
                   `;
@@ -400,6 +646,7 @@ export function openPresetSchemesModal(shell, state, {
             ` : '<div class="snap-empty snap-ls-empty">暂无方案，输入名称后点击「保存当前开关」即可记录当前预设开关。</div>'}
           </div>
         </div>
+        ${renderSaveFullFooterHtml(typeof onSaveFullSnapshot === 'function')}
       </div>
     `;
   };
@@ -412,9 +659,23 @@ export function openPresetSchemesModal(shell, state, {
   });
 
   overlay.addEventListener('click', async ev => {
+    ev.stopPropagation();
     const t = ev.target;
     if (t === overlay || t.closest('#snap-ls-close-btn')) {
       close();
+      return;
+    }
+    if (t.closest('#snap-ls-save-full-btn')) {
+      close();
+      onSaveFullSnapshot?.();
+      return;
+    }
+    const expBtn = t.closest('[data-ls-expand]');
+    if (expBtn) {
+      const id = expBtn.dataset.lsExpand;
+      if (expandedIds.has(id)) expandedIds.delete(id);
+      else expandedIds.add(id);
+      render();
       return;
     }
     if (t.closest('#snap-ls-save-btn')) {
@@ -441,6 +702,7 @@ export function openPresetSchemesModal(shell, state, {
         ? await applyScheme(scheme)
         : await applyPresetLocalSchemeLive(presetName, scheme, state.store);
       await onAfterApply?.(res);
+      render();
       if (!res?.skipped) {
         const tail = typeof applyScheme === 'function' ? '（保存后生效）' : '（已备份可撤回）';
         shell.toast(`已应用「${scheme.name}」：变更 ${res?.changed || 0} 条${tail}`, 'success');
@@ -507,6 +769,7 @@ export function openPresetSchemesModal(shell, state, {
       state.store.presetSchemes = deleteLocalScheme(state.store.presetSchemes, presetName, sid);
       persistStore(state.store);
       armedDeleteId = '';
+      expandedIds.delete(sid);
       render();
       onSchemesChange?.();
       shell.toast('已删除条目方案', 'success');

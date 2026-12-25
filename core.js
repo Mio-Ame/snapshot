@@ -7,7 +7,7 @@ import { sanitizeSnapshotAvatars, sanitizeWardrobeList } from './avatar-wardrobe
 import { pickCharVersionFields, sanitizeActiveCharVersionsMap, sanitizeCharVersionsMap } from './char-versions.js';
 import { sanitizeHistoryStack, sanitizeTimelinesMap } from './timelines.js';
 import { sanitizeHelperScriptsPayload } from './tavern-helper-scripts.js';
-import { sanitizePresetSchemesMap, sanitizeWorldbookSchemesMap } from './local-entry-schemes.js';
+import { sanitizePresetSchemesMap, sanitizeWorldbookCombosList, sanitizeWorldbookSchemesMap } from './local-entry-schemes.js';
 import { normalizeDefaultOpenMode, normalizeLastPanelMode, normalizeQuickSwitcherPos } from './quick-switcher-model.js';
 
 export const APP_VERSION = '1.0.0';
@@ -94,6 +94,7 @@ export function createEmptyStore() {
     timelines: {},
     historyStack: [],
     worldbookSchemes: {},
+    worldbookCombos: [],
     presetSchemes: {},
     snapshots: [],
     avatarWardrobe: [],
@@ -285,6 +286,7 @@ export function sanitizeStore(raw) {
   base.timelines = sanitizeTimelinesMap(raw.timelines);
   base.historyStack = sanitizeHistoryStack(raw.historyStack);
   base.worldbookSchemes = sanitizeWorldbookSchemesMap(raw.worldbookSchemes);
+  base.worldbookCombos = sanitizeWorldbookCombosList(raw.worldbookCombos);
   base.presetSchemes = sanitizePresetSchemesMap(raw.presetSchemes);
   const cMetaRaw = sanitizePlainMap(raw.charMeta);
   Object.keys(cMetaRaw).forEach(cid => {

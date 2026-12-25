@@ -50,36 +50,61 @@ function makeLocalId(prefix = 'ls') {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
+function isSafeKey(k) {
+  return !!k && k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
+}
+
+function sanitizeNameMap(raw, maxEntries = 300) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  let count = 0;
+  for (const [k, v] of Object.entries(raw)) {
+    if (!isSafeKey(k) || typeof v !== 'string') continue;
+    const clean = v.trim().slice(0, 80);
+    if (!clean) continue;
+    out[String(k)] = clean;
+    count += 1;
+    if (count >= maxEntries) break;
+  }
+  return out;
+}
+
+function sanitizeWbEntriesMap(raw) {
+  const entries = {};
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [uid, state] of Object.entries(raw)) {
+      if (!isSafeKey(uid)) continue;
+      if (typeof state === 'boolean') {
+        entries[String(uid)] = { disable: !state, constant: false };
+      } else if (state && typeof state === 'object') {
+        entries[String(uid)] = {
+          disable: !!state.disable,
+          constant: !!state.constant,
+        };
+      }
+    }
+  }
+  return entries;
+}
+
 export function sanitizeWorldbookSchemesMap(raw) {
   const out = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const [bookName, list] of Object.entries(raw)) {
-    if (bookName === '__proto__' || bookName === 'constructor' || bookName === 'prototype') continue;
-    if (!Array.isArray(list)) continue;
+    if (!isSafeKey(bookName) || !Array.isArray(list)) continue;
     const cleanList = list
       .filter(it => it && typeof it === 'object' && it.id && typeof it.name === 'string')
       .slice(0, 60)
       .map(it => {
-        const entries = {};
-        if (it.entries && typeof it.entries === 'object' && !Array.isArray(it.entries)) {
-          for (const [uid, state] of Object.entries(it.entries)) {
-            if (uid === '__proto__' || uid === 'constructor' || uid === 'prototype') continue;
-            if (typeof state === 'boolean') {
-              entries[String(uid)] = { disable: !state, constant: false };
-            } else if (state && typeof state === 'object') {
-              entries[String(uid)] = {
-                disable: !!state.disable,
-                constant: !!state.constant,
-              };
-            }
-          }
-        }
-        return {
+        const entryNames = sanitizeNameMap(it.entryNames);
+        const rec = {
           id: String(it.id).slice(0, 64),
           name: String(it.name || '未命名方案').trim().slice(0, 60) || '未命名方案',
           updatedAt: Number(it.updatedAt) || Date.now(),
-          entries,
+          entries: sanitizeWbEntriesMap(it.entries),
         };
+        if (Object.keys(entryNames).length) rec.entryNames = entryNames;
+        return rec;
       });
     if (cleanList.length) out[bookName] = cleanList;
   }
@@ -90,8 +115,7 @@ export function sanitizePresetSchemesMap(raw) {
   const out = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const [presetName, list] of Object.entries(raw)) {
-    if (presetName === '__proto__' || presetName === 'constructor' || presetName === 'prototype') continue;
-    if (!Array.isArray(list)) continue;
+    if (!isSafeKey(presetName) || !Array.isArray(list)) continue;
     const cleanList = list
       .filter(it => it && typeof it === 'object' && it.id && typeof it.name === 'string')
       .slice(0, 60)
@@ -99,50 +123,234 @@ export function sanitizePresetSchemesMap(raw) {
         const prompts = {};
         if (it.prompts && typeof it.prompts === 'object' && !Array.isArray(it.prompts)) {
           for (const [pid, enabled] of Object.entries(it.prompts)) {
-            if (pid === '__proto__' || pid === 'constructor' || pid === 'prototype') continue;
+            if (!isSafeKey(pid)) continue;
             if (typeof enabled === 'boolean') prompts[String(pid)] = enabled;
           }
         }
-        return {
+        const promptNames = sanitizeNameMap(it.promptNames);
+        const rec = {
           id: String(it.id).slice(0, 64),
           name: String(it.name || '未命名方案').trim().slice(0, 60) || '未命名方案',
           updatedAt: Number(it.updatedAt) || Date.now(),
           prompts,
         };
+        if (Object.keys(promptNames).length) rec.promptNames = promptNames;
+        return rec;
       });
     if (cleanList.length) out[presetName] = cleanList;
   }
   return out;
 }
 
-export function createWorldbookSchemeEntry(name, entries = []) {
-  const map = {};
+export function sanitizeWorldbookCombosList(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(it => it && typeof it === 'object' && it.id && typeof it.name === 'string')
+    .slice(0, 60)
+    .map(it => {
+      const globalBooks = Array.isArray(it.globalBooks)
+        ? Array.from(new Set(it.globalBooks.map(b => String(b || '').trim()).filter(Boolean)))
+        : [];
+      const charPrimary = typeof it.charPrimary === 'string' ? it.charPrimary.trim() : '';
+      const charAdditional = Array.isArray(it.charAdditional)
+        ? Array.from(new Set(it.charAdditional.map(b => String(b || '').trim()).filter(b => b && b !== charPrimary)))
+        : [];
+      const books = {};
+      if (it.books && typeof it.books === 'object' && !Array.isArray(it.books)) {
+        for (const [bk, info] of Object.entries(it.books)) {
+          if (!isSafeKey(bk) || !info || typeof info !== 'object') continue;
+          const entries = sanitizeWbEntriesMap(info.entries || info);
+          const entryNames = sanitizeNameMap(info.entryNames);
+          const rec = { entries };
+          if (Object.keys(entryNames).length) rec.entryNames = entryNames;
+          books[String(bk)] = rec;
+        }
+      }
+      return {
+        id: String(it.id).slice(0, 64),
+        name: String(it.name || '未命名组合').trim().slice(0, 60) || '未命名组合',
+        updatedAt: Number(it.updatedAt) || Date.now(),
+        globalBooks,
+        charPrimary,
+        charAdditional,
+        books,
+      };
+    });
+}
+
+function captureBookEntryMapAndNames(entries = []) {
+  const entriesMap = {};
+  const entryNames = {};
   for (const e of Array.isArray(entries) ? entries : []) {
     if (e == null || e.uid == null) continue;
+    const uid = String(e.uid);
     const disable = e.disable !== undefined ? !!e.disable : e.enabled === false;
     const constant = e.constant !== undefined ? !!e.constant : e.strategyType === 'constant';
-    map[String(e.uid)] = { disable, constant };
+    entriesMap[uid] = { disable, constant };
+    const nm = String(e.name || e.comment || '').trim().slice(0, 80);
+    if (nm) entryNames[uid] = nm;
   }
-  return {
+  return { entriesMap, entryNames };
+}
+
+export function createWorldbookSchemeEntry(name, entries = []) {
+  const { entriesMap, entryNames } = captureBookEntryMapAndNames(entries);
+  const rec = {
     id: makeLocalId('wbs'),
     name: String(name || '未命名方案').trim().slice(0, 60) || '未命名方案',
     updatedAt: Date.now(),
-    entries: map,
+    entries: entriesMap,
+  };
+  if (Object.keys(entryNames).length) rec.entryNames = entryNames;
+  return rec;
+}
+
+export function createWorldbookComboEntry(name, {
+  globalBooks = [],
+  charPrimary = '',
+  charAdditional = [],
+  booksData = {},
+} = {}) {
+  const cleanGlobal = Array.from(new Set((Array.isArray(globalBooks) ? globalBooks : []).map(b => String(b || '').trim()).filter(Boolean)));
+  const cleanPrimary = String(charPrimary || '').trim();
+  const cleanAdditional = Array.from(new Set((Array.isArray(charAdditional) ? charAdditional : []).map(b => String(b || '').trim()).filter(b => b && b !== cleanPrimary)));
+  const books = {};
+  if (booksData && typeof booksData === 'object') {
+    for (const [bk, rawEntries] of Object.entries(booksData)) {
+      if (!isSafeKey(bk)) continue;
+      const { entriesMap, entryNames } = captureBookEntryMapAndNames(rawEntries);
+      const rec = { entries: entriesMap };
+      if (Object.keys(entryNames).length) rec.entryNames = entryNames;
+      books[String(bk)] = rec;
+    }
+  }
+  return {
+    id: makeLocalId('wbc'),
+    name: String(name || '未命名组合').trim().slice(0, 60) || '未命名组合',
+    updatedAt: Date.now(),
+    globalBooks: cleanGlobal,
+    charPrimary: cleanPrimary,
+    charAdditional: cleanAdditional,
+    books,
   };
 }
 
 export function createPresetSchemeEntry(name, prompts = []) {
   const map = {};
+  const promptNames = {};
   for (const p of Array.isArray(prompts) ? prompts : []) {
-    if (!p || p.identifier == null) continue;
-    map[String(p.identifier)] = !!p.enabled;
+    if (!p) continue;
+    const rawId = p.identifier ?? p.id;
+    if (rawId == null || rawId === '') continue;
+    const pid = String(rawId);
+    map[pid] = !!p.enabled;
+    const nm = String(p.name || '').trim().slice(0, 80);
+    if (nm) promptNames[pid] = nm;
   }
-  return {
+  const rec = {
     id: makeLocalId('prs'),
     name: String(name || '未命名方案').trim().slice(0, 60) || '未命名方案',
     updatedAt: Date.now(),
     prompts: map,
   };
+  if (Object.keys(promptNames).length) rec.promptNames = promptNames;
+  return rec;
+}
+
+export function summarizeWorldbookSchemeDetail(scheme, liveEntries = []) {
+  const map = scheme?.entries && typeof scheme.entries === 'object' ? scheme.entries : {};
+  const cachedNames = scheme?.entryNames && typeof scheme.entryNames === 'object' ? scheme.entryNames : {};
+  const liveByUid = new Map();
+  for (const e of Array.isArray(liveEntries) ? liveEntries : []) {
+    if (e?.uid != null) liveByUid.set(String(e.uid), e);
+  }
+  let enabledCount = 0;
+  let constantCount = 0;
+  let totalCount = 0;
+  let diffCount = 0;
+  const enabledNames = [];
+  for (const [uid, val] of Object.entries(map)) {
+    totalCount += 1;
+    const disable = typeof val === 'boolean' ? !val : !!val?.disable;
+    const constant = !!(val && typeof val === 'object' && val.constant);
+    const live = liveByUid.get(uid);
+    if (live) {
+      const liveDisable = live.disable !== undefined ? !!live.disable : live.enabled === false;
+      const liveConst = live.constant !== undefined ? !!live.constant : live.strategyType === 'constant';
+      if (liveDisable !== disable || liveConst !== constant) diffCount += 1;
+    }
+    if (!disable) {
+      enabledCount += 1;
+      if (constant) constantCount += 1;
+      const nm = String(live?.name || live?.comment || cachedNames[uid] || `#${uid}`).trim();
+      enabledNames.push({ name: nm, constant });
+    }
+  }
+  return { enabledCount, constantCount, totalCount, diffCount, enabledNames };
+}
+
+export function summarizeWorldbookComboDetail(combo) {
+  const globalSet = new Set(Array.isArray(combo?.globalBooks) ? combo.globalBooks : []);
+  const primary = String(combo?.charPrimary || '').trim();
+  const additionalSet = new Set(Array.isArray(combo?.charAdditional) ? combo.charAdditional : []);
+  const booksObj = combo?.books && typeof combo.books === 'object' ? combo.books : {};
+  const bookOrder = Array.from(new Set([
+    ...(primary ? [primary] : []),
+    ...additionalSet,
+    ...globalSet,
+    ...Object.keys(booksObj),
+  ]));
+  const books = bookOrder.map(name => {
+    const roles = [];
+    if (name === primary) roles.push('主书');
+    if (additionalSet.has(name)) roles.push('附加');
+    if (globalSet.has(name)) roles.push('全局');
+    const info = booksObj[name];
+    const entries = info?.entries && typeof info.entries === 'object' ? info.entries : {};
+    const entryNames = info?.entryNames && typeof info.entryNames === 'object' ? info.entryNames : {};
+    const stats = summarizeWorldbookSchemeDetail({ entries, entryNames });
+    return {
+      name,
+      roleLabel: roles.join('/') || '已收录',
+      enabledCount: stats.enabledCount,
+      constantCount: stats.constantCount,
+      totalCount: stats.totalCount,
+      enabledNames: stats.enabledNames,
+    };
+  });
+  return {
+    bookCount: books.length,
+    globalCount: globalSet.size,
+    charCount: (primary ? 1 : 0) + additionalSet.size,
+    totalEnabled: books.reduce((sum, b) => sum + b.enabledCount, 0),
+    books,
+  };
+}
+
+export function summarizePresetSchemeDetail(scheme, livePrompts = []) {
+  const map = scheme?.prompts && typeof scheme.prompts === 'object' ? scheme.prompts : {};
+  const cachedNames = scheme?.promptNames && typeof scheme.promptNames === 'object' ? scheme.promptNames : {};
+  const liveById = new Map();
+  for (const p of Array.isArray(livePrompts) ? livePrompts : []) {
+    const rawId = p?.id ?? p?.identifier;
+    if (rawId != null && rawId !== '') liveById.set(String(rawId), p);
+  }
+  let enabledCount = 0;
+  let totalCount = 0;
+  let diffCount = 0;
+  const enabledNames = [];
+  for (const [pid, en] of Object.entries(map)) {
+    totalCount += 1;
+    const isOn = !!en;
+    const live = liveById.get(pid);
+    if (live && !!live.enabled !== isOn) diffCount += 1;
+    if (isOn) {
+      enabledCount += 1;
+      const nm = String(live?.name || cachedNames[pid] || pid.slice(0, 12)).trim();
+      enabledNames.push(nm);
+    }
+  }
+  return { enabledCount, totalCount, diffCount, enabledNames };
 }
 
 export function upsertLocalScheme(map, key, item) {
@@ -171,4 +379,24 @@ export function deleteLocalScheme(map, key, id) {
   if (filtered.length) next[key] = filtered;
   else delete next[key];
   return next;
+}
+
+export function upsertWorldbookCombo(list, item) {
+  const prev = Array.isArray(list) ? [...list] : [];
+  if (!item) return prev;
+  const idx = prev.findIndex(x => x.id === item.id);
+  if (idx >= 0) prev[idx] = { ...item, updatedAt: Date.now() };
+  else prev.unshift({ ...item, updatedAt: Date.now() });
+  return prev.slice(0, 60);
+}
+
+export function renameWorldbookCombo(list, id, newName) {
+  const cleanName = String(newName || '').trim().slice(0, 60);
+  if (!id || !cleanName || !Array.isArray(list)) return Array.isArray(list) ? [...list] : [];
+  return list.map(x => x.id === id ? { ...x, name: cleanName, updatedAt: Date.now() } : x);
+}
+
+export function deleteWorldbookCombo(list, id) {
+  if (!id || !Array.isArray(list)) return Array.isArray(list) ? [...list] : [];
+  return list.filter(x => x.id !== id);
 }

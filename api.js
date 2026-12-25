@@ -2690,6 +2690,148 @@ export async function applyPresetLocalSchemeLive(presetName, scheme, store) {
   return { changed: res?.changed || 0 };
 }
 
+export async function captureCurrentWorldbookComboData() {
+  const availableSet = new Set(Array.isArray(world_names) ? world_names : []);
+  const globalBooks = Host.getGlobalWorldbooks().filter(b => b && (!availableSet.size || availableSet.has(b)));
+  const cw = Host.getCharWorldbooks?.() || {};
+  const charPrimary = cw.primary && (!availableSet.size || availableSet.has(cw.primary)) ? cw.primary : '';
+  const charAdditional = (Array.isArray(cw.additional) ? cw.additional : [])
+    .filter(b => b && b !== charPrimary && (!availableSet.size || availableSet.has(b)));
+  const uniqueBooks = Array.from(new Set([
+    ...(charPrimary ? [charPrimary] : []),
+    ...charAdditional,
+    ...globalBooks,
+  ]));
+  const booksData = {};
+  for (const bn of uniqueBooks) {
+    try {
+      const data = await Host.fetchWorldInfoUncached(bn);
+      if (!data?.entries) continue;
+      booksData[bn] = Object.values(data.entries)
+        .filter(e => e && e.uid != null)
+        .map(e => ({
+          uid: e.uid,
+          name: e.comment || e.name || '',
+          disable: !!e.disable,
+          constant: !!e.constant,
+        }));
+    } catch (_) {}
+  }
+  return { globalBooks, charPrimary, charAdditional, booksData };
+}
+
+export async function applyWorldbookComboLive(combo, store) {
+  if (!combo || typeof combo !== 'object') return { booksChanged: 0, entriesChanged: 0, skippedBooks: [] };
+  const availableSet = new Set(Array.isArray(world_names) ? world_names : []);
+  const canCheckBook = name => !!name && (!availableSet.size || availableSet.has(name));
+
+  const prevGlobal = Host.getGlobalWorldbooks();
+  const prevCw = Host.getCharWorldbooks?.() || {};
+  const prevPrimary = prevCw.primary || '';
+  const prevAdditional = Array.isArray(prevCw.additional) ? [...prevCw.additional] : [];
+
+  const targetGlobal = (Array.isArray(combo.globalBooks) ? combo.globalBooks : []).filter(canCheckBook);
+  const targetPrimary = canCheckBook(combo.charPrimary) ? combo.charPrimary : '';
+  const targetAdditional = (Array.isArray(combo.charAdditional) ? combo.charAdditional : [])
+    .filter(b => b !== targetPrimary && canCheckBook(b));
+
+  const targetBooksObj = combo.books && typeof combo.books === 'object' ? combo.books : {};
+  const skippedBooks = [];
+  Object.keys(targetBooksObj).forEach(bn => {
+    if (!canCheckBook(bn)) skippedBooks.push(bn);
+  });
+
+  const backupBookNames = Array.from(new Set([
+    ...prevGlobal,
+    ...(prevPrimary ? [prevPrimary] : []),
+    ...prevAdditional,
+    ...Object.keys(targetBooksObj).filter(canCheckBook),
+  ]));
+  const prevWorldbooks = {};
+  for (const bn of backupBookNames) {
+    try {
+      const data = await Host.fetchWorldInfoUncached(bn);
+      if (!data?.entries) continue;
+      const map = {};
+      Object.values(data.entries).forEach(e => {
+        if (e?.uid != null) map[String(e.uid)] = { disable: !!e.disable, constant: !!e.constant };
+      });
+      prevWorldbooks[bn] = map;
+    } catch (_) {}
+  }
+
+  if (store && typeof store === 'object') {
+    store.historyStack = pushHistoryEntry(store.historyStack, {
+      label: `应用多书组合前：${combo.name || '未命名组合'}`,
+      state: {
+        kind: 'worldbook-combo',
+        globalBooks: prevGlobal,
+        charPrimary: prevPrimary,
+        charAdditional: prevAdditional,
+        worldbooks: prevWorldbooks,
+      },
+    });
+    persistStore(store);
+  }
+
+  let booksChanged = 0;
+  const globalSame = prevGlobal.length === targetGlobal.length && prevGlobal.every((b, i) => b === targetGlobal[i]);
+  if (!globalSame) {
+    await Host.setGlobalWorldbooks(targetGlobal);
+    booksChanged += 1;
+  }
+
+  const hasCharOpen = this_chid !== undefined && this_chid !== null && this_chid !== '';
+  if (hasCharOpen && (combo.charPrimary || (Array.isArray(combo.charAdditional) && combo.charAdditional.length))) {
+    try {
+      if (targetPrimary && targetPrimary !== prevPrimary && typeof charUpdatePrimaryWorld === 'function') {
+        await charUpdatePrimaryWorld(targetPrimary);
+        booksChanged += 1;
+      }
+      if (typeof charSetAuxWorlds === 'function') {
+        const auxSame = prevAdditional.length === targetAdditional.length && prevAdditional.every((b, i) => b === targetAdditional[i]);
+        if (!auxSame) {
+          await charSetAuxWorlds(targetAdditional);
+          booksChanged += 1;
+        }
+      }
+    } catch (_) {}
+  }
+
+  let entriesChanged = 0;
+  for (const [bn, info] of Object.entries(targetBooksObj)) {
+    if (!canCheckBook(bn)) continue;
+    const entryMap = info?.entries && typeof info.entries === 'object' ? info.entries : info;
+    if (!entryMap || typeof entryMap !== 'object') continue;
+    try {
+      const data = await Host.fetchWorldInfoUncached(bn);
+      if (!data?.entries) continue;
+      let changed = 0;
+      Object.values(data.entries).forEach(e => {
+        if (e?.uid == null) return;
+        const target = entryMap[String(e.uid)];
+        if (!target || typeof target !== 'object') return;
+        const nextDisable = !!target.disable;
+        const nextConstant = !!target.constant;
+        if (!!e.disable !== nextDisable || !!e.constant !== nextConstant) {
+          e.disable = nextDisable;
+          e.constant = nextConstant;
+          changed += 1;
+        }
+      });
+      if (changed > 0) {
+        await saveWorldInfo(bn, data, true);
+        try { await onWorldInfoChange(bn); } catch (_) {}
+        entriesChanged += changed;
+      }
+    } catch (_) {
+      skippedBooks.push(bn);
+    }
+  }
+
+  return { booksChanged, entriesChanged, skippedBooks: Array.from(new Set(skippedBooks)) };
+}
+
 export async function pushSnapshotHistoryBackup(store, label = '切换方案前') {
   if (!store || typeof store !== 'object') return false;
   try {
@@ -2725,6 +2867,29 @@ export async function pushSnapshotHistoryBackup(store, label = '切换方案前'
   }
 }
 
+async function restoreWorldbookEntryMaps(worldbooksObj) {
+  if (!worldbooksObj || typeof worldbooksObj !== 'object') return;
+  for (const [bn, entries] of Object.entries(worldbooksObj)) {
+    const data = await Host.fetchWorldInfoUncached(bn);
+    if (!data?.entries) continue;
+    let changed = 0;
+    Object.values(data.entries).forEach(e => {
+      if (e?.uid == null) return;
+      const prev = entries[String(e.uid)];
+      if (!prev) return;
+      if (!!e.disable !== !!prev.disable || !!e.constant !== !!prev.constant) {
+        e.disable = !!prev.disable;
+        e.constant = !!prev.constant;
+        changed += 1;
+      }
+    });
+    if (changed > 0) {
+      await saveWorldInfo(bn, data, true);
+      try { await onWorldInfoChange(bn); } catch (_) {}
+    }
+  }
+}
+
 export async function restoreLastHistoryEntryLive(store) {
   const stack = Array.isArray(store?.historyStack) ? store.historyStack : [];
   if (!stack.length) return { ok: false, label: '' };
@@ -2738,51 +2903,30 @@ export async function restoreLastHistoryEntryLive(store) {
   if (st.kind === 'worldbook-toggles' && st.bookName && st.entries) {
     await Host.batchToggleWorldbookEntries(st.bookName, st.entries, { fresh: true });
   } else if (st.kind === 'worldbook-local-scheme' && st.bookName && st.entries) {
-    const data = await Host.fetchWorldInfoUncached(st.bookName);
-    if (data?.entries) {
-      let changed = 0;
-      Object.values(data.entries).forEach(e => {
-        if (e?.uid == null) return;
-        const prev = st.entries[String(e.uid)];
-        if (!prev) return;
-        if (!!e.disable !== !!prev.disable || !!e.constant !== !!prev.constant) {
-          e.disable = !!prev.disable;
-          e.constant = !!prev.constant;
-          changed += 1;
-        }
-      });
-      if (changed > 0) {
-        await saveWorldInfo(st.bookName, data, true);
-        try { await onWorldInfoChange(st.bookName); } catch (_) {}
-      }
+    await restoreWorldbookEntryMaps({ [st.bookName]: st.entries });
+  } else if (st.kind === 'worldbook-combo') {
+    if (Array.isArray(st.globalBooks)) {
+      await Host.setGlobalWorldbooks(st.globalBooks);
     }
+    const hasCharOpen = this_chid !== undefined && this_chid !== null && this_chid !== '';
+    if (hasCharOpen) {
+      try {
+        if (st.charPrimary !== undefined && typeof charUpdatePrimaryWorld === 'function') {
+          await charUpdatePrimaryWorld(st.charPrimary || '');
+        }
+        if (Array.isArray(st.charAdditional) && typeof charSetAuxWorlds === 'function') {
+          await charSetAuxWorlds(st.charAdditional);
+        }
+      } catch (_) {}
+    }
+    await restoreWorldbookEntryMaps(st.worldbooks);
   } else if (st.kind === 'preset-local-scheme' && st.prompts) {
     await Host.batchTogglePresetStates(st.prompts, {});
   } else if (st.kind === 'quick-snapshot') {
     if (st.prompts && Object.keys(st.prompts).length) {
       await Host.batchTogglePresetStates(st.prompts, {});
     }
-    if (st.worldbooks && typeof st.worldbooks === 'object') {
-      for (const [bn, entries] of Object.entries(st.worldbooks)) {
-        const data = await Host.fetchWorldInfoUncached(bn);
-        if (!data?.entries) continue;
-        let changed = 0;
-        Object.values(data.entries).forEach(e => {
-          if (e?.uid == null) return;
-          const prev = entries[String(e.uid)];
-          if (!prev) return;
-          if (!!e.disable !== !!prev.disable || !!e.constant !== !!prev.constant) {
-            e.disable = !!prev.disable;
-            e.constant = !!prev.constant;
-            changed += 1;
-          }
-        });
-        if (changed > 0) {
-          await saveWorldInfo(bn, data, true);
-          try { await onWorldInfoChange(bn); } catch (_) {}
-        }
-      }
-    }
+    await restoreWorldbookEntryMaps(st.worldbooks);
   }
   store.historyStack = rest;
   persistStore(store);

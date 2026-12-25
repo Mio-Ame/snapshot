@@ -143,6 +143,7 @@ export async function saveHeavyStoreToIdb(store) {
     personaTrash: Array.isArray(store.personaTrash) ? store.personaTrash : [],
     migrationBackup: store.migrationBackup || null,
     worldbookSchemes: store.worldbookSchemes || {},
+    worldbookCombos: Array.isArray(store.worldbookCombos) ? store.worldbookCombos : [],
     presetSchemes: store.presetSchemes || {},
   });
   const ok2 = await idbPutValue('timelines', 'main', store.timelines || {});

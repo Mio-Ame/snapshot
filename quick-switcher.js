@@ -36,6 +36,7 @@ export function createQuickSwitcherController(shell, state, {
   onApplySnapshot,
   onApplyTimeline,
   onApplyGreetingLore,
+  onApplyWbCombo,
   onApplyWbScheme,
   onApplyPrScheme,
   onUndo,
@@ -274,7 +275,9 @@ export function createQuickSwitcherController(shell, state, {
           <div class="snap-qs-list">${group.items.map(it => {
             const key = `${it.kind}:${it.id}`;
             const active = it.isActive || key === lastActiveEntryKey;
-            const badgeText = it.kind === 'greeting-lore' ? '开场' : (it.kind === 'wb-scheme' ? '世界书' : '预设');
+            const badgeText = it.kind === 'greeting-lore'
+              ? '开场'
+              : (it.kind === 'wb-combo' ? '多书' : (it.kind === 'wb-scheme' ? '世界书' : '预设'));
             return `
               <button type="button" class="snap-qs-item ${active ? 'is-active' : ''}" data-qs-kind="${escapeHtml(it.kind)}" data-qs-id="${escapeHtml(it.id)}" ${it.swipeIndex != null ? `data-qs-swipe="${it.swipeIndex}"` : ''}>
                 <span class="snap-qs-dot" aria-hidden="true"></span>
@@ -441,6 +444,9 @@ export function createQuickSwitcherController(shell, state, {
         lastActiveEntryKey = `${kind}:${id}`;
         const swipeIdx = Number(itemBtn.dataset.qsSwipe) || 0;
         await onApplyGreetingLore?.(swipeIdx, itemName);
+      } else if (kind === 'wb-combo') {
+        lastActiveEntryKey = `${kind}:${id}`;
+        await onApplyWbCombo?.(id, itemName);
       } else if (kind === 'wb-scheme') {
         lastActiveEntryKey = `${kind}:${id}`;
         const bookName = state.charWorldbooks?.primary || state.activeBook || '';
