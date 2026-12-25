@@ -1294,6 +1294,30 @@ export const CHRONO_POLISH_STYLE = `
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.snap-merge-rec-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.snap-merge-rec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.snap-merge-rec-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--snap-ink);
+}
+.snap-merge-rec-hint {
+  font-size: 11px;
+  color: var(--snap-meta-ink, #64748B);
+}
+.snap-merge-cand-row.is-rec-hit {
+  border-color: color-mix(in srgb, var(--chrono-accent, var(--snap-accent)) 36%, transparent);
+  background: color-mix(in srgb, var(--chrono-accent, var(--snap-accent)) 7%, var(--snap-tile));
+}
 .snap-user-expand {
   gap: 9px;
   box-sizing: border-box;
@@ -2751,6 +2775,7 @@ export const CHRONO_POLISH_STYLE = `
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: 10px;
+  padding: 4px;
   align-content: start;
 }
 .snap-bg-tile {
@@ -2766,10 +2791,12 @@ export const CHRONO_POLISH_STYLE = `
   cursor: pointer;
   min-width: 0;
   text-align: left;
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
 .snap-bg-tile.active {
-  border-color: var(--snap-accent);
-  box-shadow: 0 0 0 1.5px var(--snap-accent);
+  border-color: var(--chrono-accent, var(--snap-accent));
+  box-shadow: inset 0 0 0 1.5px var(--chrono-accent, var(--snap-accent));
+  background: color-mix(in srgb, var(--chrono-accent, var(--snap-accent)) 10%, transparent);
 }
 .snap-bg-tile-img {
   width: 100%;
@@ -2807,9 +2834,11 @@ export const CHRONO_POLISH_STYLE = `
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
   gap: 8px;
+  padding: 4px;
   align-content: start;
 }
 .snap-tp-card {
+  position: relative;
   appearance: none;
   display: flex;
   flex-direction: column;
@@ -2823,19 +2852,40 @@ export const CHRONO_POLISH_STYLE = `
   text-align: left;
   cursor: pointer;
   min-width: 0;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
 .snap-tp-card:hover {
   background: var(--snap-tile-hover);
 }
 .snap-tp-card.active {
-  border-color: var(--snap-accent);
-  box-shadow: 0 0 0 1.5px var(--snap-accent);
+  border-color: var(--chrono-accent, var(--snap-accent));
+  box-shadow: inset 0 0 0 1.5px var(--chrono-accent, var(--snap-accent));
+  background: color-mix(in srgb, var(--chrono-accent, var(--snap-accent)) 10%, transparent);
+}
+.snap-tp-check {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--chrono-accent, var(--snap-accent));
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.18);
+  pointer-events: none;
+  z-index: 2;
 }
 .snap-tp-card.is-text-only {
   justify-content: center;
   min-height: 52px;
   padding: 8px 10px;
+}
+.snap-tp-card.is-text-only.active .snap-tp-copy {
+  padding-right: 22px;
 }
 .snap-tp-thumb {
   width: 100%;

@@ -400,14 +400,38 @@ test('extractPersonaBaseName & detectProliferatedPersonas group suffix variants 
   const groups = detectProliferatedPersonas([
     { avatar_id: 'a1.png', name: '主角甲' },
     { avatar_id: 'a2.png', name: '主角甲_校园' },
-    { avatar_id: 'b1.png', name: '林清晏' },
-    { avatar_id: 'b2.png', name: '顾清晏' },
-    { avatar_id: 'c1.png', name: '路人丙' },
+    { avatar_id: 'b1.png', name: '池清涟' },
+    { avatar_id: 'b2.png', name: '宋清涟' },
+    { avatar_id: 'b3.png', name: '赵清涟' },
+    { avatar_id: 'd1.png', name: '星野遥', description: '是一名来自东京郊外的高中二年级女生，性格安静内敛，喜欢在黄昏的天台阅读推理小说，随身带着一只旧银色怀表和笔记本。' },
+    { avatar_id: 'd2.png', name: '白石奈', description: '是一名来自东京郊外的高中二年级女生，性格安静内敛，喜欢在黄昏的天台阅读推理小说，随身带着一只旧银色怀表。' },
+    { avatar_id: 'e1.png', name: '林月', description: '英文名：Aurelia\n喜欢喝红茶。' },
+    { avatar_id: 'e2.png', name: '苏晚', description: '英文名: Aurelia\n在海边长大。' },
+    { avatar_id: 'c1.png', name: '路人丙', description: '完全不同的背景故事。' },
     { name: '缺ID项' },
   ]);
-  assert.equal(groups.length, 2);
-  assert.ok(groups.some(g => g.baseName === '清晏' && g.items.length === 2));
-  assert.ok(groups.some(g => g.baseName === '主角甲' && g.items.length === 2));
+  assert.equal(groups.length, 4);
+
+  const sameGrp = groups.find(g => g.kind === 'same-name' && g.baseName === '主角甲');
+  assert.ok(sameGrp);
+  assert.equal(sameGrp.chipLabel, '同名 · 主角甲');
+  assert.equal(sameGrp.items.length, 2);
+  assert.equal(sameGrp.hitById['a1.png'].label, '同名');
+
+  const suffixGrp = groups.find(g => g.kind === 'same-suffix' && g.baseName === '清涟');
+  assert.ok(suffixGrp);
+  assert.equal(suffixGrp.chipLabel, '同后两字 · 清涟');
+  assert.equal(suffixGrp.items.length, 3);
+  assert.equal(suffixGrp.hitById['b2.png'].label, '同后两字');
+
+  const simGrp = groups.find(g => g.kind === 'similar-desc' && g.items.some(x => x.avatar_id === 'd1.png'));
+  assert.ok(simGrp);
+  assert.match(simGrp.chipLabel, /^内容相似 · /);
+  assert.match(simGrp.hitById['d1.png'].label, /^相似 \d+%$/);
+
+  const aliasGrp = groups.find(g => g.kind === 'similar-desc' && g.items.some(x => x.avatar_id === 'e1.png'));
+  assert.ok(aliasGrp);
+  assert.equal(aliasGrp.hitById['e1.png'].label, '同别名');
 });
 
 test('resolveBindingForContext, buildCleanCopyText, formatTimeShort, toOpaqueColor & inferThemeFromTextColor', () => {

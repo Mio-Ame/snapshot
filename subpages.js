@@ -301,7 +301,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
                   : isCharVerRow
                     ? 'data-vs-edit-charver="1"'
                     : isPersonaRow
-                      ? 'data-vs-edit-persona="1"'
+                      ? 'data-vs-pick-persona="1"'
                       : isReasoningRow
                         ? 'data-vs-pick-reasoning="1"'
                         : `data-vs-tab="${row.tab}"`;
@@ -325,76 +325,6 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         </div>
       </div>
 
-      ${d.editingDim === 'charVersion' ? (() => {
-        const cv = snap.charVersion && typeof snap.charVersion === 'object' ? snap.charVersion : {};
-        const charVers = snap.charId ? (state.store?.charVersions?.[snap.charId] || []) : [];
-        return `
-          <div class="snap-card snap-vs-inline-editor" id="snap-vs-charver-editor">
-            <div class="snap-section-title">
-              <span>编辑角色设定${snap.charName ? ` · ${escapeHtml(snap.charName)}` : ''}</span>
-              <span class="snap-row" style="gap:5px;flex-wrap:wrap;">
-                <button type="button" class="snap-btn compact" id="snap-vs-pick-char-inline-btn">更换角色</button>
-                <button type="button" class="snap-btn compact" data-vs-close-editor="1">收起</button>
-              </span>
-            </div>
-            ${charVers.length ? `
-              <div class="snap-chip-strip">
-                ${charVers.map(v => `<button type="button" class="snap-chip ${cv.id === v.id ? 'active' : ''}" data-vs-apply-charver="${escapeHtml(v.id)}">${escapeHtml(v.name || '未命名版本')}</button>`).join('')}
-              </div>
-            ` : ''}
-            <label class="snap-field">
-              <span>版本名称</span>
-              <input type="text" class="snap-input" id="snap-vs-cv-name" spellcheck="false" value="${escapeHtml(cv.name || '')}" placeholder="如：主线设定 / 现代版" />
-            </label>
-            <label class="snap-field">
-              <span>角色描述</span>
-              <textarea class="snap-textarea" id="snap-vs-cv-desc" spellcheck="false" placeholder="角色设定正文…">${escapeHtml(cv.description || '')}</textarea>
-            </label>
-            <label class="snap-field">
-              <span>性格特点</span>
-              <textarea class="snap-textarea" id="snap-vs-cv-pers" spellcheck="false" style="min-height:68px;" placeholder="性格…">${escapeHtml(cv.personality || '')}</textarea>
-            </label>
-            <label class="snap-field">
-              <span>场景背景</span>
-              <textarea class="snap-textarea" id="snap-vs-cv-scen" spellcheck="false" style="min-height:68px;" placeholder="场景…">${escapeHtml(cv.scenario || '')}</textarea>
-            </label>
-          </div>
-        `;
-      })() : ''}
-
-      ${d.editingDim === 'persona' ? (() => {
-        const curPv = snap.persona && typeof snap.persona === 'object' ? snap.persona : {};
-        const pVers = curPv.avatarId ? (state.store?.personaVersions?.[curPv.avatarId] || []) : [];
-        return `
-          <div class="snap-card snap-vs-inline-editor" id="snap-vs-persona-editor">
-            <div class="snap-section-title">
-              <span>编辑用户人设</span>
-              <span class="snap-row" style="gap:5px;flex-wrap:wrap;">
-                <button type="button" class="snap-btn compact" id="snap-vs-pick-persona-btn">更换 User</button>
-                <button type="button" class="snap-btn compact" data-vs-close-editor="1">收起</button>
-              </span>
-            </div>
-            ${pVers.length ? `
-              <div class="snap-chip-strip">
-                ${pVers.map(v => {
-                  const vLabel = normalizePersonaVersionName(v.name);
-                  const active = curPv.versionName === v.name || (String(curPv.description || '') === String(v.description || '') && (!v.displayName || v.displayName === curPv.name));
-                  return `<button type="button" class="snap-chip ${active ? 'active' : ''}" data-vs-apply-pv="${escapeHtml(v.id)}">${escapeHtml(vLabel)}</button>`;
-                }).join('')}
-              </div>
-            ` : ''}
-            <label class="snap-field">
-              <span>User 名称</span>
-              <input type="text" class="snap-input" id="snap-vs-persona-name" spellcheck="false" value="${escapeHtml(curPv.name || '')}" placeholder="User 显示名…" />
-            </label>
-            <label class="snap-field">
-              <span>人设描述</span>
-              <textarea class="snap-textarea" id="snap-vs-persona-desc" spellcheck="false" placeholder="用户人设正文…">${escapeHtml(curPv.description || '')}</textarea>
-            </label>
-          </div>
-        `;
-      })() : ''}
-
       <div class="snap-card" id="snap-vs-token-card">
         <div class="snap-section-title">
           <span>常驻 Token 估算</span>
@@ -405,18 +335,93 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         </div>
       </div>
 
-      ${p && d.editingDim !== 'persona' ? `
-        <div class="snap-card">
-          <div class="snap-section-title">
-            <span>User 人设正文</span>
-            <span class="snap-row" style="gap:6px;flex-wrap:nowrap;">
-              <span class="snap-badge accent">${escapeHtml(formatSnapshotPersonaSummary(p) || p.name)}</span>
-              <button type="button" class="snap-btn compact" data-vs-edit-persona="1">编辑</button>
-            </span>
+      ${(snap.charId || snap.charVersion || d.editingDim === 'charVersion') ? (() => {
+        const cv = snap.charVersion && typeof snap.charVersion === 'object' ? snap.charVersion : {};
+        const hasCv = !!(snap.scope?.charVersion && snap.charVersion);
+        const isEditingCv = d.editingDim === 'charVersion';
+        const charVers = snap.charId ? (state.store?.charVersions?.[snap.charId] || []) : [];
+        const cvPreview = [cv.description, cv.personality, cv.scenario].filter(Boolean).join('\n\n') || '';
+        return `
+          <div class="snap-card ${isEditingCv ? 'snap-vs-inline-editor' : ''}" id="snap-vs-charver-editor">
+            <div class="snap-section-title">
+              <span>角色设定${snap.charName ? ` · ${escapeHtml(snap.charName)}` : ''}</span>
+              <span class="snap-row" style="gap:5px;flex-wrap:wrap;">
+                <button type="button" class="snap-btn compact" id="snap-vs-pick-char-inline-btn">更换角色</button>
+                ${isEditingCv
+                  ? '<button type="button" class="snap-btn compact" data-vs-close-editor="1">收起</button>'
+                  : '<button type="button" class="snap-btn compact" data-vs-edit-charver="1">编辑</button>'}
+              </span>
+            </div>
+            ${isEditingCv ? `
+              ${charVers.length ? `
+                <div class="snap-chip-strip">
+                  ${charVers.map(v => `<button type="button" class="snap-chip ${cv.id === v.id ? 'active' : ''}" data-vs-apply-charver="${escapeHtml(v.id)}">${escapeHtml(v.name || '未命名版本')}</button>`).join('')}
+                </div>
+              ` : ''}
+              <label class="snap-field">
+                <span>版本名称</span>
+                <input type="text" class="snap-input" id="snap-vs-cv-name" spellcheck="false" value="${escapeHtml(cv.name || '')}" placeholder="如：主线设定 / 现代版" />
+              </label>
+              <label class="snap-field">
+                <span>角色描述</span>
+                <textarea class="snap-textarea" id="snap-vs-cv-desc" spellcheck="false" placeholder="角色设定正文…">${escapeHtml(cv.description || '')}</textarea>
+              </label>
+              <label class="snap-field">
+                <span>性格特点</span>
+                <textarea class="snap-textarea" id="snap-vs-cv-pers" spellcheck="false" style="min-height:68px;" placeholder="性格…">${escapeHtml(cv.personality || '')}</textarea>
+              </label>
+              <label class="snap-field">
+                <span>场景背景</span>
+                <textarea class="snap-textarea" id="snap-vs-cv-scen" spellcheck="false" style="min-height:68px;" placeholder="场景…">${escapeHtml(cv.scenario || '')}</textarea>
+              </label>
+            ` : (hasCv ? `
+              ${cv.name ? `<div class="snap-row" style="gap:6px;"><span class="snap-badge accent">${escapeHtml(cv.name)}</span></div>` : ''}
+              <pre class="snap-pre" style="max-height:140px;">${escapeHtml(cvPreview || '空正文')}</pre>
+            ` : '<div class="snap-note">当前未收录角色设定，点「编辑」可载入并修改</div>')}
           </div>
-          <pre class="snap-pre" style="max-height:140px;">${escapeHtml(p.description || '空正文')}</pre>
-        </div>
-      ` : ''}
+        `;
+      })() : ''}
+
+      ${(p || snap.persona || d.editingDim === 'persona') ? (() => {
+        const curPv = snap.persona && typeof snap.persona === 'object' ? snap.persona : {};
+        const isEditingP = d.editingDim === 'persona';
+        const pVers = curPv.avatarId ? (state.store?.personaVersions?.[curPv.avatarId] || []) : [];
+        return `
+          <div class="snap-card ${isEditingP ? 'snap-vs-inline-editor' : ''}" id="snap-vs-persona-editor">
+            <div class="snap-section-title">
+              <span>User 人设</span>
+              <span class="snap-row" style="gap:5px;flex-wrap:wrap;">
+                <button type="button" class="snap-btn compact" id="snap-vs-pick-persona-btn">更换 User</button>
+                ${isEditingP
+                  ? '<button type="button" class="snap-btn compact" data-vs-close-editor="1">收起</button>'
+                  : '<button type="button" class="snap-btn compact" data-vs-edit-persona="1">编辑</button>'}
+              </span>
+            </div>
+            ${isEditingP ? `
+              ${pVers.length ? `
+                <div class="snap-chip-strip">
+                  ${pVers.map(v => {
+                    const vLabel = normalizePersonaVersionName(v.name);
+                    const active = curPv.versionName === v.name || (String(curPv.description || '') === String(v.description || '') && (!v.displayName || v.displayName === curPv.name));
+                    return `<button type="button" class="snap-chip ${active ? 'active' : ''}" data-vs-apply-pv="${escapeHtml(v.id)}">${escapeHtml(vLabel)}</button>`;
+                  }).join('')}
+                </div>
+              ` : ''}
+              <label class="snap-field">
+                <span>User 名称</span>
+                <input type="text" class="snap-input" id="snap-vs-persona-name" spellcheck="false" value="${escapeHtml(curPv.name || '')}" placeholder="User 显示名…" />
+              </label>
+              <label class="snap-field">
+                <span>人设描述</span>
+                <textarea class="snap-textarea" id="snap-vs-persona-desc" spellcheck="false" placeholder="用户人设正文…">${escapeHtml(curPv.description || '')}</textarea>
+              </label>
+            ` : (p ? `
+              <div class="snap-row" style="gap:6px;"><span class="snap-badge accent">${escapeHtml(formatSnapshotPersonaSummary(p) || p.name)}</span></div>
+              <pre class="snap-pre" style="max-height:140px;">${escapeHtml(p.description || '空正文')}</pre>
+            ` : '<div class="snap-note">当前未启用用户人设，点「更换 User」或「编辑」可设置</div>')}
+          </div>
+        `;
+      })() : ''}
 
       ${renderAdvancedRoleOption(targetChar, 'snap-vs-switch-char', d.switchChar ?? state.store.settings.defaultApply?.switchCharacter, !!d.advOpen)}
     `;
@@ -1021,7 +1026,7 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
         <div class="snap-ss-media-row">
           <span class="snap-ss-media-label">酒馆主题</span>
           <button type="button" class="snap-btn compact soft snap-ss-media-btn" id="snap-ss-theme-btn">
-            <span>${escapeHtml(d.theme || '跟随当前主题')}</span>
+            <span>${escapeHtml(d.theme || '不切换主题')}</span>
           </button>
         </div>
       ` : ''}
@@ -1033,7 +1038,7 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
             <span class="snap-ss-media-label">酒馆背景</span>
             <button type="button" class="snap-btn compact soft snap-ss-media-btn" id="snap-ss-bg-btn">
               ${bgThumb ? `<img class="snap-ss-bg-thumb" src="${escapeHtml(bgThumb)}" alt="" loading="lazy" decoding="sync" />` : ''}
-              <span>${escapeHtml(bg?.name || '跟随当前背景')}</span>
+              <span>${escapeHtml(bg?.name || '不切换背景')}</span>
             </button>
           </div>
         `;

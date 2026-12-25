@@ -124,7 +124,7 @@ export function openBackgroundPickerModal(shell, {
       <div class="snap-bg-picker-head">
         <strong>${escapeHtml(title)}</strong>
         <div class="snap-row" style="gap:6px;flex-wrap:nowrap;">
-          <button type="button" class="snap-btn compact soft" data-bg-follow-live="1">跟随当前背景</button>
+          <button type="button" class="snap-btn compact soft" data-bg-follow-live="1">不切换背景</button>
           <button type="button" class="snap-btn compact" data-bg-close="1">关闭</button>
         </div>
       </div>

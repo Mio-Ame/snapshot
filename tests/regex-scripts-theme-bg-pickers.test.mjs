@@ -87,7 +87,11 @@ test('UI wiring exposes smart scope counts, manual selection lock, theme selecto
   assert.match(bgSrc, /loading="lazy"/);
   assert.match(bgSrc, /data-bg-fallback=/);
   assert.match(bgSrc, /addEventListener\('error'/);
-  assert.match(bgSrc, /跟随当前背景/);
+  assert.match(bgSrc, /不切换背景/);
+
+  const tpSrc = readFileSync(new URL('../theme-picker.js', import.meta.url), 'utf8');
+  assert.match(tpSrc, /emptyLabel = '不切换主题'/);
+  assert.match(tpSrc, /snap-tp-check/);
 
   const apiSrc = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
   assert.match(apiSrc, /export function listInstalledThemes/);
@@ -100,7 +104,10 @@ test('UI wiring exposes smart scope counts, manual selection lock, theme selecto
   const styleSrc = readFileSync(new URL('../chrono-polish-style.js', import.meta.url), 'utf8');
   assert.match(styleSrc, /\.snap-bg-picker-sheet\s*\{[\s\S]*?max-height:\s*min\(78vh,\s*100%\)/);
   assert.match(styleSrc, /\.snap-bg-picker-sheet\s*>\s*\.snap-input-wrap\s*\{[\s\S]*?flex:\s*0 0 auto;[\s\S]*?height:\s*36px;/);
-  assert.match(styleSrc, /\.snap-bg-grid\s*\{[\s\S]*?flex:\s*1 1 auto;[\s\S]*?minmax\(96px,\s*1fr\)[\s\S]*?gap:\s*10px;/);
+  assert.match(styleSrc, /\.snap-bg-grid\s*\{[\s\S]*?flex:\s*1 1 auto;[\s\S]*?minmax\(96px,\s*1fr\)[\s\S]*?gap:\s*10px;[\s\S]*?padding:\s*4px;/);
+  assert.match(styleSrc, /\.snap-bg-tile\.active\s*\{[\s\S]*?inset 0 0 0 1\.5px/);
+  assert.match(styleSrc, /\.snap-tp-grid\s*\{[\s\S]*?padding:\s*4px;/);
+  assert.match(styleSrc, /\.snap-tp-card\.active\s*\{[\s\S]*?inset 0 0 0 1\.5px/);
   assert.match(styleSrc, /\.snap-bg-tile-img\s*\{[\s\S]*?aspect-ratio:\s*4\s*\/\s*3;/);
 
   const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');

@@ -1032,12 +1032,65 @@ export function extractPersonaBaseName(name) {
   return s || String(name || '').trim();
 }
 
+const SIM_STOP_WORDS = new Set([
+  'the', 'and', 'with', 'from', 'that', 'this', 'name', 'user', 'role', 'char',
+  'description', 'persona', 'female', 'male', 'girl', 'boy', 'she', 'her', 'his',
+  'him', 'you', 'your', 'likes', 'loves', 'hair', 'eyes', 'year', 'years', 'old',
+  'very', 'like', 'love', 'have', 'has', 'are', 'was', 'were', 'been', 'will',
+  'would', 'can', 'could', 'into', 'over', 'after', 'before', 'when', 'where',
+  'what', 'who', 'age', 'height', 'personality', 'background', 'setting', 'about',
+  'story', 'world', 'english', 'alias', 'aka', 'true', 'false', 'none', 'null',
+]);
+
+function normalizePersonaDescForSim(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}]+/gu, '');
+}
+
+function buildCharBigrams(normText) {
+  const s = new Set();
+  for (let i = 0; i < normText.length - 1; i++) {
+    s.add(normText.slice(i, i + 2));
+  }
+  return s;
+}
+
+function computeBigramJaccard(setA, setB) {
+  if (!setA.size || !setB.size) return 0;
+  let inter = 0;
+  const [small, big] = setA.size <= setB.size ? [setA, setB] : [setB, setA];
+  small.forEach(g => {
+    if (big.has(g)) inter++;
+  });
+  const union = setA.size + setB.size - inter;
+  return union > 0 ? inter / union : 0;
+}
+
+function extractExplicitAliases(text) {
+  const raw = String(text || '');
+  const out = new Set();
+  const re = /(?:别名|昵称|英文名|英语名|外文名|alias|english(?:\s*name)?|aka)\s*[:：]\s*([A-Za-z][A-Za-z0-9'\- ]{2,24}|[\u4e00-\u9fa5]{2,8})/gi;
+  let m;
+  while ((m = re.exec(raw)) !== null) {
+    const val = String(m[1] || '').trim().toLowerCase();
+    if (!val || SIM_STOP_WORDS.has(val)) continue;
+    out.add(val);
+  }
+  return out;
+}
+
+function shortGroupTitle(name) {
+  const s = extractPersonaBaseName(name) || String(name || '').trim();
+  return s.length > 10 ? `${s.slice(0, 10)}…` : s;
+}
+
 export function detectProliferatedPersonas(personas) {
   const list = (Array.isArray(personas) ? personas : []).filter(p => p && p.avatar_id);
   const groups = new Map();
   const baseByAvatar = new Map();
 
-  // Pass 1: group by base name (strips numeric/edition suffixes like 名字1 / 名字_现代版)
+  // Group by extracted base name (strips numeric/edition suffixes like 名字1 / 名字_现代版)
   list.forEach(p => {
     const base = extractPersonaBaseName(p.name);
     const key = base.toLowerCase();
@@ -1047,12 +1100,12 @@ export function detectProliferatedPersonas(personas) {
     groups.get(key).items.push(p);
   });
 
-  // Pass 2: detect Chinese given-name surname-swap groups sharing the same trailing 2-char given name
+  // Index Chinese 2-char trailing given names for surname-swap detection (e.g. 池清涟 / 宋清涟 / 赵清涟)
   const suffixMap = new Map();
   list.forEach(p => {
     const base = baseByAvatar.get(p.avatar_id) || '';
     if (/^[\u4e00-\u9fa5]{2,4}$/.test(base)) {
-      const tail2 = base.length >= 2 ? base.slice(-2) : '';
+      const tail2 = base.slice(-2);
       if (tail2) {
         if (!suffixMap.has(tail2)) suffixMap.set(tail2, []);
         suffixMap.get(tail2).push(p);
@@ -1060,26 +1113,156 @@ export function detectProliferatedPersonas(personas) {
     }
   });
 
-  const mergedGroups = new Map();
+  const mergedGroups = [];
   const claimed = new Set();
 
-  // Prefer multi-item surname-swap groups first when 2+ items share the same 2-char Chinese given name
+  // Rule 1: 同名 — exact/base-name duplicates with no distinct surname-swap sibling
+  const suffixHasDistinct = new Map();
   suffixMap.forEach((items, tail2) => {
-    const distinctFullNames = new Set(items.map(x => baseByAvatar.get(x.avatar_id)));
-    if (items.length >= 2 && distinctFullNames.size >= 2) {
-      mergedGroups.set('tail:' + tail2, { baseName: tail2, items: [...items] });
-      items.forEach(x => claimed.add(x.avatar_id));
-    }
+    const distinct = new Set(items.map(x => baseByAvatar.get(x.avatar_id)));
+    suffixHasDistinct.set(tail2, items.length >= 2 && distinct.size >= 2);
   });
 
   groups.forEach((g, k) => {
-    const remaining = g.items.filter(x => !claimed.has(x.avatar_id));
-    if (remaining.length >= 2) {
-      mergedGroups.set(k, { baseName: g.baseName, items: remaining });
+    if (g.items.length < 2) return;
+    const base = g.baseName;
+    const tail2 = /^[\u4e00-\u9fa5]{2,4}$/.test(base) ? base.slice(-2) : '';
+    if (tail2 && suffixHasDistinct.get(tail2)) return;
+    const hitById = {};
+    g.items.forEach(x => {
+      claimed.add(x.avatar_id);
+      hitById[x.avatar_id] = { kind: 'same-name', label: '同名' };
+    });
+    mergedGroups.push({
+      key: `same:${k}`,
+      kind: 'same-name',
+      kindLabel: '同名',
+      baseName: base,
+      chipLabel: `同名 · ${base}`,
+      items: [...g.items],
+      hitById,
+    });
+  });
+
+  // Rule 2: 同后两字 — Chinese names sharing last 2 characters (e.g. 池清涟 / 宋清涟 / 赵清涟)
+  suffixMap.forEach((items, tail2) => {
+    const remaining = items.filter(x => !claimed.has(x.avatar_id));
+    const distinctFullNames = new Set(remaining.map(x => baseByAvatar.get(x.avatar_id)));
+    if (remaining.length >= 2 && distinctFullNames.size >= 2) {
+      const hitById = {};
+      remaining.forEach(x => {
+        claimed.add(x.avatar_id);
+        hitById[x.avatar_id] = { kind: 'same-suffix', label: '同后两字' };
+      });
+      mergedGroups.push({
+        key: `tail:${tail2}`,
+        kind: 'same-suffix',
+        kindLabel: '同后两字',
+        baseName: tail2,
+        chipLabel: `同后两字 · ${tail2}`,
+        items: [...remaining],
+        hitById,
+      });
     }
   });
 
-  return Array.from(mergedGroups.values());
+  // Rule 3: 内容相似 — description bigram Jaccard >= 0.55 OR shared distinctive explicit alias/English name
+  const unclaimed = list.filter(p => !claimed.has(p.avatar_id));
+  if (unclaimed.length >= 2) {
+    const n = unclaimed.length;
+    const parent = Array.from({ length: n }, (_, i) => i);
+    const find = x => {
+      while (parent[x] !== x) {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+      }
+      return x;
+    };
+    const unite = (a, b) => {
+      const ra = find(a);
+      const rb = find(b);
+      if (ra !== rb) parent[rb] = ra;
+    };
+
+    const bigrams = unclaimed.map(p => {
+      const norm = normalizePersonaDescForSim(p.description);
+      return norm.length >= 12 ? buildCharBigrams(norm) : null;
+    });
+    const aliases = unclaimed.map(p => extractExplicitAliases(p.description));
+    const maxSim = new Array(n).fill(0);
+    const sharedAliasHit = new Array(n).fill('');
+
+    // Track alias frequency to avoid generic collisions
+    const aliasCounts = new Map();
+    aliases.forEach(set => {
+      set.forEach(a => aliasCounts.set(a, (aliasCounts.get(a) || 0) + 1));
+    });
+
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        let matched = false;
+        if (bigrams[i] && bigrams[j]) {
+          const sim = computeBigramJaccard(bigrams[i], bigrams[j]);
+          if (sim >= 0.55) {
+            matched = true;
+            if (sim > maxSim[i]) maxSim[i] = sim;
+            if (sim > maxSim[j]) maxSim[j] = sim;
+          }
+        }
+        if (aliases[i].size && aliases[j].size) {
+          for (const a of aliases[i]) {
+            const cnt = aliasCounts.get(a) || 0;
+            if (cnt >= 2 && cnt <= 8 && aliases[j].has(a)) {
+              matched = true;
+              if (!sharedAliasHit[i]) sharedAliasHit[i] = a;
+              if (!sharedAliasHit[j]) sharedAliasHit[j] = a;
+              break;
+            }
+          }
+        }
+        if (matched) unite(i, j);
+      }
+    }
+
+    const clusters = new Map();
+    for (let i = 0; i < n; i++) {
+      const root = find(i);
+      if (!clusters.has(root)) clusters.set(root, []);
+      clusters.get(root).push(i);
+    }
+
+    clusters.forEach(idxs => {
+      if (idxs.length < 2) return;
+      const items = idxs.map(i => unclaimed[i]);
+      const hitById = {};
+      idxs.forEach(i => {
+        const p = unclaimed[i];
+        claimed.add(p.avatar_id);
+        const sim = maxSim[i];
+        if (sim >= 0.55) {
+          const pct = Math.min(100, Math.round(sim * 100));
+          hitById[p.avatar_id] = { kind: 'similar-desc', label: `相似 ${pct}%`, similarity: sim };
+        } else if (sharedAliasHit[i]) {
+          hitById[p.avatar_id] = { kind: 'similar-desc', label: `同别名`, alias: sharedAliasHit[i] };
+        } else {
+          hitById[p.avatar_id] = { kind: 'similar-desc', label: '内容相似' };
+        }
+      });
+      const anchor = [...items].sort((a, b) => String(b.description || '').length - String(a.description || '').length)[0];
+      const baseName = shortGroupTitle(anchor?.name || '相似组');
+      mergedGroups.push({
+        key: `sim:${anchor?.avatar_id || baseName}`,
+        kind: 'similar-desc',
+        kindLabel: '内容相似',
+        baseName,
+        chipLabel: `内容相似 · ${baseName}`,
+        items,
+        hitById,
+      });
+    });
+  }
+
+  return mergedGroups;
 }
 
 export function resolveBindingForContext(bindings, chatId, charId) {

@@ -702,30 +702,44 @@ export function renderPersonaMergeCandidateList(shell, state) {
   const m = state.userMerge;
   const q = normalizeText(m.query);
   const pMeta = state.store.personaMeta || {};
-  const cands = state.personas.filter(p => {
+  const activeGroupIds = new Set(Array.isArray(m.activeGroupIds) ? m.activeGroupIds : []);
+  const hitById = m.activeGroupHits && typeof m.activeGroupHits === 'object' ? m.activeGroupHits : {};
+  const absorbSet = new Set(Array.isArray(m.absorbIds) ? m.absorbIds : []);
+  const curId = state.currentPersona?.avatar_id || '';
+
+  const filtered = state.personas.filter(p => {
     if (p.avatar_id === m.keepId) return false;
     if (!q) return true;
     return normalizeText(`${p.name} ${p.description}`).includes(q);
   });
-  if (!cands.length) {
+  if (!filtered.length) {
     listEl.innerHTML = '<div class="snap-note">没有匹配的其他分身</div>';
     return;
   }
-  listEl.innerHTML = cands.map(p => {
-    const aid = escapeHtml(p.avatar_id);
+
+  const cands = filtered.map((p, idx) => {
     const locked = !!pMeta[p.avatar_id]?.locked;
-    const protectedCurrent = p.avatar_id === state.currentPersona?.avatar_id;
+    const protectedCurrent = p.avatar_id === curId;
     const protectedItem = locked || protectedCurrent;
-    const checked = !protectedItem && m.absorbIds.includes(p.avatar_id);
+    const checked = !protectedItem && absorbSet.has(p.avatar_id);
+    const inActiveGroup = activeGroupIds.has(p.avatar_id);
+    const rank = checked ? 0 : (inActiveGroup ? 1 : 2);
+    return { p, idx, locked, protectedCurrent, protectedItem, checked, inActiveGroup, rank };
+  }).sort((a, b) => (a.rank - b.rank) || (a.idx - b.idx));
+
+  listEl.innerHTML = cands.map(({ p, locked, protectedCurrent, protectedItem, checked, inActiveGroup }) => {
+    const aid = escapeHtml(p.avatar_id);
+    const hit = hitById[p.avatar_id] || null;
     const thumb = userAvatarUrl(state, p.avatar_id);
     return `
-      <label class="snap-merge-cand-row snap-item-card" style="${protectedItem ? 'opacity:0.65;' : ''}">
+      <label class="snap-merge-cand-row snap-item-card ${inActiveGroup || checked ? 'is-rec-hit' : ''}" style="${protectedItem ? 'opacity:0.68;' : ''}">
         <input type="checkbox" class="snap-merge-cand-check" data-merge-cand="${aid}" ${checked ? 'checked' : ''} ${protectedItem ? 'disabled' : ''} />
         ${renderThumbHtml(thumb, p.name)}
         <div class="snap-merge-cand-copy">
           <div class="snap-item-title-row">
             <span class="snap-item-name">${escapeHtml(p.name)}</span>
             <span class="snap-badge">${String(p.description || '').length} 字</span>
+            ${hit?.label ? `<span class="snap-badge accent">${escapeHtml(hit.label)}</span>` : ''}
             ${locked ? `<span class="snap-badge warn">${ICONS.lock} 已锁定</span>` : ''}
             ${protectedCurrent ? '<span class="snap-badge warn">当前生效</span>' : ''}
           </div>
@@ -980,8 +994,14 @@ function renderUserBodyInner(shell, state) {
       <div class="snap-card">
         <div class="snap-section-title">1. 选择保留的主人设</div>
         ${dupGroups.length ? `
-          <div class="snap-chip-strip">
-            ${dupGroups.map((g, i) => `<button type="button" class="snap-chip" data-merge-group="${i}">${escapeHtml(g.baseName)} (${g.items.length})</button>`).join('')}
+          <div class="snap-merge-rec-block">
+            <div class="snap-merge-rec-head">
+              <span class="snap-merge-rec-title">疑似分身推荐</span>
+              <span class="snap-merge-rec-hint">点选自动定位主人设并勾选同组分身</span>
+            </div>
+            <div class="snap-chip-strip">
+              ${dupGroups.map((g, i) => `<button type="button" class="snap-chip ${m.activeGroupKey === g.key ? 'active' : ''}" data-merge-group="${i}">${escapeHtml(g.chipLabel || g.baseName)} (${g.items.length})</button>`).join('')}
+            </div>
           </div>
         ` : ''}
         ${renderGlassSelectTrigger({

@@ -17,7 +17,7 @@ export function openThemePickerModal(shell, {
   selectedName = '',
   currentHostTheme = '',
   title = '选择酒馆主题',
-  emptyLabel = '跟随当前主题',
+  emptyLabel = '不切换主题',
   themeAdapter = null,
   onSelect,
   onSyncBackground,
@@ -105,6 +105,7 @@ export function openThemePickerModal(shell, {
         const starred = isThemeMgr && !!meta?.starred;
         return `
           <button type="button" class="snap-tp-card ${thumb ? 'has-thumb' : 'is-text-only'} ${isSel ? 'active' : ''}" data-tp-pick="${nameEsc}" title="${nameEsc}">
+            ${isSel ? '<span class="snap-tp-check" aria-hidden="true">✓</span>' : ''}
             ${thumb ? `
               <div class="snap-tp-thumb">
                 <img src="${escapeHtml(thumb)}" alt="${nameEsc}" loading="lazy" decoding="async" />

@@ -469,17 +469,28 @@ test('enlarged avatars, guide strip height, legacy backup rename, user tag nativ
   const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
   assert.match(subSrc, /is-serif-en/);
   assert.match(subSrc, /data-vs-pick-char="1"/);
+  assert.match(subSrc, /data-vs-pick-persona="1"/);
   assert.match(subSrc, /data-vs-edit-charver="1"/);
   assert.match(subSrc, /data-vs-edit-persona="1"/);
   assert.match(subSrc, /id="snap-vs-pick-persona-btn"/);
   assert.match(subSrc, /id="snap-vs-charver-editor"/);
   assert.match(subSrc, /id="snap-vs-persona-editor"/);
   assert.match(subSrc, /data-vs-pick-reasoning="1"/);
+  const tokenIdx = subSrc.indexOf('id="snap-vs-token-card"');
+  const cvIdx = subSrc.indexOf('id="snap-vs-charver-editor"');
+  const pvIdx = subSrc.indexOf('id="snap-vs-persona-editor"');
+  assert.ok(tokenIdx > 0 && cvIdx > tokenIdx && pvIdx > cvIdx, 'charver and persona cards must be fixed below token card');
+
+  assert.match(ctSrc, /疑似分身推荐/);
+  assert.match(ctSrc, /点选自动定位主人设并勾选同组分身/);
+  assert.match(ctSrc, /g\.chipLabel/);
+  assert.match(ctSrc, /activeGroupIds/);
 
   const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
   assert.match(idxSrc, /fetchFullCharacterDetails/);
   assert.match(idxSrc, /openDraftCharPicker/);
   assert.match(idxSrc, /openDraftPersonaPicker/);
+  assert.match(idxSrc, /data-vs-pick-persona/);
   assert.match(idxSrc, /state\.tab === 'user' && state\.userView && state\.userView !== 'main'/);
 });
 

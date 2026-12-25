@@ -2661,9 +2661,29 @@ function initExtension() {
       const idx = Number(mergeGrpBtn.dataset.mergeGroup);
       const grp = detectProliferatedPersonas(state.personas)[idx];
       if (grp?.items?.length >= 2) {
-        state.userMerge.keepId = grp.items[0].avatar_id;
-        state.userMerge.absorbIds = grp.items.slice(1).map(x => x.avatar_id);
+        const curId = state.currentPersona?.avatar_id || '';
+        const pMeta = state.store.personaMeta || {};
+        const sorted = [...grp.items].sort((a, b) => {
+          const lenDiff = String(b.description || '').length - String(a.description || '').length;
+          if (lenDiff !== 0) return lenDiff;
+          if (a.avatar_id === curId && b.avatar_id !== curId) return -1;
+          if (b.avatar_id === curId && a.avatar_id !== curId) return 1;
+          return 0;
+        });
+        const keeper = sorted[0];
+        state.userMerge.keepId = keeper.avatar_id;
+        state.userMerge.activeGroupKey = grp.key || '';
+        state.userMerge.activeGroupIds = grp.items.map(x => x.avatar_id);
+        state.userMerge.activeGroupHits = { ...(grp.hitById || {}) };
+        state.userMerge.query = '';
+        state.userMerge.absorbIds = grp.items
+          .filter(x => x.avatar_id !== keeper.avatar_id && !pMeta[x.avatar_id]?.locked && x.avatar_id !== curId)
+          .map(x => x.avatar_id);
         renderUserTab(shell, state);
+        const listEl = shell.shadow.getElementById('snap-merge-cand-list');
+        if (listEl) listEl.scrollTop = 0;
+        const searchEl = shell.shadow.getElementById('snap-merge-search');
+        searchEl?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
       }
       return;
     }
@@ -2739,6 +2759,9 @@ function initExtension() {
       }
       state.lastPersonaMergeUndo = { keepId, previousVersions: prevVersions, removed };
       state.userMerge.absorbIds = [];
+      state.userMerge.activeGroupKey = '';
+      state.userMerge.activeGroupIds = [];
+      state.userMerge.activeGroupHits = {};
       await refreshAll(false);
       shell.toast(`已收纳 ${plan.candidates.length} 个分身`, 'success');
       return;
@@ -3446,7 +3469,7 @@ function initExtension() {
           selectedName: d.theme || getCurrentHostTheme(),
           currentHostTheme: getCurrentHostTheme(),
           title: '选择酒馆主题',
-          emptyLabel: '跟随当前主题',
+          emptyLabel: '不切换主题',
           themeAdapter: getEffectiveThemeAdapter(state.store?.settings?.ecosystem),
           onSelect: name => {
             d.theme = name || '';
@@ -3649,7 +3672,6 @@ function initExtension() {
             d.draft.scope.persona = true;
             d.dirty = true;
             d.tokenStats = null;
-            d.editingDim = 'persona';
             renderSubpage();
             shell.toast(`已切换方案 User 为「${d.draft.persona.name}」，记得点击「保存修改」`, 'info');
           },
@@ -3767,7 +3789,7 @@ function initExtension() {
         renderSubpage();
         return;
       }
-      if (t.closest('#snap-vs-pick-persona-btn')) {
+      if (t.closest('[data-vs-pick-persona]') || t.closest('#snap-vs-pick-persona-btn')) {
         openDraftPersonaPicker();
         return;
       }
@@ -4162,7 +4184,7 @@ function initExtension() {
           selectedName: d.draft.theme || '',
           currentHostTheme: getCurrentHostTheme(),
           title: '选择酒馆主题',
-          emptyLabel: '跟随当前主题 / 不指定',
+          emptyLabel: '不切换主题',
           themeAdapter: getEffectiveThemeAdapter(state.store?.settings?.ecosystem),
           onSelect: name => {
             if (!name) {
