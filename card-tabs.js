@@ -27,7 +27,7 @@ function avatarInitial(name) {
 function renderThumbHtml(src, name) {
   const letter = escapeHtml(avatarInitial(name));
   if (!src) return `<div class="snap-thumb-box" aria-hidden="true">${letter}</div>`;
-  return `<div class="snap-thumb-box" aria-hidden="true">${letter}<img class="snap-thumb-img" src="${escapeHtml(src)}" alt="" loading="lazy" decoding="sync" /></div>`;
+  return `<div class="snap-thumb-box" aria-hidden="true">${letter}<img class="snap-thumb-img" src="${escapeHtml(src)}" alt="" loading="eager" decoding="async" /></div>`;
 }
 
 function userAvatarUrl(state, avatarId) {

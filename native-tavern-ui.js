@@ -823,6 +823,51 @@ export function createNativeTavernUiController({
     return `${filterRows}<div class="chrono-native-pop-sep" role="separator"></div>${assignSection}${createBlock}${footerBlock}`;
   }
 
+  function normalizeClonedAvatarImg(img, src, alt) {
+    if (!img) return;
+    img.removeAttribute?.('srcset');
+    img.removeAttribute?.('data-src');
+    img.setAttribute?.('loading', 'eager');
+    img.setAttribute?.('decoding', 'async');
+    if (src && img.getAttribute?.('src') !== src) {
+      img.setAttribute?.('src', src);
+    }
+    if (alt != null) img.setAttribute?.('alt', alt);
+  }
+
+  function canUseInPlaceNativeNodes(nativeCards, resolvedNodes) {
+    if (!Array.isArray(nativeCards) || !nativeCards.length) return false;
+    if (!Array.isArray(resolvedNodes) || !resolvedNodes.length) return false;
+    let lastIdx = -1;
+    for (const node of resolvedNodes) {
+      if (!node) return false;
+      const idx = nativeCards.indexOf(node);
+      if (idx <= lastIdx) return false;
+      lastIdx = idx;
+    }
+    return true;
+  }
+
+  function isChronoManagedNode(node) {
+    return !!(node && node.nodeType === 1 && node.getAttribute?.('data-chrono-cloned') === '1');
+  }
+
+  function hasExternalListMutation(records) {
+    if (!Array.isArray(records) || !records.length) return false;
+    for (const rec of records) {
+      if (!rec) continue;
+      if (rec.type === 'childList') {
+        const added = rec.addedNodes ? Array.from(rec.addedNodes) : [];
+        const removed = rec.removedNodes ? Array.from(rec.removedNodes) : [];
+        if (added.some(n => n.nodeType === 1 && !isChronoManagedNode(n))) return true;
+        if (removed.some(n => n.nodeType === 1 && !isChronoManagedNode(n))) return true;
+      } else if (rec.type === 'attributes' && rec.attributeName === 'class') {
+        if (rec.target?.classList?.contains?.('chrono-native-hidden')) return true;
+      }
+    }
+    return false;
+  }
+
   function cleanupClonedUserNodes(nativeList) {
     if (!nativeList) return;
     nativeList.querySelectorAll('[data-chrono-cloned="1"]').forEach(el => el.remove());
@@ -844,8 +889,10 @@ export function createNativeTavernUiController({
       isMutatingUserList = true;
       try {
         nativeList.classList?.remove('chrono-native-hidden');
+        if (nativeList.dataset) delete nativeList.dataset.chronoRenderSig;
         clearUserInPlaceFilter(nativeList);
       } finally {
+        try { userObs?.takeRecords?.(); } catch (_) {}
         isMutatingUserList = false;
       }
     }
@@ -900,9 +947,7 @@ export function createNativeTavernUiController({
 
       const img = card.querySelector('img');
       if (img) {
-        if (src) img.setAttribute('src', src);
-        img.setAttribute('alt', nameText);
-        img.setAttribute('loading', 'lazy');
+        normalizeClonedAvatarImg(img, src, nameText);
       }
       const nameEl = card.querySelector('.ch_name, .persona_name');
       if (nameEl) nameEl.textContent = nameText;
@@ -923,7 +968,7 @@ export function createNativeTavernUiController({
     const nameEsc = escapeHtml(nameText);
     const descEsc = escapeHtml(descText);
     fallback.innerHTML = `
-      <div class="avatar">${src ? `<img src="${src}" alt="${nameEsc}" loading="lazy" decoding="sync" />` : ''}</div>
+      <div class="avatar">${src ? `<img src="${src}" alt="${nameEsc}" loading="eager" decoding="async" />` : ''}</div>
       <div class="ch_additional_info">
         <div class="ch_name">${nameEsc}</div>
         <div class="ch_description">${descEsc}</div>
@@ -963,11 +1008,12 @@ export function createNativeTavernUiController({
 
     isMutatingUserList = true;
     try {
-      cleanupClonedUserNodes(nativeList);
       const nativeCards = Array.from(nativeList.querySelectorAll('.avatar-container'))
         .filter(el => el.getAttribute('data-chrono-cloned') !== '1');
 
       if (!matched.length) {
+        cleanupClonedUserNodes(nativeList);
+        if (nativeList.dataset) delete nativeList.dataset.chronoRenderSig;
         nativeCards.forEach(c => c.classList.add('chrono-native-hidden'));
         const emptyEl = document.createElement('div');
         emptyEl.className = 'chrono-native-char-empty';
@@ -984,23 +1030,53 @@ export function createNativeTavernUiController({
         if (id) nativeById.set(id, card);
       });
 
-      const canFilterInPlace = nativeCards.length > 0
-        && matched.length <= pageSize
-        && paged.items.every(p => nativeById.has(String(p.avatar_id || '')));
+      const resolvedNativeNodes = paged.items.map(p => nativeById.get(String(p.avatar_id || '')) || null);
+      const canFilterInPlace = canUseInPlaceNativeNodes(nativeCards, resolvedNativeNodes);
 
-      // Layer 1: Pure in-place show/hide of original native `.avatar-container` nodes (100% native grid/list & listeners)
+      // Layer 1: Pure in-place show/hide of original native `.avatar-container` nodes (100% native grid/list, zero image re-decode)
       if (canFilterInPlace) {
-        const showSet = new Set(paged.items.map(p => nativeById.get(String(p.avatar_id || ''))).filter(Boolean));
+        cleanupClonedUserNodes(nativeList);
+        if (nativeList.dataset) delete nativeList.dataset.chronoRenderSig;
+        const showSet = new Set(resolvedNativeNodes);
         nativeCards.forEach(card => {
           const visible = showSet.has(card);
           card.classList.toggle('chrono-native-hidden', !visible);
           if (visible) card.style?.removeProperty?.('display');
         });
-        if (pagContainer) updateNativePaginationState(pagContainer, paged);
+        if (pagContainer) {
+          updateNativePaginationState(pagContainer, paged);
+        } else if (paged.totalPages > 1) {
+          const pager = document.createElement('div');
+          pager.className = 'chrono-native-pager';
+          pager.setAttribute('data-chrono-cloned', '1');
+          pager.setAttribute('aria-label', '分组结果分页');
+          pager.innerHTML = `
+            <button type="button" class="menu_button chrono-native-pager-btn" data-chrono-upage="${paged.page - 1}" ${paged.page <= 1 ? 'disabled' : ''}>上一页</button>
+            <span class="chrono-native-pager-info">${paged.page} / ${paged.totalPages}</span>
+            <button type="button" class="menu_button chrono-native-pager-btn" data-chrono-upage="${paged.page + 1}" ${paged.page >= paged.totalPages ? 'disabled' : ''}>下一页</button>
+          `;
+          nativeList.appendChild(pager);
+        }
         return;
       }
 
       // Layer 2: Cross-page results — hide originals via class and mount cloned native `.avatar-container` nodes directly inside `#user_avatar_block`
+      const renderSig = JSON.stringify([
+        activeUserTag,
+        paged.page,
+        paged.pageSize,
+        paged.totalItems,
+        curAvatarId,
+        paged.items.map(p => String(p.avatar_id || '')),
+      ]);
+      const existingClones = nativeList.querySelectorAll('[data-chrono-cloned="1"].avatar-container');
+      if (nativeList.dataset?.chronoRenderSig === renderSig && existingClones.length === paged.items.length) {
+        nativeCards.forEach(card => card.classList.add('chrono-native-hidden'));
+        if (pagContainer) updateNativePaginationState(pagContainer, paged);
+        return;
+      }
+
+      cleanupClonedUserNodes(nativeList);
       nativeCards.forEach(card => card.classList.add('chrono-native-hidden'));
       const templateCard = nativeCards.find(c => !c.classList.contains('selected') && !c.classList.contains('default_persona'))
         || nativeCards[0]
@@ -1015,6 +1091,7 @@ export function createNativeTavernUiController({
           cloned.style?.removeProperty?.('display');
           cloned.setAttribute('data-chrono-cloned', '1');
           cloned.setAttribute('data-chrono-avatar-id', String(p.avatar_id || ''));
+          normalizeClonedAvatarImg(cloned.querySelector('img'), '', null);
           frag.appendChild(cloned);
         } else {
           frag.appendChild(buildClonedNativePersonaCard(templateCard, p, curAvatarId));
@@ -1037,7 +1114,9 @@ export function createNativeTavernUiController({
       }
 
       nativeList.appendChild(frag);
+      if (nativeList.dataset) nativeList.dataset.chronoRenderSig = renderSig;
     } finally {
+      try { userObs?.takeRecords?.(); } catch (_) {}
       isMutatingUserList = false;
     }
   }
@@ -1055,11 +1134,13 @@ export function createNativeTavernUiController({
       isMutatingCharList = true;
       try {
         cleanupClonedCharNodes(nativeList);
+        if (nativeList.dataset) delete nativeList.dataset.chronoRenderSig;
         nativeList.classList?.remove('chrono-native-hidden');
         nativeList.querySelectorAll('.character_select.chrono-native-hidden, .group_select.chrono-native-hidden').forEach(el => {
           el.classList.remove('chrono-native-hidden');
         });
       } finally {
+        try { charObs?.takeRecords?.(); } catch (_) {}
         isMutatingCharList = false;
       }
     }
@@ -1118,9 +1199,7 @@ export function createNativeTavernUiController({
 
       const img = card.querySelector('img');
       if (img) {
-        if (src) img.setAttribute('src', src);
-        img.setAttribute('alt', nameText);
-        img.setAttribute('loading', 'lazy');
+        normalizeClonedAvatarImg(img, src, nameText);
       }
 
       const nameEl = card.querySelector('.ch_name');
@@ -1157,7 +1236,7 @@ export function createNativeTavernUiController({
     const descEsc = escapeHtml(ch?.descSnippet || '');
     const verEsc = escapeHtml(ch?.characterVersion || '');
     fallback.innerHTML = `
-      <div class="avatar">${src ? `<img src="${src}" alt="${nameEsc}" loading="lazy" />` : ''}</div>
+      <div class="avatar">${src ? `<img src="${src}" alt="${nameEsc}" loading="eager" decoding="async" />` : ''}</div>
       <div class="character_select_container">
         <div class="ch_name">${nameEsc}</div>
         ${descEsc ? `<div class="ch_description">${descEsc}</div>` : ''}
@@ -1198,12 +1277,13 @@ export function createNativeTavernUiController({
 
     isMutatingCharList = true;
     try {
-      cleanupClonedCharNodes(nativeList);
       const nativeCards = Array.from(nativeList.querySelectorAll('.character_select, .group_select'))
         .filter(el => el.getAttribute('data-chrono-cloned') !== '1');
       const nativeCharCards = nativeCards.filter(el => el.classList.contains('character_select') && !el.classList.contains('group_select'));
 
       if (!matched.length) {
+        cleanupClonedCharNodes(nativeList);
+        if (nativeList.dataset) delete nativeList.dataset.chronoRenderSig;
         nativeCards.forEach(c => c.classList.add('chrono-native-hidden'));
         const emptyEl = document.createElement('div');
         emptyEl.className = 'chrono-native-char-empty';
@@ -1223,27 +1303,54 @@ export function createNativeTavernUiController({
         if (av) nativeByAvatar.set(av, card);
       });
 
-      const canFilterInPlace = nativeCharCards.length > 0
-        && matched.length <= pageSize
-        && paged.items.every(ch => nativeByChid.has(String(ch.chid)) || nativeByAvatar.has(ch.avatar) || nativeByAvatar.has(ch.id));
+      const resolvedNativeNodes = paged.items.map(
+        ch => nativeByChid.get(String(ch.chid)) || nativeByAvatar.get(ch.avatar) || nativeByAvatar.get(ch.id) || null,
+      );
+      const canFilterInPlace = canUseInPlaceNativeNodes(nativeCharCards, resolvedNativeNodes);
 
-      // Case A: All matches exist in the current native page — pure in-place show/hide (100% original DOM & listeners)
+      // Case A: All matches for this page already exist in the current native page in the same order — pure in-place show/hide (zero cloning, zero image re-decode)
       if (canFilterInPlace) {
-        const showSet = new Set();
-        paged.items.forEach(ch => {
-          const hit = nativeByChid.get(String(ch.chid)) || nativeByAvatar.get(ch.avatar) || nativeByAvatar.get(ch.id);
-          if (hit) showSet.add(hit);
-        });
+        cleanupClonedCharNodes(nativeList);
+        if (nativeList.dataset) delete nativeList.dataset.chronoRenderSig;
+        const showSet = new Set(resolvedNativeNodes);
         nativeCards.forEach(card => {
           const visible = showSet.has(card);
           card.classList.toggle('chrono-native-hidden', !visible);
           if (visible) card.style?.removeProperty?.('display');
         });
+        if (pagContainer) {
+          updateNativePaginationState(pagContainer, paged);
+        } else if (paged.totalPages > 1) {
+          const pager = document.createElement('div');
+          pager.className = 'chrono-native-pager';
+          pager.setAttribute('data-chrono-cloned', '1');
+          pager.setAttribute('aria-label', '分组结果分页');
+          pager.innerHTML = `
+            <button type="button" class="menu_button chrono-native-pager-btn" data-chrono-cpage="${paged.page - 1}" ${paged.page <= 1 ? 'disabled' : ''}>上一页</button>
+            <span class="chrono-native-pager-info">${paged.page} / ${paged.totalPages}</span>
+            <button type="button" class="menu_button chrono-native-pager-btn" data-chrono-cpage="${paged.page + 1}" ${paged.page >= paged.totalPages ? 'disabled' : ''}>下一页</button>
+          `;
+          nativeList.appendChild(pager);
+        }
+        return;
+      }
+
+      // Case B: Cross-page or reordered results — hide original nodes and mount cloned native `.character_select` cards directly inside `#rm_print_characters_block`
+      const renderSig = JSON.stringify([
+        activeCharTag,
+        paged.page,
+        paged.pageSize,
+        paged.totalItems,
+        paged.items.map(ch => String(ch.id || ch.avatar || ch.chid || '')),
+      ]);
+      const existingClones = nativeList.querySelectorAll('[data-chrono-cloned="1"].character_select');
+      if (nativeList.dataset?.chronoRenderSig === renderSig && existingClones.length === paged.items.length) {
+        nativeCards.forEach(card => card.classList.add('chrono-native-hidden'));
         if (pagContainer) updateNativePaginationState(pagContainer, paged);
         return;
       }
 
-      // Case B: Cross-page or > pageSize results — hide original nodes and mount cloned native `.character_select` cards directly inside `#rm_print_characters_block`
+      cleanupClonedCharNodes(nativeList);
       nativeCards.forEach(card => card.classList.add('chrono-native-hidden'));
 
       const templateCard = nativeCharCards.find(c => !c.classList.contains('is_fav') && !c.classList.contains('selected'))
@@ -1261,6 +1368,7 @@ export function createNativeTavernUiController({
               cloned.setAttribute('data-chrono-cloned', '1');
               cloned.setAttribute('data-chrono-char-avatar', String(ch.avatar || ''));
               cloned.setAttribute('data-chrono-char-id', String(ch.id || ch.avatar || ''));
+              normalizeClonedAvatarImg(cloned.querySelector('img'), '', null);
               return cloned;
             })()
           : buildClonedNativeCharCard(templateCard, ch);
@@ -1283,7 +1391,9 @@ export function createNativeTavernUiController({
       }
 
       nativeList.appendChild(frag);
+      if (nativeList.dataset) nativeList.dataset.chronoRenderSig = renderSig;
     } finally {
+      try { charObs?.takeRecords?.(); } catch (_) {}
       isMutatingCharList = false;
     }
   }
@@ -1303,8 +1413,8 @@ export function createNativeTavernUiController({
     const root = document.getElementById('user_avatar_block');
     if (root && !(userObs && userObsRoot === root)) {
       if (userObs) userObs.disconnect();
-      userObs = new MutationObserver(() => {
-        if (isMutatingUserList || !activeUserTag) return;
+      userObs = new MutationObserver(records => {
+        if (isMutatingUserList || !activeUserTag || !hasExternalListMutation(records)) return;
         if (userFilterTimer) clearTimeout(userFilterTimer);
         userFilterTimer = setTimeout(() => {
           userFilterTimer = null;
@@ -1344,8 +1454,8 @@ export function createNativeTavernUiController({
     const root = document.getElementById('rm_print_characters_block');
     if (root && !(charObs && charObsRoot === root)) {
       if (charObs) charObs.disconnect();
-      charObs = new MutationObserver(() => {
-        if (isMutatingCharList || !activeCharTag) return;
+      charObs = new MutationObserver(records => {
+        if (isMutatingCharList || !activeCharTag || !hasExternalListMutation(records)) return;
         if (charFilterTimer) clearTimeout(charFilterTimer);
         charFilterTimer = setTimeout(() => {
           charFilterTimer = null;

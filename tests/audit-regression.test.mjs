@@ -67,3 +67,23 @@ test('avatar-wardrobe setSlotOverride ignores stale async blob loads when supers
   assert.equal(calls, 2);
   assert.equal(ctrl.hasActive(), false);
 });
+
+test('native-tavern-ui avatar blanking: drains MutationObserver records, ignores Chrono-managed mutations, allows multi-page in-place filtering, dedupes renders, and uses eager/async img loading', () => {
+  const src = readFileSync(new URL('../native-tavern-ui.js', import.meta.url), 'utf8');
+  assert.match(src, /userObs\?\.takeRecords\?\.\(\)/);
+  assert.match(src, /charObs\?\.takeRecords\?\.\(\)/);
+  assert.match(src, /hasExternalListMutation\(records\)/);
+  assert.doesNotMatch(src, /matched\.length <= pageSize/);
+  assert.match(src, /canUseInPlaceNativeNodes/);
+  assert.match(src, /chronoRenderSig/);
+  assert.doesNotMatch(src, /loading=["']lazy["']/);
+  assert.match(src, /setAttribute\?\.\('loading', 'eager'\)/);
+  assert.match(src, /setAttribute\?\.\('decoding', 'async'\)/);
+});
+
+test('iOS WebKit immediate/paginated avatar views avoid loading="lazy" decoding="sync"', () => {
+  for (const rel of ['../card-tabs.js', '../dashboard.js', '../glass-selector.js', '../subpages.js']) {
+    const src = readFileSync(new URL(rel, import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /loading="lazy" decoding="sync"/, `${rel} should not use loading="lazy" decoding="sync"`);
+  }
+});

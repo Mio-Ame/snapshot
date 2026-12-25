@@ -29,7 +29,7 @@ export function renderGlassSelectTrigger({
   const idAttr = id ? `id="${escapeHtml(id)}"` : '';
   const showAvatar = !!avatarUrl || (!!initial && hasValue);
   const avatarHtml = showAvatar
-    ? `<span class="snap-picker-thumb" aria-hidden="true">${escapeHtml(initial || display.slice(0, 1))}${avatarUrl ? `<img class="snap-thumb-img" src="${escapeHtml(avatarUrl)}" alt="" loading="lazy" decoding="sync" />` : ''}</span>`
+    ? `<span class="snap-picker-thumb" aria-hidden="true">${escapeHtml(initial || display.slice(0, 1))}${avatarUrl ? `<img class="snap-thumb-img" src="${escapeHtml(avatarUrl)}" alt="" loading="eager" decoding="async" />` : ''}</span>`
     : '';
   return `
     <button type="button" ${idAttr} ${attr} class="snap-picker-trigger ${hasValue ? '' : 'is-empty'} ${className}" ${disabled ? 'disabled' : ''}>
@@ -151,7 +151,7 @@ export function createGlassSelector(shell, { signal } = {}) {
       const avatarHtml = active.showAvatar ? `
         <span class="snap-selector-avatar" aria-hidden="true">
           ${escapeHtml(item.initial || String(item.name || '?').slice(0, 1))}
-          ${item.avatarUrl ? `<img class="snap-thumb-img" src="${escapeHtml(item.avatarUrl)}" alt="" loading="lazy" decoding="sync" />` : ''}
+          ${item.avatarUrl ? `<img class="snap-thumb-img" src="${escapeHtml(item.avatarUrl)}" alt="" loading="eager" decoding="async" />` : ''}
         </span>
       ` : '';
       const badges = (item.badges || []).map(b =>

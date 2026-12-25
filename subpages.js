@@ -1097,7 +1097,7 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
           <div class="snap-ss-media-row">
             <span class="snap-ss-media-label">酒馆背景</span>
             <button type="button" class="snap-btn compact soft snap-ss-media-btn" id="snap-ss-bg-btn">
-              ${bgThumb ? `<img class="snap-ss-bg-thumb" src="${escapeHtml(bgThumb)}" alt="" loading="lazy" decoding="sync" />` : ''}
+              ${bgThumb ? `<img class="snap-ss-bg-thumb" src="${escapeHtml(bgThumb)}" alt="" loading="eager" decoding="async" />` : ''}
               <span>${escapeHtml(bg?.name || '不切换背景')}</span>
             </button>
           </div>
@@ -1200,7 +1200,7 @@ function buildBindSnapshotCharListHtml(state, d) {
       <div class="snap-bind-char-row ${isMine ? 'is-bound' : ''}">
         <span class="snap-selector-avatar" aria-hidden="true">
           ${escapeHtml(c.initial)}
-          ${c.avatarUrl ? `<img class="snap-thumb-img" src="${escapeHtml(c.avatarUrl)}" alt="" loading="lazy" decoding="sync" />` : ''}
+          ${c.avatarUrl ? `<img class="snap-thumb-img" src="${escapeHtml(c.avatarUrl)}" alt="" loading="eager" decoding="async" />` : ''}
         </span>
         <div class="snap-bind-char-copy">
           <div class="snap-bind-char-title">

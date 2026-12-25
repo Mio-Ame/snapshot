@@ -3062,11 +3062,38 @@ export const CHRONO_POLISH_STYLE = `
 }
 
 @media (max-width: 639px) {
-  .snap-root :is(input[type="text"], input[type="search"], input[type="number"], select, textarea:not(.is-code)) { font-size: 13.5px !important; }
-  /* Keep iOS text inputs at 16px without CSS zoom so sibling selects/chips stay height-aligned. */
+  .snap-root select {
+    font-size: 13px !important;
+  }
+  .snap-root :is(input[type="text"], input[type="search"], input[type="number"], textarea:not(.is-code)) {
+    font-size: 13.5px !important;
+  }
+  .snap-root .snap-input-wrap {
+    overflow: hidden;
+  }
+  .snap-root .snap-input-wrap > button {
+    position: relative;
+    z-index: 2;
+    flex-shrink: 0;
+  }
+  /* Keep computed iOS input size at 16px to prevent Safari auto-zoom, visually scaled to 13px. */
   @supports (-webkit-touch-callout: none) {
-    .snap-root :is(input[type="text"], input[type="search"], input[type="number"], textarea:not(.is-code)) {
+    .snap-root select {
+      font-size: 13px !important;
+    }
+    .snap-root :is(input[type="text"], input[type="search"], input[type="number"]) {
       font-size: 16px !important;
+    }
+    .snap-root textarea:not(.is-code) {
+      font-size: 15px !important;
+    }
+    .snap-root .snap-input-wrap > :is(input[type="text"], input[type="search"], input[type="number"], input:not([type])) {
+      font-size: 16px !important;
+      line-height: 1.25;
+      width: 123.08%;
+      flex: 0 0 123.08%;
+      transform: scale(0.8125);
+      transform-origin: left center;
     }
   }
 }
