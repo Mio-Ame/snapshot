@@ -10,6 +10,14 @@ import { escapeHtml } from './core.js';
 export const NATIVE_VER_BAR_ID = 'snapshot-native-persona-bar';
 export const NATIVE_USER_TAGS_ID = 'chrono-native-user-tags';
 export const NATIVE_CHAR_TAGS_ID = 'chrono-native-char-tags';
+export const NATIVE_CHAR_FILTER_LIST_ID = 'chrono-native-char-filter-list';
+
+export function filterCharactersForNativeBar(chars = [], charMeta = {}, activeTag = '') {
+  if (!Array.isArray(chars)) return [];
+  const tag = String(activeTag || '');
+  if (!tag) return chars;
+  return chars.filter(ch => ch && matchesNativeCharTag(ch.id, charMeta, tag));
+}
 
 export function matchesNativePersonaTag(avatarId, personaMeta = {}, activeTag = '') {
   const tag = String(activeTag || '');
@@ -56,11 +64,14 @@ export function collectNativeCharCategories(charTags = [], charMeta = {}) {
 
 export function createNativeTavernUiController({
   isEnabled,
+  isCharBarEnabled,
+  isPersonaBarEnabled,
   getStore,
   getCurrentPersona,
   getCharacters,
   onSwitchVersion,
   onOpenUserTab,
+  onSelectCharacter,
   signal,
 } = {}) {
   let activeUserTag = '';
@@ -71,6 +82,13 @@ export function createNativeTavernUiController({
   let charObsRoot = null;
   let userFilterTimer = null;
   let charFilterTimer = null;
+
+  const isCharOn = () => typeof isCharBarEnabled === 'function'
+    ? !!isCharBarEnabled()
+    : (typeof isEnabled === 'function' ? !!isEnabled() : false);
+  const isPersonaOn = () => typeof isPersonaBarEnabled === 'function'
+    ? !!isPersonaBarEnabled()
+    : (typeof isEnabled === 'function' ? !!isEnabled() : false);
 
   function applyUserFilter() {
     if (typeof document === 'undefined') return;
@@ -85,24 +103,71 @@ export function createNativeTavernUiController({
     });
   }
 
+  function removeCharFilterList() {
+    if (typeof document === 'undefined') return;
+    document.getElementById(NATIVE_CHAR_FILTER_LIST_ID)?.remove();
+    const nativeList = document.getElementById('rm_print_characters_block');
+    nativeList?.classList?.remove('chrono-native-hidden');
+  }
+
   function applyCharFilter() {
     if (typeof document === 'undefined') return;
-    const container = document.getElementById('rm_print_characters_block');
-    if (!container) return;
+    const nativeList = document.getElementById('rm_print_characters_block');
+    if (!nativeList) return;
+    if (!activeCharTag) {
+      removeCharFilterList();
+      return;
+    }
     const store = getStore?.();
     const meta = store?.charMeta || {};
-    const chars = typeof getCharacters === 'function' ? (getCharacters() || []) : [];
-    const byChid = new Map(chars.map(c => [String(c.chid), c.id]));
-    container.querySelectorAll('.character_select').forEach(el => {
-      if (!activeCharTag) {
-        el.classList.remove('chrono-native-hidden');
-        return;
-      }
-      const chid = el.getAttribute('chid') || '';
-      const cid = byChid.get(chid) || '';
-      const show = cid ? matchesNativeCharTag(cid, meta, activeCharTag) : false;
-      el.classList.toggle('chrono-native-hidden', !show);
-    });
+    const allChars = typeof getCharacters === 'function' ? (getCharacters() || []) : [];
+    const matched = filterCharactersForNativeBar(allChars, meta, activeCharTag);
+
+    nativeList.classList.add('chrono-native-hidden');
+
+    let filterList = document.getElementById(NATIVE_CHAR_FILTER_LIST_ID);
+    if (!filterList || filterList.previousElementSibling !== nativeList) {
+      filterList?.remove();
+      filterList = document.createElement('div');
+      filterList.id = NATIVE_CHAR_FILTER_LIST_ID;
+      filterList.className = 'chrono-native-char-filter-list';
+      filterList.setAttribute('aria-label', 'Chrono 分类筛选结果');
+      filterList.addEventListener('click', ev => {
+        const card = ev.target?.closest?.('[data-chrono-char-id]');
+        if (!card) return;
+        ev.stopPropagation();
+        const cid = card.getAttribute('data-chrono-char-id') || '';
+        if (cid && typeof onSelectCharacter === 'function') {
+          onSelectCharacter(cid);
+        }
+      }, { signal });
+      nativeList.insertAdjacentElement('afterend', filterList);
+    }
+
+    if (!matched.length) {
+      filterList.innerHTML = '<div class="chrono-native-char-empty">该分类下暂无角色卡</div>';
+      return;
+    }
+
+    // Reuse SillyTavern native .character_select card structure so third-party themes apply 100%.
+    filterList.innerHTML = matched.map(ch => {
+      const avFile = String(ch.avatar || '');
+      const src = avFile ? `/thumbnail?type=avatar&file=${encodeURIComponent(avFile)}` : '';
+      const nameEsc = escapeHtml(ch.name || avFile);
+      const cidEsc = escapeHtml(ch.id);
+      return `
+        <div class="character_select" chid="${escapeHtml(String(ch.chid ?? ''))}" data-chrono-char-id="${cidEsc}" title="${nameEsc}">
+          <div class="avatar">
+            ${src ? `<img src="${src}" alt="${nameEsc}" loading="lazy" decoding="sync" />` : ''}
+          </div>
+          <div class="character_name_block">
+            <div class="character_name_block_sub_line">
+              <div class="ch_name">${nameEsc}</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
   }
 
   function clearAllHiddenClasses() {
@@ -112,12 +177,7 @@ export function createNativeTavernUiController({
     });
   }
 
-  function stopObservers() {
-    if (userObs) { userObs.disconnect(); userObs = null; userObsRoot = null; }
-    if (charObs) { charObs.disconnect(); charObs = null; charObsRoot = null; }
-    if (userFilterTimer) { clearTimeout(userFilterTimer); userFilterTimer = null; }
-    if (charFilterTimer) { clearTimeout(charFilterTimer); charFilterTimer = null; }
-  }
+
 
   function ensureUserObserver() {
     if (typeof MutationObserver !== 'function') return;
@@ -249,9 +309,9 @@ export function createNativeTavernUiController({
 
     bar.innerHTML = `
       <span class="chrono-native-tag-badge">Chrono 标签</span>
-      <button type="button" class="chrono-native-pill ${activeUserTag === '' ? 'is-active' : ''}" data-chrono-utag="">全部</button>
-      <button type="button" class="chrono-native-pill ${activeUserTag === '__uncategorized__' ? 'is-active' : ''}" data-chrono-utag="__uncategorized__">未分类</button>
-      ${tags.map(tg => `<button type="button" class="chrono-native-pill ${activeUserTag === tg ? 'is-active' : ''}" data-chrono-utag="${escapeHtml(tg)}">${escapeHtml(tg)}</button>`).join('')}
+      <button type="button" class="tag menu_button chrono-native-pill ${activeUserTag === '' ? 'is-active' : ''}" data-chrono-utag="">全部</button>
+      <button type="button" class="tag menu_button chrono-native-pill ${activeUserTag === '__uncategorized__' ? 'is-active' : ''}" data-chrono-utag="__uncategorized__">未分类</button>
+      ${tags.map(tg => `<button type="button" class="tag menu_button chrono-native-pill ${activeUserTag === tg ? 'is-active' : ''}" data-chrono-utag="${escapeHtml(tg)}">${escapeHtml(tg)}</button>`).join('')}
     `;
     ensureUserObserver();
     applyUserFilter();
@@ -296,35 +356,56 @@ export function createNativeTavernUiController({
 
     bar.innerHTML = `
       <span class="chrono-native-tag-badge">Chrono 分类</span>
-      <button type="button" class="chrono-native-pill ${activeCharTag === '' ? 'is-active' : ''}" data-chrono-ctag="">全部</button>
-      <button type="button" class="chrono-native-pill ${activeCharTag === '__ungrouped__' ? 'is-active' : ''}" data-chrono-ctag="__ungrouped__">未分组</button>
-      ${categories.map(tg => `<button type="button" class="chrono-native-pill ${activeCharTag === tg ? 'is-active' : ''}" data-chrono-ctag="${escapeHtml(tg)}">${escapeHtml(tg)}</button>`).join('')}
+      <button type="button" class="tag menu_button chrono-native-pill ${activeCharTag === '' ? 'is-active' : ''}" data-chrono-ctag="">全部</button>
+      <button type="button" class="tag menu_button chrono-native-pill ${activeCharTag === '__ungrouped__' ? 'is-active' : ''}" data-chrono-ctag="__ungrouped__">未分组</button>
+      ${categories.map(tg => `<button type="button" class="tag menu_button chrono-native-pill ${activeCharTag === tg ? 'is-active' : ''}" data-chrono-ctag="${escapeHtml(tg)}">${escapeHtml(tg)}</button>`).join('')}
     `;
     ensureCharObserver();
     applyCharFilter();
   }
 
-  function teardown() {
-    stopObservers();
+  function teardownPersonaUi() {
+    if (userObs) { userObs.disconnect(); userObs = null; userObsRoot = null; }
+    if (userFilterTimer) { clearTimeout(userFilterTimer); userFilterTimer = null; }
     activeUserTag = '';
-    activeCharTag = '';
     if (typeof document !== 'undefined') {
       document.getElementById(NATIVE_VER_BAR_ID)?.remove();
       document.getElementById(NATIVE_USER_TAGS_ID)?.remove();
-      document.getElementById(NATIVE_CHAR_TAGS_ID)?.remove();
-      clearAllHiddenClasses();
+      document.getElementById('user_avatar_block')?.querySelectorAll?.('.chrono-native-hidden')?.forEach(el => {
+        el.classList.remove('chrono-native-hidden');
+      });
     }
+  }
+
+  function teardownCharUi() {
+    if (charObs) { charObs.disconnect(); charObs = null; charObsRoot = null; }
+    if (charFilterTimer) { clearTimeout(charFilterTimer); charFilterTimer = null; }
+    activeCharTag = '';
+    if (typeof document !== 'undefined') {
+      document.getElementById(NATIVE_CHAR_TAGS_ID)?.remove();
+      removeCharFilterList();
+    }
+  }
+
+  function teardown() {
+    teardownPersonaUi();
+    teardownCharUi();
+    clearAllHiddenClasses();
   }
 
   function sync() {
     if (typeof document === 'undefined') return;
-    if (typeof isEnabled === 'function' && !isEnabled()) {
-      teardown();
-      return;
+    if (isPersonaOn()) {
+      syncVersionBar();
+      syncUserTagBar();
+    } else {
+      teardownPersonaUi();
     }
-    syncVersionBar();
-    syncUserTagBar();
-    syncCharTagBar();
+    if (isCharOn()) {
+      syncCharTagBar();
+    } else {
+      teardownCharUi();
+    }
   }
 
   return { sync, teardown };

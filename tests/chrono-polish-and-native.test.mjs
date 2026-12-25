@@ -5,9 +5,11 @@ import { readFileSync } from 'node:fs';
 import { buildMountedWorldbookChips } from '../worldbook-groups.js';
 import {
   buildSchemeManifestRows,
+  createEmptyStore,
   formatApiSourceLabel,
   formatSnapshotPersonaSummary,
   maskApiEndpoint,
+  sanitizeStore,
   toggleDraftDimensionOff,
 } from '../core.js';
 import { calibrateCharacterSnapshot } from '../character-calibration.js';
@@ -17,7 +19,9 @@ import { parseBackgroundUrl } from '../tavern-background.js';
 import { CROP_ASPECTS, clampCropState, computeCropSourceRect } from '../avatar-cropper.js';
 import { sanitizeSnapshotAvatars, sanitizeWardrobeList } from '../avatar-wardrobe.js';
 import {
+  NATIVE_CHAR_FILTER_LIST_ID,
   collectNativeCharCategories,
+  filterCharactersForNativeBar,
   matchesNativeCharTag,
   matchesNativePersonaTag,
 } from '../native-tavern-ui.js';
@@ -157,6 +161,43 @@ test('native-tavern-ui pure tag/category filtering helpers never touch native ta
   assert.equal(matchesNativeCharTag('c1.png', cMeta, '宁家'), true);
   assert.equal(matchesNativeCharTag('c1.png', cMeta, '甜宠'), true);
   assert.equal(matchesNativeCharTag('c2.png', cMeta, '__ungrouped__'), true);
+
+  // Independent default-off settings & cross-page full character array filtering
+  assert.equal(createEmptyStore().settings.showNativeCharBar, false);
+  assert.equal(createEmptyStore().settings.showNativePersonaBar, false);
+  assert.equal(sanitizeStore({}).settings.showNativeCharBar, false);
+  assert.equal(sanitizeStore({}).settings.showNativePersonaBar, false);
+  assert.equal(sanitizeStore({ settings: { showNativeCharBar: true } }).settings.showNativeCharBar, true);
+  assert.equal(sanitizeStore({ settings: { showNativePersonaBar: true } }).settings.showNativePersonaBar, true);
+
+  const allChars = [
+    { id: 'c1.png', chid: 0, name: '角色A' },
+    { id: 'c2.png', chid: 1, name: '角色B' },
+    { id: 'c3.png', chid: 620, name: '景溯四季' },
+  ];
+  const fullMeta = {
+    'c1.png': { tags: ['甜宠'], series: '宁家' },
+    'c2.png': { tags: [], series: '' },
+    'c3.png': { tags: ['古风'], series: '' },
+  };
+  assert.deepEqual(filterCharactersForNativeBar(allChars, fullMeta, '古风').map(c => c.id), ['c3.png']);
+  assert.deepEqual(filterCharactersForNativeBar(allChars, fullMeta, '__ungrouped__').map(c => c.id), ['c2.png']);
+  assert.equal(filterCharactersForNativeBar(allChars, fullMeta, '').length, 3);
+  assert.equal(NATIVE_CHAR_FILTER_LIST_ID, 'chrono-native-char-filter-list');
+
+  const styleCss = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(styleCss, /#4e6e81/i);
+  assert.doesNotMatch(styleCss, /border-left:\s*2\.5px/);
+
+  const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
+  assert.match(subSrc, /id="snap-set-native-char-bar"/);
+  assert.match(subSrc, /id="snap-set-native-bar"/);
+  assert.match(subSrc, /在酒馆原生角色列表显示 Chrono 分类栏/);
+  assert.match(subSrc, /在酒馆原生人设面板显示 Chrono 版本条/);
+
+  const nativeSrc = readFileSync(new URL('../native-tavern-ui.js', import.meta.url), 'utf8');
+  assert.match(nativeSrc, /class="character_select"/);
+  assert.match(nativeSrc, /class="tag menu_button chrono-native-pill/);
 });
 
 test('UI & CSS guards: Liquid Glass popovers, no Home footer, picker 14px/11.5px, clean native bar', () => {

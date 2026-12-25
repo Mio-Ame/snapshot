@@ -324,12 +324,14 @@ export function persistStore(store) {
   return inMemoryStore;
 }
 
+export function isNativeCharBarEnabled() {
+  const raw = extension_settings?.[EXT_KEY];
+  return raw?.settings?.showNativeCharBar === true;
+}
+
 export function isNativePersonaBarEnabled() {
   const raw = extension_settings?.[EXT_KEY];
-  if (raw?.settings && typeof raw.settings.showNativePersonaBar === 'boolean') {
-    return raw.settings.showNativePersonaBar;
-  }
-  return true;
+  return raw?.settings?.showNativePersonaBar === true;
 }
 
 // =========================

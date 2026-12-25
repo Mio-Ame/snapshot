@@ -57,6 +57,7 @@ import {
   getDefaultSnapshotBooks,
   getOrganizerSettings,
   hydrateStoreFromIdb,
+  isNativeCharBarEnabled,
   isNativePersonaBarEnabled,
   loadStore,
   persistStore,
@@ -580,11 +581,19 @@ function initExtension() {
   }
 
   const nativeTavernUi = createNativeTavernUiController({
-    isEnabled: () => isNativePersonaBarEnabled(),
+    isCharBarEnabled: () => isNativeCharBarEnabled(),
+    isPersonaBarEnabled: () => isNativePersonaBarEnabled(),
     getStore: () => state.store,
     getCurrentPersona: () => Host.getCurrentPersona(),
     getCharacters: () => Host.listAllCharacters(),
     signal: ac.signal,
+    onSelectCharacter: async charId => {
+      try {
+        await Host.selectCharacterById(charId);
+      } catch (err) {
+        shell.toast(`切换角色失败：${err?.message || err}`, 'error');
+      }
+    },
     onSwitchVersion: async vid => {
       const p = Host.getCurrentPersona();
       const ver = p ? (state.store.personaVersions?.[p.avatar_id] || []).find(v => v.id === vid) : null;
@@ -3741,8 +3750,15 @@ function initExtension() {
         shell.toast('已重置把手高度为 38vh', 'info');
         return;
       }
+      if (t.closest('#snap-set-native-char-bar')) {
+        state.store.settings.showNativeCharBar = state.store.settings.showNativeCharBar !== true;
+        persistStore(state.store);
+        syncNativePersonaBar();
+        renderSubpage();
+        return;
+      }
       if (t.closest('#snap-set-native-bar')) {
-        state.store.settings.showNativePersonaBar = state.store.settings.showNativePersonaBar === false;
+        state.store.settings.showNativePersonaBar = state.store.settings.showNativePersonaBar !== true;
         persistStore(state.store);
         syncNativePersonaBar();
         renderSubpage();

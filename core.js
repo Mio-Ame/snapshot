@@ -51,7 +51,8 @@ export function createEmptyStore() {
       launcherMode: 'edge',
       handleSide: 'left',
       handleY: 0.38,
-      showNativePersonaBar: true,
+      showNativeCharBar: false,
+      showNativePersonaBar: false,
       presetGroupsDefaultCollapsed: true,
       defaultSnapshotScope: {
         charVersion: true,
@@ -149,7 +150,8 @@ export function sanitizeStore(raw) {
   base.settings.showHandle = base.settings.launcherMode !== 'hidden';
   base.settings.handleSide = st.handleSide === 'right' ? 'right' : 'left';
   base.settings.handleY = clampHandleY(st.handleY, 0.38);
-  base.settings.showNativePersonaBar = st.showNativePersonaBar !== false;
+  base.settings.showNativeCharBar = st.showNativeCharBar === true;
+  base.settings.showNativePersonaBar = st.showNativePersonaBar === true;
   base.settings.presetGroupsDefaultCollapsed = st.presetGroupsDefaultCollapsed !== false;
   const ds = st.defaultSnapshotScope && typeof st.defaultSnapshotScope === 'object' ? st.defaultSnapshotScope : {};
   base.settings.defaultSnapshotScope = {
