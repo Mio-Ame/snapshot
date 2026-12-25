@@ -176,6 +176,10 @@ export function sanitizeStore(raw) {
     ? Array.from(new Set(st.pinnedWorldbooks.map(x => String(x || '').trim()).filter(Boolean)))
     : [];
   base.settings.pageSize = [12, 24, 50].includes(Number(st.pageSize)) ? Number(st.pageSize) : 24;
+  base.settings.snapshotSort = ['lastUsed', 'updatedAt', 'createdAt', 'name', 'tokens'].includes(st.snapshotSort)
+    ? st.snapshotSort
+    : 'lastUsed';
+  base.settings.snapshotPinnedFirst = st.snapshotPinnedFirst !== false;
   const cleanTempSlotMap = rawMap => {
     const out = {};
     const src = sanitizePlainMap(rawMap);
@@ -329,6 +333,9 @@ export function sanitizeStore(raw) {
           charId: String(s.charId || '').trim().slice(0, 120),
           charName: String(s.charName || '').trim().slice(0, 80),
           ...(s.charAvatar ? { charAvatar: String(s.charAvatar).slice(0, 200) } : {}),
+          ...(s.starred ? { starred: true } : {}),
+          ...(Number(s.createdAt) ? { createdAt: Number(s.createdAt) } : {}),
+          ...(Number(s.lastUsedAt) ? { lastUsedAt: Number(s.lastUsedAt) } : {}),
           updatedAt: Number(s.updatedAt) || Date.now(),
           scope: {
             persona: sc.persona !== false && !!psRaw,
@@ -2659,4 +2666,68 @@ export function toggleDraftDimensionOff(draft, dim) {
     draft[dim] = null;
   }
   return draft;
+}
+
+export const SNAPSHOT_SORT_MODES = [
+  { id: 'lastUsed', label: '最近使用' },
+  { id: 'updatedAt', label: '最近更新' },
+  { id: 'createdAt', label: '创建时间' },
+  { id: 'name', label: '名称排序' },
+  { id: 'tokens', label: 'Token 占用' },
+];
+
+export function estimateSnapshotQuickTokens(snap) {
+  if (!snap || typeof snap !== 'object') return 0;
+  let score = 0;
+  const sc = snap.scope || {};
+  if (sc.persona && snap.persona?.description) score += String(snap.persona.description).length;
+  if (sc.charVersion && snap.charVersion?.fields) {
+    Object.values(snap.charVersion.fields).forEach(v => { score += String(v || '').length; });
+  }
+  if (sc.preset && snap.preset?.prompts) {
+    score += Object.values(snap.preset.prompts).filter(Boolean).length * 120;
+  }
+  if (sc.worldbooks && snap.worldbooks?.entries) {
+    Object.values(snap.worldbooks.entries).forEach(bookMap => {
+      score += Object.values(bookMap || {}).filter(Boolean).length * 90;
+    });
+  }
+  if (sc.regex && snap.regex) {
+    ['global', 'character', 'preset'].forEach(k => {
+      score += Object.values(snap.regex[k] || {}).filter(Boolean).length * 30;
+    });
+  }
+  return score;
+}
+
+export function sortSnapshots(list, { sortBy = 'lastUsed', pinnedFirst = true, tokenScore = estimateSnapshotQuickTokens } = {}) {
+  if (!Array.isArray(list)) return [];
+  const mode = SNAPSHOT_SORT_MODES.some(m => m.id === sortBy) ? sortBy : 'lastUsed';
+  const copy = [...list];
+  copy.sort((a, b) => {
+    if (pinnedFirst) {
+      const aStar = a?.starred ? 0 : 1;
+      const bStar = b?.starred ? 0 : 1;
+      if (aStar !== bStar) return aStar - bStar;
+    }
+    if (mode === 'name') {
+      return String(a?.name || '').localeCompare(String(b?.name || ''), 'zh-CN');
+    }
+    if (mode === 'tokens') {
+      return (tokenScore(b) || 0) - (tokenScore(a) || 0);
+    }
+    if (mode === 'createdAt') {
+      const at = Number(a?.createdAt || a?.updatedAt || 0);
+      const bt = Number(b?.createdAt || b?.updatedAt || 0);
+      return bt - at;
+    }
+    if (mode === 'updatedAt') {
+      return (Number(b?.updatedAt || 0)) - (Number(a?.updatedAt || 0));
+    }
+    const aUsed = Number(a?.lastUsedAt || a?.updatedAt || 0);
+    const bUsed = Number(b?.lastUsedAt || b?.updatedAt || 0);
+    if (bUsed !== aUsed) return bUsed - aUsed;
+    return (Number(b?.updatedAt || 0)) - (Number(a?.updatedAt || 0));
+  });
+  return copy;
 }

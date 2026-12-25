@@ -15,6 +15,7 @@ import { ICONS } from './drawer.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
 import { withPreservedScroll } from './scroll-preserve.js';
 import { DEFAULT_PAGE_SIZE, normalizePageSize, paginateList, renderPaginationBar } from './pagination.js';
+import { formatGreetingPreviewSync } from './greeting-preview.js';
 
 function avatarInitial(name) {
   const s = String(name || '?').trim();
@@ -219,15 +220,44 @@ export function renderCharPreviewZoneHtml(state, c) {
   const notesOpen = isCharSectionOpen(state, c.id, 'creator_notes');
 
   const hasTempCharAvatar = !!state.store?.settings?.tempAvatars?.char?.[c.id]?.blobKey;
+  const isEditingDesc = state.charDescEditingId === c.id;
+  const isSaveNewVerOpen = isEditingDesc && state.charDescSaveNewOpen;
+  const draftDesc = isEditingDesc ? (state.charDescDraft ?? descText) : descText;
+  const greetMode = state.charGreetingMode?.[c.id] === 'rendered' ? 'rendered' : 'raw';
+  const curGreetRaw = greetings[curGreetIdx] || '';
+  const greetCacheKey = `${c.id}::${curGreetIdx}`;
+  const greetRenderedHtml = greetMode === 'rendered'
+    ? (state.charGreetingRenderedCache?.[greetCacheKey] || formatGreetingPreviewSync(curGreetRaw, { charName: c.name }))
+    : '';
   return `
     <div class="snap-char-preview-head">
       <span class="snap-char-preview-label">角色描述</span>
       <div class="snap-row" style="gap:5px;flex-wrap:nowrap;">
+        <button type="button" class="snap-btn compact ${isEditingDesc ? 'active' : ''}" data-char-desc-edit="${cid}" title="原地编辑角色描述">${ICONS.edit}<span>${isEditingDesc ? '编辑中' : '编辑'}</span></button>
         <button type="button" class="snap-btn compact ${hasTempCharAvatar ? 'active' : ''}" data-char-temp-avatar="${cid}" title="设置或还原当前角色的临时头像（不覆盖原卡面）">${ICONS.camera}<span>临时头像</span></button>
         ${details?.primaryWorldbook ? `<button type="button" class="snap-btn compact soft" data-char-open-wb="${escapeHtml(details.primaryWorldbook)}" title="查看主世界书：${escapeHtml(details.primaryWorldbook)}">${ICONS.book}<span>主世界书</span></button>` : ''}
       </div>
     </div>
-    <pre class="snap-pre snap-char-preview-pre">${isLoading ? '加载中…' : escapeHtml(descText || '暂无角色描述')}</pre>
+    ${isEditingDesc ? `
+      <div class="snap-char-desc-edit-wrap">
+        <textarea class="snap-textarea snap-char-desc-editor" spellcheck="false" data-char-desc-textarea="${cid}" placeholder="输入角色描述…">${escapeHtml(draftDesc)}</textarea>
+        ${isSaveNewVerOpen ? `
+          <div class="snap-char-desc-newver-row">
+            <input type="text" class="snap-input" id="snap-char-desc-newver-name" spellcheck="false" placeholder="新版本名称（如：黑化线 / AU）" />
+            <button type="button" class="snap-btn compact" data-char-desc-newver-cancel="${cid}">取消</button>
+            <button type="button" class="snap-btn compact primary" data-char-desc-newver-confirm="${cid}">保存新版本</button>
+          </div>
+        ` : `
+          <div class="snap-inline-foot snap-char-desc-edit-foot">
+            <button type="button" class="snap-btn compact" data-char-desc-cancel="${cid}">取消</button>
+            <button type="button" class="snap-btn compact soft" data-char-desc-save-new="${cid}">另存为新版本</button>
+            <button type="button" class="snap-btn compact primary" data-char-desc-save="${cid}">保存修改</button>
+          </div>
+        `}
+      </div>
+    ` : `
+      <pre class="snap-pre snap-char-preview-pre">${isLoading ? '加载中…' : escapeHtml(descText || '暂无角色描述')}</pre>
+    `}
     ${(details?.personality || details?.scenario) ? `
       <div class="snap-char-fold ${psOpen ? 'is-open' : ''}" data-char-fold="${cid}::persona_scene">
         <button type="button" class="snap-char-fold-head" data-char-fold-toggle="${cid}::persona_scene" aria-expanded="${psOpen}">
@@ -254,14 +284,22 @@ export function renderCharPreviewZoneHtml(state, c) {
     ${hasAnyGreeting ? `
       <div class="snap-char-greet-block">
         <div class="snap-char-greet-head">
-          <span class="snap-char-preview-label snap-char-greet-title">开场白预览（共 ${greetings.length} 条）</span>
+          <div class="snap-char-greet-head-top">
+            <span class="snap-char-preview-label snap-char-greet-title">开场白预览（共 ${greetings.length} 条）</span>
+            <div class="snap-char-greet-tools">
+              <button type="button" class="snap-btn compact ${greetMode === 'rendered' ? 'active' : ''}" data-char-greet-mode="${cid}" title="在酒馆原生渲染效果与原文之间切换">${greetMode === 'rendered' ? '原文' : '渲染'}</button>
+              <button type="button" class="snap-btn compact" data-char-greet-zoom="${cid}" title="放大阅读开场白">⤢ 放大</button>
+            </div>
+          </div>
           ${greetings.length > 1 ? `
             <div class="snap-char-greet-tabs" role="tablist" aria-label="切换开场白">
               ${greetings.map((_, i) => `<button type="button" class="snap-chip snap-char-greet-pill ${i === curGreetIdx ? 'active' : ''}" data-char-greet-char="${cid}" data-char-greet-idx="${i}">${i + 1}</button>`).join('')}
             </div>
           ` : ''}
         </div>
-        <pre class="snap-pre snap-char-preview-pre" data-char-greet-body="${cid}">${escapeHtml(greetings[curGreetIdx] || '空开场白')}</pre>
+        ${greetMode === 'rendered'
+          ? `<div class="snap-char-greet-rendered" data-char-greet-body="${cid}">${greetRenderedHtml}</div>`
+          : `<pre class="snap-pre snap-char-preview-pre" data-char-greet-body="${cid}">${escapeHtml(curGreetRaw || '空开场白')}</pre>`}
       </div>
     ` : ''}
   `;
@@ -354,21 +392,41 @@ function renderCharDetailSectionsHtml(shell, state, c) {
                     </button>
                     <button type="button" class="snap-btn compact ${isActiveVer ? '' : 'soft'}" data-cv-apply="${vid}" data-cv-char="${cid}" ${isActiveVer ? 'disabled' : ''}>${isActiveVer ? '当前' : '切换'}</button>
                   </div>
-                  ${isExp ? `
+                  ${isExp ? (() => {
+                    const coldMeta = [
+                      ['personality', '性格'],
+                      ['scenario', '场景'],
+                      ['system_prompt', '系统提示词'],
+                      ['post_history_instructions', '历史后指令'],
+                    ];
+                    const nonEmptyCold = coldMeta.filter(([k]) => String(v[k] || '').trim().length > 0);
+                    const emptyCold = coldMeta.filter(([k]) => String(v[k] || '').trim().length === 0);
+                    const advKey = `cv_adv:${v.id}`;
+                    const advOpen = isCharSectionOpen(state, c.id, advKey);
+                    return `
                     <div class="snap-char-subform">
                       <input type="text" class="snap-input" spellcheck="false" data-cv-field="name" data-cv-ver="${vid}" value="${escapeHtml(v.name)}" placeholder="版本名" />
                       <input type="text" class="snap-input" spellcheck="false" data-cv-field="note" data-cv-ver="${vid}" value="${escapeHtml(v.note || '')}" placeholder="备注（可选）" />
                       <label class="snap-field"><span>角色描述</span><textarea class="snap-textarea" spellcheck="false" data-cv-field="description" data-cv-ver="${vid}">${escapeHtml(v.description || '')}</textarea></label>
-                      <label class="snap-field"><span>性格</span><textarea class="snap-textarea" style="min-height:64px;" spellcheck="false" data-cv-field="personality" data-cv-ver="${vid}">${escapeHtml(v.personality || '')}</textarea></label>
-                      <label class="snap-field"><span>场景</span><textarea class="snap-textarea" style="min-height:64px;" spellcheck="false" data-cv-field="scenario" data-cv-ver="${vid}">${escapeHtml(v.scenario || '')}</textarea></label>
-                      <label class="snap-field"><span>系统提示词</span><textarea class="snap-textarea" style="min-height:64px;" spellcheck="false" data-cv-field="system_prompt" data-cv-ver="${vid}">${escapeHtml(v.system_prompt || '')}</textarea></label>
-                      <label class="snap-field"><span>历史后指令</span><textarea class="snap-textarea" style="min-height:64px;" spellcheck="false" data-cv-field="post_history_instructions" data-cv-ver="${vid}">${escapeHtml(v.post_history_instructions || '')}</textarea></label>
+                      ${nonEmptyCold.map(([k, lbl]) => `<label class="snap-field"><span>${lbl}</span><textarea class="snap-textarea" style="min-height:64px;" spellcheck="false" data-cv-field="${k}" data-cv-ver="${vid}">${escapeHtml(v[k] || '')}</textarea></label>`).join('')}
+                      ${emptyCold.length ? `
+                        <div class="snap-char-fold ${advOpen ? 'is-open' : ''}" data-char-fold="${cid}::${escapeHtml(advKey)}">
+                          <button type="button" class="snap-char-fold-head" data-char-fold-toggle="${cid}::${escapeHtml(advKey)}" aria-expanded="${advOpen}">
+                            <span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span>
+                            <span>高级字段（性格 / 场景 / 系统提示词等）</span>
+                          </button>
+                          <div class="snap-char-fold-body">
+                            ${emptyCold.map(([k, lbl]) => `<label class="snap-field"><span>${lbl}</span><textarea class="snap-textarea" style="min-height:64px;" spellcheck="false" data-cv-field="${k}" data-cv-ver="${vid}">${escapeHtml(v[k] || '')}</textarea></label>`).join('')}
+                          </div>
+                        </div>
+                      ` : ''}
                       <div class="snap-inline-foot">
                         <button type="button" class="snap-btn compact danger ${delArmed ? 'armed' : ''}" data-cv-del="${vid}" data-cv-char="${cid}" style="margin-right:auto;">${delArmed ? '确认删除' : '删除版本'}</button>
                         <button type="button" class="snap-btn compact soft" data-cv-save="${vid}" data-cv-char="${cid}">${isActiveVer ? '保存并同步' : '静默保存'}</button>
                       </div>
                     </div>
-                  ` : ''}
+                  `;
+                  })() : ''}
                 </div>
               `;
             }).join('')}

@@ -1363,6 +1363,11 @@ function initExtension() {
       return;
     }
     await applySnapshotLive(snap, state.store, '已应用方案', { interactive: true, switchCharacterId: effectiveSwitchCharId });
+    const storedSnap = state.store.snapshots.find(s => s.id === snap.id);
+    if (storedSnap) {
+      storedSnap.lastUsedAt = Date.now();
+      persistStore(state.store);
+    }
     await refreshAll(true);
   }
 
@@ -1574,6 +1579,37 @@ function initExtension() {
           stEl.classList.toggle('is-on', on);
         }
       }
+      return;
+    }
+    if (t.closest('#snap-sort-pinned-btn')) {
+      const nextOn = state.store.settings.snapshotPinnedFirst === false;
+      state.store.settings.snapshotPinnedFirst = nextOn;
+      persistStore(state.store);
+      const btn = t.closest('#snap-sort-pinned-btn');
+      if (btn) {
+        btn.setAttribute('aria-pressed', String(nextOn));
+        const stEl = btn.querySelector('.snap-menu-state');
+        if (stEl) {
+          stEl.textContent = nextOn ? '开' : '关';
+          stEl.classList.toggle('is-on', nextOn);
+        }
+      }
+      renderSnapshotsBody(shell, state);
+      return;
+    }
+    const sortBtn = t.closest('[data-snap-sort]');
+    if (sortBtn) {
+      const mode = sortBtn.dataset.snapSort || 'lastUsed';
+      state.store.settings.snapshotSort = mode;
+      persistStore(state.store);
+      state.snapPage = 1;
+      shell.elToolbar.querySelectorAll('[data-snap-sort]').forEach(el => {
+        const active = el.dataset.snapSort === mode;
+        el.classList.toggle('is-selected', active);
+        const ico = el.querySelector('.snap-menu-ico');
+        if (ico) ico.innerHTML = active ? ICONS.check : '';
+      });
+      renderSnapshotsBody(shell, state);
       return;
     }
     if (t.closest('#snap-batch-btn') && state.store.snapshots.length) {
@@ -1835,6 +1871,38 @@ function initExtension() {
       persistStore(state.store);
       shell.toast('已解除绑定', 'info');
       renderSnapshotsTab(shell, state);
+      return;
+    }
+    const starBtn = t.closest('[data-snap-star]');
+    if (starBtn) {
+      ev.stopPropagation();
+      const snap = state.store.snapshots.find(s => s.id === starBtn.dataset.snapStar);
+      if (snap) {
+        snap.starred = !snap.starred;
+        persistStore(state.store);
+        const starredCount = state.store.snapshots.filter(s => s.starred).length;
+        const strip = shell.elToolbar?.querySelector?.('.snap-chip-strip');
+        if (strip) {
+          let chip = strip.querySelector('[data-snap-group="__starred__"]');
+          if (starredCount > 0) {
+            if (!chip) {
+              const allChip = strip.querySelector('[data-snap-group=""]');
+              const html = `<button type="button" class="snap-chip snap-star-filter-chip ${state.snapGroup === '__starred__' ? 'active' : ''}" data-snap-group="__starred__">★ 收藏 ${starredCount}</button>`;
+              if (allChip) allChip.insertAdjacentHTML('afterend', html);
+              else strip.insertAdjacentHTML('afterbegin', html);
+            } else {
+              chip.textContent = `★ 收藏 ${starredCount}`;
+            }
+          } else if (chip) {
+            if (state.snapGroup === '__starred__') {
+              state.snapGroup = '';
+              strip.querySelector('[data-snap-group=""]')?.classList.add('active');
+            }
+            chip.remove();
+          }
+        }
+        renderSnapshotsBody(shell, state);
+      }
       return;
     }
     const applyBtn = t.closest('[data-snap-apply]');

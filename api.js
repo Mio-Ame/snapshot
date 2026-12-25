@@ -53,6 +53,7 @@ import { getGreetingSwipe, hasGreetingIndex, readGreetingIndex, restoreHostTheme
 import { applyEntryState, captureEntryState } from './worldbook-snapshot-state.js';
 import { applyTavernBackground, captureTavernBackground } from './tavern-background.js';
 import { cleanChatDisplayName, cleanChatSnippetText, extractChatPreviewData } from './chat-preview.js';
+import { formatGreetingPreviewSync } from './greeting-preview.js';
 import { pickCharVersionFields } from './char-versions.js';
 import {
   applyHelperScriptStatesToList,
@@ -2414,4 +2415,31 @@ export async function captureWorldbookEntriesForDraft(bookName, captureStrategy 
     names,
     details,
   };
+}
+
+let cachedRegexEngine = null;
+async function loadStRegexEngine() {
+  if (cachedRegexEngine !== null) return cachedRegexEngine;
+  try {
+    cachedRegexEngine = await import('../../regex/engine.js');
+  } catch (_) {
+    cachedRegexEngine = false;
+  }
+  return cachedRegexEngine;
+}
+
+export async function formatGreetingForPreview(rawText, charName = '') {
+  const engine = await loadStRegexEngine();
+  const placement = engine?.regex_placement?.AI_OUTPUT ?? 2;
+  const regexFn = (engine && typeof engine.getRegexedString === 'function')
+    ? (text, chName) => engine.getRegexedString(text, placement, { isMarkdown: true, characterOverride: chName || undefined })
+    : null;
+  const msgFmt = typeof Tavern.messageFormatting === 'function'
+    ? Tavern.messageFormatting
+    : (typeof globalThis.messageFormatting === 'function' ? globalThis.messageFormatting : null);
+  return formatGreetingPreviewSync(rawText, {
+    charName,
+    regexFn,
+    messageFormattingFn: msgFmt,
+  });
 }

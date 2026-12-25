@@ -2,6 +2,7 @@
 // adapted for the 420px-class single-layer liquid-glass drawer in 快照管家.
 
 import {
+  SNAPSHOT_SORT_MODES,
   buildHomeSnapshotSummary,
   buildPresetRenderNodes,
   escapeHtml,
@@ -9,6 +10,7 @@ import {
   inspectTagHygiene,
   normalizeText,
   resolveBindingForContext,
+  sortSnapshots,
 } from './core.js';
 import {
   Host,
@@ -127,10 +129,15 @@ function renderSnapshotsBodyInner(shell, state) {
   const broken = findBrokenSnapshotReferences(state.store, state.presets, state.characters);
   const firstBroken = broken.values().next().value?.[0];
   const q = normalizeText(state.snapSearch);
-  const filtered = snaps.filter(s => {
-    if (state.snapGroup && s.group !== state.snapGroup) return false;
+  const filteredRaw = snaps.filter(s => {
+    if (state.snapGroup === '__starred__' && !s.starred) return false;
+    else if (state.snapGroup && state.snapGroup !== '__starred__' && s.group !== state.snapGroup) return false;
     if (q && !normalizeText(`${s.name} ${s.group} ${s.note}`).includes(q)) return false;
     return true;
+  });
+  const filtered = sortSnapshots(filteredRaw, {
+    sortBy: state.store.settings?.snapshotSort || 'lastUsed',
+    pinnedFirst: state.store.settings?.snapshotPinnedFirst !== false,
   });
 
   let html = firstBroken ? `
@@ -183,7 +190,10 @@ function renderSnapshotsBodyInner(shell, state) {
             ${state.snapBatchMode ? `<input type="checkbox" data-snap-check="${sid}" ${checked ? 'checked' : ''} style="accent-color:var(--snap-accent);cursor:pointer;" />` : ''}
             <span class="snap-card-title">${escapeHtml(s.name)}</span>
           </div>
-          <time class="snap-plan-time">${formatTimeShort(s.updatedAt)}</time>
+          <div class="snap-plan-head-right">
+            <button type="button" class="snap-star-btn ${s.starred ? 'is-starred' : ''}" data-snap-star="${sid}" aria-pressed="${!!s.starred}" title="${s.starred ? '取消收藏' : '收藏此方案'}" aria-label="${s.starred ? '取消收藏' : '收藏此方案'}">${s.starred ? ICONS.starFill : ICONS.star}</button>
+            <time class="snap-plan-time">${formatTimeShort(s.updatedAt)}</time>
+          </div>
         </div>
         ${summaryText ? `<div class="snap-plan-summary" title="${summaryText}">${summaryText}</div>` : ''}
         ${(broken.get(s.id) || []).map(ref => `<button type="button" class="snap-migration-reference" ${migrationLink(ref)}>${ICONS.warn}<span>${ref.label} · 去迁移</span></button>`).join('')}
@@ -278,8 +288,12 @@ export function buildHomeGroupPopoverHtml(state) {
 export function renderSnapshotsTab(shell, state) {
   const snaps = state.store.snapshots;
   const { groups } = sortHomeGroups(snaps, state.charInfo?.name || '');
-  if (state.snapGroup && !groups.includes(state.snapGroup)) state.snapGroup = '';
+  const starredCount = snaps.filter(s => s.starred).length;
+  if (state.snapGroup === '__starred__' && !starredCount) state.snapGroup = '';
+  else if (state.snapGroup && state.snapGroup !== '__starred__' && !groups.includes(state.snapGroup)) state.snapGroup = '';
   const autoOn = !!state.store.settings.autoApplyBindings;
+  const curSort = state.store.settings.snapshotSort || 'lastUsed';
+  const pinnedFirst = state.store.settings.snapshotPinnedFirst !== false;
   const showFilterBtn = shouldRenderHomeFilterBtn(snaps.length, groups.length);
   const popOpen = !!state.groupPopoverOpen && showFilterBtn;
 
@@ -299,12 +313,17 @@ export function renderSnapshotsTab(shell, state) {
           <div class="snap-more-menu">
             <button type="button" id="snap-auto-bind-chip" data-keep-menu-open="true" aria-pressed="${autoOn}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.spark}</span><span class="snap-menu-label">自动切换</span><span class="snap-menu-state ${autoOn ? 'is-on' : ''}">${autoOn ? '开' : '关'}</span></button>
             ${snaps.length && !state.snapBatchMode ? `<button type="button" id="snap-batch-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.layers}</span><span class="snap-menu-label">批量管理</span></button>` : ''}
+            <div class="snap-more-sep" role="separator"></div>
+            <div class="snap-menu-section-label">排序方式</div>
+            <button type="button" id="snap-sort-pinned-btn" data-keep-menu-open="true" aria-pressed="${pinnedFirst}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.star}</span><span class="snap-menu-label">收藏优先置顶</span><span class="snap-menu-state ${pinnedFirst ? 'is-on' : ''}">${pinnedFirst ? '开' : '关'}</span></button>
+            ${SNAPSHOT_SORT_MODES.map(m => `<button type="button" class="${curSort === m.id ? 'is-selected' : ''}" data-snap-sort="${m.id}" data-keep-menu-open="true"><span class="snap-menu-ico" aria-hidden="true">${curSort === m.id ? ICONS.check : ''}</span><span class="snap-menu-label">${m.label}</span></button>`).join('')}
           </div>
         </details>
       </div>
       <div class="snap-group-bar-wrap">
         <div class="snap-chip-strip">
           <button type="button" class="snap-chip ${state.snapGroup === '' ? 'active' : ''}" data-snap-group="">全部 ${snaps.length}</button>
+          ${starredCount > 0 ? `<button type="button" class="snap-chip snap-star-filter-chip ${state.snapGroup === '__starred__' ? 'active' : ''}" data-snap-group="__starred__">★ 收藏 ${starredCount}</button>` : ''}
           ${groups.map(g => `<button type="button" class="snap-chip ${state.snapGroup === g ? 'active' : ''}" data-snap-group="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('')}
         </div>
         ${showFilterBtn ? `

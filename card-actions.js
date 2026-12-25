@@ -1,5 +1,6 @@
-import { autoBackupPersonaBeforeOverwrite } from './api.js';
-import { applyBatchTagsToMeta, needsLazyCharacterFetch, sanitizeTagList, uid } from './core.js';
+import { autoBackupPersonaBeforeOverwrite, formatGreetingForPreview } from './api.js';
+import { applyBatchTagsToMeta, escapeHtml, needsLazyCharacterFetch, resolveCharacterDescriptionText, sanitizeTagList, uid } from './core.js';
+import { formatGreetingPreviewSync } from './greeting-preview.js';
 import {
   createCharVersionEntry,
   deleteCharVersionEntry,
@@ -32,6 +33,11 @@ export function createCardTabState() {
     charCreatingTag: false,
     charSwitchApplySnap: false,
     charGreetingIdx: {},
+    charGreetingMode: {},
+    charGreetingRenderedCache: {},
+    charDescEditingId: '',
+    charDescDraft: '',
+    charDescSaveNewOpen: false,
     charSectionOpen: {},
     charDetailsLoading: new Set(),
     charDetailsLoaded: new Set(),
@@ -228,6 +234,114 @@ export function bindCardTabEvents(shell, state, services, signal) {
     if (!charId || !section) return;
     if (!state.charSectionOpen || typeof state.charSectionOpen !== 'object') state.charSectionOpen = {};
     state.charSectionOpen[`${charId}:${section}`] = true;
+  }
+
+  function renderCharBodyPreservingScroll() {
+    const prevTop = shell.elBody ? shell.elBody.scrollTop : 0;
+    renderCharBody(shell, state);
+    if (shell.elBody) {
+      shell.elBody.scrollTop = prevTop;
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          if (shell.elBody) shell.elBody.scrollTop = prevTop;
+        });
+      }
+    }
+  }
+
+  async function ensureGreetingRendered(charId, idx, rawText, charName) {
+    const key = `${charId}::${idx}`;
+    if (state.charGreetingRenderedCache?.[key]) return state.charGreetingRenderedCache[key];
+    const html = await formatGreetingForPreview(rawText, charName);
+    state.charGreetingRenderedCache = { ...(state.charGreetingRenderedCache || {}), [key]: html };
+    return html;
+  }
+
+  function openGreetingZoomModal(charId) {
+    const c = (state.characters || []).find(item => item.id === charId);
+    const details = (typeof state.getCharacterDetails === 'function' ? state.getCharacterDetails(charId) : Host.getCharacterDetails?.(charId)) || c?.details;
+    if (!details) return;
+    const greetings = [details.firstMes, ...(Array.isArray(details.alternateGreetings) ? details.alternateGreetings : [])]
+      .filter((g, i) => i === 0 ? true : String(g || '').trim().length > 0);
+    if (!greetings.length) return;
+    let curIdx = Math.min(Math.max(0, Number(state.charGreetingIdx?.[charId]) || 0), greetings.length - 1);
+    let mode = state.charGreetingMode?.[charId] === 'rendered' ? 'rendered' : 'raw';
+
+    shell.elDrawer?.querySelector?.('.snap-greet-zoom-overlay')?.remove();
+    const overlay = document.createElement('div');
+    overlay.className = 'snap-greet-zoom-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-label', '开场白放大阅读');
+
+    const draw = async () => {
+      const raw = greetings[curIdx] || '';
+      const cacheKey = `${charId}::${curIdx}`;
+      const rendered = mode === 'rendered'
+        ? (state.charGreetingRenderedCache?.[cacheKey] || formatGreetingPreviewSync(raw, { charName: c?.name || '' }))
+        : '';
+      overlay.innerHTML = `
+        <div class="snap-greet-zoom-sheet">
+          <div class="snap-greet-zoom-head">
+            <strong class="snap-greet-zoom-title">${escapeHtml(c?.name || '')} · 开场白 ${curIdx + 1}/${greetings.length}</strong>
+            <div class="snap-row" style="gap:5px;flex-wrap:nowrap;">
+              <button type="button" class="snap-btn compact ${mode === 'rendered' ? 'active' : ''}" data-gz-mode="1">${mode === 'rendered' ? '原文' : '渲染'}</button>
+              <button type="button" class="snap-btn compact" data-gz-copy="1">复制</button>
+              <button type="button" class="snap-btn compact" data-gz-close="1">关闭</button>
+            </div>
+          </div>
+          ${greetings.length > 1 ? `
+            <div class="snap-char-greet-tabs snap-greet-zoom-tabs">
+              ${greetings.map((_, i) => `<button type="button" class="snap-chip snap-char-greet-pill ${i === curIdx ? 'active' : ''}" data-gz-idx="${i}">${i + 1}</button>`).join('')}
+            </div>
+          ` : ''}
+          <div class="snap-greet-zoom-body">
+            ${mode === 'rendered'
+              ? `<div class="snap-char-greet-rendered is-zoom">${rendered}</div>`
+              : `<pre class="snap-pre snap-greet-zoom-pre">${escapeHtml(raw || '空开场白')}</pre>`}
+          </div>
+        </div>
+      `;
+      if (mode === 'rendered' && !state.charGreetingRenderedCache?.[cacheKey]) {
+        const html = await ensureGreetingRendered(charId, curIdx, raw, c?.name || '');
+        const bodyEl = overlay.querySelector('.snap-char-greet-rendered');
+        if (bodyEl && overlay.isConnected) bodyEl.innerHTML = html;
+      }
+    };
+
+    overlay.addEventListener('click', async ev => {
+      ev.stopPropagation();
+      const t = ev.target;
+      if (t === overlay || t.closest('[data-gz-close]')) {
+        overlay.remove();
+        updateCharPreviewZoneInPlace(charId);
+        return;
+      }
+      if (t.closest('[data-gz-mode]')) {
+        mode = mode === 'rendered' ? 'raw' : 'rendered';
+        state.charGreetingMode = { ...(state.charGreetingMode || {}), [charId]: mode };
+        await draw();
+        return;
+      }
+      if (t.closest('[data-gz-copy]')) {
+        const text = greetings[curIdx] || '';
+        try {
+          await navigator.clipboard?.writeText?.(text);
+          shell.toast('已复制开场白原文', 'success');
+        } catch (_) {
+          shell.toast('复制失败，请手动选中复制', 'error');
+        }
+        return;
+      }
+      const idxBtn = t.closest('[data-gz-idx]');
+      if (idxBtn) {
+        curIdx = Number(idxBtn.dataset.gzIdx) || 0;
+        state.charGreetingIdx = { ...(state.charGreetingIdx || {}), [charId]: curIdx };
+        await draw();
+      }
+    });
+
+    shell.elDrawer?.appendChild?.(overlay);
+    draw();
   }
 
   function updateCharPreviewZoneInPlace(charId) {
@@ -729,8 +843,140 @@ export function bindCardTabEvents(shell, state, services, signal) {
         }
         return;
       }
+      const descEditBtn = target.closest('[data-char-desc-edit]');
+      if (descEditBtn) {
+        event.stopPropagation();
+        const cid = descEditBtn.dataset.charDescEdit;
+        let live = Host.getCharacterDetails?.(cid);
+        if (needsLazyCharacterFetch(live) && typeof Host.fetchFullCharacterDetails === 'function') {
+          live = await Host.fetchFullCharacterDetails(cid);
+        }
+        state.charDescEditingId = cid;
+        state.charDescDraft = resolveCharacterDescriptionText(live);
+        state.charDescSaveNewOpen = false;
+        updateCharPreviewZoneInPlace(cid);
+        shell.elBody.querySelector(`[data-char-desc-textarea="${CSS.escape(cid)}"]`)?.focus({ preventScroll: true });
+        return;
+      }
+      const descCancelBtn = target.closest('[data-char-desc-cancel]');
+      if (descCancelBtn) {
+        event.stopPropagation();
+        const cid = descCancelBtn.dataset.charDescCancel;
+        state.charDescEditingId = '';
+        state.charDescDraft = '';
+        state.charDescSaveNewOpen = false;
+        updateCharPreviewZoneInPlace(cid);
+        return;
+      }
+      const descSaveBtn = target.closest('[data-char-desc-save]');
+      if (descSaveBtn) {
+        event.stopPropagation();
+        const cid = descSaveBtn.dataset.charDescSave;
+        const nextDesc = shell.elBody.querySelector(`[data-char-desc-textarea="${CSS.escape(cid)}"]`)?.value ?? '';
+        let live = Host.getCharacterDetails?.(cid);
+        if (needsLazyCharacterFetch(live) && typeof Host.fetchFullCharacterDetails === 'function') {
+          live = await Host.fetchFullCharacterDetails(cid);
+        }
+        if (!live) { shell.toast('未读取到角色卡设定', 'error'); return; }
+        await Host.updateCharacterTextFieldsInPlace(cid, {
+          description: nextDesc,
+          personality: live.personality || '',
+          scenario: live.scenario || '',
+          system_prompt: live.system_prompt || '',
+          post_history_instructions: live.post_history_instructions || '',
+        });
+        const activeVid = state.store.activeCharVersions?.[cid];
+        const verList = state.store.charVersions?.[cid];
+        if (activeVid && Array.isArray(verList)) {
+          state.store.charVersions[cid] = updateCharVersionEntry(verList, activeVid, { description: nextDesc });
+          persistStore(state.store);
+        }
+        state.charDescEditingId = '';
+        state.charDescDraft = '';
+        state.charDescSaveNewOpen = false;
+        renderCharBodyPreservingScroll();
+        shell.toast('已保存角色描述并同步到酒馆', 'success');
+        return;
+      }
+      const descSaveNewBtn = target.closest('[data-char-desc-save-new]');
+      if (descSaveNewBtn) {
+        event.stopPropagation();
+        const cid = descSaveNewBtn.dataset.charDescSaveNew;
+        state.charDescDraft = shell.elBody.querySelector(`[data-char-desc-textarea="${CSS.escape(cid)}"]`)?.value ?? state.charDescDraft;
+        state.charDescSaveNewOpen = true;
+        updateCharPreviewZoneInPlace(cid);
+        shell.shadow.getElementById('snap-char-desc-newver-name')?.focus({ preventScroll: true });
+        return;
+      }
+      const descNewVerCancel = target.closest('[data-char-desc-newver-cancel]');
+      if (descNewVerCancel) {
+        event.stopPropagation();
+        state.charDescSaveNewOpen = false;
+        updateCharPreviewZoneInPlace(descNewVerCancel.dataset.charDescNewverCancel);
+        return;
+      }
+      const descNewVerConfirm = target.closest('[data-char-desc-newver-confirm]');
+      if (descNewVerConfirm) {
+        event.stopPropagation();
+        const cid = descNewVerConfirm.dataset.charDescNewverConfirm;
+        const verName = (shell.shadow.getElementById('snap-char-desc-newver-name')?.value || '').trim();
+        if (!verName) { shell.toast('请先填写版本名称', 'warning'); return; }
+        const nextDesc = shell.elBody.querySelector(`[data-char-desc-textarea="${CSS.escape(cid)}"]`)?.value ?? state.charDescDraft ?? '';
+        let live = Host.getCharacterDetails?.(cid);
+        if (needsLazyCharacterFetch(live) && typeof Host.fetchFullCharacterDetails === 'function') {
+          live = await Host.fetchFullCharacterDetails(cid);
+        }
+        if (!live) { shell.toast('未读取到角色卡设定', 'error'); return; }
+        ensureDefaultCharVersion(state.store, cid, live);
+        const newFields = {
+          description: nextDesc,
+          personality: live.personality || '',
+          scenario: live.scenario || '',
+          system_prompt: live.system_prompt || '',
+          post_history_instructions: live.post_history_instructions || '',
+        };
+        const entry = createCharVersionEntry(verName, newFields, '由角色描述编辑另存');
+        state.store.charVersions[cid].unshift(entry);
+        state.store.activeCharVersions[cid] = entry.id;
+        await Host.updateCharacterTextFieldsInPlace(cid, newFields);
+        state.charDescEditingId = '';
+        state.charDescDraft = '';
+        state.charDescSaveNewOpen = false;
+        ensureCharSectionOpen(cid, 'versions');
+        persistStore(state.store);
+        renderCharBodyPreservingScroll();
+        shell.toast(`已另存为新版本「${entry.name}」`, 'success');
+        return;
+      }
+      const greetModeBtn = target.closest('[data-char-greet-mode]');
+      if (greetModeBtn) {
+        event.stopPropagation();
+        const cid = greetModeBtn.dataset.charGreetMode;
+        const nextMode = state.charGreetingMode?.[cid] === 'rendered' ? 'raw' : 'rendered';
+        state.charGreetingMode = { ...(state.charGreetingMode || {}), [cid]: nextMode };
+        updateCharPreviewZoneInPlace(cid);
+        if (nextMode === 'rendered') {
+          const c = (state.characters || []).find(item => item.id === cid);
+          const details = typeof state.getCharacterDetails === 'function' ? state.getCharacterDetails(cid) : Host.getCharacterDetails?.(cid);
+          const greetings = details ? [details.firstMes, ...(Array.isArray(details.alternateGreetings) ? details.alternateGreetings : [])]
+            .filter((g, i) => i === 0 ? true : String(g || '').trim().length > 0) : [];
+          const idx = Math.min(Math.max(0, Number(state.charGreetingIdx?.[cid]) || 0), Math.max(0, greetings.length - 1));
+          const raw = greetings[idx] || '';
+          const html = await ensureGreetingRendered(cid, idx, raw, c?.name || '');
+          const bodyEl = shell.elBody.querySelector(`[data-char-greet-body="${CSS.escape(cid)}"]`);
+          if (bodyEl && state.charGreetingMode?.[cid] === 'rendered') bodyEl.innerHTML = html;
+        }
+        return;
+      }
+      const greetZoomBtn = target.closest('[data-char-greet-zoom]');
+      if (greetZoomBtn) {
+        event.stopPropagation();
+        openGreetingZoomModal(greetZoomBtn.dataset.charGreetZoom);
+        return;
+      }
       const greetBtn = target.closest('[data-char-greet-idx]');
       if (greetBtn) {
+        event.stopPropagation();
         const cid = greetBtn.dataset.charGreetChar;
         const idx = Math.max(0, Number(greetBtn.dataset.charGreetIdx) || 0);
         state.charGreetingIdx = { ...(state.charGreetingIdx || {}), [cid]: idx };
@@ -738,8 +984,21 @@ export function bindCardTabEvents(shell, state, services, signal) {
         if (details) {
           const greetings = [details.firstMes, ...(Array.isArray(details.alternateGreetings) ? details.alternateGreetings : [])]
             .filter((g, i) => i === 0 ? true : String(g || '').trim().length > 0);
-          const pre = shell.elBody.querySelector(`[data-char-greet-body="${cid}"]`);
-          if (pre && greetings[idx] !== undefined) pre.textContent = greetings[idx] || '空开场白';
+          const mode = state.charGreetingMode?.[cid] === 'rendered' ? 'rendered' : 'raw';
+          const bodyEl = shell.elBody.querySelector(`[data-char-greet-body="${CSS.escape(cid)}"]`);
+          if (bodyEl && greetings[idx] !== undefined) {
+            if (mode === 'rendered') {
+              const c = (state.characters || []).find(item => item.id === cid);
+              bodyEl.innerHTML = state.charGreetingRenderedCache?.[`${cid}::${idx}`] || formatGreetingPreviewSync(greetings[idx] || '', { charName: c?.name || '' });
+              ensureGreetingRendered(cid, idx, greetings[idx] || '', c?.name || '').then(html => {
+                if (bodyEl.isConnected && state.charGreetingMode?.[cid] === 'rendered' && Number(state.charGreetingIdx?.[cid]) === idx) {
+                  bodyEl.innerHTML = html;
+                }
+              });
+            } else {
+              bodyEl.textContent = greetings[idx] || '空开场白';
+            }
+          }
           shell.elBody.querySelectorAll(`[data-char-greet-char="${cid}"]`).forEach(btn => {
             btn.classList.toggle('active', Number(btn.dataset.charGreetIdx) === idx);
           });
@@ -752,8 +1011,8 @@ export function bindCardTabEvents(shell, state, services, signal) {
         const charId = cvNew.dataset.cvNew;
         ensureCharSectionOpen(charId, 'versions');
         state.charVerCreatingId = charId;
-        renderCharBody(shell, state);
-        shell.shadow.getElementById('snap-cv-new-name')?.focus();
+        renderCharBodyPreservingScroll();
+        shell.shadow.getElementById('snap-cv-new-name')?.focus({ preventScroll: true });
         return;
       }
       if (target.closest('[data-cv-new-cancel]')) {
@@ -761,7 +1020,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         const charId = target.closest('[data-cv-new-cancel]').dataset.cvNewCancel;
         ensureCharSectionOpen(charId, 'versions');
         state.charVerCreatingId = '';
-        renderCharBody(shell, state);
+        renderCharBodyPreservingScroll();
         return;
       }
       const cvNewSave = target.closest('[data-cv-new-save]');
@@ -784,7 +1043,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         state.charVerConflict = null;
         ensureCharSectionOpen(charId, 'versions');
         persistStore(state.store);
-        renderCharBody(shell, state);
+        renderCharBodyPreservingScroll();
         shell.toast(`已创建角色版本「${entry.name}」`, 'success');
         return;
       }
@@ -797,7 +1056,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         if (!(state.expandedCharVerIds instanceof Set)) state.expandedCharVerIds = new Set();
         if (state.expandedCharVerIds.has(vid)) state.expandedCharVerIds.delete(vid);
         else state.expandedCharVerIds.add(vid);
-        renderCharBody(shell, state);
+        renderCharBodyPreservingScroll();
         return;
       }
       const cvApply = target.closest('[data-cv-apply]');
@@ -813,14 +1072,14 @@ export function bindCardTabEvents(shell, state, services, signal) {
         const check = detectCharNativeConflict(state.store, charId, live || {});
         if (check.hasConflict) {
           state.charVerConflict = { charId, targetVersionId: vid, activeVersionId: check.activeVersion.id, liveFields: check.liveFields };
-          renderCharBody(shell, state);
+          renderCharBodyPreservingScroll();
           return;
         }
         await Host.updateCharacterTextFieldsInPlace(charId, ver);
         if (!state.store.activeCharVersions) state.store.activeCharVersions = {};
         state.store.activeCharVersions[charId] = ver.id;
         persistStore(state.store);
-        renderCharBody(shell, state);
+        renderCharBodyPreservingScroll();
         shell.toast(`已切换到角色版本「${ver.name}」`, 'success');
         return;
       }
@@ -854,7 +1113,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         }
         state.charVerConflict = null;
         persistStore(state.store);
-        renderCharBody(shell, state);
+        renderCharBodyPreservingScroll();
         return;
       }
       const cvSave = target.closest('[data-cv-save]');
@@ -880,7 +1139,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
           // Silent update for non-active versions — never disturbs active chat.
           shell.toast('已静默保存该版本（不影响当前对话）', 'success');
         }
-        renderCharBody(shell, state);
+        renderCharBodyPreservingScroll();
         return;
       }
       const cvDel = target.closest('[data-cv-del]');
@@ -892,7 +1151,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         const key = `cv-del:${charId}:${vid}`;
         if (!shell.isConfirmArmed(key)) {
           shell.armConfirm(key);
-          renderCharBody(shell, state);
+          renderCharBodyPreservingScroll();
           return;
         }
         shell.clearConfirm(key);

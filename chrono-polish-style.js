@@ -2030,4 +2030,187 @@ export const CHRONO_POLISH_STYLE = `
   display: none !important;
   content: none !important;
 }
+
+/* Scheme favorites (star) & sort menu */
+.snap-plan-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.snap-star-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--snap-micro);
+  cursor: pointer;
+  transition: color 0.14s ease, transform 0.14s ease, background-color 0.14s ease;
+}
+.snap-star-btn:hover {
+  color: #d49b38;
+  background: rgba(212, 155, 56, 0.10);
+}
+.snap-star-btn.is-starred {
+  color: #d49b38;
+}
+.snap-star-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.snap-menu-section-label {
+  padding: 4px 10px 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--snap-muted);
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+.snap-more-menu button.is-selected {
+  color: var(--snap-accent);
+  font-weight: 600;
+}
+
+/* Char in-place description editor */
+.snap-char-desc-edit-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.snap-char-desc-editor {
+  min-height: 140px;
+  max-height: 360px;
+  resize: vertical;
+  font-size: 12.5px !important;
+  line-height: 1.55;
+}
+.snap-char-desc-edit-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.snap-char-desc-newver-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.snap-char-desc-newver-row .snap-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+}
+
+/* Greeting preview native render & zoom reader modal */
+.snap-char-greet-head-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.snap-char-greet-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.snap-char-greet-rendered {
+  max-height: 220px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.035);
+  color: var(--snap-ink);
+  font-size: 12.5px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+.snap-root.is-dark .snap-char-greet-rendered {
+  background: rgba(255, 255, 255, 0.05);
+}
+.snap-char-greet-rendered.is-zoom {
+  max-height: none;
+  background: transparent;
+  padding: 4px 2px;
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+.snap-char-greet-rendered details {
+  border: 1px solid var(--snap-line);
+  border-radius: 8px;
+  padding: 4px 8px;
+  margin: 6px 0;
+}
+.snap-greet-zoom-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: rgba(15, 23, 42, 0.28);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.snap-greet-zoom-sheet {
+  width: 100%;
+  height: 90%;
+  max-height: 92%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  border: 1px solid var(--snap-menu-border, rgba(255, 255, 255, 0.92));
+  background: var(--snap-menu-bg, rgba(255, 255, 255, 0.90));
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.18);
+  min-height: 0;
+}
+.snap-greet-zoom-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.snap-greet-zoom-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--snap-ink);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-greet-zoom-tabs {
+  flex-shrink: 0;
+}
+.snap-greet-zoom-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 2px;
+}
+.snap-greet-zoom-pre {
+  margin: 0;
+  max-height: none;
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
 `;
