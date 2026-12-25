@@ -39,6 +39,7 @@ import {
   PERSONA_DESCRIPTION_POSITIONS,
   canUseExternalOrganizer,
   createEmptyStore,
+  formatUserError,
   isBuiltinModuleEnabled,
   normalizeNativePreset,
   normalizePersonaEditorPayload,
@@ -373,6 +374,7 @@ export function persistStore(store) {
     store.timelines = clean.timelines;
     store.historyStack = clean.historyStack;
     store.worldbookSchemes = clean.worldbookSchemes;
+    store.worldbookCombos = clean.worldbookCombos;
     store.presetSchemes = clean.presetSchemes;
     store.avatarWardrobe = clean.avatarWardrobe;
     store.bindings = clean.bindings;
@@ -2578,7 +2580,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       : `${prefix}「${snap.name}」`, 'success');
   } catch (err) {
     console.error('[Snapshot] 应用失败', err);
-    notify('应用方案失败：' + (err?.message || err), 'error');
+    notify('应用方案失败：' + formatUserError(err, '请稍后重试'), 'error');
   } finally {
     isApplyingSnapshot = false;
   }

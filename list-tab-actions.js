@@ -6,6 +6,7 @@ import {
   renderRegexTab,
   renderWorldbookBody,
 } from './tabs.js';
+import { formatUserError } from './core.js';
 import { bindImeSearchRoot } from './ime-search.js';
 
 export function bindListTabEvents(shell, state, services, signal) {
@@ -19,6 +20,7 @@ export function bindListTabEvents(shell, state, services, signal) {
     onFilter: (el, val) => {
       if (el.id === 'snap-wb-search') {
         state.wbEntrySearch = val;
+        state.wbEntryPage = 1;
         renderWorldbookBody(shell, state, getCachedBookEntries(state.activeBook) || []);
       } else if (el.id === 'snap-pr-search') {
         state.presetSearch = val;
@@ -52,12 +54,16 @@ export function bindListTabEvents(shell, state, services, signal) {
         await Host.selectPresetByName(state.viewPresetName);
         state.viewPresetName = '';
         state.expandedPresetIds.clear();
+        state.presetEntryDrafts?.clear?.();
+        state.presetEntryBaselines?.clear?.();
+        state.presetDirtyCount = 0;
         syncPresetViewData();
         renderPresetTab(shell, state);
         renderFooter(shell, state);
         shell.toast('已切换当前预设', 'success');
       } catch (error) {
-        shell.toast(`切换预设失败：${error?.message || error}`, 'error');
+        console.error('[Chrono]', error);
+        shell.toast(`切换预设失败：${formatUserError(error, '请稍后重试')}`, 'error');
       }
     }
   }, { signal });

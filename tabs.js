@@ -537,7 +537,13 @@ function renderWorldbookBodyInner(shell, state, entries = []) {
     return;
   }
 
-  html += `<div class="snap-entry-list">` + filtered.map(e => {
+  const wbPageSize = 50;
+  const wbPaged = filtered.length > wbPageSize
+    ? paginateList(filtered, state.wbEntryPage || 1, wbPageSize)
+    : { items: filtered, page: 1, totalPages: 1, totalItems: filtered.length };
+  state.wbEntryPage = wbPaged.page;
+
+  html += `<div class="snap-entry-list">` + wbPaged.items.map(e => {
     const uidKey = String(e.uid);
     const k = escapeHtml(uidKey);
     const h = hygiene.byUid[uidKey];
@@ -570,6 +576,15 @@ function renderWorldbookBodyInner(shell, state, entries = []) {
       </div>
     `;
   }).join('') + `</div>`;
+
+  if (wbPaged.totalPages > 1) {
+    html += renderPaginationBar({
+      key: 'wbEntries',
+      page: wbPaged.page,
+      totalPages: wbPaged.totalPages,
+      totalItems: wbPaged.totalItems,
+    });
+  }
 
   shell.elBody.innerHTML = html;
 }
@@ -814,7 +829,7 @@ export function renderPresetTab(shell, state) {
         ${foreign
           ? `<button type="button" class="snap-btn snap-tb-action-btn ${switchArmed ? 'warn armed' : ''}" id="snap-pr-use-btn">${switchArmed ? '确认切换' : '设为当前'}</button>`
           : `
-            <button type="button" class="snap-btn snap-tb-action-btn ${dirtyCount > 0 ? 'primary' : ''}" id="snap-pr-save-preset-btn" title="将当前预设改动写回酒馆预设文件">${dirtyCount > 0 ? `更新预设 · ${dirtyCount}` : '更新预设'}</button>
+            <button type="button" class="snap-btn snap-tb-action-btn ${dirtyCount > 0 ? 'primary' : ''}" id="snap-pr-save-preset-btn" title="将当前预设改动写回酒馆预设文件" ${dirtyCount > 0 ? '' : 'hidden disabled'}>${dirtyCount > 0 ? `更新预设 · ${dirtyCount}` : '更新预设'}</button>
             <button type="button" class="snap-btn snap-tb-action-btn" id="snap-pr-save-as-btn" title="另存为新预设文件">另存为</button>
           `}
       </div>

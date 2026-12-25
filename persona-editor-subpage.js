@@ -3,7 +3,7 @@
 // lorebook binding, default persona toggle, current char/chat bindings, and safe delete.
 
 import { Host, autoBackupPersonaBeforeOverwrite, buildCombinedCharNameMap, getOrganizerSettings, getPersonaDescriptionPositions } from './api.js';
-import { PERSONA_DESCRIPTION_ROLES, escapeHtml } from './core.js';
+import { PERSONA_DESCRIPTION_ROLES, escapeHtml, formatUserError } from './core.js';
 import { ICONS } from './drawer.js';
 import { isEventComposing } from './ime-search.js';
 import { movePersonaToTrash } from './card-actions.js';
@@ -399,7 +399,8 @@ export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll
         await refreshAll(false);
         shell.toast(`已从酒馆删除人设「${persona.name}」（可在回收站还原）`, 'success');
       } catch (err) {
-        shell.toast(err?.message || String(err), 'error');
+        console.error('[Chrono]', err);
+        shell.toast(formatUserError(err, '删除人设失败，请稍后重试'), 'error');
       }
       return;
     }
@@ -436,7 +437,8 @@ export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll
         shell.toast('已保存 User 人设并同步到酒馆', 'success');
       } catch (err) {
         if (saveBtn?.isConnected) saveBtn.disabled = false;
-        shell.toast(err?.message || String(err), 'error');
+        console.error('[Chrono]', err);
+      shell.toast(formatUserError(err, '保存人设失败，请稍后重试'), 'error');
       }
     }
   }, { signal });

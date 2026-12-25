@@ -1,7 +1,7 @@
 // In-drawer Liquid Glass modal for Worldbook & Preset「条目方案」(IDB-only) and Preset「另存为」.
 // All scheme data is persisted strictly in IndexedDB (st_chrono_db), never in extension_settings.
 
-import { escapeHtml, formatTimeShort } from './core.js';
+import { escapeHtml, formatTimeShort, formatUserError } from './core.js';
 import {
   Host,
   applyGreetingLoreSchemeLive,
@@ -342,15 +342,20 @@ export function openWorldbookSchemesModal(shell, state, {
     }
     const glBtn = t.closest('[data-ls-apply-gl]');
     if (glBtn && glIndex) {
-      const targetSwipe = Number(glBtn.dataset.lsApplyGl) || 0;
-      const entries = await ensureEntries(bookName, true);
-      const patch = computeGreetingLorePatch(glIndex, targetSwipe, entries);
-      if (!patch) { shell.toast('该开场白未包含作者世界书标记', 'warning'); return; }
-      if (!patch.diffCount) { shell.toast(`已与「${patch.target.label}」配置完全一致`, 'info'); return; }
-      const res = await applyGreetingLoreSchemeLive(bookName, patch, state.store);
-      state.greetingLoreDrift = null;
-      await onAfterApply?.();
-      shell.toast(`已应用「${patch.target.label}」：开启 ${res.enabledCount} · 关闭 ${res.disabledCount}`, 'success');
+      try {
+        const targetSwipe = Number(glBtn.dataset.lsApplyGl) || 0;
+        const entries = await ensureEntries(bookName, true);
+        const patch = computeGreetingLorePatch(glIndex, targetSwipe, entries);
+        if (!patch) { shell.toast('该开场白未包含作者世界书标记', 'warning'); return; }
+        if (!patch.diffCount) { shell.toast(`已与「${patch.target.label}」配置完全一致`, 'info'); return; }
+        const res = await applyGreetingLoreSchemeLive(bookName, patch, state.store);
+        shell.toast(`已同步「${patch.target.label}」：切换 ${res.changed} 条世界书`, 'success');
+        onApplied?.();
+        render();
+      } catch (err) {
+        console.error('[Chrono]', err);
+        shell.toast(`应用开场白配置失败：${formatUserError(err, '请稍后重试')}`, 'error');
+      }
       return;
     }
     if (t.closest('#snap-ls-save-btn')) {
@@ -835,7 +840,8 @@ export function openSavePresetAsModal(shell, state, { defaultName = '', onSaved,
         close();
         await onSaved?.(savedName);
       } catch (err) {
-        shell.toast(`另存失败：${err?.message || err}`, 'error');
+        console.error('[Chrono]', err);
+        shell.toast(`另存失败：${formatUserError(err, '请稍后重试')}`, 'error');
       }
     }
   });

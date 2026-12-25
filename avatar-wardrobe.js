@@ -180,15 +180,20 @@ export function createAvatarOverlayController({ getHostContext, loadBlob } = {})
 
   async function setSlotOverride(slot, blobKey, targetId) {
     if (slot !== 'char' && slot !== 'user') return;
+    const rev = ++applyToken;
     if (!blobKey || !targetId || typeof loadBlob !== 'function') {
       clearOverride(slot);
       return;
     }
     const blob = await loadBlob(blobKey).catch(() => null);
+    if (rev !== applyToken) return;
     if (!blob) {
       clearOverride(slot);
       return;
     }
+    const ctx = typeof getHostContext === 'function' ? getHostContext() : {};
+    if (slot === 'char' && ctx.charId && ctx.charId !== targetId) return;
+    if (slot === 'user' && ctx.userId && ctx.userId !== targetId) return;
     clearOverride(slot);
     if (slot === 'char') {
       active.charUrl = URL.createObjectURL(blob);

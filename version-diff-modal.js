@@ -175,6 +175,8 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
     const newMissing = !item.newSide;
     const markerEmpty = isEmptySystemMarker(item);
 
+    const sideSlice = diff.sideRows.slice(0, unifiedLimit);
+    const sideRemain = diff.sideRows.length - sideSlice.length;
     const buildPaneLines = sideKey => {
       if (sideKey === 'old' && oldMissing) {
         return '<div class="snap-vd-empty-side">旧版无此条目</div>';
@@ -182,12 +184,12 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
       if (sideKey === 'new' && newMissing) {
         return '<div class="snap-vd-empty-side">新版已移除</div>';
       }
-      if (!diff.sideRows.length) {
+      if (!sideSlice.length) {
         return markerEmpty
           ? '<div class="snap-vd-empty-side is-marker">系统占位符（无静态正文）· 仅名称/开关或排序位置发生变化</div>'
           : '<div class="snap-vd-empty-side">（空内容）</div>';
       }
-      return diff.sideRows.map(r => {
+      return sideSlice.map(r => {
         const cell = sideKey === 'old' ? r.left : r.right;
         if (!cell) return '<div class="snap-vd-line is-pad"><span class="snap-vd-code">&nbsp;</span></div>';
         const lineCls = highlight && cell.type !== 'eq' ? `is-${cell.type}` : 'is-eq';
@@ -231,6 +233,7 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
           <div class="snap-vd-pane-scroll" data-vd-pane="new">${buildPaneLines('new')}</div>
         </section>
       </div>
+      ${sideRemain > 0 ? `<button type="button" class="snap-btn compact soft snap-vd-more-btn" data-vd-more="1">继续显示其余 ${sideRemain} 行</button>` : ''}
     `;
   };
 

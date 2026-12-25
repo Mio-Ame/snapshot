@@ -1,6 +1,6 @@
 import { applyGreetingLoreSchemeLive, formatGreetingForPreview } from './api.js';
 import { buildGreetingLoreIndex, computeGreetingLorePatch } from './greeting-lore-scheme.js';
-import { applyBatchTagsToMeta, escapeHtml, needsLazyCharacterFetch, resolveCharacterDescriptionText, resolveMergeGroupForKeeper, sanitizeTagList, uid } from './core.js';
+import { applyBatchTagsToMeta, escapeHtml, formatUserError, needsLazyCharacterFetch, resolveCharacterDescriptionText, resolveMergeGroupForKeeper, sanitizeTagList, uid } from './core.js';
 import { formatGreetingPreviewSync } from './greeting-preview.js';
 import {
   createCharVersionEntry,
@@ -319,35 +319,40 @@ export function bindCardTabEvents(shell, state, services, signal) {
 
     overlay.addEventListener('click', async ev => {
       ev.stopPropagation();
-      const t = ev.target;
-      if (t === overlay || t.closest('[data-gz-close]')) {
-        overlay.remove();
-        updateCharPreviewZoneInPlace(charId);
-        return;
-      }
-      if (t.closest('[data-gz-mode]')) {
-        mode = mode === 'rendered' ? 'raw' : 'rendered';
-        state.charGreetingMode = { ...(state.charGreetingMode || {}), [charId]: mode };
-        await draw();
-        return;
-      }
-      if (t.closest('[data-gz-copy]')) {
-        const text = greetings[curIdx] || '';
-        try {
-          await navigator.clipboard?.writeText?.(text);
-          shell.toast('已复制开场白原文', 'success');
-        } catch (_) {
-          shell.toast('复制失败，请手动选中复制', 'error');
+      try {
+        const t = ev.target;
+        if (t === overlay || t.closest('[data-gz-close]')) {
+          overlay.remove();
+          updateCharPreviewZoneInPlace(charId);
+          return;
         }
-        return;
+        if (t.closest('[data-gz-mode]')) {
+          mode = mode === 'rendered' ? 'raw' : 'rendered';
+          state.charGreetingMode = { ...(state.charGreetingMode || {}), [charId]: mode };
+          await draw();
+          return;
+        }
+        if (t.closest('[data-gz-copy]')) {
+          const text = greetings[curIdx] || '';
+          try {
+            await navigator.clipboard?.writeText?.(text);
+            shell.toast('已复制开场白原文', 'success');
+          } catch (_) {
+            shell.toast('复制失败，请手动选中复制', 'error');
+          }
+          return;
+        }
+        const idxBtn = t.closest('[data-gz-idx]');
+        if (idxBtn) {
+          curIdx = Number(idxBtn.dataset.gzIdx) || 0;
+          state.charGreetingIdx = { ...(state.charGreetingIdx || {}), [charId]: curIdx };
+          await draw();
+        }
+      } catch (err) {
+        console.error('[Chrono]', err);
+        shell.toast?.(`预览开场白失败：${formatUserError(err, '请稍后重试')}`, 'error');
       }
-      const idxBtn = t.closest('[data-gz-idx]');
-      if (idxBtn) {
-        curIdx = Number(idxBtn.dataset.gzIdx) || 0;
-        state.charGreetingIdx = { ...(state.charGreetingIdx || {}), [charId]: curIdx };
-        await draw();
-      }
-    });
+    }, { signal });
 
     shell.elDrawer?.appendChild?.(overlay);
     draw();
@@ -1529,7 +1534,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         return;
       }
     } catch (error) {
-      shell.toast(error?.message || String(error), 'error');
+      shell.toast(formatUserError(error, '操作失败，请稍后重试'), 'error');
     }
   }, { signal });
 

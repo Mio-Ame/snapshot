@@ -3124,3 +3124,19 @@ export function sortSnapshots(list, { sortBy = 'lastUsed', pinnedFirst = true, t
   });
   return copy;
 }
+
+export function formatUserError(err, fallback = '操作失败，请稍后重试') {
+  const raw = typeof err === 'string'
+    ? err.trim()
+    : String(err?.message || '').trim();
+  if (!raw) return fallback;
+  // Filter raw WebKit / JS runtime / DOMException strings from reaching user toasts.
+  if (/(?:TypeError|ReferenceError|SyntaxError|RangeError|DOMException|InvalidStateError|AbortError|NotAllowedError|NetworkError|Load failed|Failed to fetch|undefined is not|null is not|Cannot read prop|QuotaExceededError)/i.test(raw)) {
+    if (/QuotaExceededError/i.test(raw)) return '本地存储空间不足，请清理旧缓存后重试';
+    if (/Load failed|Failed to fetch|NetworkError|AbortError/i.test(raw)) return '网络或酒馆接口连接异常，请稍后重试';
+    return fallback;
+  }
+  // Keep concise user-facing Chinese messages (or explicit HTTP status messages).
+  if (/[\u4e00-\u9fff]/.test(raw) && raw.length <= 120) return raw;
+  return fallback;
+}

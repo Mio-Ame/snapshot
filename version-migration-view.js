@@ -1,5 +1,5 @@
 import { Host, persistStore } from './api.js';
-import { buildPresetRenderNodes, escapeHtml, formatTimeShort, normalizeText } from './core.js';
+import { buildPresetRenderNodes, escapeHtml, formatTimeShort, formatUserError, normalizeText } from './core.js';
 import { ICONS } from './drawer.js';
 import { loadMediaBlob } from './skin.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
@@ -265,6 +265,14 @@ function renderFullPresetInspector(shell, state, page, view) {
   `;
   shell.elSubFoot.innerHTML = `<button type="button" class="snap-btn primary" id="snap-vm-inspect-back">保存微调并返回</button>`;
   return true;
+}
+
+export function revokeMigrationThumbs(page) {
+  if (!page?.cachedThumbUrls) return;
+  for (const url of page.cachedThumbUrls.values()) {
+    try { URL.revokeObjectURL(url); } catch (_) {}
+  }
+  page.cachedThumbUrls.clear();
 }
 
 export function renderVersionMigration(shell, state, page) {
@@ -607,11 +615,15 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
         const sources = migrationSources(state.store, 'character', state.characters);
         revokeThumbs(page);
         const map = new Map();
-        for (const id of sources.keys()) {
-          if (liveIds.has(id)) continue;
-          const blob = await loadMediaBlob(`char_thumb:${id}`).catch(() => null);
+        const missingIds = Array.from(sources.keys()).filter(id => !liveIds.has(id));
+        const blobs = await Promise.all(
+          missingIds.map(id => loadMediaBlob(`char_thumb:${id}`).catch(() => null)),
+        );
+        if (shell.getSubpage() !== page) return;
+        missingIds.forEach((id, idx) => {
+          const blob = blobs[idx];
           if (blob) map.set(id, URL.createObjectURL(blob));
-        }
+        });
         page.cachedThumbUrls = map;
       }
       glassSelector.open({
@@ -715,7 +727,8 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
           page.lastReport = { mode: startMode, snapshotIds: migratedIds, entries: reportEntries };
           renderHome();
         } catch (err) {
-          shell.toast?.(`迁移未执行：${err?.message || err}`, 'error');
+          console.error('[Chrono]', err);
+          shell.toast?.(`迁移未执行：${formatUserError(err, '请稍后重试')}`, 'error');
         } finally {
           page.applying = false;
         }
@@ -724,7 +737,7 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
     renderVersionMigration(shell, state, page);
     } catch (err) {
       console.error('[Chrono]', err);
-      shell.toast?.(`操作失败：${err?.message || err}`, 'error');
+      shell.toast?.(`操作失败：${formatUserError(err, '请稍后重试')}`, 'error');
     }
   }, { signal });
 }

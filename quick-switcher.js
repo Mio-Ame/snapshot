@@ -2,7 +2,7 @@
 // edge side-bar, floating orb, and #extensionsMenu.
 // Renders inside the extension Shadow DOM to inherit Liquid Glass theme & dark mode cleanly.
 
-import { escapeHtml } from './core.js';
+import { escapeHtml, formatUserError } from './core.js';
 import { preserveScrollPosition } from './scroll-preserve.js';
 import { ICONS } from './drawer.js';
 import {
@@ -481,7 +481,8 @@ export function createQuickSwitcherController(shell, state, {
         applyPosition();
       }
     } catch (err) {
-      shell.toast(`切换失败：${err?.message || err}`, 'error');
+      console.error('[Chrono]', err);
+      shell.toast(`切换失败：${formatUserError(err, '请稍后重试')}`, 'error');
     } finally {
       busy = false;
       panelEl?.classList.remove('is-busy');

@@ -14,6 +14,16 @@ export const CHRONO_STORES = Object.freeze([
 
 let dbPromise = null;
 
+function resetChronoDb() {
+  dbPromise = null;
+}
+
+function isClosedConnectionError(err) {
+  const name = String(err?.name || '');
+  const msg = String(err?.message || '');
+  return name === 'InvalidStateError' || /closing|closed/i.test(msg);
+}
+
 function openChronoDb() {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
   if (dbPromise) return dbPromise;
@@ -28,46 +38,65 @@ function openChronoDb() {
           }
         }
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        const db = req.result;
+        try {
+          db.onclose = () => resetChronoDb();
+          db.onversionchange = () => {
+            try { db.close(); } catch (_) {}
+            resetChronoDb();
+          };
+        } catch (_) {}
+        resolve(db);
+      };
       req.onerror = () => reject(req.error || new Error('IndexedDB open failed'));
     } catch (err) {
       reject(err);
     }
   }).catch(() => {
-    dbPromise = null;
+    resetChronoDb();
     return null;
   });
   return dbPromise;
 }
 
-export async function idbGetValue(storeName, key) {
+export async function idbGetValue(storeName, key, _retry = true) {
   const db = await openChronoDb();
   if (!db) return undefined;
-  return new Promise(resolve => {
-    try {
+  try {
+    return await new Promise((resolve, reject) => {
       const tx = db.transaction(storeName, 'readonly');
       const req = tx.objectStore(storeName).get(key);
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(undefined);
-    } catch (_) {
-      resolve(undefined);
+      req.onerror = () => reject(req.error || new Error('idb get failed'));
+    });
+  } catch (err) {
+    if (_retry && isClosedConnectionError(err)) {
+      resetChronoDb();
+      return idbGetValue(storeName, key, false);
     }
-  });
+    return undefined;
+  }
 }
 
-export async function idbPutValue(storeName, key, value) {
+export async function idbPutValue(storeName, key, value, _retry = true) {
   const db = await openChronoDb();
   if (!db) return false;
-  return new Promise(resolve => {
-    try {
+  try {
+    return await new Promise((resolve, reject) => {
       const tx = db.transaction(storeName, 'readwrite');
       tx.objectStore(storeName).put(value, key);
       tx.oncomplete = () => resolve(true);
-      tx.onerror = () => resolve(false);
-    } catch (_) {
-      resolve(false);
+      tx.onerror = () => reject(tx.error || new Error('idb put failed'));
+      tx.onabort = () => reject(tx.error || new Error('idb put aborted'));
+    });
+  } catch (err) {
+    if (_retry && isClosedConnectionError(err)) {
+      resetChronoDb();
+      return idbPutValue(storeName, key, value, false);
     }
-  });
+    return false;
+  }
 }
 
 export function extractLightSettings(store) {
@@ -134,33 +163,80 @@ export function hasHeavyDataInLegacyObject(raw) {
   );
 }
 
-export async function saveHeavyStoreToIdb(store) {
-  if (!store || typeof store !== 'object') return false;
-  const ok1 = await idbPutValue('schemes', 'main', {
-    snapshots: Array.isArray(store.snapshots) ? store.snapshots : [],
-    bindings: store.bindings || { chats: {}, chatChars: {}, characters: {} },
-    charTags: Array.isArray(store.charTags) ? store.charTags : [],
-    charMeta: store.charMeta || {},
-    personaTags: Array.isArray(store.personaTags) ? store.personaTags : [],
-    personaMeta: store.personaMeta || {},
-    personaTrash: Array.isArray(store.personaTrash) ? store.personaTrash : [],
-    migrationBackup: store.migrationBackup || null,
-    worldbookSchemes: store.worldbookSchemes || {},
-    worldbookCombos: Array.isArray(store.worldbookCombos) ? store.worldbookCombos : [],
-    presetSchemes: store.presetSchemes || {},
-  });
-  const ok2 = await idbPutValue('timelines', 'main', store.timelines || {});
-  const ok3 = await idbPutValue('versions', 'main', {
-    charVersions: store.charVersions || {},
-    activeCharVersions: store.activeCharVersions || {},
-    personaVersions: store.personaVersions || {},
-  });
-  const ok4 = await idbPutValue('avatars', 'meta', {
-    tempAvatars: store.settings?.tempAvatars || { char: {}, user: {} },
-    avatarWardrobe: Array.isArray(store.avatarWardrobe) ? store.avatarWardrobe : [],
-  });
-  const ok5 = await idbPutValue('history', 'stack', Array.isArray(store.historyStack) ? store.historyStack : []);
-  return ok1 && ok2 && ok3 && ok4 && ok5;
+function buildHeavyPayloads(store) {
+  return {
+    schemes: {
+      snapshots: Array.isArray(store.snapshots) ? store.snapshots : [],
+      bindings: store.bindings || { chats: {}, chatChars: {}, characters: {} },
+      charTags: Array.isArray(store.charTags) ? store.charTags : [],
+      charMeta: store.charMeta || {},
+      personaTags: Array.isArray(store.personaTags) ? store.personaTags : [],
+      personaMeta: store.personaMeta || {},
+      personaTrash: Array.isArray(store.personaTrash) ? store.personaTrash : [],
+      migrationBackup: store.migrationBackup || null,
+      worldbookSchemes: store.worldbookSchemes || {},
+      worldbookCombos: Array.isArray(store.worldbookCombos) ? store.worldbookCombos : [],
+      presetSchemes: store.presetSchemes || {},
+    },
+    timelines: store.timelines || {},
+    versions: {
+      charVersions: store.charVersions || {},
+      activeCharVersions: store.activeCharVersions || {},
+      personaVersions: store.personaVersions || {},
+    },
+    avatars: {
+      tempAvatars: store.settings?.tempAvatars || { char: {}, user: {} },
+      avatarWardrobe: Array.isArray(store.avatarWardrobe) ? store.avatarWardrobe : [],
+    },
+    history: Array.isArray(store.historyStack) ? store.historyStack : [],
+  };
+}
+
+async function writeHeavyPayloadsOnce(payloads, _retry = true) {
+  const db = await openChronoDb();
+  if (!db) return false;
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(CHRONO_STORES, 'readwrite');
+      tx.objectStore('schemes').put(payloads.schemes, 'main');
+      tx.objectStore('timelines').put(payloads.timelines, 'main');
+      tx.objectStore('versions').put(payloads.versions, 'main');
+      tx.objectStore('avatars').put(payloads.avatars, 'meta');
+      tx.objectStore('history').put(payloads.history, 'stack');
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error || new Error('idb atomic write failed'));
+      tx.onabort = () => reject(tx.error || new Error('idb atomic write aborted'));
+    });
+  } catch (err) {
+    if (_retry && isClosedConnectionError(err)) {
+      resetChronoDb();
+      return writeHeavyPayloadsOnce(payloads, false);
+    }
+    return false;
+  }
+}
+
+let pendingHeavyPayloads = null;
+let heavyWriteInFlight = null;
+
+export function saveHeavyStoreToIdb(store) {
+  if (!store || typeof store !== 'object') return Promise.resolve(false);
+  pendingHeavyPayloads = buildHeavyPayloads(store);
+  if (heavyWriteInFlight) return heavyWriteInFlight;
+  heavyWriteInFlight = (async () => {
+    let lastOk = false;
+    try {
+      while (pendingHeavyPayloads) {
+        const next = pendingHeavyPayloads;
+        pendingHeavyPayloads = null;
+        lastOk = await writeHeavyPayloadsOnce(next);
+      }
+      return lastOk;
+    } finally {
+      heavyWriteInFlight = null;
+    }
+  })();
+  return heavyWriteInFlight;
 }
 
 export async function loadHeavyStoreFromIdb() {

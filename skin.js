@@ -872,23 +872,36 @@ export async function compressImageToBlob(file, { maxEdge = 1440, quality = 0.84
   }
 }
 
+let activeBgObjectUrl = '';
+
+function replaceBgObjectUrl(nextBlob) {
+  if (activeBgObjectUrl) {
+    try { URL.revokeObjectURL(activeBgObjectUrl); } catch (_) {}
+    activeBgObjectUrl = '';
+  }
+  if (!nextBlob) return '';
+  activeBgObjectUrl = URL.createObjectURL(nextBlob);
+  return activeBgObjectUrl;
+}
+
 export async function saveBgImage(file) {
   const blob = await compressImageToBlob(file);
   await idbPut(IDB_BG_KEY, blob);
-  return URL.createObjectURL(blob);
+  return replaceBgObjectUrl(blob);
 }
 
 export async function loadBgImageUrl() {
   try {
     const blob = await idbGet(IDB_BG_KEY);
-    if (!blob) return '';
-    return URL.createObjectURL(blob);
+    if (!blob) return replaceBgObjectUrl(null);
+    return replaceBgObjectUrl(blob);
   } catch (_) {
     return '';
   }
 }
 
 export async function clearBgImage() {
+  replaceBgObjectUrl(null);
   try {
     await idbDelete(IDB_BG_KEY);
   } catch (_) {}
