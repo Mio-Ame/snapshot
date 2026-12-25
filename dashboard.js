@@ -1,5 +1,6 @@
 import { escapeHtml } from './core.js';
 import { ICONS } from './drawer.js';
+import { formatTokenCompact } from './token-stats.js';
 
 function formatRegexSub(state, totalCount) {
   const b = state.dashboardRegexBreakdown;
@@ -41,6 +42,41 @@ export function getDashboardRows(state) {
   ];
 }
 
+export function renderTokenBreakdownRows(stats) {
+  if (!stats || !Array.isArray(stats.items)) return '';
+  return `
+    ${stats.items.map(it => `
+      <div class="snap-token-row">
+        <div class="snap-token-row-head">
+          <span>${escapeHtml(it.label)}</span>
+          <strong>${escapeHtml(formatTokenCompact(it.tokens, { approx: stats.approx }))} (${it.pct}%)</strong>
+        </div>
+        <div class="snap-token-track" aria-hidden="true">
+          <div class="snap-token-fill" style="width:${it.pct}%;"></div>
+        </div>
+      </div>
+    `).join('')}
+    <div class="snap-token-foot">
+      <span>总计 ${escapeHtml(formatTokenCompact(stats.total, { approx: stats.approx }))} Token</span>
+      <span>${stats.greenEntryCount > 0 ? `另有 ${stats.greenEntryCount} 条绿灯按词触发` : '无启用绿灯条目'}</span>
+    </div>
+  `;
+}
+
+export function renderTokenMicroBar(stats, expanded = false) {
+  if (!stats) return '';
+  const summary = `当前常驻 ${formatTokenCompact(stats.total, { approx: stats.approx })} Token`;
+  return `
+    <div class="snap-token-bar ${expanded ? 'is-open' : ''}" id="snap-token-bar">
+      <button type="button" class="snap-token-bar-toggle" id="snap-token-bar-toggle" aria-expanded="${expanded ? 'true' : 'false'}">
+        <span class="snap-token-bar-label">${escapeHtml(summary)}</span>
+        <span class="snap-token-bar-chev" aria-hidden="true">${ICONS.chevron}</span>
+      </button>
+      ${expanded ? `<div class="snap-token-bar-body">${renderTokenBreakdownRows(stats)}</div>` : ''}
+    </div>
+  `;
+}
+
 export function renderDashboard(state) {
   const rows = getDashboardRows(state);
   const char = rows.find(row => row.id === 'char');
@@ -77,6 +113,7 @@ export function renderDashboard(state) {
         ${statTile('preset', '预设', preset.count, '条', preset.detail, ICONS.layers)}
         ${statTile('regex', '正则', regex.count, '条', regex.detail, ICONS.code)}
       </div>
+      ${state.liveTokenStats ? renderTokenMicroBar(state.liveTokenStats, !!state.tokenBarExpanded) : ''}
     </section>
   `;
 }

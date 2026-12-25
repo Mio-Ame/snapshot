@@ -23,6 +23,7 @@ export function createCardTabState() {
     charTagFilter: '',
     charCreatingTag: false,
     charSwitchApplySnap: false,
+    charGreetingIdx: {},
     charBatchMode: false,
     charSelectedIds: new Set(),
     charBatchPopover: '',
@@ -472,6 +473,34 @@ export function bindCardTabEvents(shell, state, services, signal) {
     }
     if (input.id === 'snap-char-apply-snap-chk') {
       state.charSwitchApplySnap = !!input.checked;
+      return;
+    }
+    const charMetaId = input.dataset?.charSeries || input.dataset?.charVer || input.dataset?.charNote;
+    if (charMetaId) {
+      saveCharMetaFields(charMetaId, false);
+    }
+  }, { signal });
+
+  function saveCharMetaFields(charId, notify = false) {
+    const fields = [...shell.elBody.querySelectorAll('[data-char-series], [data-char-ver], [data-char-note]')];
+    const findInput = key => fields.find(input => input.dataset[key] === charId);
+    const series = (findInput('charSeries')?.value?.trim() || '').slice(0, 40);
+    const versionLabel = (findInput('charVer')?.value?.trim() || '').slice(0, 24);
+    const note = (findInput('charNote')?.value?.trim() || '').slice(0, 100);
+    const old = state.store.charMeta[charId] || {};
+    if (old.series === series && old.versionLabel === versionLabel && old.note === note) return false;
+    state.store.charMeta[charId] = { ...old, series, versionLabel, note };
+    persistStore(state.store);
+    if (notify) shell.toast('已保存角色卡标注', 'success');
+    return true;
+  }
+
+  shell.elBody.addEventListener('focusout', event => {
+    const input = event.target;
+    const charMetaId = input?.dataset?.charSeries || input?.dataset?.charVer || input?.dataset?.charNote;
+    if (!charMetaId) return;
+    if (saveCharMetaFields(charMetaId, false)) {
+      shell.toast('已自动保存备注', 'info', 1400);
     }
   }, { signal });
 
@@ -570,19 +599,44 @@ export function bindCardTabEvents(shell, state, services, signal) {
         shell.toast('已保存角色卡标注', 'success');
         return;
       }
+      const openWbBtn = target.closest('[data-char-open-wb]');
+      if (openWbBtn) {
+        const bookName = openWbBtn.dataset.charOpenWb;
+        if (bookName && typeof services.openWorldbook === 'function') {
+          await services.openWorldbook(bookName);
+        }
+        return;
+      }
+      const greetBtn = target.closest('[data-char-greet-idx]');
+      if (greetBtn) {
+        const cid = greetBtn.dataset.charGreetChar;
+        const idx = Math.max(0, Number(greetBtn.dataset.charGreetIdx) || 0);
+        state.charGreetingIdx = { ...(state.charGreetingIdx || {}), [cid]: idx };
+        const details = typeof state.getCharacterDetails === 'function' ? state.getCharacterDetails(cid) : Host.getCharacterDetails?.(cid);
+        if (details) {
+          const greetings = [details.firstMes, ...(Array.isArray(details.alternateGreetings) ? details.alternateGreetings : [])]
+            .filter((g, i) => i === 0 ? true : String(g || '').trim().length > 0);
+          const pre = shell.elBody.querySelector(`[data-char-greet-body="${cid}"]`);
+          if (pre && greetings[idx] !== undefined) pre.textContent = greetings[idx] || '空开场白';
+          shell.elBody.querySelectorAll(`[data-char-greet-char="${cid}"]`).forEach(btn => {
+            btn.classList.toggle('active', Number(btn.dataset.charGreetIdx) === idx);
+          });
+        }
+        return;
+      }
       const bindSnapBtn = target.closest('[data-char-bind-snap-btn]');
       if (bindSnapBtn && glassSelector) {
         const charId = bindSnapBtn.dataset.charBindSnapBtn;
         const currentSnapId = state.store.bindings.characters[charId] || '';
         glassSelector.open({
-          title: '绑定默认快照',
+          title: '选择进卡默认方案',
           items: buildSnapshotSelectorItems(state.store.snapshots),
           selectedId: currentSnapId,
           showAvatar: false,
           alwaysSearch: state.store.snapshots.length > 6,
           allowEmpty: true,
-          emptyLabel: '未绑定默认快照',
-          placeholder: '搜索快照名称、分组或备注…',
+          emptyLabel: '未绑定默认方案',
+          placeholder: '搜索方案名称、分组或备注…',
           onSelect: item => {
             if (item?.id) state.store.bindings.characters[charId] = item.id;
             else delete state.store.bindings.characters[charId];
@@ -672,10 +726,9 @@ export function bindCardTabEvents(shell, state, services, signal) {
       if (personaLock) {
         event.stopPropagation();
         const avatarId = personaLock.dataset.pLock;
-        const old = state.store.personaMeta[avatarId] || {};
-        state.store.personaMeta[avatarId] = { ...old, locked: !old.locked };
-        persistStore(state.store);
-        renderUserTab(shell, state);
+        const nowLocked = await Host.togglePersonaChatLock(avatarId);
+        await refreshAll(false);
+        shell.toast(nowLocked ? '已将该 User 锁定到当前聊天' : '已取消当前聊天锁定', 'success');
         return;
       }
       const activate = target.closest('[data-p-activate]');

@@ -7,9 +7,6 @@ export const DRAWER_DESKTOP_STYLE = `
   .snap-entry-preview, .snap-item-preview, .snap-clamp-2, .snap-badge, .snap-note, .snap-dashboard-copy small, .snap-dashboard-label, .snap-foot-meta, .snap-bp-count { font-size: 12.5px !important; }
   .snap-root { font-size: 14px; line-height: 1.6; }
   .snap-lock-button { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 30px; padding: 0; }
-  .snap-item-card:not(.is-locked) .snap-lock-button { opacity: .34; }
-  .snap-item-card:not(.is-locked):hover .snap-lock-button, .snap-item-card:not(.is-locked):focus-within .snap-lock-button { opacity: 1; }
-  .snap-item-card.is-locked .snap-lock-button { opacity: 1; }
   .snap-bp-fixed { flex: 0 0 auto; min-height: 0; }
 }
 
@@ -157,11 +154,34 @@ export const DRAWER_DESKTOP_STYLE = `
 .snap-bp-favorite { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 30px; border: 0; border-radius: 8px; background: transparent; color: var(--snap-muted); cursor: pointer; }
 .snap-bp-favorite.is-favorite { color: #d49a13; }
 .snap-bp-favorite:hover { background: var(--snap-accent-soft); }
-.snap-lock-button { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 30px; appearance: none; border: 0; border-radius: 8px; background: transparent; color: var(--snap-muted); cursor: pointer; transition: opacity .16s ease, background .16s ease; }
-.snap-lock-button:hover, .snap-lock-button:focus-visible { background: var(--snap-accent-soft); color: var(--snap-ink); opacity: 1; }
-.snap-item-card:not(.is-locked) .snap-lock-button { opacity: .34; }
-.snap-item-card:not(.is-locked):hover .snap-lock-button, .snap-item-card:not(.is-locked):focus-within .snap-lock-button { opacity: 1; }
-.snap-item-card.is-locked .snap-lock-button { opacity: 1; }
+.snap-lock-button {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 30px;
+  padding: 0;
+  appearance: none;
+  border: 1px solid var(--snap-line);
+  border-radius: 50%;
+  background: var(--snap-card);
+  color: var(--snap-muted);
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 var(--snap-specular);
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+.snap-lock-button:hover,
+.snap-lock-button:focus-visible {
+  background: var(--snap-card-strong);
+  border-color: color-mix(in srgb, var(--snap-accent) 42%, var(--snap-line));
+  color: var(--snap-ink);
+}
+.snap-lock-button.is-locked {
+  background: var(--snap-accent-soft);
+  border-color: color-mix(in srgb, var(--snap-accent) 38%, transparent);
+  color: var(--snap-accent);
+}
 .snap-subpage.is-book-picker .snap-sub-body { display: flex; flex-direction: column; overflow: hidden; }
 .snap-chip-strip.snap-name-suggestions { flex-wrap: wrap; overflow: visible; }
 .snap-name-suggestions > .snap-chip { display: block; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

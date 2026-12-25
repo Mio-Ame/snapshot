@@ -176,6 +176,14 @@ function renderCharCardHtml(shell, state, c) {
     ? state.store.snapshots.find(s => s.id === c.defaultSnapshotId)
     : null;
   const allTags = Array.isArray(state.store.charTags) ? state.store.charTags : [];
+  const details = selected ? (c.details || (typeof state.getCharacterDetails === 'function' ? state.getCharacterDetails(c.id) : null)) : null;
+  const greetings = details
+    ? [details.firstMes, ...(Array.isArray(details.alternateGreetings) ? details.alternateGreetings : [])]
+      .filter((g, idx) => idx === 0 ? true : String(g || '').trim().length > 0)
+    : [];
+  const hasAnyGreeting = greetings.some(g => String(g || '').trim().length > 0);
+  const rawGreetIdx = Number(state.charGreetingIdx?.[c.id]) || 0;
+  const curGreetIdx = greetings.length ? Math.min(Math.max(0, rawGreetIdx), greetings.length - 1) : 0;
 
   return `
     <div class="snap-item-card ${c.isActive ? 'is-host-active' : ''} ${selected ? 'is-browsing' : ''} ${checked ? 'is-selected' : ''}">
@@ -188,48 +196,80 @@ function renderCharCardHtml(shell, state, c) {
               <span class="snap-item-name">${escapeHtml(c.name)}</span>
               ${c.versionLabel ? `<span class="snap-badge accent">${escapeHtml(c.versionLabel)}</span>` : ''}
               ${c.isActive ? '<span class="snap-badge ok">当前对话</span>' : ''}
-              ${selected ? '<span class="snap-badge">插件选中</span>' : ''}
             </div>
             ${c.note ? `<div class="snap-clamp-2">${escapeHtml(c.note)}</div>` : ''}
             <div class="snap-tag-row">
-              ${c.boundCount >= 1 ? `<span class="snap-badge">快照 ${c.boundCount}</span>` : ''}
+              ${c.boundCount >= 1 ? `<span class="snap-badge">方案 ${c.boundCount}</span>` : ''}
               ${c.tags.map(tg => `<span class="snap-badge">${escapeHtml(tg)}</span>`).join('')}
             </div>
           </div>
         </button>
+        ${!batchMode && selected && !c.isActive ? `
+          <div class="snap-item-tools">
+            <button type="button" class="snap-btn compact primary" data-char-enter="${cid}">${ICONS.enterChat}<span>进入聊天</span></button>
+          </div>
+        ` : ''}
       </div>
       ${selected ? `
         <div class="snap-card-expand">
-          ${!c.isActive ? `
-            ${defaultSnap ? `
-              <label class="snap-check-item">
-                <input type="checkbox" id="snap-char-apply-snap-chk" ${state.charSwitchApplySnap ? 'checked' : ''} />
-                <span>同时应用默认快照「<strong>${escapeHtml(defaultSnap.name)}</strong>」</span>
-              </label>
-            ` : ''}
-            <div class="snap-row">
-              <button type="button" class="snap-btn compact primary" data-char-enter="${cid}">
-                ${ICONS.enterChat}<span>进入聊天 / 切换原生角色</span>
-              </button>
+          ${!c.isActive && defaultSnap ? `
+            <label class="snap-check-item">
+              <input type="checkbox" id="snap-char-apply-snap-chk" ${state.charSwitchApplySnap ? 'checked' : ''} />
+              <span>同时应用默认方案「<strong>${escapeHtml(defaultSnap.name)}</strong>」</span>
+            </label>
+          ` : ''}
+          ${details ? `
+            <div class="snap-char-preview-head">
+              <span class="snap-char-preview-label">角色描述</span>
+              ${details.primaryWorldbook ? `<button type="button" class="snap-btn compact soft" data-char-open-wb="${escapeHtml(details.primaryWorldbook)}" title="查看主世界书：${escapeHtml(details.primaryWorldbook)}">${ICONS.book}<span>主世界书</span></button>` : ''}
             </div>
+            <pre class="snap-pre snap-char-preview-pre">${escapeHtml(details.description || '暂无角色描述')}</pre>
+            ${(details.personality || details.scenario) ? `
+              <details class="snap-details">
+                <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>性格与场景</span></summary>
+                <div class="snap-field" style="gap:6px;">
+                  ${details.personality ? `<div class="snap-char-preview-label">性格</div><pre class="snap-pre snap-char-preview-pre">${escapeHtml(details.personality)}</pre>` : ''}
+                  ${details.scenario ? `<div class="snap-char-preview-label">场景</div><pre class="snap-pre snap-char-preview-pre">${escapeHtml(details.scenario)}</pre>` : ''}
+                </div>
+              </details>
+            ` : ''}
+            ${details.creatorNotes ? `
+              <details class="snap-details">
+                <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>作者备注</span></summary>
+                <pre class="snap-pre snap-char-preview-pre">${escapeHtml(details.creatorNotes)}</pre>
+              </details>
+            ` : ''}
+            ${hasAnyGreeting ? `
+              <div class="snap-field" style="gap:5px;">
+                <div class="snap-char-preview-head">
+                  <span class="snap-char-preview-label">开场白预览</span>
+                  ${greetings.length > 1 ? `
+                    <div class="snap-char-greet-tabs" role="tablist" aria-label="切换开场白">
+                      ${greetings.map((_, i) => `<button type="button" class="snap-chip snap-char-greet-pill ${i === curGreetIdx ? 'active' : ''}" data-char-greet-char="${cid}" data-char-greet-idx="${i}">${i + 1}</button>`).join('')}
+                    </div>
+                  ` : ''}
+                </div>
+                <pre class="snap-pre snap-char-preview-pre" data-char-greet-body="${cid}">${escapeHtml(greetings[curGreetIdx] || '空开场白')}</pre>
+              </div>
+            ` : ''}
           ` : ''}
           <div class="snap-field">
-            <span>绑定默认快照</span>
+            <span>进卡默认方案</span>
             ${renderGlassSelectTrigger({
               attr: `data-char-bind-snap-btn="${cid}"`,
               valueLabel: defaultSnap?.name || '',
               badge: defaultSnap?.group || '',
-              placeholder: '未绑定默认快照',
+              placeholder: '未绑定默认方案',
             })}
           </div>
           <details class="snap-details">
-            <summary>版本分组、备注与标签</summary>
+            <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>版本分组、备注与标签</span></summary>
             <div class="snap-field" style="gap:6px;">
               <div class="snap-row">
                 <input type="text" class="snap-input" style="flex:1.2;" spellcheck="false" data-char-series="${cid}" value="${escapeHtml(c.series)}" placeholder="系列名" />
                 <input type="text" class="snap-input" style="flex:0.8;" spellcheck="false" data-char-ver="${cid}" value="${escapeHtml(c.versionLabel)}" placeholder="版本如 v2/AU" />
               </div>
-              <input type="text" class="snap-input" spellcheck="false" data-char-note="${cid}" value="${escapeHtml(c.note)}" placeholder="简短备注" />
+              <input type="text" class="snap-input" spellcheck="false" data-char-note="${cid}" value="${escapeHtml(c.note)}" placeholder="简短备注（失焦自动保存）" />
               ${allTags.length ? `
                 <div class="snap-tag-row">
                   ${allTags.map(tg => {
@@ -238,9 +278,6 @@ function renderCharCardHtml(shell, state, c) {
                   }).join('')}
                 </div>
               ` : ''}
-              <div class="snap-inline-foot">
-                <button type="button" class="snap-btn compact soft" data-char-meta-save="${cid}">保存标注</button>
-              </div>
             </div>
           </details>
         </div>
@@ -420,8 +457,8 @@ function renderPersonaCardHtml(shell, state, p) {
         ${batchMode ? '' : `<div class="snap-item-tools">
           ${selected && !p.isActive ? `<button type="button" class="snap-btn compact primary" data-p-activate="${aid}">${ICONS.check}<span>设为当前</span></button>` : ''}
           ${p.isActive && state.lastPersonaSwitchUndo ? `<button type="button" class="snap-btn compact soft" id="snap-p-undo-switch-btn" title="切回上一个 User 并保留切换前备份">${ICONS.undo}<span>还原上一步</span></button>` : ''}
-          <button type="button" class="snap-lock-button ${p.locked ? 'is-locked' : ''}" data-p-lock="${aid}" title="${p.locked ? '已锁定：防误删与防覆盖保护（仍可正常切换使用）' : '未锁定：点击加锁保护'}" aria-label="${p.locked ? '已锁定：防误删与防覆盖保护（仍可正常切换使用）' : '未锁定：点击加锁保护'}">
-            ${p.locked ? ICONS.lock : ICONS.unlock}
+          <button type="button" class="snap-lock-button ${p.isBoundToCurrentChat ? 'is-locked' : ''}" data-p-lock="${aid}" title="${p.isBoundToCurrentChat ? '取消聊天锁定' : '锁定到当前聊天'}" aria-label="${p.isBoundToCurrentChat ? '取消聊天锁定' : '锁定到当前聊天'}">
+            ${p.isBoundToCurrentChat ? ICONS.lock : ICONS.unlock}
           </button>
           ${selected ? `<details class="snap-more">
             <summary aria-label="${escapeHtml(p.name)} 更多操作">${ICONS.more}</summary>
@@ -504,7 +541,7 @@ function renderPersonaCardHtml(shell, state, p) {
 
           ${p.isActive && pVersions.length ? `
             <details class="snap-details" ${state.expandedPvIds.size ? 'open' : ''}>
-              <summary>内部版本 (${pVersions.length})</summary>
+              <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>内部版本 (${pVersions.length})</span></summary>
               <div class="snap-entry-list">
                 ${pVersions.map(v => {
                   const vid = escapeHtml(v.id);
@@ -529,9 +566,8 @@ function renderPersonaCardHtml(shell, state, p) {
                           <input type="text" class="snap-input" spellcheck="false" data-pv-dn="${vid}" value="${escapeHtml(v.displayName || '')}" placeholder="切换时 User 名字" />
                           <textarea class="snap-textarea" spellcheck="false" data-pv-desc="${vid}">${escapeHtml(v.description || '')}</textarea>
                           <div class="snap-inline-foot">
-                            <button type="button" class="snap-btn compact danger ${delArmed ? 'armed' : ''}" data-pv-del="${vid}" style="margin-right:auto;">${delArmed ? '确认删除版本' : '删除版本'}</button>
-                            <button type="button" class="snap-btn compact" data-pv-release="${vid}">放回原生</button>
-                            <button type="button" class="snap-btn compact" data-pv-close="${vid}">收起</button>
+                            <button type="button" class="snap-btn compact danger ${delArmed ? 'armed' : ''}" data-pv-del="${vid}" style="margin-right:auto;">${delArmed ? '确认删除' : '删除版本'}</button>
+                            <button type="button" class="snap-btn compact" data-pv-release="${vid}">应用到酒馆</button>
                             <button type="button" class="snap-btn compact soft" data-pv-save="${vid}">保存</button>
                           </div>
                         </div>

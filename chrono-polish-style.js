@@ -405,6 +405,155 @@ export const CHRONO_POLISH_STYLE = `
   border-radius: 16px;
 }
 
+/* User card circular glass lock button aligned with more button */
+.snap-item-tools .snap-more > summary {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  border-radius: 50%;
+}
+
+/* Char sheet preview & greeting switcher */
+.snap-char-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.snap-char-preview-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--snap-muted);
+}
+.snap-char-preview-pre {
+  max-height: 180px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  margin: 0;
+}
+.snap-char-greet-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none !important;
+}
+.snap-char-greet-tabs::-webkit-scrollbar {
+  display: none !important;
+}
+.snap-char-greet-pill {
+  height: 23px;
+  min-width: 24px;
+  padding: 0 7px;
+  font-size: 11.5px;
+  border-radius: 999px;
+}
+
+/* Lightweight Token Stats micro-bar & breakdown rows */
+.snap-token-bar {
+  border-radius: 12px;
+  border: 1px solid var(--snap-tile-border);
+  background: var(--snap-tile);
+  box-shadow: var(--snap-tile-shadow);
+  overflow: hidden;
+}
+.snap-token-bar-toggle {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 11px;
+  border: 0;
+  background: transparent;
+  color: var(--snap-muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.snap-token-bar-toggle:hover {
+  background: var(--snap-tile-hover);
+  color: var(--snap-ink);
+}
+.snap-token-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.snap-token-bar-chev {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  color: #8A929E;
+  transform: rotate(-90deg);
+  transition: transform 0.16s ease;
+  flex-shrink: 0;
+}
+.snap-token-bar-chev svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.6;
+}
+.snap-token-bar.is-open .snap-token-bar-chev {
+  transform: rotate(0deg);
+}
+.snap-token-bar-body {
+  padding: 4px 11px 10px;
+  border-top: 1px solid var(--snap-line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.snap-token-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.snap-token-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--snap-muted);
+  font-variant-numeric: tabular-nums;
+}
+.snap-token-row-head strong {
+  color: var(--snap-ink);
+  font-weight: 550;
+}
+.snap-token-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--snap-inset);
+  overflow: hidden;
+}
+.snap-token-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--snap-accent);
+  opacity: 0.72;
+}
+.snap-token-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 3px;
+  border-top: 1px dashed var(--snap-line);
+  font-size: 11.5px;
+  color: var(--snap-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 639px) {
   .snap-root :is(input[type="text"], input[type="search"], textarea:not(.is-code)) { font-size: 13.5px !important; }
   /* Keep the computed iOS input size at 16px and scale its visual size down. */

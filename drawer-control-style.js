@@ -22,7 +22,7 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   box-shadow: inset 0 1px 0 var(--snap-specular);
   transition: background-color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease, color 0.14s ease;
 }
-.snap-btn:hover:not(:disabled):not(.primary):not(.active),
+.snap-btn:hover:not(:disabled):not(.primary):not(.active):not(.armed),
 .snap-chip:hover:not(:disabled):not(.active),
 .snap-icon-btn:hover:not(:disabled):not(.active) {
   background: var(--snap-card-strong);
@@ -83,10 +83,12 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   background: var(--snap-danger-soft);
 }
 .snap-btn.danger.armed,
-.snap-btn.armed {
-  background: var(--snap-danger);
-  color: #fff;
-  border-color: transparent;
+.snap-btn.armed,
+.snap-btn.danger.armed:hover:not(:disabled),
+.snap-btn.armed:hover:not(:disabled) {
+  background: rgba(217, 74, 74, 0.90);
+  color: #ffffff;
+  border-color: rgba(217, 74, 74, 0.95);
 }
 .snap-btn.warn.armed {
   background: var(--snap-warn);
@@ -1088,12 +1090,41 @@ input[type="checkbox"] {
   background: var(--snap-card);
 }
 .snap-details summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
   color: var(--snap-muted);
   cursor: pointer;
   user-select: none;
+  list-style: none;
 }
-.snap-details[open] summary {
+.snap-details summary::-webkit-details-marker,
+.snap-details summary::marker {
+  display: none;
+  content: "";
+}
+.snap-details-chev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  color: #8A929E;
+  transform: rotate(-90deg);
+  transition: transform 0.16s ease;
+}
+.snap-details-chev svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.6;
+  display: block;
+}
+.snap-details[open] > summary .snap-details-chev {
+  transform: rotate(0deg);
+}
+.snap-details[open] > summary {
   margin-bottom: 6px;
 }
 

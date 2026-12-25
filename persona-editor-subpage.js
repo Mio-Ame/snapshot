@@ -162,7 +162,7 @@ export function renderPersonaEditorSubpage(shell, state, d) {
     </div>
 
     <details class="snap-details" ${d.deleteConfirmOpen ? 'open' : ''}>
-      <summary>危险操作</summary>
+      <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>危险操作</span></summary>
       ${d.deleteConfirmOpen ? `
         <div class="snap-strip is-danger snap-confirm-box">
           <span>确定要从酒馆删除人设「<strong>${escapeHtml(d.name || d.avatarId)}</strong>」吗？此操作会从酒馆原生列表中移除该人设（可从回收站还原）。</span>

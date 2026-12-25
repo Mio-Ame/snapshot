@@ -503,6 +503,18 @@ export const Host = {
       isBoundToCurrentChat: chat_metadata?.persona === curId,
     };
   },
+  async togglePersonaChatLock(avatarId) {
+    const targetId = String(avatarId || '').trim();
+    if (!targetId || !power_user?.personas?.[targetId]) throw new Error('未找到目标 User');
+    if (!readCurrentChatId() || !chat_metadata || typeof chat_metadata !== 'object') {
+      throw new Error('请先进入一个聊天再锁定到当前聊天');
+    }
+    const locked = chat_metadata.persona === targetId;
+    if (locked) delete chat_metadata.persona;
+    else chat_metadata.persona = targetId;
+    await saveMetadata();
+    return !locked;
+  },
   async savePersonaFull(avatarId, rawPayload = {}) {
     const targetId = String(avatarId || user_avatar || '').trim();
     if (!targetId || !power_user?.personas?.[targetId]) throw new Error('未找到目标 User');
@@ -778,6 +790,35 @@ export const Host = {
       });
     });
     return out.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+  },
+  getCharacterDetails(charIdOrAvatar) {
+    const target = String(charIdOrAvatar || '').trim();
+    if (!target || !Array.isArray(characters)) return null;
+    const ch = characters.find(item => item && (String(item.avatar || item.name) === target || String(item.avatar) === target));
+    if (!ch) return null;
+    const d = ch.data && typeof ch.data === 'object' ? ch.data : {};
+    const altRaw = Array.isArray(d.alternate_greetings) ? d.alternate_greetings : (Array.isArray(ch.alternate_greetings) ? ch.alternate_greetings : []);
+    return {
+      id: String(ch.avatar || ch.name),
+      name: String(ch.name || ''),
+      description: String(d.description ?? ch.description ?? ''),
+      personality: String(d.personality ?? ch.personality ?? ''),
+      scenario: String(d.scenario ?? ch.scenario ?? ''),
+      creatorNotes: String(d.creator_notes ?? ch.creatorcomment ?? ''),
+      firstMes: String(d.first_mes ?? ch.first_mes ?? ''),
+      alternateGreetings: altRaw.map(g => String(g || '')),
+      primaryWorldbook: String(d?.extensions?.world || ''),
+    };
+  },
+  async countTokens(text) {
+    const s = String(text || '');
+    if (!s) return 0;
+    const ctx = getContext();
+    if (typeof ctx?.getTokenCountAsync === 'function') {
+      const n = await ctx.getTokenCountAsync(s);
+      if (Number.isFinite(n) && n >= 0) return Math.round(n);
+    }
+    return null;
   },
   async selectCharacterById(charIdOrAvatar) {
     const target = String(charIdOrAvatar || '').trim();
@@ -1599,8 +1640,8 @@ export function autoBackupPersonaBeforeOverwrite(store, persona) {
   if (!desc.trim() && !pName) return;
   const list = store.personaVersions[persona.avatar_id] || [];
   if (list.some(v => v.description === desc && (!v.displayName || v.displayName === pName))) return;
-  const backupName = '切换前备份';
-  const next = list.filter(v => v.name !== backupName);
+  const backupName = '默认原版';
+  const next = list.filter(v => v.name !== backupName && v.name !== '切换前备份');
   next.unshift({
     id: uid('pv'),
     name: backupName,

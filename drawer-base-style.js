@@ -42,6 +42,15 @@ export const DRAWER_BASE_STYLE = `:host {
   display: none !important;
 }
 
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker,
+details > summary::marker {
+  display: none;
+  content: "";
+}
+
 .snap-root {
   --snap-vv-h: 100dvh;
   --snap-vv-top: 0px;

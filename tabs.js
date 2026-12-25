@@ -282,7 +282,7 @@ export function buildWorldbookInlinePanelHtml(e, warnList, uidKey) {
       </div>
       <textarea class="snap-textarea" spellcheck="false" data-wb-content="${k}">${escapeHtml(e.content || '')}</textarea>
       <details class="snap-details">
-        <summary>触发词 / 位置 / 深度</summary>
+        <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>触发词 / 位置 / 深度</span></summary>
         <div class="snap-field">
           <label>触发词（逗号分隔）<input type="text" class="snap-input" spellcheck="false" data-wb-keys="${k}" value="${escapeHtml((e.keys || []).join(', '))}" /></label>
           <div class="snap-row">

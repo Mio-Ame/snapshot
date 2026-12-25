@@ -168,7 +168,7 @@ test('clicking the expanded User card toggles its preview closed', () => {
   assert.equal(togglePersonaCardSelection('', 'u2'), 'u2');
 });
 
-test('User lock is an accessible direct button with the required protection meaning', () => {
+test('User lock is an accessible circular glass button indicating chat lock state', () => {
   const store = createEmptyStore();
   store.personaMeta.u1 = { locked: true };
   const shell = {
@@ -180,7 +180,7 @@ test('User lock is an accessible direct button with the required protection mean
   const state = {
     store,
     currentPersona: null,
-    personas: [{ avatar_id: 'u1', name: 'Locked User', description: 'A short description', lorebook: '' }],
+    personas: [{ avatar_id: 'u1', name: 'Locked User', description: 'A short description', lorebook: '', isBoundToCurrentChat: true }],
     selectedPersonaId: 'u1',
     userView: 'main',
     userTagFilter: '',
@@ -192,8 +192,8 @@ test('User lock is an accessible direct button with the required protection mean
     lastPersonaMergeUndo: null,
   };
   renderUserTab(shell, state);
-  assert.match(shell.elBody.innerHTML, /<button[^>]+data-p-lock="u1"/);
-  assert.match(shell.elBody.innerHTML, /已锁定：防误删与防覆盖保护（仍可正常切换使用）/);
+  assert.match(shell.elBody.innerHTML, /<button[^>]+class="snap-lock-button is-locked"[^>]+data-p-lock="u1"/);
+  assert.match(shell.elBody.innerHTML, /取消聊天锁定/);
 });
 
 test('desktop floating panel sets 480px default width, readable type and independent worldbook scroll', () => {

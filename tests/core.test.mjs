@@ -1444,7 +1444,7 @@ test('User and Char cards separate plugin selection from host-current state', ()
     currentPersona: { avatar_id: 'p1', name: 'Current User', description: 'active profile', lorebook: '' },
     personas: [
       { avatar_id: 'p1', name: 'Current User', description: 'active profile', lorebook: '' },
-      { avatar_id: 'p2', name: 'Preview User', description: 'preview profile', lorebook: '' },
+      { avatar_id: 'p2', name: 'Preview User', description: 'preview profile', lorebook: '', isBoundToCurrentChat: true },
     ],
     characters: [{ id: 'c1', name: 'Host Char', avatar: 'host.png' }, { id: 'c2', name: 'Browse Char', avatar: 'browse.png' }],
     charInfo: { id: 'c1', name: 'Host Char' },
@@ -1475,8 +1475,8 @@ test('User and Char cards separate plugin selection from host-current state', ()
   state.userView = 'main';
   state.tab = 'char';
   renderCharTab(shell, state);
-  assert.match(shell.elBody.innerHTML, /酒馆当前/);
-  assert.match(shell.elBody.innerHTML, /插件选中/);
+  assert.match(shell.elBody.innerHTML, /当前对话/);
+  assert.doesNotMatch(shell.elBody.innerHTML, /插件选中/);
   assert.match(shell.elBody.innerHTML, /data-char-select="c2"/);
   assert.match(shell.elBody.innerHTML, /data-char-enter="c2"/);
 });

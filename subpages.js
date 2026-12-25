@@ -37,6 +37,14 @@ import { buildSaveSnapshotWorldbookGroups } from './worldbook-groups.js';
 import { normalizeLauncherMode } from './floating-panel.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
 import { buildCharacterSelectorItems, filterSelectorItems } from './selector-model.js';
+import { renderTokenBreakdownRows } from './dashboard.js';
+import {
+  collectCharacterTokensText,
+  collectPresetTokensText,
+  collectWorldbookTokensSplit,
+  computeTokenBreakdown,
+  formatTokenCompact,
+} from './token-stats.js';
 
 function subHeadHtml(title, rightHtml = '') {
   return `
@@ -214,6 +222,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
   if (curTab === 'overview') {
     const manifestRows = buildSchemeManifestRows(snap);
     const p = snap.scope.persona && snap.persona ? snap.persona : null;
+    const snapTokenStats = d.tokenStats || computeTokenBreakdown(buildSnapshotTokenParts(snap, state));
     body += `
       <div class="snap-card">
         <div class="snap-section-title">方案信息</div>
@@ -249,6 +258,16 @@ export function renderViewSnapshotSubpage(shell, state, d) {
               </div>
             `;
           }).join('')}
+        </div>
+      </div>
+
+      <div class="snap-card" id="snap-vs-token-card">
+        <div class="snap-section-title">
+          <span>常驻 Token 估算</span>
+          <span class="snap-badge accent">${escapeHtml(formatTokenCompact(snapTokenStats.total, { approx: snapTokenStats.approx }))}</span>
+        </div>
+        <div class="snap-token-bar-body" style="padding:2px 0 0;border-top:0;">
+          ${renderTokenBreakdownRows(snapTokenStats)}
         </div>
       </div>
 
@@ -633,7 +652,7 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
         </div>
       ` : ''}
       <details class="snap-details snap-apply-advanced" style="margin-top:4px;">
-        <summary>方案专属头像 / 衣橱（只读覆盖）</summary>
+        <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>方案专属头像 / 衣橱（只读覆盖）</span></summary>
         <div class="snap-row" style="margin-top:6px;">
           <input type="file" id="snap-ss-avatar-char-file" accept="image/*" hidden />
           <input type="file" id="snap-ss-avatar-user-file" accept="image/*" hidden />
@@ -989,41 +1008,61 @@ export function renderBookPickerSubpage(shell, state, d) {
 // 9. Appearance / DIY Liquid Glass Skin Panel (appearance)
 // =========================
 
+export function buildSnapshotTokenParts(snap, state) {
+  if (!snap) return { preset: '', worldbook: '', character: '', persona: '', greenEntryCount: 0 };
+  let presetText = '';
+  if (snap.scope?.preset && snap.preset?.name) {
+    const norm = Host.getPresetByNameNormalized?.(snap.preset.name, { disk: true });
+    if (norm?.prompts) {
+      const enabledMap = snap.preset.enabled || {};
+      const effectivePrompts = norm.prompts.map(p => ({
+        ...p,
+        enabled: Object.prototype.hasOwnProperty.call(enabledMap, p.id) ? !!enabledMap[p.id] : !!p.enabled,
+      }));
+      presetText = collectPresetTokensText(effectivePrompts);
+    }
+  }
+  const wbEntries = [];
+  if (snap.scope?.worldbooks && snap.worldbooks?.entries) {
+    const cache = state?.bookEntriesCache;
+    for (const [bookName, states] of Object.entries(snap.worldbooks.entries)) {
+      const liveEntries = cache?.get?.(bookName);
+      if (!Array.isArray(liveEntries) || !liveEntries.length) continue;
+      for (const e of liveEntries) {
+        const uidKey = String(e.uid);
+        const st = states?.[uidKey];
+        const enabled = st === undefined ? !!e.enabled : (typeof st === 'object' ? st.enabled !== false : !!st);
+        if (!enabled) continue;
+        const constant = typeof st === 'object' && st && st.strategyType
+          ? st.strategyType === 'constant'
+          : (e.constant === true || e.strategyType === 'constant');
+        wbEntries.push({ enabled: true, constant, content: e.content || '' });
+      }
+    }
+  }
+  const { constantText, greenEntryCount } = collectWorldbookTokensSplit(wbEntries);
+  const charId = resolveSnapshotTargetCharId(snap, state?.store?.bindings) || '';
+  const charDetails = charId && typeof state?.getCharacterDetails === 'function'
+    ? state.getCharacterDetails(charId)
+    : (charId ? Host.getCharacterDetails?.(charId) : null);
+  const characterText = collectCharacterTokensText(charDetails);
+  const personaText = snap.scope?.persona && snap.persona?.description ? String(snap.persona.description) : '';
+  return {
+    preset: presetText,
+    worldbook: constantText,
+    character: characterText,
+    persona: personaText,
+    greenEntryCount,
+  };
+}
+
 export function renderAppearanceSubpage(shell, state, d) {
   const st = state.store.settings;
   const skin = sanitizeSkinSettings(st.skin);
-  const profiles = skin.cssProfiles || [];
-  const activeProfile = profiles.find(p => p.id === (d.editingProfileId || skin.activeCssProfileId)) || null;
-  const draftName = d.cssDraftName !== undefined ? d.cssDraftName : (activeProfile?.name || '我的样式');
-  const draftCss = d.cssDraftText !== undefined ? d.cssDraftText : (activeProfile?.css || '');
-  const cssDelArmed = shell.isConfirmArmed('del-css-profile');
 
   shell.elSubHead.innerHTML = subHeadHtml('外观 / DIY 皮肤');
 
-  const launcherMode = normalizeLauncherMode(st.launcherMode, st.showHandle !== false);
   shell.elSubBody.innerHTML = `
-    <div class="snap-card">
-      <div class="snap-section-title">收起入口与快捷键</div>
-      <div class="snap-field">
-        <span>收起后的唤起入口</span>
-        <div class="snap-seg">
-          <button type="button" data-launcher-mode="edge" class="${launcherMode === 'edge' ? 'active' : ''}">侧边贴边条</button>
-          <button type="button" data-launcher-mode="ball" class="${launcherMode === 'ball' ? 'active' : ''}">悬浮球</button>
-          <button type="button" data-launcher-mode="hidden" class="${launcherMode === 'hidden' ? 'active' : ''}">隐藏入口</button>
-        </div>
-      </div>
-      ${launcherMode !== 'hidden' ? `
-        <div class="snap-field">
-          <span>贴边方向</span>
-          <div class="snap-seg">
-            <button type="button" data-app-handle-side="left" class="${st.handleSide !== 'right' ? 'active' : ''}">贴左</button>
-            <button type="button" data-app-handle-side="right" class="${st.handleSide === 'right' ? 'active' : ''}">贴右</button>
-          </div>
-        </div>
-      ` : ''}
-      <div class="snap-note">快捷键：<strong>Alt + S</strong> 切换面板显隐 · <strong>Alt + Shift + R</strong> 紧急关闭自定义 CSS。</div>
-    </div>
-
     <div class="snap-card">
       <div class="snap-section-title">预设材质一键切换</div>
       <div class="snap-preset-grid">
@@ -1072,36 +1111,10 @@ export function renderAppearanceSubpage(shell, state, d) {
         <input type="range" id="snap-skin-blur" min="0" max="40" step="1" value="${skin.blur}" />
       </div>
     </div>
-
-    <div class="snap-card">
-      <div class="snap-section-title">
-        <span>自定义 CSS 方案库</span>
-        <button type="button" class="snap-switch" id="snap-css-enable-sw" role="switch" aria-checked="${!!skin.customCssEnabled}"></button>
-      </div>
-      <div class="snap-note">${ICONS.shield} 作用域仅限 Shadow DOM 内部。紧急关闭快捷键：<strong>Alt + Shift + R</strong></div>
-      <div class="snap-row">
-        <select class="snap-select" id="snap-css-profile-sel" style="flex:1;">
-          ${profiles.length ? profiles.map(p => `<option value="${escapeHtml(p.id)}" ${activeProfile && p.id === activeProfile.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('') : '<option value="">暂无保存方案</option>'}
-        </select>
-        <button type="button" class="snap-btn compact" id="snap-css-new-btn">${ICONS.plus}<span>新建</span></button>
-        <button type="button" class="snap-btn compact danger ${cssDelArmed ? 'armed' : ''}" id="snap-css-del-btn" ${activeProfile ? '' : 'disabled'}>${cssDelArmed ? '确认删' : ICONS.trash}</button>
-      </div>
-      <div class="snap-row">
-        <input type="text" class="snap-input" id="snap-css-name-input" style="flex:1;" spellcheck="false" value="${escapeHtml(draftName)}" placeholder="方案名称" />
-        <button type="button" class="snap-btn compact" id="snap-css-template-btn">${ICONS.code}<span>填入模板</span></button>
-      </div>
-      <textarea class="snap-textarea is-code" id="snap-css-code-input" spellcheck="false" placeholder="输入面板自定义 CSS…">${escapeHtml(draftCss)}</textarea>
-      <input type="file" id="snap-css-import-file" accept=".json,application/json" hidden />
-      <div class="snap-row">
-        <button type="button" class="snap-btn compact" id="snap-css-import-btn">${ICONS.upload}<span>导入 JSON</span></button>
-        <button type="button" class="snap-btn compact" id="snap-css-export-btn" ${profiles.length ? '' : 'disabled'}>${ICONS.backup}<span>导出 JSON</span></button>
-        <div class="snap-spacer"></div>
-        <button type="button" class="snap-btn compact primary" id="snap-css-save-btn">${ICONS.save}<span>保存并应用</span></button>
-      </div>
-    </div>
   `;
 
-  shell.elSubFoot.innerHTML = '<button type="button" class="snap-btn soft" id="snap-sub-cancel-btn">完成</button>';
+  shell.elSubFoot.hidden = true;
+  shell.elSubFoot.innerHTML = '';
 }
 
 // =========================
@@ -1136,7 +1149,7 @@ export function renderSettingsSubpage(shell, state) {
         <button type="button" class="snap-btn compact" id="snap-set-reset-panel-btn">复位面板位置与尺寸</button>
         ${launcherMode !== 'hidden' ? '<button type="button" class="snap-btn compact" id="snap-set-reset-handle-y">重置入口高度</button>' : ''}
       </div>
-      <div class="snap-note">桌面端可拖动顶部标题栏移动面板、拖动边缘/底角缩放，双击标题栏空白处快速复位。快捷键：<strong>Alt + S</strong> 显隐 · <strong>Alt + Shift + R</strong> 紧急关闭自定义 CSS。</div>
+      <div class="snap-note">桌面端可拖动顶部标题栏移动面板、拖动边缘/底角缩放，双击标题栏空白处快速复位。快捷键：<strong>Alt + S</strong> 切换面板显隐。</div>
       <div class="snap-row" style="justify-content:space-between;">
         <span>在酒馆原生界面显示 Chrono 版本条与独立分类栏</span>
         <button type="button" class="snap-switch" id="snap-set-native-bar" role="switch" aria-checked="${st.showNativePersonaBar !== false}"></button>
@@ -1148,7 +1161,7 @@ export function renderSettingsSubpage(shell, state) {
       ${[['switchCharacter','应用方案时自动切换角色'], ['worldbookBindings','同步恢复世界书挂载'], ['worldbookStrategies','同时记录蓝/绿灯触发模式']].map(([key, label]) =>
         `<div class="snap-option-line"><span>${label}</span><button type="button" class="snap-switch" role="switch" data-apply-default="${key}" aria-label="${label}" aria-checked="${st.defaultApply?.[key] === true}"></button></div>`).join('')}
       <div class="snap-row" style="justify-content:space-between;">
-        <span>切聊天/角色自动应用绑定快照</span>
+        <span>切聊天/角色自动应用绑定方案</span>
         <button type="button" class="snap-switch" id="snap-set-auto-apply" role="switch" aria-checked="${st.autoApplyBindings !== false}"></button>
       </div>
       <label class="snap-field">
@@ -1174,10 +1187,11 @@ export function renderSettingsSubpage(shell, state) {
       <div class="snap-note">存档键：<code>snapshot_ext_store</code> · 绝不含 API 密钥。</div>
       <input type="file" id="snap-import-store-file" accept=".json,application/json" hidden />
       <div class="snap-row">
-        <button type="button" class="snap-btn compact soft" id="snap-export-store-btn">${ICONS.backup}<span>导出全部快照</span></button>
+        <button type="button" class="snap-btn compact soft" id="snap-export-store-btn">${ICONS.backup}<span>导出全部方案</span></button>
         <button type="button" class="snap-btn compact" id="snap-import-store-btn">${ICONS.upload}<span>导入备份</span></button>
       </div>
     </div>
   `;
-  shell.elSubFoot.innerHTML = '<button type="button" class="snap-btn soft" id="snap-sub-cancel-btn">完成</button>';
+  shell.elSubFoot.hidden = true;
+  shell.elSubFoot.innerHTML = '';
 }

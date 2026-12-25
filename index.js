@@ -67,14 +67,21 @@ import {
 import { getWorldbookDisplayMode, resolveWorldbookDisplayLabel } from './worldbook-display.js';
 import { normalizeLauncherMode } from './floating-panel.js';
 import { withPreservedScroll } from './scroll-preserve.js';
+import {
+  collectCharacterTokensText,
+  collectPresetTokensText,
+  collectWorldbookTokensSplit,
+  computeTokenBreakdown,
+  computeTokenBreakdownAsync,
+  createCachedTokenCounter,
+  formatTokenCompact,
+} from './token-stats.js';
+import { renderTokenBreakdownRows, renderTokenMicroBar } from './dashboard.js';
 
 import {
-  CUSTOM_CSS_TEMPLATE,
   applyPresetToSkin,
   applySkinToShadow,
-  exportCssProfilesJson,
   loadMediaBlob,
-  parseCssProfilesJson,
   sanitizeSkinSettings,
   saveMediaBlob,
 } from './skin.js';
@@ -109,6 +116,7 @@ import { getRegexGroupDefinition } from './regex-groups.js';
 import { isRegexScriptInGroup } from './regex-group-model.js';
 
 import {
+  buildSnapshotTokenParts,
   renderAppearanceSubpage,
   renderBindSnapshotCharList,
   renderBindSnapshotChatList,
@@ -221,7 +229,16 @@ function initExtension() {
     regexSearch: '',
     regexOnlyOn: false,
     expandedRegexIds: new Set(),
+
+    // Token stats & character sheet helper
+    tokenBarExpanded: false,
+    liveTokenStats: null,
+    getCharacterDetails: id => Host.getCharacterDetails(id),
   };
+
+  const tokenCounter = createCachedTokenCounter(text => Host.countTokens(text));
+  let tokenTimer = null;
+  let tokenSeq = 0;
 
   let shell = null;
   let lastRenderedTabKey = '';
@@ -335,6 +352,16 @@ function initExtension() {
     refreshAll,
     syncNativePersonaBar,
     glassSelector,
+    openWorldbook: async bookName => {
+      popoverManager.closeAll();
+      snapSearchCtrl.cancelAll();
+      listSearchCtrl?.cancelAll?.();
+      state.tab = 'worldbook';
+      state.activeBook = bookName;
+      state.wbManualSelectedBook = bookName;
+      await ensureBookEntries(bookName, false);
+      renderAll();
+    },
   }, ac.signal);
   const listSearchCtrl = bindListTabEvents(shell, state, {
     Host,
@@ -580,13 +607,80 @@ function initExtension() {
       const list = await Host.getRegexes(scope);
       if (canRender() && state.regexScope === scope) state.regexList = list;
     }
-    if (state.tab === 'snapshots') await updateDashboardRegexCount(canRender);
+    if (state.tab === 'snapshots') {
+      await updateDashboardRegexCount(canRender);
+      scheduleLiveTokenStats(canRender);
+    }
     if (!canRender()) return;
 
     applySkinNow();
     updateHandleConfig();
     if (!live) renderAll();
     else renderLiveStatus();
+  }
+
+  function buildLiveTokenParts() {
+    const mounted = Array.from(new Set([
+      ...(state.globalWorldbooks || []),
+      state.charWorldbooks?.primary,
+      ...(state.charWorldbooks?.additional || []),
+      state.chatWorldbook,
+      state.currentPersona?.lorebook,
+    ].filter(Boolean)));
+    const wbEntries = [];
+    for (const bk of mounted) {
+      const cached = getCachedBookEntries(bk);
+      if (Array.isArray(cached) && cached.length) wbEntries.push(...cached);
+    }
+    const { constantText, greenEntryCount } = collectWorldbookTokensSplit(wbEntries);
+    const presetText = collectPresetTokensText((state.currentPresetNorm || state.livePresetNorm)?.prompts || []);
+    const charDetails = state.charInfo?.id && state.chatId ? Host.getCharacterDetails(state.charInfo.id) : null;
+    const characterText = collectCharacterTokensText(charDetails);
+    const personaText = String(state.currentPersona?.description || '');
+    return { preset: presetText, worldbook: constantText, character: characterText, persona: personaText, greenEntryCount };
+  }
+
+  function patchLiveTokenBarInPlace() {
+    const existing = shell.elToolbar?.querySelector?.('#snap-token-bar');
+    if (!existing || !state.liveTokenStats) return;
+    const tpl = document.createElement('div');
+    tpl.innerHTML = renderTokenMicroBar(state.liveTokenStats, !!state.tokenBarExpanded).trim();
+    const nextEl = tpl.firstElementChild;
+    if (nextEl) existing.replaceWith(nextEl);
+  }
+
+  function scheduleLiveTokenStats(isCurrent = () => true) {
+    const parts = buildLiveTokenParts();
+    state.liveTokenStats = computeTokenBreakdown(parts);
+    const seq = ++tokenSeq;
+    if (tokenTimer) { window.clearTimeout(tokenTimer); tokenTimer = null; }
+    tokenTimer = window.setTimeout(async () => {
+      tokenTimer = null;
+      const stats = await computeTokenBreakdownAsync(parts, tokenCounter);
+      if (seq !== tokenSeq || ac.signal.aborted || !isCurrent()) return;
+      state.liveTokenStats = stats;
+      if (state.tab === 'snapshots') patchLiveTokenBarInPlace();
+    }, 250);
+  }
+
+  function refreshSnapshotTokenStats(d) {
+    if (!d || d.type !== 'viewSnapshot') return;
+    const snap = d.draft || d.snapshot;
+    if (!snap) return;
+    const parts = buildSnapshotTokenParts(snap, state);
+    d.tokenStats = computeTokenBreakdown(parts);
+    const seq = ++tokenSeq;
+    void computeTokenBreakdownAsync(parts, tokenCounter).then(stats => {
+      if (seq !== tokenSeq || ac.signal.aborted || shell.getSubpage() !== d) return;
+      d.tokenStats = stats;
+      const card = shell.shadow?.getElementById?.('snap-vs-token-card');
+      if (card) {
+        const badge = card.querySelector('.snap-badge');
+        if (badge) badge.textContent = formatTokenCompact(stats.total, { approx: stats.approx });
+        const bodyEl = card.querySelector('.snap-token-bar-body');
+        if (bodyEl) bodyEl.innerHTML = renderTokenBreakdownRows(stats);
+      }
+    });
   }
 
   function renderLiveStatus() {
@@ -645,7 +739,10 @@ function initExtension() {
     withPreservedScroll(shell.elSubpage, () => {
       shell.elSubpage.classList.remove('is-book-picker');
       shell.elSubFoot.hidden = false;
-      if (d.type === 'viewSnapshot') renderViewSnapshotSubpage(shell, state, d);
+      if (d.type === 'viewSnapshot') {
+      if (!d.tokenStats) refreshSnapshotTokenStats(d);
+      renderViewSnapshotSubpage(shell, state, d);
+    }
       else if (d.type === 'personaDiff') renderPersonaDiffSubpage(shell, state, d);
       else if (d.type === 'editPersona') renderPersonaEditorSubpage(shell, state, d);
       else if (d.type === 'saveSnapshot') renderSaveSnapshotSubpage(shell, state, d);
@@ -838,16 +935,6 @@ function initExtension() {
     window.setTimeout(() => row.classList.remove('is-highlighted'), 1400);
   }
 
-  function emergencyDisableCustomCss() {
-    const skin = sanitizeSkinSettings(state.store.settings.skin);
-    skin.customCssEnabled = false;
-    state.store.settings.skin = skin;
-    persistStore(state.store);
-    applySkinNow();
-    if (shell.getSubpage()?.type === 'appearance') renderSubpage();
-    shell.toast('已紧急关闭自定义 CSS（Alt+Shift+R）', 'warning', 3200);
-  }
-
   // =========================
   // Header / Tabs / Footer Events
   // =========================
@@ -942,6 +1029,12 @@ function initExtension() {
 
   shell.elToolbar.addEventListener('click', async ev => {
     const t = ev.target;
+
+    if (t.closest('#snap-token-bar-toggle')) {
+      state.tokenBarExpanded = !state.tokenBarExpanded;
+      patchLiveTokenBarInPlace();
+      return;
+    }
 
     const dashboardTab = t.closest('[data-dashboard-tab]');
     if (dashboardTab) {
@@ -1742,11 +1835,6 @@ function initExtension() {
   function syncSubpageDraftText(el) {
     const d = shell.getSubpage();
     if (!d) return;
-    if (d.type === 'appearance') {
-      if (el.id === 'snap-css-name-input') d.cssDraftName = el.value;
-      else if (el.id === 'snap-css-code-input') d.cssDraftText = el.value;
-      return;
-    }
     if (d.type === 'saveSnapshot') {
       if (el.id === 'snap-ss-name') d.name = el.value;
       else if (el.id === 'snap-ss-group') d.group = el.value;
@@ -1884,47 +1972,6 @@ function initExtension() {
       d.chats = [];
       renderSubpage();
       return;
-    }
-
-    if (d.type === 'appearance') {
-      if (el.id === 'snap-css-profile-sel') {
-        const skin = sanitizeSkinSettings(state.store.settings.skin);
-        skin.activeCssProfileId = el.value;
-        state.store.settings.skin = skin;
-        d.editingProfileId = el.value;
-        const p = skin.cssProfiles.find(x => x.id === el.value);
-        d.cssDraftName = p?.name || '';
-        d.cssDraftText = p?.css || '';
-        persistStore(state.store);
-        applySkinNow();
-        renderSubpage();
-        return;
-      }
-      if (el.id === 'snap-css-import-file' && el.files?.[0]) {
-        try {
-          const text = await el.files[0].text();
-          const imported = parseCssProfilesJson(text);
-          const skin = sanitizeSkinSettings(state.store.settings.skin);
-          const merged = [...skin.cssProfiles];
-          imported.forEach(p => {
-            if (!merged.some(x => x.id === p.id)) merged.push(p);
-          });
-          skin.cssProfiles = merged.slice(0, 30);
-          skin.activeCssProfileId = imported[0].id;
-          d.editingProfileId = imported[0].id;
-          d.cssDraftName = imported[0].name;
-          d.cssDraftText = imported[0].css;
-          state.store.settings.skin = skin;
-          persistStore(state.store);
-          applySkinNow();
-          renderSubpage();
-          shell.toast(`已导入 ${imported.length} 套 CSS 方案`, 'success');
-        } catch (err) {
-          shell.toast(`导入失败：${err?.message || err}`, 'error');
-        }
-        el.value = '';
-        return;
-      }
     }
 
     if (d.type === 'settings') {
@@ -2618,9 +2665,9 @@ function initExtension() {
       }
     }
 
-    // Shared 3-way launcher mode switch (Appearance & Settings)
+    // Launcher mode switch (Settings)
     const launcherModeBtn = t.closest('[data-launcher-mode]');
-    if (launcherModeBtn && (d.type === 'appearance' || d.type === 'settings')) {
+    if (launcherModeBtn && d.type === 'settings') {
       const nextMode = normalizeLauncherMode(launcherModeBtn.dataset.launcherMode);
       state.store.settings.launcherMode = nextMode;
       state.store.settings.showHandle = nextMode !== 'hidden';
@@ -2630,23 +2677,8 @@ function initExtension() {
       return;
     }
 
-    // Appearance / DIY glass skin subpage
+    // Appearance / DIY glass skin subpage (pure visual settings)
     if (d.type === 'appearance') {
-      if (t.closest('#snap-app-show-handle')) {
-        state.store.settings.showHandle = state.store.settings.showHandle === false;
-        persistStore(state.store);
-        updateHandleConfig();
-        renderSubpage();
-        return;
-      }
-      const appSideBtn = t.closest('[data-app-handle-side]');
-      if (appSideBtn) {
-        state.store.settings.handleSide = appSideBtn.dataset.appHandleSide === 'right' ? 'right' : 'left';
-        persistStore(state.store);
-        updateHandleConfig();
-        renderSubpage();
-        return;
-      }
       const presetCard = t.closest('[data-skin-preset]');
       if (presetCard) {
         state.store.settings.skin = applyPresetToSkin(state.store.settings.skin, presetCard.dataset.skinPreset);
@@ -2662,99 +2694,6 @@ function initExtension() {
         applySkinNow();
         renderSubpage();
         shell.toast('已恢复当前材质默认参数', 'info');
-        return;
-      }
-      if (t.closest('#snap-css-enable-sw')) {
-        const skin = sanitizeSkinSettings(state.store.settings.skin);
-        skin.customCssEnabled = !skin.customCssEnabled;
-        state.store.settings.skin = skin;
-        persistStore(state.store);
-        applySkinNow();
-        renderSubpage();
-        return;
-      }
-      if (t.closest('#snap-css-new-btn')) {
-        const skin = sanitizeSkinSettings(state.store.settings.skin);
-        const newProfile = {
-          id: uid('css'),
-          name: `样式方案 ${skin.cssProfiles.length + 1}`,
-          css: CUSTOM_CSS_TEMPLATE,
-          updatedAt: Date.now(),
-        };
-        skin.cssProfiles.push(newProfile);
-        skin.activeCssProfileId = newProfile.id;
-        d.editingProfileId = newProfile.id;
-        d.cssDraftName = newProfile.name;
-        d.cssDraftText = newProfile.css;
-        state.store.settings.skin = skin;
-        persistStore(state.store);
-        applySkinNow();
-        renderSubpage();
-        return;
-      }
-      if (t.closest('#snap-css-del-btn')) {
-        if (!shell.isConfirmArmed('del-css-profile')) {
-          shell.armConfirm('del-css-profile');
-          renderSubpage();
-          return;
-        }
-        shell.clearConfirm('del-css-profile');
-        const skin = sanitizeSkinSettings(state.store.settings.skin);
-        const targetId = d.editingProfileId || skin.activeCssProfileId;
-        skin.cssProfiles = skin.cssProfiles.filter(p => p.id !== targetId);
-        skin.activeCssProfileId = skin.cssProfiles[0]?.id || '';
-        d.editingProfileId = skin.activeCssProfileId;
-        const active = skin.cssProfiles[0] || null;
-        d.cssDraftName = active?.name || '';
-        d.cssDraftText = active?.css || '';
-        state.store.settings.skin = skin;
-        persistStore(state.store);
-        applySkinNow();
-        renderSubpage();
-        shell.toast('已删除 CSS 方案', 'success');
-        return;
-      }
-      if (t.closest('#snap-css-template-btn')) {
-        d.cssDraftText = CUSTOM_CSS_TEMPLATE;
-        const ta = shell.shadow.getElementById('snap-css-code-input');
-        if (ta) ta.value = CUSTOM_CSS_TEMPLATE;
-        shell.toast('已填入变量模板，点击「保存并应用」生效', 'info');
-        return;
-      }
-      if (t.closest('#snap-css-save-btn')) {
-        const skin = sanitizeSkinSettings(state.store.settings.skin);
-        const name = (shell.shadow.getElementById('snap-css-name-input')?.value || d.cssDraftName || '我的样式').trim().slice(0, 40);
-        const css = shell.shadow.getElementById('snap-css-code-input')?.value ?? d.cssDraftText ?? '';
-        const targetId = d.editingProfileId || skin.activeCssProfileId;
-        let existing = skin.cssProfiles.find(p => p.id === targetId);
-        if (existing) {
-          existing.name = name;
-          existing.css = css;
-          existing.updatedAt = Date.now();
-        } else {
-          existing = { id: uid('css'), name, css, updatedAt: Date.now() };
-          skin.cssProfiles.push(existing);
-        }
-        skin.activeCssProfileId = existing.id;
-        skin.customCssEnabled = true;
-        d.editingProfileId = existing.id;
-        d.cssDraftName = name;
-        d.cssDraftText = css;
-        state.store.settings.skin = skin;
-        persistStore(state.store);
-        applySkinNow();
-        renderSubpage();
-        shell.toast(`已保存并应用 CSS 方案「${name}」`, 'success');
-        return;
-      }
-      if (t.closest('#snap-css-import-btn')) {
-        shell.shadow.getElementById('snap-css-import-file')?.click();
-        return;
-      }
-      if (t.closest('#snap-css-export-btn')) {
-        const skin = sanitizeSkinSettings(state.store.settings.skin);
-        downloadJsonFile('snapshot-css-profiles.json', exportCssProfilesJson(skin.cssProfiles));
-        shell.toast('已导出 CSS 方案 JSON', 'success');
         return;
       }
     }
@@ -2822,15 +2761,10 @@ function initExtension() {
   }, { signal: ac.signal });
 
   // =========================
-  // Global Keyboard Shortcuts (Alt+S, Alt+Shift+R, Escape)
+  // Global Keyboard Shortcuts (Alt+S, Escape)
   // =========================
 
   document.addEventListener('keydown', ev => {
-    if (ev.altKey && ev.shiftKey && String(ev.key || '').toLowerCase() === 'r') {
-      ev.preventDefault();
-      emergencyDisableCustomCss();
-      return;
-    }
     if (ev.altKey && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey && String(ev.key || '').toLowerCase() === 's') {
       ev.preventDefault();
       if (state.open) closeDrawer();
@@ -2993,6 +2927,8 @@ function initExtension() {
     state.open = false;
     if (autoTimer) { window.clearTimeout(autoTimer); autoTimer = null; }
     if (themeTimer) { window.clearTimeout(themeTimer); themeTimer = null; }
+    if (tokenTimer) { window.clearTimeout(tokenTimer); tokenTimer = null; }
+    tokenCounter.clear();
     document.getElementById(MENU_ENTRY_ID)?.remove();
     nativeTavernUi.teardown();
     avatarOverlay.clearOverride('all');
