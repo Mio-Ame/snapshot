@@ -13,6 +13,7 @@ import {
 import { ICONS } from './drawer.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
 import { withPreservedScroll } from './scroll-preserve.js';
+import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
 
 function avatarInitial(name) {
   const s = String(name || '?').trim();
@@ -323,7 +324,24 @@ function renderCharBodyInner(shell, state) {
     return;
   }
 
-  shell.elBody.innerHTML = listSections.map(sec => {
+  const flatRows = [];
+  for (const sec of listSections) {
+    for (const item of sec.items) flatRows.push({ sec, item });
+  }
+  const paged = paginateList(flatRows, state.charPage || 1, DEFAULT_PAGE_SIZE);
+  state.charPage = paged.page;
+
+  const groupedPage = [];
+  for (const row of paged.items) {
+    let last = groupedPage[groupedPage.length - 1];
+    if (!last || last.type !== row.sec.type || last.series !== row.sec.series) {
+      last = { type: row.sec.type, series: row.sec.series, totalCount: row.sec.items.length, items: [] };
+      groupedPage.push(last);
+    }
+    last.items.push(row.item);
+  }
+
+  shell.elBody.innerHTML = groupedPage.map(sec => {
     if (sec.type === 'current') {
       return `<div class="snap-current-char-heading"><span class="snap-current-char-dot"></span>当前对话</div>${sec.items.map(c => renderCharCardHtml(shell, state, c)).join('')}`;
     }
@@ -331,13 +349,18 @@ function renderCharBodyInner(shell, state) {
       return `
         <div class="snap-series-head">
           <span>${ICONS.layers} ${escapeHtml(sec.series)}</span>
-          <span class="snap-badge">${sec.items.length}</span>
+          <span class="snap-badge">${sec.totalCount}</span>
         </div>
         ${sec.items.map(c => renderCharCardHtml(shell, state, c)).join('')}
       `;
     }
     return sec.items.map(c => renderCharCardHtml(shell, state, c)).join('');
-  }).join('');
+  }).join('') + renderPaginationBar({
+    key: 'char',
+    page: paged.page,
+    totalPages: paged.totalPages,
+    totalItems: paged.totalItems,
+  });
 }
 
 export function renderCharTab(shell, state) {
@@ -705,7 +728,14 @@ function renderUserBodyInner(shell, state) {
     return;
   }
 
-  shell.elBody.innerHTML = items.map(p => renderPersonaCardHtml(shell, state, p)).join('');
+  const paged = paginateList(items, state.userPage || 1, DEFAULT_PAGE_SIZE);
+  state.userPage = paged.page;
+  shell.elBody.innerHTML = paged.items.map(p => renderPersonaCardHtml(shell, state, p)).join('') + renderPaginationBar({
+    key: 'user',
+    page: paged.page,
+    totalPages: paged.totalPages,
+    totalItems: paged.totalItems,
+  });
 }
 
 export function renderUserTab(shell, state) {

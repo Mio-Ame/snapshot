@@ -419,7 +419,7 @@ export function createDrawerShell({
     if (!handle) return;
     if (ev.button !== 0 && ev.pointerType === 'mouse') return;
     const m = getViewportMetrics();
-    if (isMobileViewport(m)) return;
+    if (isMobileViewport(m) && handle.dataset.resizeEdge !== 'bottom-right') return;
     ev.preventDefault();
     ev.stopPropagation();
     const startRect = panelRect

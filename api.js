@@ -326,6 +326,14 @@ export function getCurrentGreetingIndex() {
   return readGreetingIndex(readCurrentCharInfo().raw, Tavern.chat?.[0]);
 }
 
+export function getCurrentCharacterGreetingCount() {
+  const ch = characters?.[this_chid];
+  if (!ch) return 0;
+  const alts = ch?.data?.alternate_greetings;
+  const altCount = Array.isArray(alts) ? alts.filter(g => String(g || '').trim().length > 0).length : 0;
+  return 1 + altCount;
+}
+
 export function canStartGreetingChat(snap) {
   const current = readCurrentCharInfo();
   return !!(snap.scope?.greeting && current.id && current.id === snap.charId && hasGreetingIndex(current.raw, snap.greeting)

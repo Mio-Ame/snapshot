@@ -23,6 +23,7 @@ import {
   Host,
   buildCombinedCharNameMap,
   canStartGreetingChat,
+  getCurrentCharacterGreetingCount,
   getCurrentGreetingIndex,
   getOrganizerSettings,
 } from './api.js';
@@ -41,6 +42,7 @@ import { normalizeLauncherMode } from './floating-panel.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
 import { buildCharacterSelectorItems, filterSelectorItems } from './selector-model.js';
 import { renderTokenBreakdownRows } from './dashboard.js';
+import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
 import {
   collectCharacterTokensText,
   collectPresetTokensText,
@@ -525,58 +527,131 @@ function buildSaveSnapshotBookListHtml(state, d) {
   const model = computeSaveSnapshotWbModel(state, d);
   const selected = new Set(d.selectedBooks || []);
   const openMap = d.bookGroupOpen || { __mounted__: true };
+  const expandedBooks = d.expandedWbBooks instanceof Set ? d.expandedWbBooks : new Set();
   const autoExpandAll = !!(d.bookQuery && d.bookQuery.trim()) || !!d.bookFilter;
 
   if (!model.sections.length) {
     return '<div class="snap-note" style="padding:8px 4px;">没有匹配的世界书</div>';
   }
-  return model.sections.map(sec => {
-    const gid = escapeHtml(sec.id);
+
+  const flatRows = [];
+  for (const sec of model.sections) {
     const isExpanded = autoExpandAll || !!openMap[sec.id];
+    if (!isExpanded) {
+      flatRows.push({ type: 'collapsed-head', sec });
+    } else {
+      for (const item of sec.items) flatRows.push({ type: 'item', sec, item });
+    }
+  }
+  const paged = paginateList(flatRows, d.bookPage || 1, DEFAULT_PAGE_SIZE);
+  d.bookPage = paged.page;
+
+  const groupedPage = [];
+  for (const row of paged.items) {
+    if (row.type === 'collapsed-head') {
+      groupedPage.push({ sec: row.sec, isExpanded: false, items: [] });
+      continue;
+    }
+    let last = groupedPage[groupedPage.length - 1];
+    if (!last || last.sec.id !== row.sec.id || !last.isExpanded) {
+      last = { sec: row.sec, isExpanded: true, items: [] };
+      groupedPage.push(last);
+    }
+    last.items.push(row.item);
+  }
+
+  const cache = state?.bookEntriesCache;
+  const sectionsHtml = groupedPage.map(grp => {
+    const sec = grp.sec;
+    const gid = escapeHtml(sec.id);
+    const itemsHtml = grp.isExpanded ? `
+      <div class="snap-group-items">
+        ${grp.items.map(item => {
+          const bkEsc = escapeHtml(item.name);
+          const entries = cache?.get?.(item.name);
+          const hasEntries = Array.isArray(entries);
+          const onCount = hasEntries ? entries.filter(e => e.enabled !== false).length : 0;
+          const totalCount = hasEntries ? entries.length : 0;
+          const isBookExp = expandedBooks.has(item.name);
+          const countLabel = hasEntries ? `${onCount}/${totalCount}` : '明细';
+          return `
+            <div class="snap-ss-wb-entry-wrap">
+              <div class="snap-ss-wb-row">
+                <label class="snap-ss-wb-item">
+                  <input type="checkbox" data-ss-book="${bkEsc}" ${selected.has(item.name) ? 'checked' : ''} />
+                  <span class="snap-ss-wb-copy">
+                    <strong title="${escapeHtml(item.display.primary)}">${escapeHtml(item.display.primary)}</strong>
+                    ${item.display.subtitle ? `<small title="${escapeHtml(item.display.subtitle)}">${escapeHtml(item.display.subtitle)}</small>` : ''}
+                  </span>
+                </label>
+                <button type="button" class="snap-ss-wb-expand ${isBookExp ? 'is-open' : ''}" data-ss-wb-expand="${bkEsc}" aria-expanded="${isBookExp}" title="展开预览或微调此书条目开关">
+                  <span>${countLabel}</span>
+                  <span class="snap-ss-wb-expand-chev" aria-hidden="true">${ICONS.chevron}</span>
+                </button>
+              </div>
+              ${isBookExp ? `
+                <div class="snap-ss-wb-entries">
+                  ${hasEntries ? (entries.length ? entries.map(e => `
+                    <div class="snap-ss-wb-entry">
+                      <div class="snap-ss-wb-entry-copy">
+                        <strong title="${escapeHtml(e.name || `条目 ${e.uid}`)}">${escapeHtml(e.name || `条目 ${e.uid}`)}</strong>
+                        ${e.content ? `<small>${escapeHtml(String(e.content).replace(/\s+/g, ' ').slice(0, 48))}</small>` : ''}
+                      </div>
+                      <button type="button" class="snap-switch" role="switch" aria-checked="${e.enabled !== false}" data-ss-wb-entry-book="${bkEsc}" data-ss-wb-entry-uid="${escapeHtml(String(e.uid))}" aria-label="切换 ${escapeHtml(e.name || `条目 ${e.uid}`)}"></button>
+                    </div>
+                  `).join('') : '<div class="snap-note">此世界书暂无条目</div>') : '<div class="snap-note">正在加载条目…</div>'}
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    ` : '';
     return `
-      <div class="snap-group-box snap-preset-group-box ${isExpanded ? '' : 'is-collapsed'}">
+      <div class="snap-group-box snap-preset-group-box ${grp.isExpanded ? '' : 'is-collapsed'}">
         <div class="snap-group-head">
-          <button type="button" class="snap-group-toggle" data-ss-wb-group-fold="${gid}" aria-expanded="${isExpanded}">
+          <button type="button" class="snap-group-toggle" data-ss-wb-group-fold="${gid}" aria-expanded="${grp.isExpanded}">
             <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
             <span class="snap-group-name">${escapeHtml(sec.name)}</span>
           </button>
           <span class="snap-badge">${sec.items.length}</span>
         </div>
-        <div class="snap-group-items">
-          ${sec.items.map(item => `
-            <label class="snap-ss-wb-item">
-              <input type="checkbox" data-ss-book="${escapeHtml(item.name)}" ${selected.has(item.name) ? 'checked' : ''} />
-              <span class="snap-ss-wb-copy">
-                <strong title="${escapeHtml(item.display.primary)}">${escapeHtml(item.display.primary)}</strong>
-                ${item.display.subtitle ? `<small title="${escapeHtml(item.display.subtitle)}">${escapeHtml(item.display.subtitle)}</small>` : ''}
-              </span>
-            </label>
-          `).join('')}
-        </div>
+        ${itemsHtml}
       </div>
     `;
   }).join('');
+
+  return sectionsHtml + renderPaginationBar({
+    key: 'ss-wb',
+    page: paged.page,
+    totalPages: paged.totalPages,
+    totalItems: paged.totalItems,
+  });
 }
 
 export function renderSaveSnapshotBookList(shell, state, d) {
   const listEl = shell.shadow?.getElementById?.('snap-ss-book-list');
   if (!listEl) return;
   listEl.innerHTML = buildSaveSnapshotBookListHtml(state, d);
+  if (d._scrollBookTop) {
+    d._scrollBookTop = false;
+    listEl.scrollTop = 0;
+  }
 }
 
 const SCOPE_ITEMS = [
   ['persona', 'User 人设', 'user'],
   ['worldbooks', '世界书开关', 'book'],
   ['preset', '预设开关', 'layers'],
+  ['reasoning', '推理格式', 'spark'],
   ['regex', '正则开关', 'code'],
   ['api', 'API 配置', 'cpu'],
-  ['reasoning', '推理格式', 'spark'],
   ['theme', '酒馆主题', 'globe'],
   ['background', '酒馆背景', 'camera'],
 ];
 
 export function renderSaveSnapshotSubpage(shell, state, d) {
-  shell.elSubHead.innerHTML = subHeadHtml('保存新快照');
+  shell.elSubHead.innerHTML = subHeadHtml('保存新方案');
   const routeSplit = splitSnapshotRoute(d.name || '');
   const suggested = suggestSnapshotNames({
     charName: state.charInfo?.name,
@@ -588,6 +663,8 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
   const names = suggested.suggestions.filter(name => normalizeText(name) !== normalizeText(routeSplit.base));
   const selected = new Set(d.selectedBooks || []);
   const greeting = getCurrentGreetingIndex();
+  const greetingCount = getCurrentCharacterGreetingCount();
+  const showGreetingOpt = greeting !== null && greetingCount > 1;
   const scopeEntries = SCOPE_ITEMS;
   const wbModel = d.scope.worldbooks ? computeSaveSnapshotWbModel(state, d) : null;
   const wbFilter = d.bookFilter || '';
@@ -602,8 +679,8 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
   const body = `
     <div class="snap-card">
       <label class="snap-field">
-        <span>快照名称</span>
-        <input type="text" class="snap-input" id="snap-ss-name" spellcheck="false" value="${escapeHtml(d.name || '')}" placeholder="输入快照标题…" />
+        <span>方案名称</span>
+        <input type="text" class="snap-input" id="snap-ss-name" spellcheck="false" value="${escapeHtml(d.name || '')}" placeholder="输入方案标题…" />
       </label>
       ${names.length ? `
         <div class="snap-ss-section">
@@ -646,16 +723,16 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
           `;
         }).join('')}
       </div>
-      ${greeting !== null ? `
+      ${showGreetingOpt ? `
         <div class="snap-ss-opt-row" style="margin-top:4px;">
           <label class="snap-micro-chip ${d.scope.greeting ? 'active' : ''}">
             <input type="checkbox" class="snap-sr-only" data-ss-scope="greeting" ${d.scope.greeting ? 'checked' : ''} />
-            收录开场白（${escapeHtml(greetingLabel(greeting))}）
+            绑定当前开场白（${escapeHtml(greetingLabel(greeting))}）
           </label>
         </div>
       ` : ''}
       <details class="snap-details snap-apply-advanced" style="margin-top:4px;">
-        <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>方案专属头像 / 衣橱（只读覆盖）</span></summary>
+        <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>专属临时头像（不覆盖原卡面）</span></summary>
         <div class="snap-row" style="margin-top:6px;">
           <input type="file" id="snap-ss-avatar-char-file" accept="image/*" hidden />
           <input type="file" id="snap-ss-avatar-user-file" accept="image/*" hidden />
@@ -664,7 +741,7 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
           <button type="button" class="snap-btn compact ${d.avatars?.user ? 'soft' : ''}" id="snap-ss-avatar-user-btn">${d.avatars?.user ? '更换 User 头像' : '设 User 专属头像'}</button>
           ${d.avatars?.user ? '<button type="button" class="snap-btn compact" id="snap-ss-avatar-user-clear">清除</button>' : ''}
         </div>
-        <div class="snap-note" style="margin-top:4px;">仅在显示层覆盖头像，不修改角色卡 PNG 或 User 原文件。</div>
+        <div class="snap-note" style="margin-top:4px;">可为当前剧情临时换情侣头像或 AU 立绘，切回其他方案自动恢复原卡面与原头像。</div>
       </details>
     </div>
 
@@ -753,7 +830,10 @@ function buildBindSnapshotCharListHtml(state, d) {
     query: d.charQuery || '',
     tag: d.charTag || '',
   });
-  return filtered.length ? filtered.map(c => {
+  if (!filtered.length) return '<div class="snap-note" style="padding:8px 4px;">未找到匹配的角色</div>';
+  const paged = paginateList(filtered, d.charPage || 1, DEFAULT_PAGE_SIZE);
+  d.charPage = paged.page;
+  return paged.items.map(c => {
     const isMine = state.store.bindings.characters[c.id] === snap.id;
     const badges = (c.badges || []).map(b => `<span class="snap-badge ${b.tone || ''}">${escapeHtml(b.label)}</span>`).join('');
     const tagBadges = (c.tags || []).slice(0, 2).map(tg => `<span class="snap-badge">${escapeHtml(tg)}</span>`).join('');
@@ -774,7 +854,12 @@ function buildBindSnapshotCharListHtml(state, d) {
         <button type="button" class="snap-btn compact ${isMine ? 'soft' : ''}" data-bind-char="${escapeHtml(c.id)}">${isMine ? '已绑定' : '绑定'}</button>
       </div>
     `;
-  }).join('') : '<div class="snap-note" style="padding:8px 4px;">未找到匹配的角色</div>';
+  }).join('') + renderPaginationBar({
+    key: 'bind-char',
+    page: paged.page,
+    totalPages: paged.totalPages,
+    totalItems: paged.totalItems,
+  });
 }
 
 function buildBindSnapshotChatListHtml(state, d) {
@@ -1017,7 +1102,7 @@ export function buildSnapshotTokenParts(snap, state) {
   if (snap.scope?.preset && snap.preset?.name) {
     const norm = Host.getPresetByNameNormalized?.(snap.preset.name, { disk: true });
     if (norm?.prompts) {
-      const enabledMap = snap.preset.enabled || {};
+      const enabledMap = snap.preset.prompts || {};
       const effectivePrompts = norm.prompts.map(p => ({
         ...p,
         enabled: Object.prototype.hasOwnProperty.call(enabledMap, p.id) ? !!enabledMap[p.id] : !!p.enabled,

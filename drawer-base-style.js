@@ -289,9 +289,24 @@ details > summary::marker {
 .snap-resize-handle.is-br {
   right: 0;
   bottom: 0;
-  width: 16px;
-  height: 16px;
+  width: 36px;
+  height: 36px;
+  z-index: 40;
   cursor: nwse-resize;
+  touch-action: none;
+}
+.snap-resize-handle.is-br::after {
+  content: "";
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  width: 10px;
+  height: 10px;
+  border-right: 1.5px solid #9AA1AC;
+  border-bottom: 1.5px solid #9AA1AC;
+  border-bottom-right-radius: 5px;
+  opacity: 0.72;
+  pointer-events: none;
 }
 
 /* Mobile centered floating sheet (< 640px) */
@@ -313,7 +328,7 @@ details > summary::marker {
 .snap-root.is-open .snap-drawer.is-mobile-sheet {
   transform: translate3d(-50%, 0, 0) scale(1);
 }
-.snap-drawer.is-mobile-sheet .snap-resize-handle {
+.snap-drawer.is-mobile-sheet .snap-resize-handle:not(.is-br) {
   display: none !important;
 }
 .snap-drawer.is-mobile-sheet .snap-header,

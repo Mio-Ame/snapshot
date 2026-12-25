@@ -94,7 +94,7 @@ export function renderDashboard(state) {
   const avatarTile = (id, label, title, status, avatar, icon, current, showDot = current) => `
     <button type="button" class="snap-dashboard-persona snap-dashboard-tile" data-dashboard-tab="${id}" aria-label="查看${escapeHtml(label)}：${escapeHtml(title)}">
       <span class="snap-dashboard-avatar">${avatar ? `<img class="snap-thumb-img" src="${escapeHtml(avatar)}" alt="" loading="lazy" decoding="async" />` : icon}</span>
-      <span class="snap-dashboard-persona-copy"><strong title="${escapeHtml(title)}">${escapeHtml(title)}</strong><small>${current && showDot ? '<i aria-hidden="true"></i>' : ''}${escapeHtml(status)}</small></span>
+      <span class="snap-dashboard-persona-copy"><strong title="${escapeHtml(title)}">${escapeHtml(title)}</strong><small>${current && showDot ? '<i aria-hidden="true"></i>' : ''}<span class="snap-dashboard-status-text">${escapeHtml(status)}</span></small></span>
     </button>`;
   const statTile = (id, title, count, unit, sub, icon) => `
     <button type="button" class="snap-dashboard-stat snap-dashboard-tile" data-dashboard-tab="${id}" aria-label="查看${escapeHtml(title)}">

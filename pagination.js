@@ -1,0 +1,97 @@
+// Pure pagination helpers and minimal glass pagination bar for 时匣 · Chrono.
+// Used across all long lists & selectors exceeding 24 items.
+
+export const DEFAULT_PAGE_SIZE = 24;
+
+export function paginateList(items, page = 1, pageSize = DEFAULT_PAGE_SIZE) {
+  const arr = Array.isArray(items) ? items : [];
+  const size = Math.max(1, Math.round(Number(pageSize) || DEFAULT_PAGE_SIZE));
+  const totalItems = arr.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / size));
+  const rawPage = Math.round(Number(page) || 1);
+  const clampedPage = Math.min(totalPages, Math.max(1, rawPage));
+  const startIndex = (clampedPage - 1) * size;
+  const endIndex = Math.min(totalItems, startIndex + size);
+  return {
+    items: arr.slice(startIndex, endIndex),
+    page: clampedPage,
+    totalPages,
+    totalItems,
+    startIndex,
+    endIndex,
+    hasPagination: totalItems > size,
+  };
+}
+
+export function renderPaginationBar({ key = '', page = 1, totalPages = 1, totalItems = 0 } = {}) {
+  const total = Math.max(1, Math.round(Number(totalPages) || 1));
+  if (total <= 1) return '';
+  const cur = Math.min(total, Math.max(1, Math.round(Number(page) || 1)));
+  const safeKey = String(key || '').replace(/"/g, '&quot;');
+  return `
+    <nav class="snap-pagination" aria-label="分页导航" data-page-bar="${safeKey}">
+      <button type="button" class="snap-page-btn" data-page-nav="${safeKey}" data-page-to="${cur - 1}" ${cur <= 1 ? 'disabled' : ''}>‹ 上一页</button>
+      <button type="button" class="snap-page-indicator" data-page-jump="${safeKey}" data-page-cur="${cur}" data-page-total="${total}" title="点击输入页码跳转（共 ${totalItems} 项）">${cur} / ${total}</button>
+      <button type="button" class="snap-page-btn" data-page-nav="${safeKey}" data-page-to="${cur + 1}" ${cur >= total ? 'disabled' : ''}>下一页 ›</button>
+    </nav>
+  `;
+}
+
+export function bindPaginationEvents(container, { key, onPageChange, signal } = {}) {
+  if (!container || typeof container.addEventListener !== 'function') return;
+  const matchKey = targetKey => !key || targetKey === key;
+
+  container.addEventListener('click', ev => {
+    const t = ev.target;
+    const navBtn = t?.closest?.('[data-page-nav]');
+    if (navBtn && matchKey(navBtn.dataset.pageNav)) {
+      if (navBtn.disabled) return;
+      const nextPage = Math.max(1, Number(navBtn.dataset.pageTo) || 1);
+      onPageChange?.(nextPage, navBtn.dataset.pageNav);
+      return;
+    }
+
+    const jumpBtn = t?.closest?.('[data-page-jump]');
+    if (jumpBtn && matchKey(jumpBtn.dataset.pageJump)) {
+      const barKey = jumpBtn.dataset.pageJump;
+      const cur = Math.max(1, Number(jumpBtn.dataset.pageCur) || 1);
+      const total = Math.max(1, Number(jumpBtn.dataset.pageTotal) || 1);
+      const doc = container.ownerDocument || document;
+      const input = doc.createElement('input');
+      input.type = 'number';
+      input.min = '1';
+      input.max = String(total);
+      input.value = String(cur);
+      input.className = 'snap-page-jump-input';
+      input.setAttribute('aria-label', `输入页码 1 到 ${total}`);
+
+      let committed = false;
+      const commit = () => {
+        if (committed) return;
+        committed = true;
+        const parsed = Math.min(total, Math.max(1, Math.round(Number(input.value) || cur)));
+        if (parsed !== cur) {
+          onPageChange?.(parsed, barKey);
+        } else if (input.parentNode) {
+          input.replaceWith(jumpBtn);
+        }
+      };
+
+      input.addEventListener('keydown', kev => {
+        if (kev.key === 'Enter') {
+          kev.preventDefault();
+          commit();
+        } else if (kev.key === 'Escape') {
+          kev.preventDefault();
+          kev.stopPropagation();
+          committed = true;
+          if (input.parentNode) input.replaceWith(jumpBtn);
+        }
+      });
+      input.addEventListener('blur', commit);
+      jumpBtn.replaceWith(input);
+      input.focus?.();
+      input.select?.();
+    }
+  }, signal ? { signal } : undefined);
+}

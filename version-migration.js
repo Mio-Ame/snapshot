@@ -53,22 +53,117 @@ export function migrationSnapshots(store, mode, source) {
     : snap.scope.preset && snap.preset?.name === source);
 }
 
-export function planPresetUpgrade(snapshot, sourcePreset, targetName, targetPreset) {
+export function planPresetUpgrade(snapshot, sourcePreset, targetName, targetPreset, customOverrides = null) {
   const target = { ...targetPreset, groups: (targetPreset.groups || []).filter(group => !group.managedByMembers) };
   const analysis = analyzePresetMigration([snapshot], sourcePreset, target);
   const defaults = Object.fromEntries(analysis.newPrompts.map(prompt => [
     prompt.id, { include: true, enabled: prompt.enabled },
   ]));
-  const [updated] = applyPresetMigrationToSnapshots([snapshot], {
+  const [rawUpdated] = applyPresetMigrationToSnapshots([snapshot], {
     targetPresetName: targetName,
     targetPresetNorm: target,
     analysis,
     newPromptDecisions: defaults,
   });
+
+  // Apply user fine-tuned switch overrides from the interactive full preset inspector.
+  const updated = customOverrides && typeof customOverrides === 'object' && rawUpdated?.preset
+    ? {
+        ...rawUpdated,
+        preset: {
+          ...rawUpdated.preset,
+          prompts: {
+            ...(rawUpdated.preset.prompts || {}),
+            ...Object.fromEntries(
+              Object.entries(customOverrides)
+                .filter(([, val]) => typeof val === 'boolean')
+                .map(([id, val]) => [id, val]),
+            ),
+          },
+        },
+      }
+    : rawUpdated;
+
+  const finalEnabled = updated?.preset?.prompts || {};
+  const matchedRaw = [...(analysis.matchedById || []), ...(analysis.matchedByName || [])];
+  const matchedOldIds = new Set(matchedRaw.map(m => String(m.oldId || m.targetId || m.id || '')));
+  const matchedEntries = matchedRaw.map(m => {
+    const id = m.targetId || m.targetPrompt?.id || m.id || '';
+    const name = m.name || m.targetPrompt?.name || m.sourcePrompt?.name || id;
+    return { id, name, enabled: Object.prototype.hasOwnProperty.call(finalEnabled, id) ? !!finalEnabled[id] : !!m.enabled };
+  });
+  const addedEntries = (analysis.newPrompts || []).map(p => ({
+    id: p.id,
+    name: p.name || p.id,
+    enabled: Object.prototype.hasOwnProperty.call(finalEnabled, p.id) ? !!finalEnabled[p.id] : !!p.enabled,
+  }));
+  const srcPrompts = Array.isArray(sourcePreset?.prompts) ? sourcePreset.prompts : [];
+  const srcPromptMap = new Map(srcPrompts.map(p => [String(p.id), p]));
+  const removedIds = new Set();
+  const removedEntries = [];
+  for (const p of srcPrompts) {
+    const pid = String(p.id);
+    if (!matchedOldIds.has(pid) && !removedIds.has(pid)) {
+      removedIds.add(pid);
+      removedEntries.push({ id: pid, name: p.name || pid, enabled: false });
+    }
+  }
+  const snapPromptKeys = Object.keys(snapshot?.preset?.prompts || {});
+  for (const pid of snapPromptKeys) {
+    if (!matchedOldIds.has(pid) && !removedIds.has(pid)) {
+      removedIds.add(pid);
+      const srcP = srcPromptMap.get(pid);
+      removedEntries.push({ id: pid, name: srcP?.name || snapshot?.preset?.promptNames?.[pid] || pid, enabled: false });
+    }
+  }
+
   return {
     updated,
-    carried: analysis.matchedById.length + analysis.matchedByName.length,
-    added: analysis.newPrompts.length,
+    carried: matchedEntries.length,
+    added: addedEntries.length,
+    removed: removedEntries.length,
+    details: {
+      matched: matchedEntries,
+      added: addedEntries,
+      removed: removedEntries,
+    },
+  };
+}
+
+export function buildCharacterMigrationSummary(store, snap, source, target, catalog = null) {
+  const fromName = snap?.charName || source || '未知角色';
+  const toName = target?.name || target?.id || '未知角色';
+  const affectedBindings = Object.entries(store?.bindings?.chats || {})
+    .filter(([chatId, snapId]) => snapId === snap?.id || store?.bindings?.chatChars?.[chatId] === source)
+    .length + (store?.bindings?.characters?.[source] === snap?.id ? 1 : 0);
+  const primaryBookFrom = snap?.worldbooks?.char?.primary || '';
+  const primaryBookTo = catalog?.primaryWorldbook || target?.primaryWorldbook || primaryBookFrom;
+
+  const carried = [];
+  const added = [];
+  const removed = [];
+  const oldRegexIds = Array.isArray(snap?.regex?.character) ? snap.regex.character : [];
+  const oldRegexNames = snap?.regex?.names?.character || {};
+  if (catalog && Array.isArray(catalog.regexes)) {
+    const liveMap = new Map(catalog.regexes.map(r => [String(r.id), r.scriptName || r.name || String(r.id)]));
+    const oldSet = new Set(oldRegexIds.map(String));
+    for (const id of oldRegexIds) {
+      const sid = String(id);
+      if (liveMap.has(sid)) carried.push(liveMap.get(sid));
+      else removed.push(oldRegexNames[sid] || sid);
+    }
+    for (const [sid, nm] of liveMap.entries()) {
+      if (!oldSet.has(sid)) added.push(nm);
+    }
+  }
+
+  return {
+    fromName,
+    toName,
+    affectedBindings,
+    primaryBookFrom,
+    primaryBookTo,
+    regexDiff: { carried, added, removed },
   };
 }
 

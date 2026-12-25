@@ -185,10 +185,12 @@ export function bindCardTabEvents(shell, state, services, signal) {
     onFilter: (el, val) => {
       if (el.id === 'snap-user-search') {
         state.userSearch = val;
+        state.userPage = 1;
         renderUserBody(shell, state);
         if (state.userBatchMode) renderCardBatchFooter(shell, state, 'user');
       } else if (el.id === 'snap-char-search') {
         state.charSearch = val;
+        state.charPage = 1;
         renderCharBody(shell, state);
         if (state.charBatchMode) renderCardBatchFooter(shell, state, 'char');
       }
@@ -350,6 +352,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
     const userFilter = target.closest('[data-user-tag]');
     if (userFilter) {
       state.userTagFilter = userFilter.dataset.userTag || '';
+      state.userPage = 1;
       state.userView = 'main';
       renderUserTab(shell, state);
       return;
@@ -357,6 +360,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
     const charFilter = target.closest('[data-char-filter]');
     if (charFilter) {
       state.charTagFilter = charFilter.dataset.charFilter || '';
+      state.charPage = 1;
       renderCharTab(shell, state);
       return;
     }

@@ -33,11 +33,11 @@ export const DRAWER_DESKTOP_STYLE = `
 .snap-dashboard-avatar > svg { width: 19px; height: 19px; }
 .snap-dashboard-avatar .snap-thumb-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .snap-dashboard-persona-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
-.snap-dashboard-persona-copy strong, .snap-dashboard-persona-copy small { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.snap-dashboard-persona-copy strong { font-size: 14px; line-height: 1.32; font-weight: 650; }
-.snap-dashboard-persona-copy small { display: flex; align-items: center; gap: 5px; color: var(--snap-muted); font-size: 12px; line-height: 1.3; }
+.snap-dashboard-persona-copy strong { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; line-height: 1.32; font-weight: 650; }
+.snap-dashboard-persona-copy small { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--snap-muted); font-size: 12px; line-height: 1.3; overflow: visible; }
+.snap-dashboard-persona-copy small > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .snap-dashboard-persona-copy small.is-current { color: var(--snap-ok); }
-.snap-dashboard-persona-copy small i { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--snap-ok); box-shadow: 0 0 0 3px var(--snap-ok-soft); }
+.snap-dashboard-persona-copy small i { width: 6px; height: 6px; flex: 0 0 6px; flex-shrink: 0; margin-left: 2px; border-radius: 50%; background: var(--snap-ok); box-shadow: 0 0 0 2px var(--snap-ok-soft); }
 .snap-dashboard-stat {
   display: grid;
   grid-template-rows: auto 1fr auto;

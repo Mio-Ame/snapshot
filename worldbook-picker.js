@@ -2,6 +2,7 @@ import { escapeHtml, groupWorldbooksByOrganizer } from './core.js';
 import { buildCombinedCharNameMap, buildLiveCharBookMap, getOrganizerSettings } from './api.js';
 import { ICONS } from './drawer.js';
 import { resolveWorldbookDisplayLabel } from './worldbook-display.js';
+import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
 
 const RECENTS_KEY = 'snapshot.worldbook-picker.recents.v1';
 
@@ -29,7 +30,13 @@ export function renderWorldbookPickerList(shell, state, d) {
   const allChip = shell.elSubBody.querySelector?.('[data-bp-grp=""]');
   if (allChip) allChip.textContent = `全部 ${allItems.length}`;
   const listEl = shell.elSubBody.querySelector?.('.snap-bp-list');
-  if (listEl) listEl.innerHTML = buildPickerListHtml(state, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned);
+  if (listEl) {
+    listEl.innerHTML = buildPickerListHtml(state, d, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned);
+    if (d._scrollPickerTop) {
+      d._scrollPickerTop = false;
+      listEl.scrollTop = 0;
+    }
+  }
   return { filters, allItems };
 }
 
@@ -94,23 +101,60 @@ function computePickerModel(state, d) {
   return { org, charNameMap, favoriteSet, localPinned, organizerPinned, filters, activeFilter, allItems, shownSections };
 }
 
-function buildPickerListHtml(state, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned) {
-  return shownSections.map(section => {
+function buildPickerListHtml(state, d, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned) {
+  const collapsedMap = d.collapsedSections || {};
+  const flatRows = [];
+  for (const section of shownSections) {
     const items = section.items || [];
-    if (!items.length) return '';
-    return `<section class="snap-bp-section"><div class="snap-bp-section-title">${escapeHtml(section.name || section.id)}<span class="snap-badge">${items.length}</span></div><div class="snap-bp-section-items">${items.map(item => {
+    if (!items.length) continue;
+    const isCollapsed = !!collapsedMap[section.id];
+    if (isCollapsed) {
+      flatRows.push({ type: 'collapsed-header', section, count: items.length });
+    } else {
+      for (const item of items) flatRows.push({ type: 'item', section, count: items.length, item });
+    }
+  }
+  if (!flatRows.length) return '<div class="snap-empty">没有匹配的世界书</div>';
+
+  const paged = paginateList(flatRows, d.page || 1, DEFAULT_PAGE_SIZE);
+  d.page = paged.page;
+
+  const groupedPage = [];
+  for (const row of paged.items) {
+    if (row.type === 'collapsed-header') {
+      groupedPage.push({ section: row.section, count: row.count, collapsed: true, items: [] });
+      continue;
+    }
+    let last = groupedPage[groupedPage.length - 1];
+    if (!last || last.section.id !== row.section.id || last.collapsed) {
+      last = { section: row.section, count: row.count, collapsed: false, items: [] };
+      groupedPage.push(last);
+    }
+    last.items.push(row.item);
+  }
+
+  const sectionsHtml = groupedPage.map(grp => {
+    const sid = escapeHtml(grp.section.id);
+    const itemsHtml = grp.collapsed ? '' : `<div class="snap-bp-section-items">${grp.items.map(item => {
       const isCur = state.activeBook === item.name;
       const isFavorite = favoriteSet.has(item.name);
       const isLocalFavorite = localPinned.has(item.name);
       const isOrganizerFavorite = organizerPinned.has(item.name);
       const favoriteAction = isOrganizerFavorite ? '' : `data-bp-favorite="${escapeHtml(item.name)}"`;
       const favoriteTitle = isOrganizerFavorite ? '已收藏 · 由分组数据维护' : (isLocalFavorite ? '取消收藏' : '收藏常用世界书');
-      // Unified 2-line display: role name primary + original worldbook name subtitle (unbound shows original name).
       const display = resolveWorldbookDisplayLabel(item.name, charNameMap, 'role', org);
       const nameClass = display.isCharLabel ? 'is-bound-book' : 'is-unbound-book';
       return `<div class="snap-bp-item ${isCur ? 'is-current' : ''}"><button type="button" class="snap-bp-pick" data-bp-pick="${escapeHtml(item.name)}"><span class="snap-bp-name ${nameClass}"><span class="snap-bp-primary">${escapeHtml(display.primary || item.name)}</span>${display.subtitle ? `<small>${escapeHtml(display.subtitle)}</small>` : ''}</span>${isCur ? '<span class="snap-badge ok">当前</span>' : ''}</button><button type="button" class="snap-bp-favorite ${isFavorite ? 'is-favorite' : ''}" ${favoriteAction} ${isOrganizerFavorite ? 'disabled' : ''} title="${favoriteTitle}" aria-label="${favoriteTitle}">${isFavorite ? ICONS.starFill : ICONS.star}</button></div>`;
-    }).join('')}</div></section>`;
-  }).join('') || '<div class="snap-empty">没有匹配的世界书</div>';
+    }).join('')}</div>`;
+    return `<section class="snap-bp-section"><button type="button" class="snap-bp-section-title" data-bp-section-fold="${sid}" aria-expanded="${!grp.collapsed}"><span>${escapeHtml(grp.section.name || grp.section.id)}</span><span class="snap-badge">${grp.count}</span></button>${itemsHtml}</section>`;
+  }).join('');
+
+  return sectionsHtml + renderPaginationBar({
+    key: 'bp',
+    page: paged.page,
+    totalPages: paged.totalPages,
+    totalItems: paged.totalItems,
+  });
 }
 
 export function renderWorldbookPickerSubpage(shell, state, d) {
@@ -124,7 +168,7 @@ export function renderWorldbookPickerSubpage(shell, state, d) {
       <div class="snap-chip-strip snap-bp-filters">${filters.map(filter => `<button type="button" class="snap-chip ${activeFilter === filter.id ? 'active' : ''}" data-bp-grp="${escapeHtml(filter.id)}">${escapeHtml(filter.name)}</button>`).join('')}</div>
     </div>
     <div class="snap-bp-list">
-      ${buildPickerListHtml(state, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned)}
+      ${buildPickerListHtml(state, d, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned)}
     </div>
   `;
   shell.elSubFoot.innerHTML = '';

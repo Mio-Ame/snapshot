@@ -5,6 +5,7 @@
 import { escapeHtml } from './core.js';
 import { bindImeSearchRoot } from './ime-search.js';
 import { filterSelectorItems } from './selector-model.js';
+import { DEFAULT_PAGE_SIZE, bindPaginationEvents, paginateList, renderPaginationBar } from './pagination.js';
 
 const BACK_ICON = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>';
 const SEARCH_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>';
@@ -66,7 +67,18 @@ export function createGlassSelector(shell, { signal } = {}) {
       onFilter: (_el, val) => {
         if (!active) return;
         active.query = val;
-        renderList();
+        active.page = 1;
+        renderList({ scrollTop: true });
+      },
+    });
+
+    bindPaginationEvents(overlay, {
+      key: 'gs',
+      signal,
+      onPageChange: nextPage => {
+        if (!active) return;
+        active.page = nextPage;
+        renderList({ scrollTop: true });
       },
     });
 
@@ -80,10 +92,11 @@ export function createGlassSelector(shell, { signal } = {}) {
       const tagBtn = t.closest('[data-gs-tag]');
       if (tagBtn) {
         active.tag = tagBtn.dataset.gsTag || '';
+        active.page = 1;
         overlay.querySelectorAll('[data-gs-tag]').forEach(btn => {
           btn.classList.toggle('active', (btn.dataset.gsTag || '') === active.tag);
         });
-        renderList();
+        renderList({ scrollTop: true });
         return;
       }
       const itemBtn = t.closest('[data-gs-pick]');
@@ -104,7 +117,7 @@ export function createGlassSelector(shell, { signal } = {}) {
     return overlay;
   }
 
-  function renderList() {
+  function renderList({ scrollTop = false } = {}) {
     if (!overlay || !active) return;
     const listEl = overlay.querySelector('#snap-gs-list');
     const countEl = overlay.querySelector('#snap-gs-count');
@@ -116,7 +129,10 @@ export function createGlassSelector(shell, { signal } = {}) {
     });
     if (countEl) countEl.textContent = `${filtered.length}/${active.items.length}`;
 
-    const emptyRow = active.allowEmpty && !active.query && !active.tag ? `
+    const paged = paginateList(filtered, active.page || 1, active.pageSize || DEFAULT_PAGE_SIZE);
+    active.page = paged.page;
+
+    const emptyRow = active.allowEmpty && !active.query && !active.tag && paged.page === 1 ? `
       <button type="button" class="snap-selector-item ${!active.selectedId ? 'is-selected' : ''}" data-gs-pick="__empty__">
         <span class="snap-selector-copy">
           <span class="snap-selector-title"><strong>${escapeHtml(active.emptyLabel || '不选择')}</strong></span>
@@ -130,7 +146,7 @@ export function createGlassSelector(shell, { signal } = {}) {
       return;
     }
 
-    const rowsHtml = filtered.map(item => {
+    const rowsHtml = paged.items.map(item => {
       const selected = String(item.id) === String(active.selectedId || '');
       const avatarHtml = active.showAvatar ? `
         <span class="snap-selector-avatar" aria-hidden="true">
@@ -160,7 +176,13 @@ export function createGlassSelector(shell, { signal } = {}) {
       `;
     }).join('');
 
-    listEl.innerHTML = emptyRow + rowsHtml;
+    listEl.innerHTML = emptyRow + rowsHtml + renderPaginationBar({
+      key: 'gs',
+      page: paged.page,
+      totalPages: paged.totalPages,
+      totalItems: paged.totalItems,
+    });
+    if (scrollTop) listEl.scrollTop = 0;
   }
 
   function open(config = {}) {
@@ -186,6 +208,8 @@ export function createGlassSelector(shell, { signal } = {}) {
       onSelect: typeof config.onSelect === 'function' ? config.onSelect : null,
       query: '',
       tag: '',
+      page: 1,
+      pageSize: DEFAULT_PAGE_SIZE,
     };
 
     el.innerHTML = `

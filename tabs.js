@@ -28,6 +28,7 @@ import { renderGlassSelectTrigger } from './glass-selector.js';
 import { renderCardBatchFooter, renderCharTab, renderUserTab } from './card-tabs.js';
 import { findBrokenSnapshotReferences } from './version-migration.js';
 import { withPreservedScroll } from './scroll-preserve.js';
+import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
 
 export const MAIN_TABS = Object.freeze([
   { id: 'snapshots', label: '快照' },
@@ -162,7 +163,10 @@ function renderSnapshotsBodyInner(shell, state) {
     return;
   }
 
-  html += filtered.map(s => {
+  const paged = paginateList(filtered, state.snapPage || 1, DEFAULT_PAGE_SIZE);
+  state.snapPage = paged.page;
+
+  html += paged.items.map(s => {
     const summary = [];
     if (s.scope.persona && s.persona) {
       const pv = formatSnapshotPersonaSummary(s.persona);
@@ -220,6 +224,13 @@ function renderSnapshotsBodyInner(shell, state) {
       </div>
     `;
   }).join('');
+
+  html += renderPaginationBar({
+    key: 'snaps',
+    page: paged.page,
+    totalPages: paged.totalPages,
+    totalItems: paged.totalItems,
+  });
 
   shell.elBody.innerHTML = html;
 }

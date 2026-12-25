@@ -67,6 +67,7 @@ import {
 import { getWorldbookDisplayMode, resolveWorldbookDisplayLabel } from './worldbook-display.js';
 import { normalizeLauncherMode } from './floating-panel.js';
 import { withPreservedScroll } from './scroll-preserve.js';
+import { bindPaginationEvents } from './pagination.js';
 import {
   collectCharacterTokensText,
   collectPresetTokensText,
@@ -394,6 +395,7 @@ function initExtension() {
     matchInput: el => el?.id === 'snap-search-input',
     onFilter: (_el, val) => {
       state.snapSearch = val;
+      state.snapPage = 1;
       renderSnapshotsBody(shell, state);
     },
   });
@@ -413,16 +415,60 @@ function initExtension() {
       if (!d) return;
       if (d.type === 'saveSnapshot' && el.id === 'snap-ss-book-search') {
         d.bookQuery = val;
+        d.bookPage = 1;
+        d._scrollBookTop = true;
         renderSaveSnapshotBookList(shell, state, d);
       } else if (d.type === 'bookPicker' && el.id === 'snap-bp-search') {
         d.query = val;
+        d.page = 1;
+        d._scrollPickerTop = true;
         renderWorldbookPickerList(shell, state, d);
       } else if (d.type === 'bindSnapshot' && el.id === 'snap-bind-char-search') {
         d.charQuery = val;
+        d.charPage = 1;
         renderBindSnapshotCharList(shell, state, d);
       } else if (d.type === 'viewSnapshot' && el.id === 'snap-vs-pr-search') {
         d.query = val;
         renderViewSnapshotPresetList(shell, state, d);
+      }
+    },
+  });
+
+  bindPaginationEvents(shell.elBody, {
+    signal: ac.signal,
+    onPageChange: (nextPage, key) => {
+      if (key === 'snaps') {
+        state.snapPage = nextPage;
+        renderSnapshotsBody(shell, state);
+        shell.elBody.scrollTop = 0;
+      } else if (key === 'char') {
+        state.charPage = nextPage;
+        renderCharTab(shell, state);
+        shell.elBody.scrollTop = 0;
+      } else if (key === 'user') {
+        state.userPage = nextPage;
+        renderUserTab(shell, state);
+        shell.elBody.scrollTop = 0;
+      }
+    },
+  });
+
+  bindPaginationEvents(shell.elSubpage, {
+    signal: ac.signal,
+    onPageChange: (nextPage, key) => {
+      const d = shell.getSubpage();
+      if (!d) return;
+      if (key === 'bp' && d.type === 'bookPicker') {
+        d.page = nextPage;
+        d._scrollPickerTop = true;
+        renderWorldbookPickerList(shell, state, d);
+      } else if (key === 'ss-wb' && d.type === 'saveSnapshot') {
+        d.bookPage = nextPage;
+        d._scrollBookTop = true;
+        renderSaveSnapshotBookList(shell, state, d);
+      } else if (key === 'bind-char' && d.type === 'bindSnapshot') {
+        d.charPage = nextPage;
+        renderBindSnapshotCharList(shell, state, d);
       }
     },
   });
@@ -1004,6 +1050,19 @@ function initExtension() {
   bindVersionMigrationEvents(shell, state, {
     renderHome: () => renderSnapshotsTab(shell, state),
     glassSelector,
+    openSchemePreset: snapId => {
+      const snap = state.store.snapshots.find(s => s.id === snapId);
+      if (!snap) return;
+      shell.openSubpage({
+        type: 'viewSnapshot',
+        snapshot: snap,
+        draft: structuredClone(snap),
+        dirty: false,
+        subTab: 'preset',
+        foldMap: {},
+        expandedPresetIds: new Set(),
+      });
+    },
     signal: ac.signal,
   });
 
@@ -1108,10 +1167,12 @@ function initExtension() {
     const grpBtn = t.closest('[data-snap-group]');
     if (grpBtn) {
       state.snapGroup = grpBtn.dataset.snapGroup || '';
+      state.snapPage = 1;
       shell.elToolbar.querySelectorAll('[data-snap-group]').forEach(btn => {
         btn.classList.toggle('active', (btn.dataset.snapGroup || '') === state.snapGroup);
       });
       renderSnapshotsBody(shell, state);
+      shell.elBody.scrollTop = 0;
       return;
     }
 
@@ -2086,10 +2147,43 @@ function initExtension() {
       const wbFilterBtn = t.closest('[data-ss-book-filter]');
       if (wbFilterBtn) {
         d.bookFilter = wbFilterBtn.dataset.ssBookFilter || '';
+        d.bookPage = 1;
+        d._scrollBookTop = true;
         shell.elSubBody.querySelectorAll('[data-ss-book-filter]').forEach(b => {
           b.classList.toggle('active', b.dataset.ssBookFilter === d.bookFilter);
         });
         renderSaveSnapshotBookList(shell, state, d);
+        return;
+      }
+      const wbExpBtn = t.closest('[data-ss-wb-expand]');
+      if (wbExpBtn) {
+        const bk = wbExpBtn.dataset.ssWbExpand;
+        if (!(d.expandedWbBooks instanceof Set)) d.expandedWbBooks = new Set();
+        if (d.expandedWbBooks.has(bk)) {
+          d.expandedWbBooks.delete(bk);
+          renderSaveSnapshotBookList(shell, state, d);
+        } else {
+          d.expandedWbBooks.add(bk);
+          renderSaveSnapshotBookList(shell, state, d);
+          if (!getCachedBookEntries(bk)) {
+            await ensureBookEntries(bk, false);
+            if (shell.getSubpage() === d) renderSaveSnapshotBookList(shell, state, d);
+          }
+        }
+        return;
+      }
+      const wbEntrySw = t.closest('[data-ss-wb-entry-uid]');
+      if (wbEntrySw) {
+        const bk = wbEntrySw.dataset.ssWbEntryBook;
+        const entryUid = wbEntrySw.dataset.ssWbEntryUid;
+        const nextOn = wbEntrySw.getAttribute('aria-checked') !== 'true';
+        try {
+          await Host.toggleWorldbookEntry(bk, entryUid, nextOn);
+          await ensureBookEntries(bk, true);
+          if (shell.getSubpage() === d) renderSaveSnapshotBookList(shell, state, d);
+        } catch (err) {
+          shell.toast(`切换条目失败：${err?.message || err}`, 'error');
+        }
         return;
       }
       const wbGroupFold = t.closest('[data-ss-wb-group-fold]');
@@ -2475,6 +2569,7 @@ function initExtension() {
       const tagBtn = t.closest('[data-bind-char-tag]');
       if (tagBtn) {
         d.charTag = tagBtn.dataset.bindCharTag || '';
+        d.charPage = 1;
         shell.elSubBody.querySelectorAll('[data-bind-char-tag]').forEach(btn => {
           btn.classList.toggle('active', (btn.dataset.bindCharTag || '') === d.charTag);
         });
@@ -2664,9 +2759,20 @@ function initExtension() {
         renderSubpage();
         return;
       }
+      const bpFold = t.closest('[data-bp-section-fold]');
+      if (bpFold) {
+        const sid = bpFold.dataset.bpSectionFold;
+        d.collapsedSections = d.collapsedSections || {};
+        d.collapsedSections[sid] = !d.collapsedSections[sid];
+        d.page = 1;
+        renderWorldbookPickerList(shell, state, d);
+        return;
+      }
       const grp = t.closest('[data-bp-grp]');
       if (grp) {
         d.groupFilter = grp.dataset.bpGrp || '';
+        d.page = 1;
+        d._scrollPickerTop = true;
         renderSubpage();
         return;
       }
