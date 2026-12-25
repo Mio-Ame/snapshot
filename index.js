@@ -5814,6 +5814,16 @@ function initExtension() {
       return;
     }
 
+    // Quick Switcher click mode switch (Settings: apply vs preview)
+    const qsClickModeBtn = t.closest('[data-qs-click-mode]');
+    if (qsClickModeBtn && d.type === 'settings') {
+      state.store.settings.quickSwitcherClickMode = qsClickModeBtn.dataset.qsClickMode === 'preview' ? 'preview' : 'apply';
+      persistStore(state.store);
+      quickSwitcher?.refresh?.();
+      renderSubpage();
+      return;
+    }
+
     // Launcher mode switch (Settings)
     const launcherModeBtn = t.closest('[data-launcher-mode]');
     if (launcherModeBtn && d.type === 'settings') {

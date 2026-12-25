@@ -158,9 +158,9 @@ test('buildQuickSwitcherItems orders char timelines/bindings -> starred -> recen
   assert.equal(result.hasEntryTab, true);
   assert.deepEqual(
     result.entryItems.map(i => i.kind),
-    ['greeting-lore', 'wb-scheme', 'pr-scheme'],
+    ['pr-scheme', 'wb-scheme', 'greeting-lore'],
   );
-  assert.equal(result.entryItems[0].isActive, true);
+  assert.equal(result.entryItems.find(i => i.kind === 'greeting-lore').isActive, true);
 
   // Without author tags or local schemes, entry tab hides automatically
   const emptyEntries = buildQuickSwitcherItems({
@@ -393,7 +393,8 @@ test('translucent funnel popover, QS contextual filters, entry section headers &
   assert.equal(res.activeSchemeFilter, '__char__');
   assert.deepEqual(res.schemeItems.map(i => i.id), ['s1']);
   assert.deepEqual(res.schemeFilters.slice(0, 3).map(f => f.label), ['当前角色', '当前预设', '全部']);
-  assert.deepEqual(res.entryGroups.map(g => g.label), ['作者开场白配置', '当前世界书条目方案', '当前预设条目方案']);
+  assert.deepEqual(res.entryGroups.map(g => g.label), ['当前预设条目方案', '当前世界书条目方案', '作者开场白配置']);
+  assert.deepEqual(res.entryFilters.map(f => f.label), ['全部', '预设 1', '世界书 1', '开场 1']);
 
   const byPreset = buildQuickSwitcherItems({
     store: {

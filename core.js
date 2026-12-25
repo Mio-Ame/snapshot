@@ -164,6 +164,7 @@ export function sanitizeStore(raw) {
   base.settings.lastPanelMode = normalizeLastPanelMode(st.lastPanelMode);
   base.settings.entryPrefGuided = st.entryPrefGuided === true;
   base.settings.quickSwitcherPos = normalizeQuickSwitcherPos(st.quickSwitcherPos);
+  base.settings.quickSwitcherClickMode = st.quickSwitcherClickMode === 'preview' ? 'preview' : 'apply';
   base.settings.showHandle = base.settings.launcherMode !== 'hidden';
   base.settings.handleSide = st.handleSide === 'right' ? 'right' : 'left';
   base.settings.handleY = clampHandleY(st.handleY, 0.38);

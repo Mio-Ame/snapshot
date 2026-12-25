@@ -1,7 +1,7 @@
 import { applyGreetingLoreSchemeLive, formatGreetingForPreview } from './api.js';
 import { buildGreetingLoreIndex, computeGreetingLorePatch } from './greeting-lore-scheme.js';
 import { applyBatchTagsToMeta, escapeHtml, formatUserError, needsLazyCharacterFetch, resolveCharacterDescriptionText, resolveMergeGroupForKeeper, sanitizeTagList, uid } from './core.js';
-import { formatGreetingPreviewSync } from './greeting-preview.js';
+import { formatGreetingPreviewSync, buildGreetingCacheKey } from './greeting-preview.js';
 import {
   createCharVersionEntry,
   deleteCharVersionEntry,
@@ -258,10 +258,15 @@ export function bindCardTabEvents(shell, state, services, signal) {
     }
   }
 
+  function resolveGreetingUserName() {
+    return String(state.currentPersona?.name || Host.getCurrentPersona?.()?.name || '').trim();
+  }
+
   async function ensureGreetingRendered(charId, idx, rawText, charName) {
-    const key = `${charId}::${idx}`;
+    const userName = resolveGreetingUserName();
+    const key = buildGreetingCacheKey(charId, idx, userName);
     if (state.charGreetingRenderedCache?.[key]) return state.charGreetingRenderedCache[key];
-    const html = await formatGreetingForPreview(rawText, charName);
+    const html = await formatGreetingForPreview(rawText, charName, { charId, userName });
     state.charGreetingRenderedCache = { ...(state.charGreetingRenderedCache || {}), [key]: html };
     return html;
   }
@@ -284,16 +289,20 @@ export function bindCardTabEvents(shell, state, services, signal) {
 
     const draw = async () => {
       const raw = greetings[curIdx] || '';
-      const cacheKey = `${charId}::${curIdx}`;
+      const userName = resolveGreetingUserName();
+      const cacheKey = buildGreetingCacheKey(charId, curIdx, userName);
       const rendered = mode === 'rendered'
-        ? (state.charGreetingRenderedCache?.[cacheKey] || formatGreetingPreviewSync(raw, { charName: c?.name || '' }))
+        ? (state.charGreetingRenderedCache?.[cacheKey] || formatGreetingPreviewSync(raw, { charName: c?.name || '', userName }))
         : '';
       overlay.innerHTML = `
         <div class="snap-greet-zoom-sheet">
           <div class="snap-greet-zoom-head">
             <strong class="snap-greet-zoom-title">${escapeHtml(c?.name || '')} · 开场白 ${curIdx + 1}/${greetings.length}</strong>
             <div class="snap-row" style="gap:5px;flex-wrap:nowrap;">
-              <button type="button" class="snap-btn compact ${mode === 'rendered' ? 'active' : ''}" data-gz-mode="1">${mode === 'rendered' ? '原文' : '渲染'}</button>
+              <div class="snap-seg" role="group" aria-label="预览模式">
+                <button type="button" class="snap-seg-btn ${mode === 'raw' ? 'active' : ''}" data-gz-mode="raw" aria-pressed="${mode === 'raw' ? 'true' : 'false'}">原文</button>
+                <button type="button" class="snap-seg-btn ${mode === 'rendered' ? 'active' : ''}" data-gz-mode="rendered" aria-pressed="${mode === 'rendered' ? 'true' : 'false'}">渲染</button>
+              </div>
               <button type="button" class="snap-btn compact" data-gz-copy="1">复制</button>
               <button type="button" class="snap-btn compact" data-gz-close="1">关闭</button>
             </div>
@@ -326,10 +335,14 @@ export function bindCardTabEvents(shell, state, services, signal) {
           updateCharPreviewZoneInPlace(charId);
           return;
         }
-        if (t.closest('[data-gz-mode]')) {
-          mode = mode === 'rendered' ? 'raw' : 'rendered';
-          state.charGreetingMode = { ...(state.charGreetingMode || {}), [charId]: mode };
-          await draw();
+        const modeBtn = t.closest('[data-gz-mode]');
+        if (modeBtn) {
+          const nextMode = modeBtn.dataset.gzMode === 'rendered' ? 'rendered' : 'raw';
+          if (nextMode !== mode) {
+            mode = nextMode;
+            state.charGreetingMode = { ...(state.charGreetingMode || {}), [charId]: mode };
+            await draw();
+          }
           return;
         }
         if (t.closest('[data-gz-copy]')) {
@@ -1030,7 +1043,11 @@ export function bindCardTabEvents(shell, state, services, signal) {
       if (greetModeBtn) {
         event.stopPropagation();
         const cid = greetModeBtn.dataset.charGreetMode;
-        const nextMode = state.charGreetingMode?.[cid] === 'rendered' ? 'raw' : 'rendered';
+        const explicitMode = greetModeBtn.dataset.charGreetModeVal;
+        const nextMode = (explicitMode === 'raw' || explicitMode === 'rendered')
+          ? explicitMode
+          : (state.charGreetingMode?.[cid] === 'rendered' ? 'raw' : 'rendered');
+        if (state.charGreetingMode?.[cid] === nextMode) return;
         state.charGreetingMode = { ...(state.charGreetingMode || {}), [cid]: nextMode };
         updateCharPreviewZoneInPlace(cid);
         if (nextMode === 'rendered') {

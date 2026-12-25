@@ -1742,6 +1742,13 @@ export function renderSettingsSubpage(shell, state) {
         </div>
       </div>
       <div class="snap-field">
+        <span>速切小面板点击行为</span>
+        <div class="snap-seg">
+          <button type="button" data-qs-click-mode="apply" class="${st.quickSwitcherClickMode !== 'preview' ? 'active' : ''}">一键应用</button>
+          <button type="button" data-qs-click-mode="preview" class="${st.quickSwitcherClickMode === 'preview' ? 'active' : ''}">先看预览</button>
+        </div>
+      </div>
+      <div class="snap-field">
         <span>收起后的唤起入口</span>
         <div class="snap-seg">
           <button type="button" data-launcher-mode="edge" class="${launcherMode === 'edge' ? 'active' : ''}">侧边贴边条</button>

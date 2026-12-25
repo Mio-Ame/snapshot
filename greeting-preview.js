@@ -33,13 +33,84 @@ export function simpleMarkdownToHtml(raw) {
   return out;
 }
 
+export function buildGreetingCacheKey(charId, idx, userName = '') {
+  return `${String(charId || '')}::${Number(idx) || 0}::${String(userName || '')}`;
+}
+
+export function replaceGreetingMacros(text, { charName = '', userName = '' } = {}) {
+  let out = String(text || '');
+  if (userName) out = out.replace(/\{\{user\}\}/gi, () => userName);
+  if (charName) out = out.replace(/\{\{char\}\}/gi, () => charName);
+  return out;
+}
+
+export function filterCardRegexScripts(scripts, placement = 2) {
+  if (!Array.isArray(scripts)) return [];
+  const target = Number(placement);
+  return scripts.filter(s => {
+    if (!s || typeof s !== 'object') return false;
+    if (s.disabled || s.promptOnly) return false;
+    if (Array.isArray(s.placement) && s.placement.length > 0) {
+      return s.placement.map(Number).includes(target);
+    }
+    return true;
+  });
+}
+
+function parseRegexPattern(raw) {
+  const src = String(raw || '');
+  if (!src) return null;
+  const m = src.match(/^\/([\s\S]+)\/([gimsuy]*)$/);
+  try {
+    if (m) return new RegExp(m[1], m[2]);
+    return new RegExp(src, 'g');
+  } catch (_) {
+    return null;
+  }
+}
+
+export function applyRegexScriptFallback(script, text, { charName = '', userName = '' } = {}) {
+  if (!script || typeof script !== 'object') return String(text || '');
+  const re = parseRegexPattern(script.findRegex);
+  if (!re) return String(text || '');
+  const tpl = String(script.replaceString ?? '');
+  try {
+    return String(text || '').replace(re, (...args) => {
+      const match = args[0] ?? '';
+      let out = tpl.replace(/\{\{match\}\}/gi, () => match);
+      out = out.replace(/\$(\d+)/g, (_, idx) => {
+        const n = Number(idx);
+        return n >= 1 && n < args.length - 2 ? String(args[n] ?? '') : '';
+      });
+      return replaceGreetingMacros(out, { charName, userName });
+    });
+  } catch (_) {
+    return String(text || '');
+  }
+}
+
 export function formatGreetingPreviewSync(rawText, {
   charName = '',
+  userName = '',
+  cardRegexScripts = null,
+  applyCardRegexFn = null,
   regexFn = null,
   messageFormattingFn = null,
 } = {}) {
   let text = String(rawText || '');
   if (!text.trim()) return '<p class="snap-greet-empty">空开场白</p>';
+  text = replaceGreetingMacros(text, { charName, userName });
+  const scopedScripts = filterCardRegexScripts(cardRegexScripts, 2);
+  if (scopedScripts.length) {
+    for (const script of scopedScripts) {
+      try {
+        const next = typeof applyCardRegexFn === 'function'
+          ? applyCardRegexFn(script, text)
+          : applyRegexScriptFallback(script, text, { charName, userName });
+        if (typeof next === 'string') text = next;
+      } catch (_) {}
+    }
+  }
   if (typeof regexFn === 'function') {
     try {
       const processed = regexFn(text, charName);

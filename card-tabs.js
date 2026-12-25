@@ -16,7 +16,7 @@ import { ICONS } from './drawer.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
 import { withPreservedHorizontalScroll, withPreservedScroll } from './scroll-preserve.js';
 import { DEFAULT_PAGE_SIZE, normalizePageSize, paginateList, renderPaginationBar } from './pagination.js';
-import { formatGreetingPreviewSync } from './greeting-preview.js';
+import { formatGreetingPreviewSync, buildGreetingCacheKey } from './greeting-preview.js';
 import { parseGreetingLoreTags } from './greeting-lore-scheme.js';
 
 function avatarInitial(name) {
@@ -228,9 +228,10 @@ export function renderCharPreviewZoneHtml(state, c) {
   const greetMode = state.charGreetingMode?.[c.id] === 'rendered' ? 'rendered' : 'raw';
   const curGreetRaw = greetings[curGreetIdx] || '';
   const curGreetLore = parseGreetingLoreTags(curGreetRaw, curGreetIdx);
-  const greetCacheKey = `${c.id}::${curGreetIdx}`;
+  const greetUserName = String(state.currentPersona?.name || '').trim();
+  const greetCacheKey = buildGreetingCacheKey(c.id, curGreetIdx, greetUserName);
   const greetRenderedHtml = greetMode === 'rendered'
-    ? (state.charGreetingRenderedCache?.[greetCacheKey] || formatGreetingPreviewSync(curGreetRaw, { charName: c.name }))
+    ? (state.charGreetingRenderedCache?.[greetCacheKey] || formatGreetingPreviewSync(curGreetRaw, { charName: c.name, userName: greetUserName }))
     : '';
   return `
     <div class="snap-char-preview-head">
@@ -294,7 +295,10 @@ export function renderCharPreviewZoneHtml(state, c) {
           <div class="snap-char-greet-head-top">
             <span class="snap-char-preview-label snap-char-greet-title">开场白预览（共 ${greetings.length} 条）</span>
             <div class="snap-char-greet-tools">
-              <button type="button" class="snap-btn compact ${greetMode === 'rendered' ? 'active' : ''}" data-char-greet-mode="${cid}" title="在酒馆原生渲染效果与原文之间切换">${greetMode === 'rendered' ? '原文' : '渲染'}</button>
+              <div class="snap-seg" role="group" aria-label="预览模式">
+                <button type="button" class="snap-seg-btn ${greetMode === 'raw' ? 'active' : ''}" data-char-greet-mode="${cid}" data-char-greet-mode-val="raw" aria-pressed="${greetMode === 'raw' ? 'true' : 'false'}">原文</button>
+                <button type="button" class="snap-seg-btn ${greetMode === 'rendered' ? 'active' : ''}" data-char-greet-mode="${cid}" data-char-greet-mode-val="rendered" aria-pressed="${greetMode === 'rendered' ? 'true' : 'false'}">渲染</button>
+              </div>
               <button type="button" class="snap-btn compact" data-char-greet-zoom="${cid}" title="放大阅读开场白">⤢ 放大</button>
             </div>
           </div>

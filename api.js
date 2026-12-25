@@ -55,7 +55,7 @@ import { getGreetingSwipe, hasGreetingIndex, readGreetingIndex, restoreHostTheme
 import { applyEntryState, captureEntryState } from './worldbook-snapshot-state.js';
 import { applyTavernBackground, captureTavernBackground } from './tavern-background.js';
 import { cleanChatDisplayName, cleanChatSnippetText, extractChatPreviewData } from './chat-preview.js';
-import { formatGreetingPreviewSync } from './greeting-preview.js';
+import { formatGreetingPreviewSync, applyRegexScriptFallback } from './greeting-preview.js';
 import { pushHistoryEntry } from './timelines.js';
 import { pickCharVersionFields } from './char-versions.js';
 import {
@@ -2673,9 +2673,62 @@ async function loadStRegexEngine() {
   return cachedRegexEngine;
 }
 
-export async function formatGreetingForPreview(rawText, charName = '') {
+function extractCardRegexScripts(rawCharOrDetails) {
+  if (!rawCharOrDetails || typeof rawCharOrDetails !== 'object') return [];
+  const list = rawCharOrDetails?.data?.extensions?.regex_scripts
+    ?? rawCharOrDetails?.extensions?.regex_scripts
+    ?? rawCharOrDetails?.regexScripts;
+  return Array.isArray(list) ? list : [];
+}
+
+function isHostActiveCharacter(charId) {
+  const target = String(charId || '').trim();
+  if (!target || !Array.isArray(characters)) return false;
+  const ctx = getContext();
+  const rawIdx = ctx?.characterId ?? this_chid;
+  if (rawIdx === undefined || rawIdx === null || rawIdx === '') return false;
+  const idx = Number(rawIdx);
+  if (!Number.isInteger(idx) || idx < 0 || idx >= characters.length) return false;
+  const cur = characters[idx];
+  if (!cur) return false;
+  return String(cur.avatar || '') === target || String(cur.name || '') === target || String(idx) === target;
+}
+
+export async function formatGreetingForPreview(rawText, charName = '', opts = {}) {
+  const options = opts && typeof opts === 'object' ? opts : {};
+  const charId = String(options.charId || '').trim();
+  const userName = String(options.userName || Host.getCurrentPersona?.()?.name || '').trim();
   const engine = await loadStRegexEngine();
   const placement = engine?.regex_placement?.AI_OUTPUT ?? 2;
+
+  let cardRegexScripts = [];
+  if (charId && !isHostActiveCharacter(charId)) {
+    if (Array.isArray(options.regexScripts)) {
+      cardRegexScripts = options.regexScripts;
+    } else {
+      const fromList = Array.isArray(characters)
+        ? characters.find(item => item && (String(item.avatar || item.name) === charId || String(item.avatar) === charId))
+        : null;
+      cardRegexScripts = extractCardRegexScripts(fromList);
+      if (!cardRegexScripts.length && typeof Host.fetchFullCharacterDetails === 'function') {
+        try {
+          const fetched = await Host.fetchFullCharacterDetails(charId);
+          cardRegexScripts = extractCardRegexScripts(fetched);
+        } catch (_) {}
+      }
+    }
+  }
+
+  const applyCardRegexFn = (engine && typeof engine.runRegexScript === 'function')
+    ? (script, text) => {
+        try {
+          return engine.runRegexScript(script, text);
+        } catch (_) {
+          return applyRegexScriptFallback(script, text, { charName, userName });
+        }
+      }
+    : (script, text) => applyRegexScriptFallback(script, text, { charName, userName });
+
   const regexFn = (engine && typeof engine.getRegexedString === 'function')
     ? (text, chName) => engine.getRegexedString(text, placement, { isMarkdown: true, characterOverride: chName || undefined })
     : null;
@@ -2684,6 +2737,9 @@ export async function formatGreetingForPreview(rawText, charName = '') {
     : (typeof globalThis.messageFormatting === 'function' ? globalThis.messageFormatting : null);
   return formatGreetingPreviewSync(rawText, {
     charName,
+    userName,
+    cardRegexScripts,
+    applyCardRegexFn,
     regexFn,
     messageFormattingFn: msgFmt,
   });

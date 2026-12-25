@@ -277,6 +277,30 @@ export function buildQuickSwitcherItems({
     return g && g !== '未分组' && g !== '无' ? g : '';
   };
 
+  const buildSchemePreviewLines = snap => {
+    if (!snap || typeof snap !== 'object') return [];
+    const lines = [];
+    if (snap.preset?.name) lines.push(`预设：${snap.preset.name}`);
+    const wbCount = [
+      ...(Array.isArray(snap.worldbooks?.globalBooks) ? snap.worldbooks.globalBooks : []),
+      ...(snap.worldbooks?.charPrimary ? [snap.worldbooks.charPrimary] : []),
+      ...(Array.isArray(snap.worldbooks?.charAdditional) ? snap.worldbooks.charAdditional : []),
+      ...Object.keys(snap.worldbooks?.entries && typeof snap.worldbooks.entries === 'object' ? snap.worldbooks.entries : {}),
+    ].filter(Boolean);
+    const uniqueWb = new Set(wbCount).size;
+    const rgCount = Array.isArray(snap.regex?.enabledIds)
+      ? snap.regex.enabledIds.length
+      : (Array.isArray(snap.regex?.scripts) ? snap.regex.scripts.length : Object.keys(snap.regex?.states || {}).length);
+    const parts = [];
+    if (uniqueWb > 0) parts.push(`世界书 ${uniqueWb} 本`);
+    if (rgCount > 0) parts.push(`正则 ${rgCount} 条`);
+    if (parts.length) lines.push(parts.join(' · '));
+    if (snap.theme?.name || snap.themeName) lines.push(`主题：${snap.theme?.name || snap.themeName}`);
+    if (snap.note) lines.push(`备注：${String(snap.note).trim()}`);
+    if (!lines.length) lines.push('完整配置方案');
+    return lines;
+  };
+
   const pushScheme = (snap, section, { isActive = false, tag = '' } = {}) => {
     if (!snap || !snap.id) return;
     const key = `snap:${snap.id}`;
@@ -301,6 +325,8 @@ export function buildQuickSwitcherItems({
       section,
       starred: !!snap.starred,
       isActive,
+      isBound: isActive,
+      previewLines: buildSchemePreviewLines(snap),
     });
   };
 
@@ -314,6 +340,8 @@ export function buildQuickSwitcherItems({
     charKeys.add(key);
     const grp = getValidGroup(base);
     if (grp) groupCounts.set(grp, (groupCounts.get(grp) || 0) + 1);
+    const ovPr = Object.keys(tl.overrides?.presetEntries || {}).length;
+    const ovWb = Object.keys(tl.overrides?.worldbookEntries || {}).length;
     allSchemeItems.push({
       kind: 'timeline',
       id: tl.id,
@@ -327,6 +355,11 @@ export function buildQuickSwitcherItems({
       section: 'char',
       starred: false,
       isActive: false,
+      isBound: false,
+      previewLines: [
+        `基于方案：${base.name}`,
+        ...(ovPr || ovWb ? [`覆盖：预设 ${ovPr} 项 · 世界书 ${ovWb} 本`] : ['继承基础方案配置']),
+      ],
     });
   });
 
@@ -385,73 +418,122 @@ export function buildQuickSwitcherItems({
     return true;
   });
 
-  // Entry schemes grouped cleanly (author greeting lore / WB local / Preset local)
+  // Entry schemes grouped in high-frequency order: preset -> worldbook -> wb-combo -> greeting
+  const prSchemes = activePreset && Array.isArray(store?.presetSchemes?.[activePreset])
+    ? store.presetSchemes[activePreset]
+    : [];
+  const prItems = prSchemes.map(sc => {
+    const map = sc?.prompts && typeof sc.prompts === 'object' ? sc.prompts : (sc?.entries && typeof sc.entries === 'object' ? sc.entries : {});
+    const keys = Object.keys(map);
+    const onCount = keys.filter(k => map[k] === true || map[k]?.enabled === true).length;
+    const previewLines = [
+      `预设：${activePreset}`,
+      keys.length ? `记录 ${keys.length} 条开关（开启 ${onCount} 条）` : '开关配置方案',
+      ...(keys.slice(0, 4).length ? [`条目：${keys.slice(0, 4).map(k => String(map[k]?.name || k)).join('、')}${keys.length > 4 ? '…' : ''}`] : []),
+    ];
+    return {
+      kind: 'pr-scheme',
+      id: sc.id,
+      presetName: activePreset,
+      name: String(sc.name || '未命名方案'),
+      subtitle: `预设 · ${activePreset}`,
+      section: 'preset',
+      isActive: false,
+      previewLines,
+    };
+  });
+
+  const wbSchemes = activeBook && Array.isArray(store?.worldbookSchemes?.[activeBook])
+    ? store.worldbookSchemes[activeBook]
+    : [];
+  const wbItems = wbSchemes.map(sc => {
+    const map = sc?.entries && typeof sc.entries === 'object' ? sc.entries : {};
+    const keys = Object.keys(map);
+    const onCount = keys.filter(k => map[k] === false || map[k]?.disable === false || map[k]?.enabled === true).length;
+    const previewLines = [
+      `世界书：${activeBook}`,
+      keys.length ? `记录 ${keys.length} 条开关（开启 ${onCount} 条）` : '局部条目方案',
+    ];
+    return {
+      kind: 'wb-scheme',
+      id: sc.id,
+      bookName: activeBook,
+      name: String(sc.name || '未命名方案'),
+      subtitle: `世界书 · ${activeBook}`,
+      section: 'worldbook',
+      isActive: false,
+      previewLines,
+    };
+  });
+
+  const wbCombos = Array.isArray(store?.worldbookCombos) ? store.worldbookCombos : [];
+  const wbComboItems = wbCombos.map(cb => {
+    const bookList = Array.from(new Set([
+      ...(Array.isArray(cb?.globalBooks) ? cb.globalBooks : []),
+      ...(cb?.charPrimary ? [cb.charPrimary] : []),
+      ...(Array.isArray(cb?.charAdditional) ? cb.charAdditional : []),
+      ...Object.keys(cb?.books && typeof cb.books === 'object' ? cb.books : {}),
+    ].filter(Boolean)));
+    const previewLines = [
+      `包含 ${bookList.length} 本世界书`,
+      ...(bookList.length ? [`书目：${bookList.slice(0, 4).join('、')}${bookList.length > 4 ? '…' : ''}`] : []),
+    ];
+    return {
+      kind: 'wb-combo',
+      id: cb.id,
+      name: String(cb.name || '未命名组合'),
+      subtitle: `${bookList.length} 本世界书组合`,
+      section: 'wb-combo',
+      isActive: false,
+      previewLines,
+    };
+  });
+
   const greetingItems = [];
   if (greetingLoreIndex?.hasAnyScheme && Array.isArray(greetingLoreIndex.items)) {
     greetingLoreIndex.items
       .filter(it => it?.hasLoreScheme)
       .forEach(it => {
         const isCur = Number(it.swipeIndex) === Number(greetingLoreSwipeId);
+        const uidCount = it.loreUids?.length || 0;
+        const previewLines = [
+          `对应开场白 #${Number(it.swipeIndex) + 1}`,
+          activeBook ? `主世界书：${activeBook}` : '未检测到主世界书',
+          uidCount ? `联动条目：+${uidCount} 条` : '无额外世界书条目',
+          ...(it.desc ? [`说明：${String(it.desc).trim()}`] : []),
+        ];
         greetingItems.push({
           kind: 'greeting-lore',
           id: `gl:${it.swipeIndex}`,
           swipeIndex: Number(it.swipeIndex) || 0,
           name: String(it.label || `开场白 ${Number(it.swipeIndex) + 1}`),
-          subtitle: it.desc ? `作者配置 · ${it.desc}` : `作者开场配置 · +${it.loreUids?.length || 0}`,
+          subtitle: it.desc ? `作者配置 · ${it.desc}` : `作者开场配置 · +${uidCount}`,
           section: 'greeting',
           isActive: isCur,
+          previewLines,
         });
       });
   }
-  const wbCombos = Array.isArray(store?.worldbookCombos) ? store.worldbookCombos : [];
-  const wbComboItems = wbCombos.map(cb => {
-    const bookSet = new Set([
-      ...(Array.isArray(cb?.globalBooks) ? cb.globalBooks : []),
-      ...(cb?.charPrimary ? [cb.charPrimary] : []),
-      ...(Array.isArray(cb?.charAdditional) ? cb.charAdditional : []),
-      ...Object.keys(cb?.books && typeof cb.books === 'object' ? cb.books : {}),
-    ].filter(Boolean));
-    return {
-      kind: 'wb-combo',
-      id: cb.id,
-      name: String(cb.name || '未命名组合'),
-      subtitle: `${bookSet.size} 本世界书组合`,
-      section: 'wb-combo',
-      isActive: false,
-    };
-  });
-  const wbSchemes = activeBook && Array.isArray(store?.worldbookSchemes?.[activeBook])
-    ? store.worldbookSchemes[activeBook]
-    : [];
-  const wbItems = wbSchemes.map(sc => ({
-    kind: 'wb-scheme',
-    id: sc.id,
-    bookName: activeBook,
-    name: String(sc.name || '未命名方案'),
-    subtitle: `世界书 · ${activeBook}`,
-    section: 'worldbook',
-    isActive: false,
-  }));
-  const prSchemes = activePreset && Array.isArray(store?.presetSchemes?.[activePreset])
-    ? store.presetSchemes[activePreset]
-    : [];
-  const prItems = prSchemes.map(sc => ({
-    kind: 'pr-scheme',
-    id: sc.id,
-    presetName: activePreset,
-    name: String(sc.name || '未命名方案'),
-    subtitle: `预设 · ${activePreset}`,
-    section: 'preset',
-    isActive: false,
-  }));
 
   const entryGroups = [
-    ...(greetingItems.length ? [{ id: 'greeting', label: '作者开场白配置', items: greetingItems }] : []),
-    ...(wbComboItems.length ? [{ id: 'wb-combo', label: '多书组合方案', items: wbComboItems }] : []),
-    ...(wbItems.length ? [{ id: 'worldbook', label: '当前世界书条目方案', items: wbItems }] : []),
     ...(prItems.length ? [{ id: 'preset', label: '当前预设条目方案', items: prItems }] : []),
+    ...(wbItems.length ? [{ id: 'worldbook', label: '当前世界书条目方案', items: wbItems }] : []),
+    ...(wbComboItems.length ? [{ id: 'wb-combo', label: '多书组合方案', items: wbComboItems }] : []),
+    ...(greetingItems.length ? [{ id: 'greeting', label: '作者开场白配置', items: greetingItems }] : []),
   ];
-  const entryItems = [...greetingItems, ...wbComboItems, ...wbItems, ...prItems];
+  const shortLabelMap = {
+    preset: '预设',
+    worldbook: '世界书',
+    'wb-combo': '多书',
+    greeting: '开场',
+  };
+  const entryFilters = entryGroups.length > 1
+    ? [
+        { id: '__all__', label: '全部' },
+        ...entryGroups.map(g => ({ id: g.id, label: `${shortLabelMap[g.id] || g.label} ${g.items.length}` })),
+      ]
+    : [];
+  const entryItems = [...prItems, ...wbItems, ...wbComboItems, ...greetingItems];
 
   return {
     schemeItems: activeSchemeFilter === '__all__' ? filteredSchemes.slice(0, maxSchemes) : filteredSchemes,
@@ -459,6 +541,7 @@ export function buildQuickSwitcherItems({
     activeSchemeFilter,
     entryItems,
     entryGroups,
+    entryFilters,
     hasEntryTab: entryItems.length > 0,
   };
 }
