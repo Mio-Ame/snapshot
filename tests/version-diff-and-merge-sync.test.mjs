@@ -251,7 +251,7 @@ test('migration nodes.map fix, toast sanitization, WBO 2-row diff modal, seg pil
   assert.match(CHRONO_POLISH_STYLE, /\.snap-vd-chev\s*\{[^}]*transform:\s*rotate\(0deg\);/);
   assert.match(CHRONO_POLISH_STYLE, /\.snap-vd-dir-trigger\.is-open \.snap-vd-chev\s*\{[^}]*transform:\s*rotate\(180deg\);/);
   assert.match(CHRONO_POLISH_STYLE, /\.snap-vd-line\s*\{[^}]*display:\s*block;/);
-  assert.match(CHRONO_POLISH_STYLE, /\.snap-vd-dir-pop\s*\{[^}]*width:\s*min\(460px,\s*calc\(100% - 24px\)\);/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-vd-dir-pop\s*\{[^}]*inset-inline:\s*12px;[^}]*max-width:\s*460px;/);
 
   // 4. Segmented control centering
   assert.match(ctrlCss, /\.snap-seg\s*\{[^}]*display:\s*inline-flex;[^}]*padding:\s*3px;/);

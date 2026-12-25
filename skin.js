@@ -49,7 +49,7 @@ export const SKIN_PRESETS = Object.freeze([
     panelColor: '#131619',
     inkColor: '#f0f0ed',
     accentColor: '#bbcdd1',
-    opacity: 62,
+    opacity: 86,
     blur: 30,
     backdropOpacity: 0,
     isDark: true,
@@ -627,7 +627,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
 
   const glassGlowVar = isAmbient
     ? (isDark
-        ? `radial-gradient(120% 70% at 15% 0%, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.22) 0%, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.08) 45%, transparent 78%)`
+        ? `radial-gradient(120% 70% at 15% 0%, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.28) 0%, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.10) 45%, transparent 78%)`
         : `linear-gradient(155deg, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.13) 0%, rgba(255, 255, 255, 0.22) 48%, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.08) 100%)`)
     : (isDark
         ? `linear-gradient(155deg, rgba(255, 255, 255, 0.05) 0%, transparent 42%, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.04) 100%)`
@@ -635,7 +635,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
 
   const headBgVar = isAmbient
     ? (isDark
-        ? `linear-gradient(180deg, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.22) 0%, rgba(${shellRgb.r}, ${shellRgb.g}, ${shellRgb.b}, 0.20) 100%)`
+        ? `linear-gradient(180deg, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.26) 0%, rgba(${shellRgb.r}, ${shellRgb.g}, ${shellRgb.b}, 0.20) 100%)`
         : `linear-gradient(180deg, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.18) 0%, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.11) 100%)`)
     : (isDark
         ? `linear-gradient(180deg, rgba(${Math.round(shellRgb.r * 0.92 + aRgb.r * 0.08)}, ${Math.round(shellRgb.g * 0.92 + aRgb.g * 0.08)}, ${Math.round(shellRgb.b * 0.92 + aRgb.b * 0.08)}, 0.44) 0%, rgba(${shellRgb.r}, ${shellRgb.g}, ${shellRgb.b}, 0.18) 100%)`
@@ -690,8 +690,8 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-glass-shadow': isDark
         ? '0 16px 40px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.09)'
         : '0 20px 50px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92)',
-      '--snap-fine': isDark ? '#CBD5E1' : '#8a929e',
-      '--snap-micro': isDark ? '#B6C2D2' : '#9aa1ac',
+      '--snap-fine': isDark ? '#CBD5E1' : '#606a78',
+      '--snap-micro': isDark ? '#B6C2D2' : '#6e7785',
       '--snap-cta-bg': `rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, ${ctaAlpha})`,
       '--snap-cta-bg-hover': !isDark && accentHex === '#4e6e81' ? '#426072' : `rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, ${ctaHoverAlpha})`,
       '--snap-cta-ink': '#ffffff',

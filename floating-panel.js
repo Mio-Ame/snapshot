@@ -68,8 +68,27 @@ export function clampPanelRect(rect, viewport) {
 }
 
 export function computeResizedPanelRect(startRect, edge, dx, dy, viewport) {
+  const ddx = Number(dx) || 0;
+  const ddy = Number(dy) || 0;
   if (isMobileViewport(viewport)) {
-    return computeMobilePanelRect(viewport, { ...startRect, width: startRect.width + dx, height: startRect.height + dy });
+    let nextX = Number(startRect?.x) || 0;
+    let nextY = Number(startRect?.y) || 0;
+    let nextW = Number(startRect?.width) || 320;
+    let nextH = Number(startRect?.height) || 400;
+    if (edge === 'right' || edge === 'bottom-right') {
+      nextW += ddx;
+    }
+    if (edge === 'left' || edge === 'bottom-left') {
+      const rightEdge = nextX + nextW;
+      const minMobileW = Math.min(260, Math.max(1, viewport.width - 16));
+      const maxMobileW = Math.max(1, viewport.width - 16);
+      nextW = Math.max(minMobileW, Math.min(maxMobileW, nextW - ddx));
+      nextX = rightEdge - nextW;
+    }
+    if (edge === 'bottom' || edge === 'bottom-left' || edge === 'bottom-right') {
+      nextH += ddy;
+    }
+    return computeMobilePanelRect(viewport, { x: nextX, y: nextY, width: nextW, height: nextH });
   }
   const { maxW, maxH } = getViewportBounds(viewport);
   const base = {
@@ -78,8 +97,6 @@ export function computeResizedPanelRect(startRect, edge, dx, dy, viewport) {
     width: Number(startRect?.width) || DEFAULT_PANEL_WIDTH,
     height: Number(startRect?.height) || MIN_PANEL_HEIGHT,
   };
-  const ddx = Number(dx) || 0;
-  const ddy = Number(dy) || 0;
   let { x, y, width, height } = base;
 
   if (edge === 'right' || edge === 'bottom-right') {

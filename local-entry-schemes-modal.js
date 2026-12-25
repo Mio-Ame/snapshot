@@ -111,13 +111,16 @@ export function openWorldbookSchemesModal(shell, state, {
   let busy = false;
   let closed = false;
 
+  let unregisterOverlay = () => {};
   const close = () => {
     if (closed) return;
     closed = true;
+    unregisterOverlay();
     detachEsc();
     overlay.remove();
   };
   const detachEsc = attachEscClose(signal, overlay, close);
+  unregisterOverlay = shell?.registerOverlay?.(close) || (() => {});
   bindOverlayIsolation(overlay);
 
   const isActivePrimary = !!(state.charWorldbooks?.primary && bookName === state.charWorldbooks.primary);
@@ -592,13 +595,16 @@ export function openPresetSchemesModal(shell, state, {
   let expandedIds = new Set();
   let closed = false;
 
+  let unregisterOverlay = () => {};
   const close = () => {
     if (closed) return;
     closed = true;
+    unregisterOverlay();
     detachEsc();
     overlay.remove();
   };
   const detachEsc = attachEscClose(signal, overlay, close);
+  unregisterOverlay = shell?.registerOverlay?.(close) || (() => {});
   bindOverlayIsolation(overlay);
 
   const render = () => {
@@ -814,13 +820,16 @@ export function openSavePresetAsModal(shell, state, { defaultName = '', onSaved,
   overlay.setAttribute('aria-label', '另存为新预设');
 
   let closed = false;
+  let unregisterOverlay = () => {};
   const close = () => {
     if (closed) return;
     closed = true;
+    unregisterOverlay();
     detachEsc();
     overlay.remove();
   };
   const detachEsc = attachEscClose(signal, overlay, close);
+  unregisterOverlay = shell?.registerOverlay?.(close) || (() => {});
 
   overlay.innerHTML = `
     <div class="snap-local-schemes-sheet is-compact snap-bg-picker-sheet">

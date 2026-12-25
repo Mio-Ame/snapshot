@@ -81,6 +81,7 @@ export function createDrawerShell({
   onToggleOpen,
   onHandleMoved,
   onSubpageChange,
+  onSubpageClose,
   onConfirmExpire,
   signal,
 } = {}) {
@@ -101,7 +102,7 @@ export function createDrawerShell({
     <button type="button" class="snap-ear is-mode-edge" id="snap-ear" title="打开时匣 · Curio（可拖动）" aria-label="打开时匣 · Curio">
       ${ICONS.earGrip}
     </button>
-    <aside class="snap-drawer" id="snap-drawer" role="dialog" aria-modal="false" aria-label="时匣 · Curio">
+    <aside class="snap-drawer" id="snap-drawer" role="dialog" aria-modal="false" aria-label="时匣 · Curio" tabindex="-1">
       <div class="snap-drawer-main" id="snap-drawer-main">
         <header class="snap-header" id="snap-header"></header>
         <nav class="snap-tabs" id="snap-tabs" aria-label="主功能导航"></nav>
@@ -169,7 +170,38 @@ export function createDrawerShell({
   let panelRect = loadPanelGeometry();
   let mobileMode = false;
   const subpageStack = [];
+  const overlayStack = [];
   const confirmTimers = new Map();
+  let prevFocusEl = null;
+
+  function registerOverlay(closeFn) {
+    if (typeof closeFn !== 'function') return () => {};
+    const entry = { close: closeFn };
+    overlayStack.push(entry);
+    return () => {
+      const idx = overlayStack.indexOf(entry);
+      if (idx >= 0) overlayStack.splice(idx, 1);
+    };
+  }
+
+  function closeTopOverlay() {
+    if (!overlayStack.length) return false;
+    const top = overlayStack.pop();
+    try { top?.close?.(); } catch (err) { console.warn('[Chrono] closeTopOverlay failed', err); }
+    return true;
+  }
+
+  function closeAllOverlays() {
+    let closed = false;
+    while (overlayStack.length) {
+      closed = closeTopOverlay() || closed;
+    }
+    return closed;
+  }
+
+  function hasOverlay() {
+    return overlayStack.length > 0;
+  }
 
   function formatToastMessage(msg, type) {
     let text = String(msg ?? '').trim();
@@ -314,13 +346,32 @@ export function createDrawerShell({
   }
 
   function setOpen(open) {
-    drawerOpen = !!open;
+    const nextOpen = !!open;
+    const wasOpen = drawerOpen;
+    drawerOpen = nextOpen;
     root.classList.toggle('is-open', drawerOpen);
     elDrawer.setAttribute('aria-hidden', drawerOpen ? 'false' : 'true');
-    if (drawerOpen) applyPanelGeometry();
+    const isFinePointer = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)')?.matches;
+    if (drawerOpen) {
+      applyPanelGeometry();
+      if (!wasOpen && isFinePointer) {
+        try {
+          const active = document.activeElement;
+          prevFocusEl = (active && active !== document.body && active !== host) ? active : null;
+          elDrawer.focus?.({ preventScroll: true });
+        } catch (_) {}
+      }
+    }
     syncEarPosition();
     if (!drawerOpen) {
       clearConfirm();
+      if (wasOpen && isFinePointer && prevFocusEl) {
+        const restoreEl = prevFocusEl;
+        prevFocusEl = null;
+        try {
+          if (restoreEl.isConnected !== false) restoreEl.focus?.({ preventScroll: true });
+        } catch (_) {}
+      }
     }
   }
 
@@ -356,13 +407,21 @@ export function createDrawerShell({
   function closeSubpage() {
     if (!subpageStack.length) return null;
     const popped = subpageStack.pop();
+    if (typeof onSubpageClose === 'function') {
+      try { onSubpageClose(popped); } catch (_) {}
+    }
     syncSubpageVisual();
     return popped;
   }
 
   function clearSubpages() {
     if (!subpageStack.length) return;
-    subpageStack.length = 0;
+    const removed = subpageStack.splice(0, subpageStack.length);
+    if (typeof onSubpageClose === 'function') {
+      removed.forEach(item => {
+        try { onSubpageClose(item); } catch (_) {}
+      });
+    }
     syncSubpageVisual();
   }
 
@@ -609,6 +668,10 @@ export function createDrawerShell({
     closeSubpage,
     clearSubpages,
     hasSubpage: () => subpageStack.length > 0,
+    registerOverlay,
+    closeTopOverlay,
+    closeAllOverlays,
+    hasOverlay,
     toast,
     isConfirmArmed,
     armConfirm,

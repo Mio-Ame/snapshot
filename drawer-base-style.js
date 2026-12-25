@@ -98,8 +98,8 @@ details > summary::marker {
   --snap-ink: #1f2429;
   --snap-muted: #5f6772;
   --snap-meta-ink: #64748B;
-  --snap-fine: #8a929e;
-  --snap-micro: #9aa1ac;
+  --snap-fine: #606a78;
+  --snap-micro: #6e7785;
   --snap-card: rgba(255, 255, 255, 0.60);
   --snap-tile: rgba(255, 255, 255, 0.60);
   --snap-tile-hover: rgba(255, 255, 255, 0.72);

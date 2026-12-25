@@ -65,6 +65,35 @@ export function createPopoverManager({
     return typeof hasCustomOpen === 'function' ? !!hasCustomOpen() : false;
   }
 
+  function flipMoreMenuWithinDrawer(det) {
+    if (!det?.open || typeof det.querySelector !== 'function') return;
+    const menu = det.querySelector('.snap-more-menu');
+    if (!menu || typeof menu.getBoundingClientRect !== 'function') return;
+    // Reset inline flip overrides before measuring natural position.
+    menu.style.left = '';
+    menu.style.right = '';
+    menu.style.top = '';
+    menu.style.bottom = '';
+    const drawer = root?.querySelector?.('.snap-drawer');
+    const bounds = drawer?.getBoundingClientRect?.()
+      || (typeof window !== 'undefined' ? { left: 0, right: window.innerWidth, top: 0, bottom: window.innerHeight } : null);
+    if (!bounds) return;
+    const mr = menu.getBoundingClientRect();
+    if (!mr.width && !mr.height) return;
+    const pad = 8;
+    if (mr.left < bounds.left + pad) {
+      menu.style.left = '0';
+      menu.style.right = 'auto';
+    } else if (mr.right > bounds.right - pad) {
+      menu.style.right = '0';
+      menu.style.left = 'auto';
+    }
+    if (mr.bottom > bounds.bottom - pad && mr.top - mr.height >= bounds.top + pad) {
+      menu.style.top = 'auto';
+      menu.style.bottom = 'calc(100% + 6px)';
+    }
+  }
+
   if (root && typeof root.addEventListener === 'function') {
     // Mutual exclusion when any <details class="snap-more"> opens.
     root.addEventListener('toggle', ev => {
@@ -72,6 +101,7 @@ export function createPopoverManager({
       if (!target || !matchesSelector(target, 'details.snap-more')) return;
       if (target.open) {
         closeAll({ exceptDetails: target, preserveCustom: false });
+        flipMoreMenuWithinDrawer(target);
       }
     }, captureOpts);
 

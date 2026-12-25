@@ -263,9 +263,11 @@ export async function openAvatarCropper(shell, fileOrBlob, {
       }
     }
 
+    let unregisterOverlay = () => {};
     function finish(result) {
       if (settled) return;
       settled = true;
+      unregisterOverlay();
       ac.abort();
       if (signal) signal.removeEventListener('abort', linkedAbort);
       overlay.remove();
@@ -273,6 +275,7 @@ export async function openAvatarCropper(shell, fileOrBlob, {
       if (objectUrl) try { URL.revokeObjectURL(objectUrl); } catch (_) {}
       resolve(result);
     }
+    unregisterOverlay = shell?.registerOverlay?.(() => finish(null)) || (() => {});
 
     function getTwoPointerMetrics() {
       const pts = Array.from(activePointers.values());

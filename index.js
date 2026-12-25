@@ -403,6 +403,13 @@ function initExtension() {
 
   shell = createDrawerShell({
     signal: ac.signal,
+    onSubpageClose: popped => {
+      if (popped?.type === 'versionMigration') revokeMigrationThumbs(popped);
+      if (popped?.previewAvatarUrl) {
+        try { URL.revokeObjectURL(popped.previewAvatarUrl); } catch (_) {}
+        popped.previewAvatarUrl = '';
+      }
+    },
     onToggleOpen: (nextOpen, meta = {}) => {
       if (!nextOpen) {
         closeDrawer();
@@ -1871,23 +1878,18 @@ function initExtension() {
     state.open = false;
     glassSelector.close();
     popoverManager.closeAll();
+    shell.closeAllOverlays?.();
     snapSearchCtrl.cancelAll();
     listSearchCtrl?.cancelAll?.();
     subpageSearchCtrl.cancelAll();
     liveSync.close();
     refreshRevision++;
     if (themeTimer) { window.clearTimeout(themeTimer); themeTimer = null; }
-    // Resolve any pending confirm subpage as cancelled & release Blob ObjectURLs
-    while (shell.hasSubpage()) {
-      const top = shell.closeSubpage();
-      if (top?.type === 'versionMigration') revokeMigrationThumbs(top);
-      if (top?.previewAvatarUrl) {
-        try { URL.revokeObjectURL(top.previewAvatarUrl); } catch (_) {}
-        top.previewAvatarUrl = '';
-      }
-      if ((top?.type === 'globalBooksConfirm' || top?.type === 'bindingsConfirm') && typeof top.resolve === 'function') {
-        top.resolve(null);
-      }
+    // Only dismiss transient confirm subpages; preserve editing subpages and unsaved drafts.
+    const top = shell.getSubpage?.();
+    if (top?.type === 'globalBooksConfirm' || top?.type === 'bindingsConfirm') {
+      const popped = shell.closeSubpage();
+      if (typeof popped?.resolve === 'function') popped.resolve(null);
     }
     shell.elDrawer?.querySelector?.('.snap-char-greet-overlay')?.remove?.();
     shell.setOpen(false);
@@ -4181,6 +4183,15 @@ function initExtension() {
         renderSubpage();
         return;
       }
+      if (t.closest('#snap-sub-back-btn') && (d.type === 'editPersona' || d.type === 'createPersona' || d.type === 'editSnapshotMeta' || d.type === 'saveSnapshot') && d.dirty) {
+        const guardKey = `sub-back-dirty:${d.type}`;
+        if (!shell.isConfirmArmed(guardKey)) {
+          shell.armConfirm(guardKey, null, 3500);
+          shell.toast('有未保存修改，再点一次返回放弃', 'warning');
+          return;
+        }
+        shell.clearConfirm(guardKey);
+      }
       const popped = shell.closeSubpage();
       if ((popped?.type === 'globalBooksConfirm' || popped?.type === 'bindingsConfirm') && typeof popped.resolve === 'function') {
         popped.resolve(null);
@@ -6162,6 +6173,9 @@ function initExtension() {
       return;
     }
     if (ev.key === 'Escape' && state.open) {
+      if (shell.closeTopOverlay?.()) {
+        return;
+      }
       if (glassSelector.isOpen()) {
         glassSelector.close();
         return;

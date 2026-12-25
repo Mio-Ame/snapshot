@@ -169,11 +169,19 @@ export function openThemePickerModal(shell, {
     timer = setTimeout(runFilter, 120);
   });
 
+  let unregisterOverlay = () => {};
+  const closeOverlay = () => {
+    unregisterOverlay();
+    clearTimeout(timer);
+    overlay.remove();
+  };
+  unregisterOverlay = shell?.registerOverlay?.(closeOverlay) || (() => {});
+
   overlay.addEventListener('click', ev => {
     ev.stopPropagation();
     const t = ev.target;
     if (t === overlay || t.closest('[data-tp-close]')) {
-      overlay.remove();
+      closeOverlay();
       return;
     }
     if (t.closest('[data-tp-open-tm]')) {
@@ -182,7 +190,7 @@ export function openThemePickerModal(shell, {
     }
     if (t.closest('[data-tp-follow-live]')) {
       onSelect?.('');
-      overlay.remove();
+      closeOverlay();
       return;
     }
     const catBtn = t.closest('[data-tp-cat]');
@@ -211,7 +219,7 @@ export function openThemePickerModal(shell, {
           path: `/backgrounds/${encodeURIComponent(bgName)}`,
         });
       }
-      overlay.remove();
+      closeOverlay();
       return;
     }
     const pickBtn = t.closest('[data-tp-pick]');
@@ -223,7 +231,7 @@ export function openThemePickerModal(shell, {
       if (hasBoundBg) {
         renderGrid();
       } else {
-        overlay.remove();
+        closeOverlay();
       }
     }
   });

@@ -766,7 +766,7 @@ export const CHRONO_POLISH_STYLE = `
   font-size: 12.5px;
   line-height: 1.55;
   margin: 0;
-  background: rgba(15, 23, 42, 0.035);
+  background: var(--snap-inset);
   border: 1px solid transparent;
   border-radius: 10px;
   padding: 8px 10px;
@@ -775,7 +775,7 @@ export const CHRONO_POLISH_STYLE = `
 .snap-char-expand .snap-textarea,
 .snap-char-detail-pane .snap-input,
 .snap-char-detail-pane .snap-textarea {
-  background: rgba(15, 23, 42, 0.035);
+  background: var(--snap-inset);
   border: 1px solid transparent;
   box-shadow: none;
 }
@@ -788,7 +788,7 @@ export const CHRONO_POLISH_STYLE = `
 }
 .snap-char-expand .snap-picker-trigger,
 .snap-char-detail-pane .snap-picker-trigger {
-  background: rgba(15, 23, 42, 0.035);
+  background: var(--snap-inset);
   border: 1px solid transparent;
   box-shadow: none;
 }
@@ -833,7 +833,7 @@ export const CHRONO_POLISH_STYLE = `
   flex-direction: column;
   gap: 6px;
   padding: 6px 0;
-  border-top: 1px solid rgba(15, 23, 42, 0.05);
+  border-top: 1px solid var(--snap-line);
 }
 .snap-char-ver-list {
   display: flex;
@@ -841,7 +841,7 @@ export const CHRONO_POLISH_STYLE = `
   gap: 0;
 }
 .snap-char-ver-item {
-  border-top: 1px solid rgba(15, 23, 42, 0.05);
+  border-top: 1px solid var(--snap-line);
   padding: 4px 0;
 }
 .snap-char-ver-item .snap-entry-row {
@@ -1587,7 +1587,7 @@ export const CHRONO_POLISH_STYLE = `
 .snap-page-pill-sep {
   width: 1px;
   height: 12px;
-  background: rgba(15, 23, 42, 0.10);
+  background: var(--snap-line);
   margin: 0 4px;
   flex-shrink: 0;
 }
@@ -1610,7 +1610,7 @@ export const CHRONO_POLISH_STYLE = `
   border-radius: 50%;
 }
 .snap-page-pill .snap-page-btn.is-round:hover:not(:disabled) {
-  background: rgba(15, 23, 42, 0.06) !important;
+  background: var(--snap-head-hover-bg);
 }
 .snap-page-pill .snap-page-indicator {
   height: 26px;
@@ -2006,7 +2006,7 @@ export const CHRONO_POLISH_STYLE = `
   font-size: var(--chrono-fs-micro, 11px);
   font-weight: 500;
   color: var(--snap-muted);
-  background: rgba(15, 23, 42, 0.05);
+  background: var(--snap-inset);
 }
 .snap-ss-wb-row {
   display: flex;
@@ -2096,7 +2096,7 @@ export const CHRONO_POLISH_STYLE = `
 }
 .snap-micro-chip-del:hover {
   color: var(--snap-ink);
-  background: rgba(15, 23, 42, 0.08);
+  background: var(--snap-head-hover-bg);
 }
 .snap-micro-chip-wrap.active > .snap-micro-chip-del {
   color: rgba(255, 255, 255, 0.85);
@@ -2474,9 +2474,11 @@ export const CHRONO_POLISH_STYLE = `
 .snap-vd-dir-pop {
   position: absolute;
   top: calc(var(--vd-head-h, 80px) + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(460px, calc(100% - 24px));
+  inset-inline: 12px;
+  margin-inline: auto;
+  max-width: 460px;
+  width: auto;
+  transform: none;
   max-height: 68%;
   display: flex;
   flex-direction: column;
@@ -2972,9 +2974,8 @@ export const CHRONO_POLISH_STYLE = `
 .snap-group-popover.is-inline {
   position: static;
   width: 100%;
-  max-height: 260px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  max-height: none;
+  overflow: visible;
   margin-top: 2px;
 }
 @media (max-height: 480px) {
@@ -3069,8 +3070,6 @@ export const CHRONO_POLISH_STYLE = `
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  max-height: 210px;
-  overflow-y: auto;
 }
 .snap-group-pop-grid .snap-chip {
   max-width: 100%;
@@ -5453,5 +5452,32 @@ export const CHRONO_POLISH_STYLE = `
   height: 26px;
   max-width: 28px;
   margin: -1px 0 -5px 0;
+}
+
+/* Batch 2.2: >= 36x36px touch hit targets on coarse pointers / narrow viewports without altering visual compactness */
+@media (pointer: coarse), (max-width: 639px) {
+  .snap-star-btn,
+  .snap-page-pill .snap-page-btn.is-round,
+  .snap-qs-eye-btn,
+  .snap-group-expand-btn,
+  .snap-micro-chip-del,
+  .snap-rg-copy-btn {
+    position: relative;
+  }
+  .snap-star-btn::after,
+  .snap-page-pill .snap-page-btn.is-round::after,
+  .snap-qs-eye-btn::after,
+  .snap-group-expand-btn::after,
+  .snap-micro-chip-del::after,
+  .snap-rg-copy-btn::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    min-width: 36px;
+    min-height: 36px;
+    transform: translate(-50%, -50%);
+    pointer-events: auto;
+  }
 }
 `;

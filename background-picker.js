@@ -161,16 +161,24 @@ export function openBackgroundPickerModal(shell, {
     timer = setTimeout(runFilter, 120);
   });
 
+  let unregisterOverlay = () => {};
+  const closeOverlay = () => {
+    unregisterOverlay();
+    clearTimeout(timer);
+    overlay.remove();
+  };
+  unregisterOverlay = shell?.registerOverlay?.(closeOverlay) || (() => {});
+
   overlay.addEventListener('click', ev => {
     ev.stopPropagation();
     const t = ev.target;
     if (t === overlay || t.closest('[data-bg-close]')) {
-      overlay.remove();
+      closeOverlay();
       return;
     }
     if (t.closest('[data-bg-follow-live]')) {
       onSelect?.(null);
-      overlay.remove();
+      closeOverlay();
       return;
     }
     const pageBtn = t.closest('[data-bg-page]');
@@ -185,7 +193,7 @@ export function openBackgroundPickerModal(shell, {
       const name = pick.dataset.bgPickName;
       const found = items.find(b => b.name === name);
       if (found) onSelect?.({ kind: 'global', name: found.name, path: found.path });
-      overlay.remove();
+      closeOverlay();
     }
   });
 

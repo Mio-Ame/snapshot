@@ -14,7 +14,7 @@ test('visual audit P0 fixes: segmented control box model, diff dir popover clamp
 
   // P0-2: .snap-vd-dir-pop clamps within container/mobile viewport and uses menu glass tokens
   assert.match(CHRONO_POLISH_STYLE, /\.snap-vd-dir-pop\s*\{[^}]*background:\s*var\(--snap-menu-bg/);
-  assert.match(CHRONO_POLISH_STYLE, /\.snap-vd-dir-pop\s*\{[^}]*width:\s*min\(460px,\s*calc\(100% - 24px\)\);/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-vd-dir-pop\s*\{[^}]*inset-inline:\s*12px;[^}]*max-width:\s*460px;/);
   assert.match(CHRONO_POLISH_STYLE, /@media \(max-width:\s*767px\)[\s\S]*?\.snap-vd-dir-pop\s*\{[^}]*left:\s*10px;[^}]*right:\s*10px;[^}]*transform:\s*none/);
 
   // P0-3: .snap-vd-chev uses 0deg (down) -> 180deg (up), never 90deg/270deg

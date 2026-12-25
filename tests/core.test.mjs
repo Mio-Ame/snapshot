@@ -1345,7 +1345,7 @@ test('skin.js presets, sanitization, CSS vars & profile JSON round-trip', () => 
     preset: 'obsidian', panelColor: '#131824', opacity: 78, blur: 32, backdropOpacity: 52,
   });
   assert.equal(migratedDarkDefaults.panelColor, '#131619');
-  assert.equal(migratedDarkDefaults.opacity, 62);
+  assert.equal(migratedDarkDefaults.opacity, 86);
   assert.equal(migratedDarkDefaults.blur, 30);
   const customDark = sanitizeSkinSettings({
     preset: 'obsidian', panelColor: '#131824', opacity: 74, blur: 24, backdropOpacity: 52,

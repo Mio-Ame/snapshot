@@ -87,11 +87,18 @@ function isEmptySystemMarker(item) {
   return !!item?.marker && !String(item.oldText ?? '').length && !String(item.newText ?? '').length;
 }
 
+let activeDiffModalDestroy = null;
+
 export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
   const mountRoot = shell?.root || shell?.elDrawer?.parentNode || shell?.elDrawer;
   if (!mountRoot || !model) return null;
 
-  // Remove any previous diff modal instance cleanly.
+  // Destroy previous instance cleanly so window keydown listeners never leak.
+  if (typeof activeDiffModalDestroy === 'function') {
+    const prevDestroy = activeDiffModalDestroy;
+    activeDiffModalDestroy = null;
+    try { prevDestroy(); } catch (_) {}
+  }
   mountRoot.querySelector?.('.snap-vd-overlay')?.remove?.();
 
   const overlay = document.createElement('div');
@@ -117,17 +124,25 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
   let unifiedLimit = UNIFIED_CHUNK_SIZE;
   let visibleList = filterItems(model.items, filterMode);
   let curIndex = 0;
+  let destroyed = false;
 
   const ac = typeof AbortController === 'function' ? new AbortController() : null;
   const sig = ac?.signal;
 
   const isNarrow = () => (typeof window !== 'undefined' ? window.innerWidth < 768 : false);
 
+  let unregisterOverlay = () => {};
   const destroy = () => {
+    if (destroyed) return;
+    destroyed = true;
+    unregisterOverlay();
+    if (activeDiffModalDestroy === destroy) activeDiffModalDestroy = null;
     try { ac?.abort(); } catch (_) {}
     overlay.remove();
     if (typeof onClose === 'function') onClose();
   };
+  activeDiffModalDestroy = destroy;
+  unregisterOverlay = shell?.registerOverlay?.(destroy) || (() => {});
 
   const renderDirBody = () => {
     const dirListEl = overlay.querySelector('#snap-vd-dir-list');
