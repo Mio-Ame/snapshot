@@ -687,7 +687,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
     const charMetaId = input?.dataset?.charSeries || input?.dataset?.charVer || input?.dataset?.charNote;
     if (!charMetaId) return;
     if (saveCharMetaFields(charMetaId, false)) {
-      shell.toast('已自动保存备注', 'info', 1400);
+      shell.toast('备注已保存', 'info', 1400);
     }
   }, { signal });
 

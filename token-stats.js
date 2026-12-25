@@ -153,8 +153,8 @@ function finalizeBreakdown(rows, greenItems, approx) {
 
 const TOKEN_FIELDS = Object.freeze([
   Object.freeze({ key: 'preset', label: '预设提示词' }),
-  Object.freeze({ key: 'charWorldbook', label: '角色世界书 · 蓝灯', dot: 'blue' }),
-  Object.freeze({ key: 'otherWorldbook', label: '其他世界书 · 蓝灯', dot: 'blue' }),
+  Object.freeze({ key: 'charWorldbook', label: '角色世界书 · 常驻', dot: 'blue' }),
+  Object.freeze({ key: 'otherWorldbook', label: '其他世界书 · 常驻', dot: 'blue' }),
   Object.freeze({ key: 'character', label: '角色设定' }),
   Object.freeze({ key: 'persona', label: '用户人设' }),
 ]);
@@ -188,8 +188,8 @@ export function computeTokenBreakdown(parts = {}) {
     tokens: estimateTokensFallback(norm[f.key]),
   }));
   const greenItems = [
-    { key: 'charWorldbookGreen', label: '角色世界书 · 绿灯', dot: 'green', count: norm.charGreenCount, tokens: estimateTokensFallback(norm.charWorldbookGreen) },
-    { key: 'otherWorldbookGreen', label: '其他世界书 · 绿灯', dot: 'green', count: norm.otherGreenCount, tokens: estimateTokensFallback(norm.otherWorldbookGreen) },
+    { key: 'charWorldbookGreen', label: '角色世界书 · 触发', dot: 'green', count: norm.charGreenCount, tokens: estimateTokensFallback(norm.charWorldbookGreen) },
+    { key: 'otherWorldbookGreen', label: '其他世界书 · 触发', dot: 'green', count: norm.otherGreenCount, tokens: estimateTokensFallback(norm.otherWorldbookGreen) },
   ];
   return finalizeBreakdown(rows, greenItems, true);
 }
@@ -210,8 +210,8 @@ export async function computeTokenBreakdownAsync(parts = {}, cachedCounter = nul
   ]);
   if (cgRes.approx || ogRes.approx) approx = true;
   const greenItems = [
-    { key: 'charWorldbookGreen', label: '角色世界书 · 绿灯', dot: 'green', count: norm.charGreenCount, tokens: cgRes.tokens },
-    { key: 'otherWorldbookGreen', label: '其他世界书 · 绿灯', dot: 'green', count: norm.otherGreenCount, tokens: ogRes.tokens },
+    { key: 'charWorldbookGreen', label: '角色世界书 · 触发', dot: 'green', count: norm.charGreenCount, tokens: cgRes.tokens },
+    { key: 'otherWorldbookGreen', label: '其他世界书 · 触发', dot: 'green', count: norm.otherGreenCount, tokens: ogRes.tokens },
   ];
   return finalizeBreakdown(rows, greenItems, approx);
 }

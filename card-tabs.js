@@ -245,7 +245,7 @@ export function renderCharPreviewZoneHtml(state, c) {
         <textarea class="snap-textarea snap-char-desc-editor" spellcheck="false" data-char-desc-textarea="${cid}" placeholder="输入角色描述…">${escapeHtml(draftDesc)}</textarea>
         ${isSaveNewVerOpen ? `
           <div class="snap-char-desc-newver-row">
-            <input type="text" class="snap-input" id="snap-char-desc-newver-name" spellcheck="false" placeholder="新版本名称（如：黑化线 / AU）" />
+            <input type="text" class="snap-input" id="snap-char-desc-newver-name" spellcheck="false" placeholder="新版本名称" />
             <button type="button" class="snap-btn compact" data-char-desc-newver-cancel="${cid}">取消</button>
             <button type="button" class="snap-btn compact primary" data-char-desc-newver-confirm="${cid}">保存新版本</button>
           </div>
@@ -374,8 +374,8 @@ function renderCharDetailSectionsHtml(shell, state, c) {
         ` : ''}
         ${isCreatingCv ? `
           <div class="snap-char-subform">
-            <input type="text" class="snap-input" id="snap-cv-new-name" spellcheck="false" placeholder="版本名称（如：黑化线 / AU）" />
-            <input type="text" class="snap-input" id="snap-cv-new-note" spellcheck="false" placeholder="备注（可选）" />
+            <input type="text" class="snap-input" id="snap-cv-new-name" spellcheck="false" placeholder="版本名称" />
+            <input type="text" class="snap-input" id="snap-cv-new-note" spellcheck="false" placeholder="添加备注..." />
             <div class="snap-inline-foot">
               <button type="button" class="snap-btn compact" data-cv-new-cancel="${cid}">取消</button>
               <button type="button" class="snap-btn compact primary" data-cv-new-save="${cid}">保存为新版本</button>
@@ -415,7 +415,7 @@ function renderCharDetailSectionsHtml(shell, state, c) {
                     return `
                     <div class="snap-char-subform">
                       <input type="text" class="snap-input" spellcheck="false" data-cv-field="name" data-cv-ver="${vid}" value="${escapeHtml(v.name)}" placeholder="版本名" />
-                      <input type="text" class="snap-input" spellcheck="false" data-cv-field="note" data-cv-ver="${vid}" value="${escapeHtml(v.note || '')}" placeholder="备注（可选）" />
+                      <input type="text" class="snap-input" spellcheck="false" data-cv-field="note" data-cv-ver="${vid}" value="${escapeHtml(v.note || '')}" placeholder="添加备注..." />
                       <label class="snap-field"><span>角色描述</span><textarea class="snap-textarea" spellcheck="false" data-cv-field="description" data-cv-ver="${vid}">${escapeHtml(v.description || '')}</textarea></label>
                       ${nonEmptyCold.map(([k, lbl]) => `<label class="snap-field"><span>${lbl}</span><textarea class="snap-textarea" style="min-height:64px;" spellcheck="false" data-cv-field="${k}" data-cv-ver="${vid}">${escapeHtml(v[k] || '')}</textarea></label>`).join('')}
                       ${emptyCold.length ? `
@@ -450,8 +450,8 @@ function renderCharDetailSectionsHtml(shell, state, c) {
         <span>标签与备注</span>
       </button>
       <div class="snap-char-fold-body">
-        <input type="text" class="snap-input" spellcheck="false" data-char-series="${cid}" value="${escapeHtml(c.series)}" placeholder="同系列归组（可选，用于归类多张相关卡）" />
-        <input type="text" class="snap-input" spellcheck="false" data-char-note="${cid}" value="${escapeHtml(c.note)}" placeholder="卡片备注（失焦自动保存）" />
+        <input type="text" class="snap-input" spellcheck="false" data-char-series="${cid}" value="${escapeHtml(c.series)}" placeholder="系列分组（可选）" />
+        <input type="text" class="snap-input" spellcheck="false" data-char-note="${cid}" value="${escapeHtml(c.note)}" placeholder="添加备注..." />
         ${allTags.length ? `
           <div class="snap-tag-row">
             ${allTags.map(tg => {
@@ -838,8 +838,8 @@ export function renderPersonaCardHtml(shell, state, p) {
             </div>
           ` : p.isActive && state.userInlineEditor === 'savever' ? `
             <div class="snap-inline-panel" style="border-radius:9px;border:1px solid var(--snap-line);">
-              <input type="text" class="snap-input" id="snap-pv-new-name" spellcheck="false" placeholder="版本名称（如：古风版）" />
-              <input type="text" class="snap-input" id="snap-pv-new-dn" spellcheck="false" value="${escapeHtml(p.name)}" placeholder="切换时 User 名字（留空沿用当前）" />
+              <input type="text" class="snap-input" id="snap-pv-new-name" spellcheck="false" placeholder="版本名称" />
+              <input type="text" class="snap-input" id="snap-pv-new-dn" spellcheck="false" value="${escapeHtml(p.name)}" placeholder="切换时 User 名（可选）" />
               <div class="snap-inline-foot">
                 <button type="button" class="snap-btn compact" id="snap-p-inline-cancel">取消</button>
                 <button type="button" class="snap-btn compact primary" id="snap-pv-create-save">存为版本</button>

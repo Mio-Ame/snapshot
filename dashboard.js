@@ -78,9 +78,9 @@ export function renderTokenBreakdownRows(stats) {
       <div class="snap-token-wb-inline">
         <span class="snap-token-wb-group-title">${escapeHtml(title)}</span>
         <span class="snap-token-wb-metrics">
-          <span><i class="snap-tok-dot is-blue" aria-hidden="true"></i>蓝灯 ${escapeHtml(blueVal)}</span>
+          <span><i class="snap-tok-dot is-blue" aria-hidden="true"></i>常驻 ${escapeHtml(blueVal)}</span>
           <span class="snap-token-wb-sep" aria-hidden="true">·</span>
-          <span><i class="snap-tok-dot is-green" aria-hidden="true"></i>绿灯 ${escapeHtml(greenPart)}</span>
+          <span><i class="snap-tok-dot is-green" aria-hidden="true"></i>触发 ${escapeHtml(greenPart)}</span>
         </span>
       </div>
     `;
@@ -109,7 +109,7 @@ export function renderTokenMicroBar(stats, expanded = false) {
   const totalStr = Number(stats.total) > 0 ? formatTokenCompact(stats.total, { approx: false }) : '0';
   const greenStr = formatTokenCompact(greenTotal, { approx: false });
   const summary = greenTotal > 0
-    ? `常驻 ${totalStr} · 绿灯 +${greenStr}`
+    ? `常驻 ${totalStr} · 触发 ${greenStr}`
     : `常驻 ${totalStr}`;
   return `
     <div class="snap-token-bar ${expanded ? 'is-open' : ''}" id="snap-token-bar">

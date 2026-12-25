@@ -98,7 +98,7 @@ export function renderPersonaEditorSubpage(shell, state, d) {
           </label>
           <label class="snap-field">
             <span>备注标题</span>
-            <input type="text" class="snap-input" id="snap-pe-title" spellcheck="false" maxlength="80" value="${escapeHtml(d.title)}" placeholder="可选，区分同名设定…" />
+            <input type="text" class="snap-input" id="snap-pe-title" spellcheck="false" maxlength="80" value="${escapeHtml(d.title)}" placeholder="副标题（可选）" />
           </label>
         </div>
       </div>

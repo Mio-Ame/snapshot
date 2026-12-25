@@ -564,9 +564,9 @@ test('suggestSnapshotNames, normalizePresetLabel, analyzePresetMigration & apply
     charName: '角色甲',
     personaName: '主角甲',
     presetName: '预设V1测试',
-    existingNames: ['角色甲 · 主角甲'],
+    existingNames: ['角色甲 · 预设V1测试'],
   });
-  assert.equal(suggested.primary, '角色甲 · 主角甲 #2');
+  assert.equal(suggested.primary, '角色甲 · 预设V1测试 #2');
   assert.ok(suggested.suggestions.length >= 2);
   assert.ok(suggestSnapshotNames({}).primary.startsWith('快照 '));
 

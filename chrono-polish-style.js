@@ -2883,25 +2883,33 @@ export const CHRONO_POLISH_STYLE = `
 }
 .snap-qs-full-btn {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   height: 26px;
   padding: 0 9px;
   border-radius: 999px;
-  border: 1px solid rgba(var(--chrono-accent-rgb), 0.24);
-  background: rgba(var(--chrono-accent-rgb), 0.12);
-  color: var(--snap-accent);
+  border: 1px solid var(--snap-line);
+  background: var(--snap-tile);
+  color: var(--snap-ink);
   font: inherit;
   font-size: 11.5px;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
 }
+.snap-qs-full-btn svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
 .snap-qs-full-btn:hover {
-  background: rgba(var(--chrono-accent-rgb), 0.20);
+  background: var(--snap-tile-hover);
 }
 .snap-root.is-dark .snap-qs-full-btn {
   color: #E2E8F0;
-  background: rgba(var(--chrono-accent-rgb), 0.26);
-  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
 }
 .snap-qs-seg {
   display: grid;

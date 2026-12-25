@@ -89,15 +89,15 @@ test('token-stats estimates CJK/Latin text, caches host counts, splits WB blue/g
   assert.equal(asyncStats.greenTotalTokens, 8);
 
   const collapsedHtml = renderTokenMicroBar(asyncStats, false);
-  assert.match(collapsedHtml, /常驻 12 · 绿灯 \+8/);
+  assert.match(collapsedHtml, /常驻 12 · 触发 8/);
   assert.doesNotMatch(collapsedHtml, /snap-token-bar-body/);
   const expandedHtml = renderTokenMicroBar(asyncStats, true);
   assert.match(expandedHtml, /snap-token-bar-body/);
   assert.match(expandedHtml, /预设提示词/);
   assert.match(expandedHtml, /角色世界书/);
   assert.match(expandedHtml, /其他世界书/);
-  assert.match(expandedHtml, /蓝灯/);
-  assert.match(expandedHtml, /绿灯/);
+  assert.match(expandedHtml, /常驻/);
+  assert.match(expandedHtml, /触发/);
   assert.match(expandedHtml, /角色设定/);
   assert.match(expandedHtml, /用户人设/);
   assert.match(expandedHtml, /常驻合计/);

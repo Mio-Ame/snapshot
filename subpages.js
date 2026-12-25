@@ -852,7 +852,7 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
       </div>
       <label class="snap-field">
         <span>分组</span>
-        <input type="text" class="snap-input" id="snap-ss-group" spellcheck="false" value="${escapeHtml(d.group || '')}" placeholder="可选分组（可直接输入新分组名）" />
+        <input type="text" class="snap-input" id="snap-ss-group" spellcheck="false" value="${escapeHtml(d.group || '')}" placeholder="输入或选择分组" />
       </label>
       ${quickGroups.length ? `
         <div class="snap-chip-strip snap-micro-strip snap-ss-group-picks" id="snap-ss-group-picks">
@@ -861,7 +861,7 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
       ` : ''}
       <label class="snap-field">
         <span>备注</span>
-        <input type="text" class="snap-input" id="snap-ss-note" spellcheck="false" value="${escapeHtml(d.note || '')}" placeholder="可选说明" />
+        <input type="text" class="snap-input" id="snap-ss-note" spellcheck="false" value="${escapeHtml(d.note || '')}" placeholder="添加备注..." />
       </label>
     </div>
 

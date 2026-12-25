@@ -142,7 +142,7 @@ test('TavernHelper folder grouping, Token paired layout, Bind Chat anti-squash &
     persona: 'qr',
   });
   const collapsed = renderTokenMicroBar(stats, false);
-  assert.match(collapsed, /常驻 .* · 绿灯 \+/);
+  assert.match(collapsed, /常驻 .* · 触发 /);
   const expanded = renderTokenMicroBar(stats, true);
   assert.match(expanded, /角色世界书/);
   assert.match(expanded, /其他世界书/);

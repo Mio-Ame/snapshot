@@ -138,11 +138,17 @@ test('Quick Switcher UI wiring across settings, header, launcher, and styles', (
   assert.match(spSrc, /data-default-open-mode="mini"/);
   assert.match(spSrc, /data-default-open-mode="full"/);
 
+  const drawerSrc = readFileSync(new URL('../drawer.js', import.meta.url), 'utf8');
+  assert.match(drawerSrc, /minimize:/);
+  assert.match(drawerSrc, /maximize:/);
+
   const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
   assert.match(tabsSrc, /id="snap-switch-to-mini-btn"/);
+  assert.match(tabsSrc, /ICONS\.minimize/);
 
   const qsSrc = readFileSync(new URL('../quick-switcher.js', import.meta.url), 'utf8');
-  assert.match(qsSrc, /⤢ 完整面板/);
+  assert.match(qsSrc, /ICONS\.maximize/);
+  assert.match(qsSrc, /完整面板/);
   assert.match(qsSrc, /\+ 保存当前方案/);
   assert.match(qsSrc, /pointerdown.*mousedown.*touchstart.*click/);
 

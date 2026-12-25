@@ -143,7 +143,7 @@ export function createQuickSwitcherController(shell, state, {
         <span class="snap-qs-title" title="${escapeHtml(title)}">${escapeHtml(title)}</span>
         <div class="snap-qs-head-actions">
           ${hasHistory ? `<button type="button" class="snap-qs-icon-btn" data-qs-action="undo" title="撤销上一步" aria-label="撤销上一步">${ICONS.undo}</button>` : ''}
-          <button type="button" class="snap-qs-full-btn" data-qs-action="full" title="展开完整时匣面板" aria-label="展开完整时匣面板">⤢ 完整面板</button>
+          <button type="button" class="snap-qs-full-btn" data-qs-action="full" title="展开完整时匣面板" aria-label="展开完整时匣面板">${ICONS.maximize}<span>完整面板</span></button>
         </div>
       </div>
       ${hasEntryTab ? `
@@ -183,8 +183,11 @@ export function createQuickSwitcherController(shell, state, {
         busy = true;
         try {
           const res = await onUndo?.();
-          close();
           if (res?.ok) shell.toast(`已撤销：${res.label || '上一步'}`, 'success');
+          if (isOpen) {
+            render();
+            applyPosition();
+          }
         } finally {
           busy = false;
         }
@@ -200,28 +203,27 @@ export function createQuickSwitcherController(shell, state, {
     try {
       if (kind === 'snapshot') {
         lastActiveSchemeId = id;
-        close();
         await onApplySnapshot?.(id, itemName);
       } else if (kind === 'timeline') {
         lastActiveSchemeId = id;
         const baseId = itemBtn.dataset.qsBase || '';
-        close();
         await onApplyTimeline?.(id, baseId, itemName);
       } else if (kind === 'greeting-lore') {
         lastActiveEntryKey = `${kind}:${id}`;
         const swipeIdx = Number(itemBtn.dataset.qsSwipe) || 0;
-        close();
         await onApplyGreetingLore?.(swipeIdx, itemName);
       } else if (kind === 'wb-scheme') {
         lastActiveEntryKey = `${kind}:${id}`;
         const bookName = state.charWorldbooks?.primary || state.activeBook || '';
-        close();
         await onApplyWbScheme?.(bookName, id, itemName);
       } else if (kind === 'pr-scheme') {
         lastActiveEntryKey = `${kind}:${id}`;
         const presetName = state.loadedPresetName || '';
-        close();
         await onApplyPrScheme?.(presetName, id, itemName);
+      }
+      if (isOpen) {
+        render();
+        applyPosition();
       }
     } catch (err) {
       shell.toast(`切换失败：${err?.message || err}`, 'error');

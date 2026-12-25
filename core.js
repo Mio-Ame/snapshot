@@ -1510,21 +1510,36 @@ export function inspectSnapshotHealth(snap, liveEnv = {}) {
   return result;
 }
 
+function compactPresetDisplayName(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const cleaned = s
+    .replace(/^[\(（\[【][^\)）\]】]{1,16}[\)）\]】]\s*/g, '')
+    .replace(/[\(（][^\)）]{1,18}(?:版|test|beta|alpha|rc|final)[^\)）]*[\)）]\s*$/gi, '')
+    .replace(/[\s_\-·・]*v\d+(?:\.\d+)+(?:[-_\w]*)?\s*$/i, '')
+    .trim();
+  return cleaned || s;
+}
+
 // Suggest clean, human-readable snapshot names from active character / persona / preset context
 export function suggestSnapshotNames(ctx = {}) {
-  const character = String(ctx.charName || '').trim();
-  const charName = normalizeText(character) === normalizeText(ctx.group) ? '' : character;
+  const charName = String(ctx.charName || '').trim();
   const personaName = String(ctx.personaName || '').trim();
   const presetName = String(ctx.presetName || '').trim();
+  const compactPreset = compactPresetDisplayName(presetName);
   const existing = new Set((Array.isArray(ctx.existingNames) ? ctx.existingNames : []).map(x => String(x || '').trim()));
 
   const rawCandidates = [];
-  if (charName && personaName) rawCandidates.push(`${charName} · ${personaName}`);
-  if (charName) rawCandidates.push(charName);
-  if (charName && presetName) rawCandidates.push(`${charName} · ${presetName}`);
-  if (personaName && presetName) rawCandidates.push(`${personaName} · ${presetName}`);
-  if (personaName) rawCandidates.push(personaName);
-  if (presetName) rawCandidates.push(presetName);
+  if (charName) {
+    rawCandidates.push(compactPreset ? `${charName} · ${compactPreset}` : `${charName} · 方案`);
+    if (presetName && presetName !== compactPreset) rawCandidates.push(`${charName} · ${presetName}`);
+    if (personaName) rawCandidates.push(`${charName} · ${personaName}`);
+    rawCandidates.push(charName);
+  } else {
+    if (presetName && personaName) rawCandidates.push(`${presetName} · ${personaName}`);
+    if (presetName) rawCandidates.push(presetName);
+    if (personaName) rawCandidates.push(personaName);
+  }
 
   const unique = Array.from(new Set(rawCandidates.map(s => s.trim().slice(0, 60)).filter(Boolean)));
   const dedupName = base => {
@@ -2609,6 +2624,10 @@ export function buildHomeSnapshotSummary(snap, { isChatBound = false, isCharBoun
   const sc = snap.scope && typeof snap.scope === 'object' ? snap.scope : {};
   const titleNorm = normalizeText(snap.name || '');
   const parts = [];
+  const charName = String(snap.charName || '').trim();
+  if (charName && !titleNorm.includes(normalizeText(charName))) {
+    parts.push(charName);
+  }
   if (sc.preset && snap.preset) {
     const presetName = String(snap.preset.name || '').trim();
     if (presetName && !titleNorm.includes(normalizeText(presetName))) {
@@ -2637,7 +2656,8 @@ export function buildHomeSnapshotSummary(snap, { isChatBound = false, isCharBoun
     if (rgCount > 0) parts.push(`${rgCount} 正则`);
   }
   if (sc.api && snap.api) {
-    const model = String(snap.api.model || '').trim();
+    const rawModel = String(snap.api.model || '').trim();
+    const model = rawModel.replace(/^(?:models|openai|anthropic|google|openrouter|custom)\//i, '').replace(/^[^/]+\//, '');
     const profile = String(snap.api.profileName || '').trim();
     const apiLabel = model || profile || formatApiSourceLabel(snap.api.source);
     if (apiLabel && apiLabel !== '未指定') parts.push(apiLabel);
