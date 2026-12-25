@@ -772,7 +772,7 @@ export function renderPersonaCardHtml(shell, state, p) {
         </button>
         ${batchMode ? '' : `<div class="snap-item-tools">
           ${selected && !p.isActive ? `<button type="button" class="snap-btn compact primary" data-p-activate="${aid}">${ICONS.check}<span>设为当前</span></button>` : ''}
-          ${p.isActive && state.lastPersonaSwitchUndo ? `<button type="button" class="snap-btn compact soft" id="snap-p-undo-switch-btn" title="切回上一个 User 并保留切换前备份">${ICONS.undo}<span>还原上一步</span></button>` : ''}
+          ${p.isActive && state.lastPersonaSwitchUndo ? `<button type="button" class="snap-btn compact soft" id="snap-p-undo-switch-btn" title="切回上一个 User 并保留默认原版">${ICONS.undo}<span>还原上一步</span></button>` : ''}
           <button type="button" class="snap-lock-button ${p.isBoundToCurrentChat ? 'is-locked' : ''}" data-p-lock="${aid}" title="${p.isBoundToCurrentChat ? '取消聊天锁定' : '锁定到当前聊天'}" aria-label="${p.isBoundToCurrentChat ? '取消聊天锁定' : '锁定到当前聊天'}">
             ${p.isBoundToCurrentChat ? ICONS.lock : ICONS.unlock}
           </button>
@@ -855,7 +855,7 @@ export function renderPersonaCardHtml(shell, state, p) {
                 return `<button type="button" class="snap-chip ${has ? 'active' : ''}" data-p-id="${aid}" data-p-toggle-tag="${escapeHtml(tg)}">${escapeHtml(tg)}</button>`;
               }).join('')}
             </div>
-          ` : '<div class="snap-note">点顶部「+ 标签」可新建标签并给 User 打多个标签。</div>'}
+          ` : ''}
 
           ${p.isActive && pVersions.length ? `
             <details class="snap-details" ${state.expandedPvIds.size ? 'open' : ''}>
@@ -1084,7 +1084,10 @@ export function renderUserTab(shell, state) {
     <div class="snap-chip-strip">
       <button type="button" class="snap-chip ${state.userView === 'main' && state.userTagFilter === '' ? 'active' : ''}" data-user-tag="">全部 ${state.personas.length}</button>
       <button type="button" class="snap-chip ${state.userView === 'main' && state.userTagFilter === '__uncategorized__' ? 'active' : ''}" data-user-tag="__uncategorized__">未分类 ${uncatCount}</button>
-      ${allTags.map(tg => `<button type="button" class="snap-chip ${state.userView === 'main' && state.userTagFilter === tg ? 'active' : ''}" data-user-tag="${escapeHtml(tg)}">${escapeHtml(tg)}</button>`).join('')}
+      ${allTags.map(tg => {
+        const cnt = state.personas.filter(p => Array.isArray(pMeta[p.avatar_id]?.tags) && pMeta[p.avatar_id].tags.includes(tg)).length;
+        return `<button type="button" class="snap-chip ${state.userView === 'main' && state.userTagFilter === tg ? 'active' : ''}" data-user-tag="${escapeHtml(tg)}">${escapeHtml(tg)}${cnt ? ` ${cnt}` : ''}</button>`;
+      }).join('')}
     </div>
   ` : `
     <div class="snap-tb-row">

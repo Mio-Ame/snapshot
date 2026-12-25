@@ -201,7 +201,7 @@ function syncBatchSelectionInPlace(shell, state, mode, changedId = null) {
 }
 
 export function bindCardTabEvents(shell, state, services, signal) {
-  const { Host, applySnapshotLive, persistStore, refreshAll, glassSelector } = services;
+  const { Host, applySnapshotLive, persistStore, refreshAll, syncNativePersonaBar, glassSelector } = services;
 
   // IME-safe non-destructive search binding: updates ONLY the list body, never the toolbar/<input>.
   const toolbarSearchCtrl = bindImeSearchRoot(shell.elToolbar, {
@@ -473,6 +473,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
       else state.store.personaTags = sanitizeTagList([...state.store.personaTags, tag], 40, 24);
       draft.add(tag);
       persistStore(state.store);
+      syncNativePersonaBar?.();
       renderCardBatchFooter(shell, state, mode);
       shell.toast(`已创建标签「${tag}」`, 'info');
       return;
@@ -500,6 +501,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
       }
       draft.clear();
       persistStore(state.store);
+      syncNativePersonaBar?.();
       if (isChar) renderCharTab(shell, state);
       else renderUserTab(shell, state);
       shell.toast(
@@ -573,6 +575,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         setPersonaTags(state, state.selectedPersonaId, [...(old.tags || []), tag]);
       }
       persistStore(state.store);
+      syncNativePersonaBar?.();
       state.userCreatingTag = false;
       renderUserTab(shell, state);
       return;
@@ -587,6 +590,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
       if (!tag) return;
       state.store.charTags = sanitizeTagList([...state.store.charTags, tag], 40, 24);
       persistStore(state.store);
+      syncNativePersonaBar?.();
       state.charCreatingTag = false;
       renderCharTab(shell, state);
       return;
@@ -812,6 +816,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         state.store.charMeta[charId] = { ...old, tags: toggleTag(old.tags, tag) };
         ensureCharSectionOpen(charId, 'tags_notes');
         persistStore(state.store);
+        syncNativePersonaBar?.();
         renderCharTab(shell, state);
         return;
       }
@@ -826,6 +831,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         const old = state.store.charMeta[charId] || {};
         state.store.charMeta[charId] = { ...old, series: series.slice(0, 40), versionLabel: versionLabel.slice(0, 24), note: note.slice(0, 100) };
         persistStore(state.store);
+        syncNativePersonaBar?.();
         renderCharTab(shell, state);
         shell.toast('已保存角色卡标注', 'success');
         return;
@@ -1328,6 +1334,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         const meta = state.store.personaMeta[avatarId] || {};
         setPersonaTags(state, avatarId, toggleTag(meta.tags, tag));
         persistStore(state.store);
+        syncNativePersonaBar?.();
         renderUserTab(shell, state);
         return;
       }

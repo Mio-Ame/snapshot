@@ -2941,6 +2941,24 @@ function initExtension() {
         });
       }
       else if (el.id === 'snap-ss-note') d.note = el.value;
+    } else if (d.type === 'viewSnapshot' && d.draft) {
+      if (el.id === 'snap-vs-cv-name' || el.id === 'snap-vs-cv-desc' || el.id === 'snap-vs-cv-pers' || el.id === 'snap-vs-cv-scen') {
+        if (!d.draft.charVersion) d.draft.charVersion = { id: '', name: '自定义设定', description: '', personality: '', scenario: '' };
+        if (el.id === 'snap-vs-cv-name') d.draft.charVersion.name = el.value;
+        if (el.id === 'snap-vs-cv-desc') d.draft.charVersion.description = el.value;
+        if (el.id === 'snap-vs-cv-pers') d.draft.charVersion.personality = el.value;
+        if (el.id === 'snap-vs-cv-scen') d.draft.charVersion.scenario = el.value;
+        d.draft.scope.charVersion = true;
+        d.dirty = true;
+        d.tokenStats = null;
+      } else if (el.id === 'snap-vs-persona-name' || el.id === 'snap-vs-persona-desc') {
+        if (!d.draft.persona) d.draft.persona = { avatarId: '', name: '', description: '', lorebook: '' };
+        if (el.id === 'snap-vs-persona-name') d.draft.persona.name = el.value;
+        if (el.id === 'snap-vs-persona-desc') d.draft.persona.description = el.value;
+        d.draft.scope.persona = true;
+        d.dirty = true;
+        d.tokenStats = null;
+      }
     }
   }
 
@@ -3487,11 +3505,243 @@ function initExtension() {
         openTempAvatarModal({ mode: 'scheme', draftSubpage: d });
         return;
       }
+      const openDraftCharPicker = ({ captureCharVersion = false } = {}) => {
+        if (!glassSelector) return;
+        glassSelector.open({
+          title: captureCharVersion ? '选择角色并载入设定' : '关联角色',
+          items: buildCharacterSelectorItems(state.characters || [], state.store?.charMeta || {}, {
+            activeCharId: state.charInfo?.id || '',
+            bindings: state.store?.bindings || {},
+          }),
+          selectedId: d.draft.charId || '',
+          showAvatar: true,
+          alwaysSearch: true,
+          allowEmpty: !captureCharVersion,
+          emptyLabel: '解除角色关联',
+          placeholder: '搜索角色名称…',
+          onSelect: async item => {
+            if (!item) {
+              d.draft.charId = '';
+              d.draft.charName = '';
+              d.draft.charAvatar = '';
+              d.dirty = true;
+              d.tokenStats = null;
+              renderSubpage();
+              return;
+            }
+            const ch = (state.characters || []).find(c => c.id === item.id);
+            d.draft.charId = item.id;
+            d.draft.charName = ch?.name || item.name || item.id;
+            d.draft.charAvatar = ch?.avatar || item.id;
+            d.dirty = true;
+            d.tokenStats = null;
+            if (captureCharVersion) {
+              const details = (await Host.fetchFullCharacterDetails?.(item.id)) || Host.getCharacterDetails?.(item.id);
+              d.draft.charVersion = {
+                id: '',
+                name: '默认设定',
+                description: String(details?.description || ''),
+                personality: String(details?.personality || ''),
+                scenario: String(details?.scenario || ''),
+                system_prompt: String(details?.system_prompt || ''),
+                post_history_instructions: String(details?.post_history_instructions || ''),
+                firstMes: String(details?.firstMes || ''),
+                alternateGreetings: Array.isArray(details?.alternateGreetings) ? [...details.alternateGreetings] : [],
+              };
+              d.draft.scope.charVersion = true;
+              d.editingDim = 'charVersion';
+              shell.toast(`已关联「${d.draft.charName}」并载入角色设定，记得点击「保存修改」`, 'info');
+            }
+            renderSubpage();
+          },
+        });
+      };
+
+      const openDraftPersonaPicker = () => {
+        if (!glassSelector) return;
+        const personas = Array.isArray(state.personas) && state.personas.length ? state.personas : (Host.listPersonas?.() || []);
+        glassSelector.open({
+          title: '选择用户人设',
+          items: buildPersonaSelectorItems(personas, state.store?.personaMeta || {}, {
+            activeAvatarId: state.currentPersona?.avatar_id || '',
+            personaVersions: state.store?.personaVersions || {},
+            tags: state.store?.personaTags || [],
+          }),
+          selectedId: d.draft.persona?.avatarId || '',
+          showAvatar: true,
+          alwaysSearch: personas.length > 6,
+          allowEmpty: false,
+          placeholder: '搜索 User 人设名称…',
+          onSelect: item => {
+            if (!item) return;
+            const targetP = personas.find(p => p.avatar_id === item.id);
+            if (!targetP) return;
+            d.draft.persona = {
+              avatarId: targetP.avatar_id,
+              name: targetP.name || '',
+              description: String(targetP.description || ''),
+              lorebook: String(targetP.lorebook || ''),
+              position: targetP.position,
+              depth: targetP.depth,
+              role: targetP.role,
+              versionName: '',
+            };
+            d.draft.scope.persona = true;
+            d.dirty = true;
+            d.tokenStats = null;
+            d.editingDim = 'persona';
+            renderSubpage();
+            shell.toast(`已切换方案 User 为「${d.draft.persona.name}」，记得点击「保存修改」`, 'info');
+          },
+        });
+      };
+
+      const openDraftReasoningPicker = () => {
+        if (!glassSelector) return;
+        const templates = listAvailableReasoningTemplates(document.getElementById('reasoning_select'));
+        glassSelector.open({
+          title: '选择推理格式模板',
+          items: templates.map(tpl => ({
+            id: tpl.name,
+            name: tpl.name,
+            subtitle: tpl.prefix || tpl.suffix ? `前缀 ${tpl.prefix ? '✓' : '无'} · 后缀 ${tpl.suffix ? '✓' : '无'}` : '酒馆推理模板',
+            badges: tpl.selected ? [{ label: '当前', tone: 'ok' }] : [],
+            initial: 'R',
+            searchText: tpl.name.toLowerCase(),
+          })),
+          selectedId: (typeof d.draft.reasoning === 'string' ? d.draft.reasoning : d.draft.reasoning?.name) || '',
+          showAvatar: false,
+          alwaysSearch: templates.length > 6,
+          allowEmpty: true,
+          emptyLabel: '关闭推理 / 不指定模板',
+          placeholder: '搜索推理格式模板…',
+          onSelect: item => {
+            if (!item) {
+              toggleDraftDimensionOff(d.draft, 'reasoning');
+            } else {
+              const tpl = templates.find(x => x.name === item.id);
+              d.draft.reasoning = { name: item.id, prefix: tpl?.prefix || '', suffix: tpl?.suffix || '' };
+              d.draft.scope.reasoning = true;
+            }
+            d.dirty = true;
+            renderSubpage();
+          },
+        });
+      };
+
+      if (t.closest('[data-vs-pick-char]') || t.closest('#snap-vs-pick-char-inline-btn')) {
+        openDraftCharPicker({ captureCharVersion: false });
+        return;
+      }
+      if (t.closest('[data-vs-close-editor]')) {
+        d.editingDim = '';
+        renderSubpage();
+        return;
+      }
+      if (t.closest('[data-vs-edit-charver]')) {
+        if (d.editingDim === 'charVersion') {
+          d.editingDim = '';
+          renderSubpage();
+          return;
+        }
+        const targetId = d.draft.charId || state.charInfo?.id || '';
+        if (!d.draft.charVersion && !targetId) {
+          openDraftCharPicker({ captureCharVersion: true });
+          return;
+        }
+        if (!d.draft.charVersion && targetId) {
+          const details = (await Host.fetchFullCharacterDetails?.(targetId)) || Host.getCharacterDetails?.(targetId);
+          d.draft.charVersion = {
+            id: '',
+            name: '默认设定',
+            description: String(details?.description || ''),
+            personality: String(details?.personality || ''),
+            scenario: String(details?.scenario || ''),
+            system_prompt: String(details?.system_prompt || ''),
+            post_history_instructions: String(details?.post_history_instructions || ''),
+            firstMes: String(details?.firstMes || ''),
+            alternateGreetings: Array.isArray(details?.alternateGreetings) ? [...details.alternateGreetings] : [],
+          };
+          d.draft.scope.charVersion = true;
+          d.dirty = true;
+        }
+        d.editingDim = 'charVersion';
+        renderSubpage();
+        return;
+      }
+      const applyCharVerBtn = t.closest('[data-vs-apply-charver]');
+      if (applyCharVerBtn) {
+        const vid = applyCharVerBtn.dataset.vsApplyCharver;
+        const list = d.draft.charId ? (state.store?.charVersions?.[d.draft.charId] || []) : [];
+        const ver = list.find(v => v.id === vid);
+        if (ver) {
+          d.draft.charVersion = {
+            id: ver.id,
+            name: ver.name || '未命名版本',
+            description: String(ver.description || ''),
+            personality: String(ver.personality || ''),
+            scenario: String(ver.scenario || ''),
+            system_prompt: String(ver.system_prompt || ''),
+            post_history_instructions: String(ver.post_history_instructions || ''),
+            firstMes: String(ver.firstMes || ''),
+            alternateGreetings: Array.isArray(ver.alternateGreetings) ? [...ver.alternateGreetings] : [],
+          };
+          d.draft.scope.charVersion = true;
+          d.dirty = true;
+          d.tokenStats = null;
+          renderSubpage();
+        }
+        return;
+      }
+      if (t.closest('[data-vs-edit-persona]')) {
+        if (d.editingDim === 'persona') {
+          d.editingDim = '';
+          renderSubpage();
+          return;
+        }
+        if (!d.draft.persona) {
+          openDraftPersonaPicker();
+          return;
+        }
+        d.editingDim = 'persona';
+        renderSubpage();
+        return;
+      }
+      if (t.closest('#snap-vs-pick-persona-btn')) {
+        openDraftPersonaPicker();
+        return;
+      }
+      const applyPvBtn = t.closest('[data-vs-apply-pv]');
+      if (applyPvBtn) {
+        const vid = applyPvBtn.dataset.vsApplyPv;
+        const aid = d.draft.persona?.avatarId || '';
+        const list = aid ? (state.store?.personaVersions?.[aid] || []) : [];
+        const ver = list.find(v => v.id === vid);
+        if (ver) {
+          d.draft.persona = {
+            ...(d.draft.persona || {}),
+            name: ver.displayName || d.draft.persona?.name || '',
+            description: String(ver.description || ''),
+            lorebook: typeof ver.lorebook === 'string' ? ver.lorebook : (d.draft.persona?.lorebook || ''),
+            versionName: ver.name || '',
+          };
+          d.draft.scope.persona = true;
+          d.dirty = true;
+          d.tokenStats = null;
+          renderSubpage();
+        }
+        return;
+      }
+      if (t.closest('[data-vs-pick-reasoning]')) {
+        openDraftReasoningPicker();
+        return;
+      }
       const dimToggle = t.closest('[data-vs-dim-toggle]');
       if (dimToggle) {
         const dim = dimToggle.dataset.vsDimToggle;
         if (d.draft.scope?.[dim]) {
           toggleDraftDimensionOff(d.draft, dim);
+          if (d.editingDim === dim) d.editingDim = '';
           d.dirty = true;
           renderSubpage();
           return;
@@ -3508,39 +3758,50 @@ function initExtension() {
           return;
         }
         if (dim === 'reasoning') {
-          const templates = listAvailableReasoningTemplates(document.getElementById('reasoning_select'));
-          glassSelector.open({
-            title: '选择推理格式模板',
-            items: templates.map(tpl => ({
-              id: tpl.name,
-              name: tpl.name,
-              subtitle: tpl.prefix || tpl.suffix ? `前缀 ${tpl.prefix ? '✓' : '无'} · 后缀 ${tpl.suffix ? '✓' : '无'}` : '酒馆推理模板',
-              badges: tpl.selected ? [{ label: '当前', tone: 'ok' }] : [],
-              initial: 'R',
-              searchText: tpl.name.toLowerCase(),
-            })),
-            selectedId: d.draft.reasoning?.name || '',
-            showAvatar: false,
-            alwaysSearch: templates.length > 6,
-            allowEmpty: true,
-            emptyLabel: '关闭推理 / 不指定模板',
-            placeholder: '搜索推理格式模板…',
-            onSelect: item => {
-              if (!item) {
-                toggleDraftDimensionOff(d.draft, 'reasoning');
-              } else {
-                const tpl = templates.find(x => x.name === item.id);
-                d.draft.reasoning = { name: item.id, prefix: tpl?.prefix || '', suffix: tpl?.suffix || '' };
-                d.draft.scope.reasoning = true;
-              }
-              d.dirty = true;
-              renderSubpage();
-            },
-          });
+          openDraftReasoningPicker();
+          return;
+        }
+        if (dim === 'charVersion') {
+          const targetId = d.draft.charId || state.charInfo?.id || '';
+          if (!targetId) {
+            openDraftCharPicker({ captureCharVersion: true });
+            return;
+          }
+          const details = (await Host.fetchFullCharacterDetails?.(targetId)) || Host.getCharacterDetails?.(targetId);
+          if (!details) {
+            openDraftCharPicker({ captureCharVersion: true });
+            return;
+          }
+          if (!d.draft.charId) {
+            d.draft.charId = targetId;
+            d.draft.charName = details.name || state.charInfo?.name || targetId;
+            d.draft.charAvatar = state.charInfo?.avatar || targetId;
+          }
+          d.draft.charVersion = {
+            id: d.draft.charVersion?.id || '',
+            name: d.draft.charVersion?.name || '默认设定',
+            description: String(details.description || ''),
+            personality: String(details.personality || ''),
+            scenario: String(details.scenario || ''),
+            system_prompt: String(details.system_prompt || ''),
+            post_history_instructions: String(details.post_history_instructions || ''),
+            firstMes: String(details.firstMes || ''),
+            alternateGreetings: Array.isArray(details.alternateGreetings) ? [...details.alternateGreetings] : [],
+          };
+          d.draft.scope.charVersion = true;
+          d.dirty = true;
+          d.tokenStats = null;
+          d.editingDim = 'charVersion';
+          renderSubpage();
+          shell.toast(`已载入「${d.draft.charName || '当前角色'}」的角色设定，记得点击「保存修改」`, 'info');
           return;
         }
         const res = await captureSingleDimension(dim, state.store);
         if (!res.ok) {
+          if (dim === 'persona') {
+            openDraftPersonaPicker();
+            return;
+          }
           shell.toast(res.reason || '当前酒馆无此项可收录状态', 'warning');
           return;
         }

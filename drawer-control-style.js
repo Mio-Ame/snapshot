@@ -906,11 +906,20 @@ input[type="checkbox"] {
 }
 .snap-sub-tabs {
   display: flex;
-  gap: 5px;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
   overflow-x: auto;
+  overflow-y: visible;
   flex-shrink: 0;
-  padding-bottom: 2px;
+  padding: 4px 2px 6px;
+  margin: 0;
   scrollbar-width: none !important;
+}
+.snap-sub-tabs > .snap-chip {
+  height: 28px;
+  min-height: 28px;
+  flex-shrink: 0;
 }
 .snap-sub-tabs::-webkit-scrollbar {
   display: none !important;

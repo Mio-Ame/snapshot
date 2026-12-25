@@ -89,9 +89,9 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
 }
 .snap-thumb-box {
   position: relative;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
   overflow: hidden;
   flex-shrink: 0;
   display: flex;
@@ -99,7 +99,7 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   justify-content: center;
   background: var(--snap-accent-soft);
   color: var(--snap-accent);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   border: 1px solid var(--snap-line);
   user-select: none;
@@ -110,6 +110,7 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center top;
   display: block;
 }
 .snap-item-info {

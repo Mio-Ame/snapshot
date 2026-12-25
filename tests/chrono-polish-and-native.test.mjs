@@ -9,6 +9,7 @@ import {
   formatApiSourceLabel,
   formatSnapshotPersonaSummary,
   maskApiEndpoint,
+  normalizePersonaVersionName,
   sanitizeStore,
   toggleDraftDimensionOff,
 } from '../core.js';
@@ -209,18 +210,19 @@ test('native-tavern-ui pure tag/category filtering helpers never touch native ta
   assert.match(subSrc, /id="snap-set-native-char-bar"/);
   assert.match(subSrc, /id="snap-set-native-user-tag-bar"/);
   assert.match(subSrc, /id="snap-set-native-bar"/);
-  assert.match(subSrc, /在酒馆原生角色列表显示 Chrono 分类栏/);
-  assert.match(subSrc, /在酒馆原生人设面板显示 Chrono 标签栏/);
-  assert.match(subSrc, /在酒馆原生人设面板显示 Chrono 版本条/);
+  assert.match(subSrc, /在酒馆原生角色列表内联 Chrono 分组按钮/);
+  assert.match(subSrc, /在原生 User 界面显示分类条/);
+  assert.match(subSrc, /在酒馆原生人设面板内联 Chrono 版本按钮/);
 
   const ctSrc = readFileSync(new URL('../card-tabs.js', import.meta.url), 'utf8');
   assert.doesNotMatch(ctSrc, /snap-current-char-heading/);
+  assert.doesNotMatch(ctSrc, /点顶部「\+ 标签」可新建标签并给 User 打多个标签。/);
 
   const nativeSrc = readFileSync(new URL('../native-tavern-ui.js', import.meta.url), 'utf8');
   assert.match(nativeSrc, /class="chrono-native-char-row"/);
   assert.match(nativeSrc, /data-chrono-char-avatar=/);
   assert.match(nativeSrc, /class="avatar-container/);
-  assert.match(nativeSrc, /class="tag menu_button chrono-native-pill/);
+  assert.match(nativeSrc, /class="chrono-native-pop-item/);
 
   const bigCharList = Array.from({ length: 120 }, (_, i) => ({ id: `c${i}.png`, name: `Role ${i}` }));
   const page1 = paginateNativeCharList(bigCharList, 1, 50);
@@ -271,9 +273,13 @@ test('UI & CSS guards: Liquid Glass popovers, no Home footer, picker 14px/11.5px
   const nativeCode = nativeSrc.replace(/\/\/.*$/gm, '');
   assert.doesNotMatch(nativeCode, /放回原生/);
   assert.doesNotMatch(nativeCode, /tag_map/);
-  assert.match(nativeSrc, /Chrono 版本/);
-  assert.match(nativeSrc, /Chrono 分类/);
+  assert.doesNotMatch(nativeCode, /Chrono 版本|Chrono 分类|Chrono 标签/);
+  assert.match(nativeSrc, /chrono-inline-trigger/);
+  assert.match(nativeSrc, /chrono-native-popover/);
+  assert.match(nativeSrc, /版本 ▾/);
+  assert.match(nativeSrc, /分组/);
   assert.match(nativeSrc, /版本管理/);
+  assert.match(nativeSrc, /normalizePersonaVersionName/);
 });
 
 test('avatar 2:3 PNG sync, no mobile half-screen/corner mark, no flicker on group switch, clean Home actions & persona summary', () => {
@@ -379,4 +385,44 @@ test('scheme detail helpers, full-dimension toggles, API readability, scroll fix
   // Character regex catalog must return null (not []) when regex_scripts is missing on card
   const apiSrc = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
   assert.match(apiSrc, /hasOwnProperty\.call\(card\.data\.extensions, 'regex_scripts'\)\) return null;/);
+  assert.doesNotMatch(apiSrc, /当前未选择角色，无法收录角色设定/);
 });
+
+test('enlarged avatars, guide strip height, legacy backup rename, user tag native sync & snapshot detail editing', () => {
+  assert.equal(normalizePersonaVersionName('切换前备份'), '默认原版');
+  assert.equal(normalizePersonaVersionName('切换前备份 · 池清涟'), '默认原版');
+  assert.equal(normalizePersonaVersionName('切换前备份（现代线）'), '默认原版');
+  assert.equal(normalizePersonaVersionName('古代版'), '古代版');
+
+  const sanitized = sanitizeStore({
+    personaVersions: {
+      'u1.png': [{ id: 'pv1', name: '切换前备份 · 池清涟', description: 'hi' }],
+    },
+  });
+  assert.equal(sanitized.personaVersions['u1.png'][0].name, '默认原版');
+
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-dashboard-avatar\s*\{[^}]*width:\s*48px;[^}]*height:\s*48px;[^}]*border-radius:\s*12px;/);
+  assert.match(CHRONO_POLISH_STYLE, /object-position:\s*center top !important;/);
+  assert.match(DRAWER_CARD_STYLE, /\.snap-thumb-box\s*\{[^}]*width:\s*48px;[^}]*height:\s*48px;[^}]*border-radius:\s*12px;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-entry-guide\s*\{[^}]*flex-shrink:\s*0;[^}]*height:\s*auto;[^}]*min-height:\s*fit-content;[^}]*overflow:\s*visible;/);
+  assert.match(DRAWER_CONTROL_STYLE, /\.snap-sub-tabs\s*\{[^}]*min-height:\s*36px;[^}]*overflow-y:\s*visible;[^}]*flex-shrink:\s*0;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-vs-manifest-switch-slot\s*\{[^}]*flex:\s*0 0 36px;/);
+
+  const caSrc = readFileSync(new URL('../card-actions.js', import.meta.url), 'utf8');
+  assert.match(caSrc, /syncNativePersonaBar\?\.\(\)/);
+
+  const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
+  assert.match(subSrc, /data-vs-pick-char="1"/);
+  assert.match(subSrc, /data-vs-edit-charver="1"/);
+  assert.match(subSrc, /data-vs-edit-persona="1"/);
+  assert.match(subSrc, /id="snap-vs-pick-persona-btn"/);
+  assert.match(subSrc, /id="snap-vs-charver-editor"/);
+  assert.match(subSrc, /id="snap-vs-persona-editor"/);
+  assert.match(subSrc, /data-vs-pick-reasoning="1"/);
+
+  const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  assert.match(idxSrc, /fetchFullCharacterDetails/);
+  assert.match(idxSrc, /openDraftCharPicker/);
+  assert.match(idxSrc, /openDraftPersonaPicker/);
+});
+

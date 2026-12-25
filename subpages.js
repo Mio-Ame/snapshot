@@ -14,6 +14,7 @@ import {
   groupWorldbooksByOrganizer,
   inspectSnapshotHealth,
   maskApiEndpoint,
+  normalizePersonaVersionName,
   normalizeText,
   resolveSnapshotRegexDisplay,
   resolveSnapshotTargetCharId,
@@ -244,24 +245,38 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         <div class="snap-section-title">方案清单总览</div>
         <div class="snap-vs-manifest-list">
           <div class="snap-vs-manifest-row">
-            <div class="snap-vs-manifest-main">
+            <button type="button" class="snap-vs-manifest-main" data-vs-pick-char="1">
               <span class="snap-vs-manifest-label">关联角色</span>
-              <span class="snap-vs-manifest-val"><span>${escapeHtml(snap.charName || '未关联角色')}</span></span>
-            </div>
+              <span class="snap-vs-manifest-val" title="${escapeHtml(snap.charName || '未关联角色')}">
+                <span>${escapeHtml(snap.charName || '未关联角色')}</span>
+                <span class="snap-vs-manifest-chev-slot" aria-hidden="true"><span class="snap-vs-manifest-chev">${ICONS.chevron}</span></span>
+              </span>
+            </button>
+            <span class="snap-vs-manifest-switch-slot" aria-hidden="true"></span>
           </div>
           ${manifestRows.map(row => {
             const isAvatarRow = row.id === 'avatars';
             const isThemeRow = row.id === 'theme';
             const isBgRow = row.id === 'background';
-            const canJump = isAvatarRow || isThemeRow || isBgRow || (!!row.tab && row.included);
-            const showArrow = (isAvatarRow || isThemeRow || isBgRow) ? row.included : canJump;
+            const isCharVerRow = row.id === 'charVersion';
+            const isPersonaRow = row.id === 'persona';
+            const isReasoningRow = row.id === 'reasoning';
+            const isInteractive = isAvatarRow || isThemeRow || isBgRow || isCharVerRow || isPersonaRow || isReasoningRow;
+            const canJump = isInteractive || (!!row.tab && row.included);
+            const showArrow = canJump;
             const jumpAttr = isAvatarRow
               ? 'data-vs-open-avatar-modal="1"'
               : isThemeRow
                 ? 'data-vs-pick-theme="1"'
                 : isBgRow
                   ? 'data-vs-pick-bg="1"'
-                  : `data-vs-tab="${row.tab}"`;
+                  : isCharVerRow
+                    ? 'data-vs-edit-charver="1"'
+                    : isPersonaRow
+                      ? 'data-vs-edit-persona="1"'
+                      : isReasoningRow
+                        ? 'data-vs-pick-reasoning="1"'
+                        : `data-vs-tab="${row.tab}"`;
             return `
               <div class="snap-vs-manifest-row ${row.included ? '' : 'is-off'}">
                 <button type="button" class="snap-vs-manifest-main" ${canJump ? jumpAttr : 'disabled'}>
@@ -278,6 +293,76 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         </div>
       </div>
 
+      ${d.editingDim === 'charVersion' ? (() => {
+        const cv = snap.charVersion && typeof snap.charVersion === 'object' ? snap.charVersion : {};
+        const charVers = snap.charId ? (state.store?.charVersions?.[snap.charId] || []) : [];
+        return `
+          <div class="snap-card snap-vs-inline-editor" id="snap-vs-charver-editor">
+            <div class="snap-section-title">
+              <span>编辑角色设定${snap.charName ? ` · ${escapeHtml(snap.charName)}` : ''}</span>
+              <span class="snap-row" style="gap:5px;flex-wrap:nowrap;">
+                <button type="button" class="snap-btn compact" id="snap-vs-pick-char-inline-btn">更换角色</button>
+                <button type="button" class="snap-btn compact" data-vs-close-editor="1">收起</button>
+              </span>
+            </div>
+            ${charVers.length ? `
+              <div class="snap-chip-strip">
+                ${charVers.map(v => `<button type="button" class="snap-chip ${cv.id === v.id ? 'active' : ''}" data-vs-apply-charver="${escapeHtml(v.id)}">${escapeHtml(v.name || '未命名版本')}</button>`).join('')}
+              </div>
+            ` : ''}
+            <label class="snap-field">
+              <span>版本名称</span>
+              <input type="text" class="snap-input" id="snap-vs-cv-name" spellcheck="false" value="${escapeHtml(cv.name || '')}" placeholder="如：主线设定 / 现代版" />
+            </label>
+            <label class="snap-field">
+              <span>角色描述</span>
+              <textarea class="snap-textarea" id="snap-vs-cv-desc" spellcheck="false" placeholder="角色设定正文…">${escapeHtml(cv.description || '')}</textarea>
+            </label>
+            <label class="snap-field">
+              <span>性格特点</span>
+              <textarea class="snap-textarea" id="snap-vs-cv-pers" spellcheck="false" style="min-height:68px;" placeholder="性格…">${escapeHtml(cv.personality || '')}</textarea>
+            </label>
+            <label class="snap-field">
+              <span>场景背景</span>
+              <textarea class="snap-textarea" id="snap-vs-cv-scen" spellcheck="false" style="min-height:68px;" placeholder="场景…">${escapeHtml(cv.scenario || '')}</textarea>
+            </label>
+          </div>
+        `;
+      })() : ''}
+
+      ${d.editingDim === 'persona' ? (() => {
+        const curPv = snap.persona && typeof snap.persona === 'object' ? snap.persona : {};
+        const pVers = curPv.avatarId ? (state.store?.personaVersions?.[curPv.avatarId] || []) : [];
+        return `
+          <div class="snap-card snap-vs-inline-editor" id="snap-vs-persona-editor">
+            <div class="snap-section-title">
+              <span>编辑用户人设</span>
+              <span class="snap-row" style="gap:5px;flex-wrap:nowrap;">
+                <button type="button" class="snap-btn compact" id="snap-vs-pick-persona-btn">更换 User</button>
+                <button type="button" class="snap-btn compact" data-vs-close-editor="1">收起</button>
+              </span>
+            </div>
+            ${pVers.length ? `
+              <div class="snap-chip-strip">
+                ${pVers.map(v => {
+                  const vLabel = normalizePersonaVersionName(v.name);
+                  const active = curPv.versionName === v.name || (String(curPv.description || '') === String(v.description || '') && (!v.displayName || v.displayName === curPv.name));
+                  return `<button type="button" class="snap-chip ${active ? 'active' : ''}" data-vs-apply-pv="${escapeHtml(v.id)}">${escapeHtml(vLabel)}</button>`;
+                }).join('')}
+              </div>
+            ` : ''}
+            <label class="snap-field">
+              <span>User 名称</span>
+              <input type="text" class="snap-input" id="snap-vs-persona-name" spellcheck="false" value="${escapeHtml(curPv.name || '')}" placeholder="User 显示名…" />
+            </label>
+            <label class="snap-field">
+              <span>人设描述</span>
+              <textarea class="snap-textarea" id="snap-vs-persona-desc" spellcheck="false" placeholder="用户人设正文…">${escapeHtml(curPv.description || '')}</textarea>
+            </label>
+          </div>
+        `;
+      })() : ''}
+
       <div class="snap-card" id="snap-vs-token-card">
         <div class="snap-section-title">
           <span>常驻 Token 估算</span>
@@ -288,9 +373,15 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         </div>
       </div>
 
-      ${p ? `
+      ${p && d.editingDim !== 'persona' ? `
         <div class="snap-card">
-          <div class="snap-section-title"><span>User 人设正文</span><span class="snap-badge accent">${escapeHtml(formatSnapshotPersonaSummary(p) || p.name)}</span></div>
+          <div class="snap-section-title">
+            <span>User 人设正文</span>
+            <span class="snap-row" style="gap:6px;flex-wrap:nowrap;">
+              <span class="snap-badge accent">${escapeHtml(formatSnapshotPersonaSummary(p) || p.name)}</span>
+              <button type="button" class="snap-btn compact" data-vs-edit-persona="1">编辑</button>
+            </span>
+          </div>
           <pre class="snap-pre" style="max-height:140px;">${escapeHtml(p.description || '空正文')}</pre>
         </div>
       ` : ''}
@@ -1471,15 +1562,15 @@ export function renderSettingsSubpage(shell, state) {
       </div>
       <div class="snap-note">桌面端可拖动顶部标题栏移动面板、拖动边缘/底角缩放，双击标题栏空白处快速复位。快捷键：<strong>Alt + S</strong> 切换面板显隐。</div>
       <div class="snap-option-line">
-        <span>在酒馆原生角色列表显示 Chrono 分类栏</span>
+        <span>在酒馆原生角色列表内联 Chrono 分组按钮</span>
         <button type="button" class="snap-switch" id="snap-set-native-char-bar" role="switch" aria-checked="${st.showNativeCharBar !== false}"></button>
       </div>
       <div class="snap-option-line">
-        <span>在酒馆原生人设面板显示 Chrono 标签栏</span>
+        <span>在原生 User 界面显示分类条</span>
         <button type="button" class="snap-switch" id="snap-set-native-user-tag-bar" role="switch" aria-checked="${st.showNativeUserTagBar !== false}"></button>
       </div>
       <div class="snap-option-line">
-        <span>在酒馆原生人设面板显示 Chrono 版本条</span>
+        <span>在酒馆原生人设面板内联 Chrono 版本按钮</span>
         <button type="button" class="snap-switch" id="snap-set-native-bar" role="switch" aria-checked="${st.showNativePersonaBar === true}"></button>
       </div>
       <div class="snap-option-line">

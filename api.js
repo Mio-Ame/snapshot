@@ -2408,7 +2408,7 @@ export async function captureSingleDimension(dim, store) {
   const fresh = await captureLiveSnapshot({ name: '__dim__', scope }, store);
   if (!fresh.scope?.[dim]) {
     const reasons = {
-      charVersion: '当前未选择角色，无法收录角色设定',
+      charVersion: '请先关联或选择一张角色卡',
       persona: '当前未检测到可用 User 人设',
       preset: '当前未检测到已加载的预设',
       regex: '酒馆内置正则模块未启用或不可读',

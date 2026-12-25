@@ -237,7 +237,7 @@ export function sanitizeStore(raw) {
       .filter(v => v && typeof v === 'object')
       .map(v => ({
         id: String(v.id || uid('pv')),
-        name: String(v.name || '未命名版本').slice(0, 60),
+        name: normalizePersonaVersionName(v.name),
         displayName: typeof v.displayName === 'string' ? v.displayName.trim().slice(0, 60) : '',
         description: String(v.description || ''),
         lorebook: typeof v.lorebook === 'string' ? v.lorebook : '',
@@ -2442,7 +2442,15 @@ export function resolveSnapshotRegexDisplay(id, liveMap = null, cachedNames = nu
   return { name: cachedName || '未命名正则', deleted: false, fallbackId: key };
 }
 
+const LEGACY_BACKUP_VERSION_RE = /^切换前备份(?:\s*[·•(（].*)?$/;
 const AUTO_BACKUP_VERSION_RE = /^(?:切换前备份|默认|默认版本|自动备份|初始版本|backup)/i;
+
+export function normalizePersonaVersionName(rawName) {
+  const s = String(rawName || '').trim().slice(0, 60);
+  if (!s) return '未命名版本';
+  if (LEGACY_BACKUP_VERSION_RE.test(s)) return '默认原版';
+  return s;
+}
 
 export function formatSnapshotPersonaSummary(persona) {
   if (!persona || typeof persona !== 'object') return '';
