@@ -67,6 +67,7 @@ export function createEmptyStore() {
       // 应用快照时角色主书/附加书/聊天书这些“挂载关系”怎么处理：ask=每次问，restore=按快照恢复，keep=不动
       bindingRestoreMode: 'ask',
       pinnedWorldbooks: [],
+      pageSize: 24,
       skin: null,
     },
     personaVersions: {},
@@ -170,6 +171,7 @@ export function sanitizeStore(raw) {
   base.settings.pinnedWorldbooks = Array.isArray(st.pinnedWorldbooks)
     ? Array.from(new Set(st.pinnedWorldbooks.map(x => String(x || '').trim()).filter(Boolean)))
     : [];
+  base.settings.pageSize = [12, 24, 50].includes(Number(st.pageSize)) ? Number(st.pageSize) : 24;
   base.settings.skin = st.skin && typeof st.skin === 'object' && !Array.isArray(st.skin)
     ? sanitizePlainMap(st.skin)
     : null;
@@ -2556,6 +2558,58 @@ export function duplicateSnapshot(snap, existingNames = []) {
   copy.name = candidate.slice(0, 60);
   copy.updatedAt = Date.now();
   return copy;
+}
+
+export function buildHomeSnapshotSummary(snap, { isChatBound = false, isCharBound = false } = {}) {
+  if (!snap || typeof snap !== 'object') return '';
+  const sc = snap.scope && typeof snap.scope === 'object' ? snap.scope : {};
+  const parts = [];
+  if (sc.preset && snap.preset) {
+    const presetName = String(snap.preset.name || '').trim();
+    if (presetName) parts.push(presetName);
+  }
+  if (sc.persona && snap.persona) {
+    const pv = formatSnapshotPersonaSummary(snap.persona);
+    if (pv) parts.push(pv);
+  }
+  if (sc.worldbooks && snap.worldbooks) {
+    const n = Object.keys(snap.worldbooks.entries || {}).length;
+    parts.push(`${n} 本书`);
+    if (Array.isArray(snap.worldbooks.deletedBooks) && snap.worldbooks.deletedBooks.length) {
+      parts.push(`缺少 ${snap.worldbooks.deletedBooks.length} 本书`);
+    }
+  }
+  if (sc.api && snap.api) {
+    const model = String(snap.api.model || '').trim();
+    const profile = String(snap.api.profileName || '').trim();
+    const apiLabel = model || profile || formatApiSourceLabel(snap.api.source);
+    if (apiLabel && apiLabel !== '未指定') parts.push(apiLabel);
+  }
+  if (isChatBound) parts.push('已绑聊天');
+  if (isCharBound) parts.push('已绑角色');
+  return parts.join(' · ');
+}
+
+export function resolveCharacterDescriptionText(details) {
+  if (!details || typeof details !== 'object') return '';
+  const desc = String(details.description || '').trim();
+  if (desc) return desc;
+  const fallback = [];
+  const personality = String(details.personality || '').trim();
+  const scenario = String(details.scenario || '').trim();
+  if (personality) fallback.push(`性格：${personality}`);
+  if (scenario) fallback.push(`场景：${scenario}`);
+  return fallback.join('\n\n');
+}
+
+export function needsLazyCharacterFetch(details) {
+  if (!details || typeof details !== 'object') return true;
+  if (details._loaded) return false;
+  const hasDesc = !!String(details.description || '').trim();
+  const hasPers = !!String(details.personality || '').trim();
+  const hasScen = !!String(details.scenario || '').trim();
+  const hasGreet = !!String(details.firstMes || '').trim();
+  return !hasDesc && !hasPers && !hasScen && !hasGreet;
 }
 
 export function toggleDraftDimensionOff(draft, dim) {

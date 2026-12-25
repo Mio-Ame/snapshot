@@ -196,9 +196,9 @@ test('User lock is an accessible circular glass button indicating chat lock stat
   assert.match(shell.elBody.innerHTML, /取消聊天锁定/);
 });
 
-test('desktop floating panel sets 480px default width, readable type and independent worldbook scroll', () => {
+test('desktop floating panel sets 550px default width, readable type and independent worldbook scroll', () => {
   const baseSrc = readFileSync(new URL('../drawer-base-style.js', import.meta.url), 'utf8');
-  assert.match(baseSrc, /width: 480px/);
+  assert.match(baseSrc, /width: 550px/);
   assert.match(baseSrc, /min-width: 360px/);
   assert.match(baseSrc, /min-height: 460px/);
   assert.match(baseSrc, /max-width: 90vw/);

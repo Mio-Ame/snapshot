@@ -478,6 +478,45 @@ function initExtension() {
     },
   });
 
+  bindPaginationEvents(shell.elFooter, {
+    signal: ac.signal,
+    onPageChange: (nextPage, key) => {
+      if (key === 'char') {
+        state.charPage = nextPage;
+        renderCharTab(shell, state);
+        shell.elBody.scrollTop = 0;
+      } else if (key === 'user') {
+        state.userPage = nextPage;
+        renderUserTab(shell, state);
+        shell.elBody.scrollTop = 0;
+      }
+    },
+    onPageSizeChange: (nextSize, key) => {
+      if (key !== 'char' && key !== 'user') return;
+      state.store.settings.pageSize = nextSize;
+      persistStore(state.store);
+      state.charPage = 1;
+      state.userPage = 1;
+      if (state.tab === 'char') renderCharTab(shell, state);
+      else if (state.tab === 'user') renderUserTab(shell, state);
+      shell.elBody.scrollTop = 0;
+    },
+  });
+
+  if (typeof ResizeObserver !== 'undefined' && shell.elDrawer) {
+    const syncCharWideSplit = () => {
+      const nextWide = shell.elDrawer.clientWidth >= 680;
+      if (nextWide !== !!state.charWideSplit) {
+        state.charWideSplit = nextWide;
+        if (state.tab === 'char') renderCharTab(shell, state);
+      }
+    };
+    const ro = new ResizeObserver(syncCharWideSplit);
+    ro.observe(shell.elDrawer);
+    ac.signal.addEventListener('abort', () => ro.disconnect(), { once: true });
+    syncCharWideSplit();
+  }
+
   bindPaginationEvents(shell.elSubpage, {
     signal: ac.signal,
     onPageChange: (nextPage, key) => {

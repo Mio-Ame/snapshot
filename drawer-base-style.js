@@ -216,8 +216,8 @@ details > summary::marker {
   position: fixed;
   top: calc(var(--snap-vv-top, 0px) + 14px);
   left: 14px;
-  width: 480px;
-  height: calc(var(--snap-vv-h, 100dvh) - 28px);
+  width: 550px;
+  height: 78vh;
   max-width: 90vw;
   max-height: 90vh;
   min-width: 360px;

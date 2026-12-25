@@ -472,6 +472,29 @@ export function getPersonaDescriptionPositions() {
   return PERSONA_DESCRIPTION_POSITIONS;
 }
 
+const fullCharDetailsCache = new Map();
+
+function mergeCharDetails(base, cached) {
+  if (!cached) return base;
+  if (!base) return cached;
+  const altBase = Array.isArray(base.alternateGreetings) ? base.alternateGreetings : [];
+  const altCached = Array.isArray(cached.alternateGreetings) ? cached.alternateGreetings : [];
+  return {
+    ...cached,
+    ...base,
+    description: base.description || cached.description || '',
+    personality: base.personality || cached.personality || '',
+    scenario: base.scenario || cached.scenario || '',
+    system_prompt: base.system_prompt || cached.system_prompt || '',
+    post_history_instructions: base.post_history_instructions || cached.post_history_instructions || '',
+    creatorNotes: base.creatorNotes || cached.creatorNotes || '',
+    firstMes: base.firstMes || cached.firstMes || '',
+    alternateGreetings: altBase.length ? altBase : altCached,
+    primaryWorldbook: base.primaryWorldbook || cached.primaryWorldbook || '',
+    _loaded: true,
+  };
+}
+
 export const Host = {
   // --- Personas ---
   listPersonas() {
@@ -812,10 +835,10 @@ export const Host = {
     const target = String(charIdOrAvatar || '').trim();
     if (!target || !Array.isArray(characters)) return null;
     const ch = characters.find(item => item && (String(item.avatar || item.name) === target || String(item.avatar) === target));
-    if (!ch) return null;
+    if (!ch) return fullCharDetailsCache.get(target) || null;
     const d = ch.data && typeof ch.data === 'object' ? ch.data : {};
     const altRaw = Array.isArray(d.alternate_greetings) ? d.alternate_greetings : (Array.isArray(ch.alternate_greetings) ? ch.alternate_greetings : []);
-    return {
+    const base = {
       id: String(ch.avatar || ch.name),
       name: String(ch.name || ''),
       description: String(d.description ?? ch.description ?? ''),
@@ -827,7 +850,59 @@ export const Host = {
       firstMes: String(d.first_mes ?? ch.first_mes ?? ''),
       alternateGreetings: altRaw.map(g => String(g || '')),
       primaryWorldbook: String(d?.extensions?.world || ''),
+      _loaded: fullCharDetailsCache.has(target),
     };
+    return mergeCharDetails(base, fullCharDetailsCache.get(target));
+  },
+  async fetchFullCharacterDetails(charIdOrAvatar) {
+    const target = String(charIdOrAvatar || '').trim();
+    if (!target) return null;
+    if (fullCharDetailsCache.has(target)) {
+      return mergeCharDetails(Host.getCharacterDetails(target), fullCharDetailsCache.get(target));
+    }
+    const ch = Array.isArray(characters)
+      ? characters.find(item => item && (String(item.avatar || item.name) === target || String(item.avatar) === target))
+      : null;
+    const fallbackBase = Host.getCharacterDetails(target) || { id: target, name: '', description: '', personality: '', scenario: '', system_prompt: '', post_history_instructions: '', creatorNotes: '', firstMes: '', alternateGreetings: [], primaryWorldbook: '' };
+    if (!ch?.avatar) {
+      const done = { ...fallbackBase, _loaded: true };
+      fullCharDetailsCache.set(target, done);
+      return done;
+    }
+    try {
+      const resp = await fetch('/api/characters/get', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        body: JSON.stringify({ avatar_url: ch.avatar }),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const raw = await resp.json();
+      const d = raw?.data && typeof raw.data === 'object' ? raw.data : {};
+      const cd = ch.data && typeof ch.data === 'object' ? ch.data : {};
+      const altRaw = Array.isArray(d.alternate_greetings)
+        ? d.alternate_greetings
+        : (Array.isArray(raw?.alternate_greetings) ? raw.alternate_greetings : (Array.isArray(cd.alternate_greetings) ? cd.alternate_greetings : []));
+      const full = {
+        id: String(ch.avatar || ch.name),
+        name: String(raw?.name ?? ch.name ?? ''),
+        description: String(d.description ?? raw?.description ?? cd.description ?? ch.description ?? ''),
+        personality: String(d.personality ?? raw?.personality ?? cd.personality ?? ch.personality ?? ''),
+        scenario: String(d.scenario ?? raw?.scenario ?? cd.scenario ?? ch.scenario ?? ''),
+        system_prompt: String(d.system_prompt ?? raw?.system_prompt ?? cd.system_prompt ?? ch.system_prompt ?? ''),
+        post_history_instructions: String(d.post_history_instructions ?? raw?.post_history_instructions ?? cd.post_history_instructions ?? ch.post_history_instructions ?? ''),
+        creatorNotes: String(d.creator_notes ?? raw?.creatorcomment ?? cd.creator_notes ?? ch.creatorcomment ?? ''),
+        firstMes: String(d.first_mes ?? raw?.first_mes ?? cd.first_mes ?? ch.first_mes ?? ''),
+        alternateGreetings: altRaw.map(g => String(g || '')),
+        primaryWorldbook: String(d?.extensions?.world ?? cd?.extensions?.world ?? ''),
+        _loaded: true,
+      };
+      fullCharDetailsCache.set(target, full);
+      return full;
+    } catch (_) {
+      const done = { ...fallbackBase, _loaded: true };
+      fullCharDetailsCache.set(target, done);
+      return done;
+    }
   },
   async updateCharacterTextFieldsInPlace(charIdOrAvatar, rawFields = {}) {
     const target = String(charIdOrAvatar || '').trim();

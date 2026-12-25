@@ -120,7 +120,9 @@ test('selector-model disambiguates duplicate character names and filters by sync
   assert.equal(wbs[1].name, 'global_book');
 
   const snaps = buildSnapshotSelectorItems([{ id: 's1', name: '现代日常', group: '现代', note: '测试', updatedAt: 1700000000000 }]);
-  assert.equal(snaps[0].tags[0], '现代');
+  assert.equal(snaps[0].groupLabel, '现代');
+  assert.equal(snaps[0].filterTags[0], '现代');
+  assert.deepEqual(snaps[0].tags, []);
 });
 
 test('core preserves snap.regex.names and resolves readable regex script names with deleted fallback', () => {

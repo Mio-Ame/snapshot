@@ -2,9 +2,9 @@
 // adapted for the 420px-class single-layer liquid-glass drawer in 快照管家.
 
 import {
+  buildHomeSnapshotSummary,
   buildPresetRenderNodes,
   escapeHtml,
-  formatSnapshotPersonaSummary,
   formatTimeShort,
   inspectTagHygiene,
   normalizeText,
@@ -25,7 +25,7 @@ import { groupRegexScripts } from './regex-group-model.js';
 import { resolveWorldbookDisplayLabel } from './worldbook-display.js';
 import { buildMountedWorldbookChips } from './worldbook-groups.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
-import { renderCardBatchFooter, renderCharTab, renderUserTab } from './card-tabs.js';
+import { renderCardFooter } from './card-tabs.js';
 import { findBrokenSnapshotReferences } from './version-migration.js';
 import { withPreservedScroll } from './scroll-preserve.js';
 import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
@@ -100,16 +100,16 @@ export function renderTabs(shell, state) {
 }
 
 export function renderFooter(shell, state) {
-  if (state.tab === 'char' && state.charBatchMode) {
-    renderCardBatchFooter(shell, state, 'char');
+  if (state.tab === 'char') {
+    renderCardFooter(shell, state, 'char');
     return;
   }
-  if (state.tab === 'user' && state.userView === 'main' && state.userBatchMode) {
-    renderCardBatchFooter(shell, state, 'user');
+  if (state.tab === 'user' && state.userView === 'main') {
+    renderCardFooter(shell, state, 'user');
     return;
   }
   shell.elFooter.hidden = true;
-  shell.elFooter.classList?.remove('is-batch-bar');
+  shell.elFooter.classList?.remove('is-batch-bar', 'is-pagination-bar');
   shell.elFooter.innerHTML = '';
 }
 
@@ -167,31 +167,13 @@ function renderSnapshotsBodyInner(shell, state) {
   state.snapPage = paged.page;
 
   html += paged.items.map(s => {
-    const summary = [];
-    if (s.scope.persona && s.persona) {
-      const pv = formatSnapshotPersonaSummary(s.persona);
-      if (pv) summary.push(pv);
-    }
-    if (s.scope.worldbooks && s.worldbooks) {
-      const n = Object.keys(s.worldbooks.entries || {}).length;
-      summary.push(`${n} 本书`);
-      if (Array.isArray(s.worldbooks.deletedBooks) && s.worldbooks.deletedBooks.length) {
-        summary.push(`缺少 ${s.worldbooks.deletedBooks.length} 本书`);
-      }
-    }
-    if (s.scope.preset && s.preset) summary.push('预设');
-    if (s.scope.regex && s.regex) summary.push('正则');
-    if (s.scope.api && s.api) summary.push(s.api.model || s.api.profileName || s.api.source || 'API');
-
     const isChatBound = state.chatId && state.store.bindings.chats[state.chatId] === s.id;
     const isCharBound = state.charInfo.id && state.store.bindings.characters[state.charInfo.id] === s.id;
     const checked = state.snapSelectedIds.has(s.id);
     const delArmed = shell.isConfirmArmed(`snap-del:${s.id}`);
     const ovArmed = shell.isConfirmArmed(`snap-ov:${s.id}`);
     const sid = escapeHtml(s.id);
-    if (isChatBound) summary.push('已绑定聊天');
-    if (isCharBound) summary.push('已绑定角色');
-    const summaryText = escapeHtml(summary.join(' · '));
+    const summaryText = escapeHtml(buildHomeSnapshotSummary(s, { isChatBound, isCharBound }));
 
     return `
       <div class="snap-card snap-plan-card ${state.snapBatchMode && checked ? 'is-selected' : ''}">
@@ -333,7 +315,7 @@ export function buildWorldbookInlinePanelHtml(e, warnList, uidKey) {
   return `
     <div class="snap-inline-panel" data-wb-panel="${k}">
       <div class="snap-inline-meta">
-        <span>顺序 ${e.order} · 约 ${tokens} tok</span>
+        <span>顺序 ${e.order} · 约 ${tokens} Token</span>
         ${warnList.length ? `<span class="snap-badge warn">${ICONS.warn} ${escapeHtml(warnList.join('；'))}</span>` : ''}
       </div>
       <div class="snap-row">

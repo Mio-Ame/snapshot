@@ -268,19 +268,32 @@ export function buildSnapshotSelectorItems(snapshots) {
   const list = Array.isArray(snapshots) ? snapshots : [];
   return list.filter(s => s && s.id).map(s => {
     const group = String(s.group || '').trim();
+    const charName = String(s.charName || '').trim();
     const note = String(s.note || '').trim();
+    const summaryParts = [];
+    if (charName && normalizeText(charName) !== normalizeText(group)) {
+      summaryParts.push(charName);
+    }
+    if (s.scope?.preset && s.preset?.name) summaryParts.push(String(s.preset.name).trim());
+    if (s.scope?.worldbooks && s.worldbooks) {
+      const wbCount = Object.keys(s.worldbooks.entries || {}).length;
+      if (wbCount > 0) summaryParts.push(`${wbCount} 本书`);
+    }
+    if (!summaryParts.length && note) summaryParts.push(note);
     return {
       id: s.id,
-      name: String(s.name || '未命名快照'),
+      name: String(s.name || '未命名方案'),
       avatarUrl: '',
       initial: '档',
-      tags: group ? [group] : [],
+      timeLabel: formatTimeShort(s.updatedAt),
+      groupLabel: group,
+      tags: [],
       filterTags: group ? [group] : [],
-      badges: group ? [{ label: group, tone: '' }] : [],
-      subtitle: note || formatTimeShort(s.updatedAt),
+      badges: [],
+      subtitle: summaryParts.join(' · '),
       isActive: false,
       deleted: false,
-      searchText: normalizeText(`${s.name || ''} ${group} ${note}`),
+      searchText: normalizeText(`${s.name || ''} ${group} ${charName} ${s.preset?.name || ''} ${note}`),
     };
   });
 }

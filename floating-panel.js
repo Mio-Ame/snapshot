@@ -3,7 +3,10 @@
 // Zero SillyTavern host or DOM-global dependencies — unit-testable in Node ESM.
 
 export const PANEL_GEO_STORAGE_KEY = 'snapshot.floating-panel.geometry.v1';
-export const DEFAULT_PANEL_WIDTH = 480;
+export const DEFAULT_PANEL_WIDTH = 550;
+export const COMPACT_DESKTOP_WIDTH = 480;
+export const DESKTOP_WIDE_BREAKPOINT = 1024;
+export const DEFAULT_PANEL_HEIGHT_RATIO = 0.78;
 export const MIN_PANEL_WIDTH = 360;
 export const MIN_PANEL_HEIGHT = 460;
 export const MAX_VIEWPORT_RATIO = 0.9;
@@ -32,8 +35,11 @@ function getViewportBounds(viewport) {
 export function computeDefaultPanelRect(viewport, side = 'left') {
   if (isMobileViewport(viewport)) return computeMobilePanelRect(viewport);
   const { vw, vh, offsetTop, maxW, maxH } = getViewportBounds(viewport);
-  const width = Math.min(maxW, Math.max(MIN_PANEL_WIDTH, DEFAULT_PANEL_WIDTH));
-  const height = Math.min(maxH, Math.max(MIN_PANEL_HEIGHT, vh - 28));
+  const isWideDesktop = vw >= DESKTOP_WIDE_BREAKPOINT;
+  const targetW = isWideDesktop ? DEFAULT_PANEL_WIDTH : COMPACT_DESKTOP_WIDTH;
+  const targetH = isWideDesktop ? Math.round(vh * DEFAULT_PANEL_HEIGHT_RATIO) : vh - 28;
+  const width = Math.min(maxW, Math.max(MIN_PANEL_WIDTH, targetW));
+  const height = Math.min(maxH, Math.max(MIN_PANEL_HEIGHT, targetH));
   const x = side === 'right' ? Math.max(14, vw - width - 14) : 14;
   const y = offsetTop + 14;
   return clampPanelRect({ x, y, width, height }, viewport);

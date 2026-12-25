@@ -1,5 +1,5 @@
 import { autoBackupPersonaBeforeOverwrite } from './api.js';
-import { applyBatchTagsToMeta, sanitizeTagList, uid } from './core.js';
+import { applyBatchTagsToMeta, needsLazyCharacterFetch, sanitizeTagList, uid } from './core.js';
 import {
   createCharVersionEntry,
   deleteCharVersionEntry,
@@ -12,6 +12,7 @@ import {
   getVisiblePersonaIds,
   renderCardBatchFooter,
   renderCharBody,
+  renderCharPreviewZoneHtml,
   renderCharTab,
   renderPersonaMergeCandidateList,
   renderUserBody,
@@ -31,6 +32,12 @@ export function createCardTabState() {
     charCreatingTag: false,
     charSwitchApplySnap: false,
     charGreetingIdx: {},
+    charSectionOpen: {},
+    charDetailsLoading: new Set(),
+    charDetailsLoaded: new Set(),
+    charWideSplit: false,
+    charPagination: null,
+    userPagination: null,
     expandedCharVerIds: new Set(),
     charVerCreatingId: '',
     charVerConflict: null,
@@ -216,6 +223,55 @@ export function bindCardTabEvents(shell, state, services, signal) {
       renderPersonaMergeCandidateList(shell, state);
     },
   });
+
+  function ensureCharSectionOpen(charId, section) {
+    if (!charId || !section) return;
+    if (!state.charSectionOpen || typeof state.charSectionOpen !== 'object') state.charSectionOpen = {};
+    state.charSectionOpen[`${charId}:${section}`] = true;
+  }
+
+  function updateCharPreviewZoneInPlace(charId) {
+    if (state.tab !== 'char' || state.selectedCharId !== charId) return;
+    const zone = shell.elBody?.querySelector?.(`[data-char-preview-zone="${CSS.escape ? CSS.escape(charId) : charId}"]`);
+    const ch = state.characters.find(c => c.id === charId);
+    if (!zone || !ch) return;
+    zone.innerHTML = renderCharPreviewZoneHtml(state, ch);
+  }
+
+  function maybeFetchCharDetails(charId) {
+    if (!charId || typeof Host.fetchFullCharacterDetails !== 'function') return;
+    const cur = typeof state.getCharacterDetails === 'function' ? state.getCharacterDetails(charId) : Host.getCharacterDetails?.(charId);
+    if (!needsLazyCharacterFetch(cur)) return;
+    if (state.charDetailsLoaded.has(charId) || state.charDetailsLoading.has(charId)) return;
+    state.charDetailsLoading.add(charId);
+    Host.fetchFullCharacterDetails(charId)
+      .then(() => {
+        state.charDetailsLoading.delete(charId);
+        state.charDetailsLoaded.add(charId);
+        updateCharPreviewZoneInPlace(charId);
+      })
+      .catch(() => {
+        state.charDetailsLoading.delete(charId);
+        state.charDetailsLoaded.add(charId);
+        updateCharPreviewZoneInPlace(charId);
+      });
+  }
+
+  shell.elBody.addEventListener('focusout', event => {
+    const el = event.target;
+    if (!el || el.tagName !== 'INPUT') return;
+    if (el.dataset?.charSeries !== undefined || el.dataset?.charNote !== undefined) {
+      const charId = el.dataset.charSeries ?? el.dataset.charNote;
+      if (!charId) return;
+      const old = state.store.charMeta[charId] || {};
+      const nextSeries = el.dataset.charSeries !== undefined ? String(el.value || '').trim().slice(0, 40) : (old.series || '');
+      const nextNote = el.dataset.charNote !== undefined ? String(el.value || '').trim().slice(0, 100) : (old.note || '');
+      if (nextSeries !== (old.series || '') || nextNote !== (old.note || '')) {
+        state.store.charMeta[charId] = { ...old, series: nextSeries, note: nextNote };
+        persistStore(state.store);
+      }
+    }
+  }, { signal });
 
   // Footer batch-tagging events (shared by Char & User).
   shell.elFooter.addEventListener('change', event => {
@@ -583,17 +639,40 @@ export function bindCardTabEvents(shell, state, services, signal) {
           }
           return;
         }
-        state.selectedCharId = cid;
+        state.selectedCharId = (!state.charWideSplit && state.selectedCharId === cid) ? '' : cid;
         state.charSwitchApplySnap = false;
         renderCharTab(shell, state);
+        if (state.selectedCharId) maybeFetchCharDetails(state.selectedCharId);
         return;
+      }
+      const foldToggle = target.closest('[data-char-fold-toggle]');
+      if (foldToggle) {
+        event.stopPropagation();
+        const raw = foldToggle.dataset.charFoldToggle || '';
+        const sepIdx = raw.indexOf('::');
+        if (sepIdx < 0) return;
+        const charId = raw.slice(0, sepIdx);
+        const section = raw.slice(sepIdx + 2);
+        if (!state.charSectionOpen || typeof state.charSectionOpen !== 'object') state.charSectionOpen = {};
+        const key = `${charId}:${section}`;
+        const nextOpen = !state.charSectionOpen[key];
+        state.charSectionOpen[key] = nextOpen;
+        const wrap = foldToggle.closest('.snap-char-fold');
+        if (wrap) wrap.classList.toggle('is-open', nextOpen);
+        foldToggle.setAttribute('aria-expanded', String(nextOpen));
+        return;
+      }
+      if (target.closest('.snap-char-fold-body') && (target.closest('button') || target.closest('input') || target.closest('textarea'))) {
+        event.stopPropagation();
       }
       const charTag = target.closest('[data-char-toggle-tag]');
       if (charTag) {
+        event.stopPropagation();
         const charId = charTag.dataset.charId;
         const tag = charTag.dataset.charToggleTag;
         const old = state.store.charMeta[charId] || {};
         state.store.charMeta[charId] = { ...old, tags: toggleTag(old.tags, tag) };
+        ensureCharSectionOpen(charId, 'tags_notes');
         persistStore(state.store);
         renderCharTab(shell, state);
         return;
@@ -640,23 +719,33 @@ export function bindCardTabEvents(shell, state, services, signal) {
       }
       const cvNew = target.closest('[data-cv-new]');
       if (cvNew) {
-        state.charVerCreatingId = cvNew.dataset.cvNew;
+        event.stopPropagation();
+        const charId = cvNew.dataset.cvNew;
+        ensureCharSectionOpen(charId, 'versions');
+        state.charVerCreatingId = charId;
         renderCharBody(shell, state);
         shell.shadow.getElementById('snap-cv-new-name')?.focus();
         return;
       }
       if (target.closest('[data-cv-new-cancel]')) {
+        event.stopPropagation();
+        const charId = target.closest('[data-cv-new-cancel]').dataset.cvNewCancel;
+        ensureCharSectionOpen(charId, 'versions');
         state.charVerCreatingId = '';
         renderCharBody(shell, state);
         return;
       }
       const cvNewSave = target.closest('[data-cv-new-save]');
       if (cvNewSave) {
+        event.stopPropagation();
         const charId = cvNewSave.dataset.cvNewSave;
         const name = (shell.shadow.getElementById('snap-cv-new-name')?.value || '').trim();
         const note = (shell.shadow.getElementById('snap-cv-new-note')?.value || '').trim();
         if (!name) { shell.toast('请先填写版本名称', 'warning'); return; }
-        const live = Host.getCharacterDetails(charId);
+        let live = Host.getCharacterDetails(charId);
+        if (needsLazyCharacterFetch(live) && typeof Host.fetchFullCharacterDetails === 'function') {
+          live = await Host.fetchFullCharacterDetails(charId);
+        }
         if (!live) { shell.toast('未读取到角色卡设定', 'error'); return; }
         ensureDefaultCharVersion(state.store, charId, live);
         const entry = createCharVersionEntry(name, live, note);
@@ -664,6 +753,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         state.store.activeCharVersions[charId] = entry.id;
         state.charVerCreatingId = '';
         state.charVerConflict = null;
+        ensureCharSectionOpen(charId, 'versions');
         persistStore(state.store);
         renderCharBody(shell, state);
         shell.toast(`已创建角色版本「${entry.name}」`, 'success');
@@ -671,7 +761,10 @@ export function bindCardTabEvents(shell, state, services, signal) {
       }
       const cvToggle = target.closest('[data-cv-toggle]');
       if (cvToggle) {
+        event.stopPropagation();
+        const charId = cvToggle.dataset.cvChar;
         const vid = cvToggle.dataset.cvToggle;
+        ensureCharSectionOpen(charId, 'versions');
         if (!(state.expandedCharVerIds instanceof Set)) state.expandedCharVerIds = new Set();
         if (state.expandedCharVerIds.has(vid)) state.expandedCharVerIds.delete(vid);
         else state.expandedCharVerIds.add(vid);
@@ -680,7 +773,9 @@ export function bindCardTabEvents(shell, state, services, signal) {
       }
       const cvApply = target.closest('[data-cv-apply]');
       if (cvApply) {
+        event.stopPropagation();
         const charId = cvApply.dataset.cvChar;
+        ensureCharSectionOpen(charId, 'versions');
         const vid = cvApply.dataset.cvApply;
         const list = state.store.charVersions?.[charId] || [];
         const ver = list.find(v => v.id === vid);
@@ -702,8 +797,10 @@ export function bindCardTabEvents(shell, state, services, signal) {
       }
       const cvConflict = target.closest('[data-cv-conflict]');
       if (cvConflict && state.charVerConflict) {
+        event.stopPropagation();
         const action = cvConflict.dataset.cvConflict;
         const { charId, targetVersionId, activeVersionId, liveFields } = state.charVerConflict;
+        ensureCharSectionOpen(charId, 'versions');
         const list = state.store.charVersions?.[charId] || [];
         const targetVer = list.find(v => v.id === targetVersionId);
         if (action === 'update') {
@@ -733,7 +830,9 @@ export function bindCardTabEvents(shell, state, services, signal) {
       }
       const cvSave = target.closest('[data-cv-save]');
       if (cvSave) {
+        event.stopPropagation();
         const charId = cvSave.dataset.cvChar;
+        ensureCharSectionOpen(charId, 'versions');
         const vid = cvSave.dataset.cvSave;
         const list = state.store.charVersions?.[charId] || [];
         const patch = {};
@@ -757,7 +856,9 @@ export function bindCardTabEvents(shell, state, services, signal) {
       }
       const cvDel = target.closest('[data-cv-del]');
       if (cvDel) {
+        event.stopPropagation();
         const charId = cvDel.dataset.cvChar;
+        ensureCharSectionOpen(charId, 'versions');
         const vid = cvDel.dataset.cvDel;
         const key = `cv-del:${charId}:${vid}`;
         if (!shell.isConfirmArmed(key)) {

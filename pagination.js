@@ -2,6 +2,12 @@
 // Used across all long lists & selectors exceeding 24 items.
 
 export const DEFAULT_PAGE_SIZE = 24;
+export const PAGE_SIZE_OPTIONS = Object.freeze([12, 24, 50]);
+
+export function normalizePageSize(val, fallback = DEFAULT_PAGE_SIZE) {
+  const n = Math.round(Number(val));
+  return PAGE_SIZE_OPTIONS.includes(n) ? n : fallback;
+}
 
 export function paginateList(items, page = 1, pageSize = DEFAULT_PAGE_SIZE) {
   const arr = Array.isArray(items) ? items : [];
@@ -23,26 +29,51 @@ export function paginateList(items, page = 1, pageSize = DEFAULT_PAGE_SIZE) {
   };
 }
 
-export function renderPaginationBar({ key = '', page = 1, totalPages = 1, totalItems = 0 } = {}) {
+export function renderPaginationBar({
+  key = '',
+  page = 1,
+  totalPages = 1,
+  totalItems = 0,
+  pageSize = DEFAULT_PAGE_SIZE,
+  showPageSize = false,
+  pinned = false,
+} = {}) {
   const total = Math.max(1, Math.round(Number(totalPages) || 1));
-  if (total <= 1) return '';
+  if (!showPageSize && total <= 1) return '';
+  if (showPageSize && Number(totalItems) <= 0) return '';
   const cur = Math.min(total, Math.max(1, Math.round(Number(page) || 1)));
+  const curSize = normalizePageSize(pageSize);
   const safeKey = String(key || '').replace(/"/g, '&quot;');
+  const sizeHtml = showPageSize ? `
+    <div class="snap-page-size-wrap" role="group" aria-label="每页显示条数">
+      ${PAGE_SIZE_OPTIONS.map(n => `<button type="button" class="snap-page-size-btn ${curSize === n ? 'active' : ''}" data-page-size-key="${safeKey}" data-page-size-val="${n}">${n}</button>`).join('')}
+      <span class="snap-page-size-unit">条/页</span>
+    </div>
+  ` : '';
   return `
-    <nav class="snap-pagination" aria-label="分页导航" data-page-bar="${safeKey}">
-      <button type="button" class="snap-page-btn" data-page-nav="${safeKey}" data-page-to="${cur - 1}" ${cur <= 1 ? 'disabled' : ''}>‹ 上一页</button>
-      <button type="button" class="snap-page-indicator" data-page-jump="${safeKey}" data-page-cur="${cur}" data-page-total="${total}" title="点击输入页码跳转（共 ${totalItems} 项）">${cur} / ${total}</button>
-      <button type="button" class="snap-page-btn" data-page-nav="${safeKey}" data-page-to="${cur + 1}" ${cur >= total ? 'disabled' : ''}>下一页 ›</button>
+    <nav class="snap-pagination ${pinned ? 'is-pinned' : ''}" aria-label="分页导航" data-page-bar="${safeKey}">
+      <div class="snap-pagination-nav">
+        <button type="button" class="snap-page-btn" data-page-nav="${safeKey}" data-page-to="${cur - 1}" ${cur <= 1 ? 'disabled' : ''}>‹ 上一页</button>
+        <button type="button" class="snap-page-indicator" data-page-jump="${safeKey}" data-page-cur="${cur}" data-page-total="${total}" title="点击输入页码跳转（共 ${totalItems} 项）">${cur} / ${total}</button>
+        <button type="button" class="snap-page-btn" data-page-nav="${safeKey}" data-page-to="${cur + 1}" ${cur >= total ? 'disabled' : ''}>下一页 ›</button>
+      </div>
+      ${sizeHtml}
     </nav>
   `;
 }
 
-export function bindPaginationEvents(container, { key, onPageChange, signal } = {}) {
+export function bindPaginationEvents(container, { key, onPageChange, onPageSizeChange, signal } = {}) {
   if (!container || typeof container.addEventListener !== 'function') return;
   const matchKey = targetKey => !key || targetKey === key;
 
   container.addEventListener('click', ev => {
     const t = ev.target;
+    const sizeBtn = t?.closest?.('[data-page-size-val]');
+    if (sizeBtn && matchKey(sizeBtn.dataset.pageSizeKey)) {
+      const nextSize = normalizePageSize(sizeBtn.dataset.pageSizeVal);
+      onPageSizeChange?.(nextSize, sizeBtn.dataset.pageSizeKey);
+      return;
+    }
     const navBtn = t?.closest?.('[data-page-nav]');
     if (navBtn && matchKey(navBtn.dataset.pageNav)) {
       if (navBtn.disabled) return;

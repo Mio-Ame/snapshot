@@ -7,7 +7,7 @@ const frozen = readFileSync(new URL('../docs/用户需求-冻结-v1.md', import.
 
 test('fixed Snapshot UI requirements stay in sync across canonical and frozen contracts', () => {
   for (const requirement of [
-    '480px',
+    '550px',
     '最小 360×460px，最大 90vw×90vh',
     '四角半径 22px',
     '侧边贴边条 / 悬浮球 / 隐藏入口',

@@ -167,8 +167,9 @@ export function createGlassSelector(shell, { signal } = {}) {
             <span class="snap-selector-title">
               <strong title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</strong>
               ${badges}
+              ${item.timeLabel ? `<time class="snap-selector-time">${escapeHtml(item.timeLabel)}</time>` : ''}
             </span>
-            ${item.subtitle ? `<small title="${escapeHtml(item.subtitle)}">${escapeHtml(item.subtitle)}</small>` : ''}
+            ${(item.groupLabel || item.subtitle) ? `<span class="snap-selector-meta">${item.groupLabel ? `<span class="snap-selector-group" title="${escapeHtml(item.groupLabel)}">${escapeHtml(item.groupLabel)}</span>` : ''}${item.subtitle ? `<small title="${escapeHtml(item.subtitle)}">${escapeHtml(item.subtitle)}</small>` : ''}</span>` : ''}
             ${tagBadges ? `<span class="snap-selector-tags">${tagBadges}</span>` : ''}
           </span>
           ${selected ? `<span class="snap-selector-check" aria-hidden="true">${CHECK_ICON}</span>` : ''}

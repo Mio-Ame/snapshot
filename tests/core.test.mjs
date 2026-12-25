@@ -1466,7 +1466,8 @@ test('User and Char cards separate plugin selection from host-current state', ()
   assert.doesNotMatch(shell.elBody.innerHTML, /···/);
   assert.equal((shell.elBody.innerHTML.match(/class="snap-more"/g) || []).length, 1);
   assert.equal((shell.elToolbar.innerHTML.match(/class="snap-more"/g) || []).length, 0);
-  assert.equal(shell.elFooter.hidden, true);
+  assert.equal(shell.elFooter.hidden, false);
+  assert.match(shell.elFooter.innerHTML, /snap-pagination is-pinned/);
 
   state.userView = 'trash';
   renderUserTab(shell, state);
