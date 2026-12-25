@@ -108,14 +108,14 @@ export const RADIUS_STYLES = Object.freeze([
 
 export const FONT_STYLES = Object.freeze([
   Object.freeze({
-    id: 'serif',
-    label: '书卷衬线',
-    family: '"Songti SC", "Noto Serif SC", "Source Han Serif SC", "Georgia", serif',
+    id: 'mixed',
+    label: '精致混排',
+    family: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif',
   }),
   Object.freeze({
-    id: 'sans',
-    label: '极简无衬线',
-    family: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
+    id: 'serif',
+    label: '书卷衬线',
+    family: '"SF Pro Text", "Helvetica Neue", "Songti SC", "Noto Serif SC", "Source Han Serif SC", sans-serif',
   }),
 ]);
 
@@ -327,7 +327,7 @@ export function createDefaultSkinSettings() {
     texture: 'liquid',
     ambientColor: '#4e6e81',
     radiusStyle: 'rounded',
-    fontStyle: 'serif',
+    fontStyle: 'mixed',
     useAmbientEngine: false,
     panelColor: def.panelColor,
     inkColor: def.inkColor,
@@ -360,7 +360,7 @@ export function sanitizeSkinSettings(raw) {
   const inferredAmbient = presetId === 'warm' ? '#9c7e63' : '#4e6e81';
   base.ambientColor = normalizeHexColor(raw.ambientColor, inferredAmbient);
   base.radiusStyle = RADIUS_STYLE_IDS.includes(raw.radiusStyle) ? raw.radiusStyle : 'rounded';
-  base.fontStyle = FONT_STYLE_IDS.includes(raw.fontStyle) ? raw.fontStyle : 'serif';
+  base.fontStyle = FONT_STYLE_IDS.includes(raw.fontStyle) ? raw.fontStyle : 'mixed';
   base.useAmbientEngine = !!raw.useAmbientEngine;
   const legacyBlueAccents = new Set(['#2f6fed', '#0284c7', '#7ca2ff', '#2563eb']);
   const legacyDefaultCandidates = {

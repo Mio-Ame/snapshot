@@ -411,8 +411,15 @@ function initExtension() {
     },
     onApplySnapshot: async (snapId, name) => {
       const snap = state.store.snapshots.find(s => s.id === snapId);
-      if (!snap) return;
-      await pushSnapshotHistoryBackup(state.store, `切换至「${snap.name || name}」前`);
+      if (!snap) {
+        shell.toast('未找到该方案，请刷新后重试', 'warning');
+        return;
+      }
+      try {
+        await pushSnapshotHistoryBackup(state.store, `切换至「${snap.name || name}」前`);
+      } catch (_) {}
+      snap.lastUsedAt = Date.now();
+      persistStore(state.store);
       await applySnapshotLive(snap, state.store, `已切换至：${snap.name || name}`, { interactive: false });
       if (state.open) await refreshAll(true);
     },

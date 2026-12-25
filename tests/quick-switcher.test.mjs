@@ -202,20 +202,22 @@ test('Quick Switcher drag position normalization, clamping, and light-config per
 });
 
 test('editorial typography toggle, serif masthead, frameless 16x16 icons & ambient header zone', () => {
-  assert.deepEqual(FONT_STYLES.map(f => f.id), ['serif', 'sans']);
-  assert.equal(createDefaultSkinSettings().fontStyle, 'serif');
+  assert.deepEqual(FONT_STYLES.map(f => f.id), ['mixed', 'serif']);
+  assert.equal(createDefaultSkinSettings().fontStyle, 'mixed');
 
-  const serifSkin = buildSkinCssVars(sanitizeSkinSettings({ appearanceMode: 'light', ambientColor: '#4e6e81', useAmbientEngine: true }));
-  assert.equal(serifSkin.fontStyle, 'serif');
-  assert.match(serifSkin.vars['--snap-font-body'], /Songti SC/);
-  assert.match(serifSkin.vars['--snap-head-bg'], /linear-gradient/);
-  assert.equal(serifSkin.vars['--snap-head-icon-ink'], '#525B66');
+  const mixedSkin = buildSkinCssVars(sanitizeSkinSettings({ appearanceMode: 'light', ambientColor: '#4e6e81', useAmbientEngine: true }));
+  assert.equal(mixedSkin.fontStyle, 'mixed');
+  assert.match(mixedSkin.vars['--snap-font-body'], /SF Pro Text/);
+  assert.doesNotMatch(mixedSkin.vars['--snap-font-body'], /Georgia/);
+  assert.match(mixedSkin.vars['--snap-head-bg'], /linear-gradient/);
+  assert.equal(mixedSkin.vars['--snap-head-icon-ink'], '#525B66');
 
-  const darkSans = buildSkinCssVars(sanitizeSkinSettings({ appearanceMode: 'dark', fontStyle: 'sans', ambientColor: '#7d7199', useAmbientEngine: true }));
-  assert.equal(darkSans.fontStyle, 'sans');
-  assert.match(darkSans.vars['--snap-font-body'], /PingFang SC/);
-  assert.match(darkSans.vars['--snap-head-bg'], /0\.14/);
-  assert.equal(darkSans.vars['--snap-head-icon-ink'], '#CBD5E1');
+  const darkSerif = buildSkinCssVars(sanitizeSkinSettings({ appearanceMode: 'dark', fontStyle: 'serif', ambientColor: '#7d7199', useAmbientEngine: true }));
+  assert.equal(darkSerif.fontStyle, 'serif');
+  assert.match(darkSerif.vars['--snap-font-body'], /Songti SC/);
+  assert.doesNotMatch(darkSerif.vars['--snap-font-body'], /Georgia/);
+  assert.match(darkSerif.vars['--snap-head-bg'], /0\.14/);
+  assert.equal(darkSerif.vars['--snap-head-icon-ink'], '#CBD5E1');
 
   const spSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
   assert.match(spSrc, /data-skin-font=/);
@@ -231,6 +233,7 @@ test('editorial typography toggle, serif masthead, frameless 16x16 icons & ambie
   const baseCss = readFileSync(new URL('../drawer-base-style.js', import.meta.url), 'utf8');
   assert.match(baseCss, /\.snap-brand-en[\s\S]*?"Georgia", "New York", "Songti SC", "STSong", serif;[\s\S]*?font-style:\s*italic;[\s\S]*?letter-spacing:\s*0\.02em;/);
   assert.match(baseCss, /\.snap-header[\s\S]*?background:\s*var\(--snap-head-bg\);/);
+  assert.match(baseCss, /\.snap-dashboard-stat-value[\s\S]*?font-family:\s*var\(--snap-font-sans/);
 
   const polishCss = readFileSync(new URL('../chrono-polish-style.js', import.meta.url), 'utf8');
   assert.match(polishCss, /\.snap-head-actions \.snap-icon-btn[\s\S]*?border:\s*0;[\s\S]*?background:\s*transparent;/);
@@ -242,10 +245,11 @@ test('editorial typography toggle, serif masthead, frameless 16x16 icons & ambie
 
 test('anti-bounce drag state machine, header cat mascot & Quick Switcher scheme differentiation', () => {
   const qsSrc = readFileSync(new URL('../quick-switcher.js', import.meta.url), 'utf8');
-  assert.match(qsSrc, /el\.classList\.add\('is-dragging'\)/);
+  assert.match(qsSrc, /panel\.classList\.add\('is-dragging'\)/);
+  assert.match(qsSrc, /head\.setPointerCapture/);
   assert.match(qsSrc, /ev\.preventDefault\(\)/);
-  assert.match(qsSrc, /el\.style\.right = 'auto'/);
-  assert.match(qsSrc, /void el\.offsetWidth;/);
+  assert.match(qsSrc, /panel\.style\.right = 'auto'/);
+  assert.match(qsSrc, /void panel\.offsetWidth;/);
 
   // showHeaderCat default on, persists in light settings, toggles cleanly in UI
   assert.equal(createEmptyStore().settings.showHeaderCat, true);
@@ -298,4 +302,57 @@ test('anti-bounce drag state machine, header cat mascot & Quick Switcher scheme 
   const withNote = items.find(i => i.id === 's-note');
   assert.equal(withNote.badge, '熊谷狩');
   assert.equal(withNote.subtitle, '偏日常慢热');
+});
+
+test('translucent funnel popover, QS contextual filters, entry section headers & popover-manager guard', () => {
+  const polishCss = readFileSync(new URL('../chrono-polish-style.js', import.meta.url), 'utf8');
+  assert.match(polishCss, /\.snap-group-popover\s*\{[\s\S]*?background:\s*rgba\(255,\s*255,\s*255,\s*0\.58\)/);
+  assert.match(polishCss, /\.snap-root\.is-dark \.snap-group-popover\s*\{[\s\S]*?background:\s*rgba\(24,\s*28,\s*36,\s*0\.78\)/);
+  assert.match(polishCss, /\.snap-qs-filters/);
+  assert.match(polishCss, /\.snap-qs-section-head/);
+
+  const pmSrc = readFileSync(new URL('../popover-manager.js', import.meta.url), 'utf8');
+  assert.match(pmSrc, /#snap-quick-switcher/);
+
+  const res = buildQuickSwitcherItems({
+    store: {
+      snapshots: [
+        { id: 's1', name: 'A1', charId: 'c1', charName: '午龛', group: '午龛', preset: { name: '主预设' }, lastUsedAt: 300 },
+        { id: 's2', name: 'B1', charId: 'c2', charName: '熊谷狩', group: '熊谷狩', preset: { name: '主预设' }, lastUsedAt: 200 },
+        { id: 's3', name: 'C1', charId: 'c3', charName: '窥探', group: '窥探', preset: { name: '副预设' }, lastUsedAt: 100 },
+      ],
+      bindings: { characters: { c1: 's1' } },
+      timelines: {},
+      worldbookSchemes: { '午龛主书': [{ id: 'wb1', name: '战斗开关' }] },
+      presetSchemes: { '主预设': [{ id: 'pr1', name: '省流预设' }] },
+    },
+    charId: 'c1',
+    charName: '午龛',
+    activeBook: '午龛主书',
+    activePreset: '主预设',
+    greetingLoreIndex: {
+      hasAnyScheme: true,
+      items: [{ swipeIndex: 0, label: '开场 1', hasLoreScheme: true, loreUids: ['1'] }],
+    },
+    schemeFilter: 'auto',
+  });
+
+  assert.equal(res.activeSchemeFilter, '__char__');
+  assert.deepEqual(res.schemeItems.map(i => i.id), ['s1']);
+  assert.deepEqual(res.schemeFilters.slice(0, 3).map(f => f.label), ['当前角色', '当前预设', '全部']);
+  assert.deepEqual(res.entryGroups.map(g => g.label), ['作者开场白配置', '当前世界书条目方案', '当前预设条目方案']);
+
+  const byPreset = buildQuickSwitcherItems({
+    store: {
+      snapshots: [
+        { id: 's1', name: 'A1', preset: { name: '主预设' } },
+        { id: 's2', name: 'B1', preset: { name: '副预设' } },
+      ],
+      bindings: { characters: {} },
+      timelines: {},
+    },
+    activePreset: '主预设',
+    schemeFilter: '__preset__',
+  });
+  assert.deepEqual(byPreset.schemeItems.map(i => i.id), ['s1']);
 });

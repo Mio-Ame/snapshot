@@ -176,15 +176,38 @@ export function buildQuickSwitcherItems({
   activePreset = '',
   greetingLoreIndex = null,
   greetingLoreSwipeId = 0,
-  maxSchemes = 16,
+  schemeFilter = '__all__',
+  maxSchemes = 30,
 } = {}) {
   const snapshots = Array.isArray(store?.snapshots) ? store.snapshots : [];
   const snapById = new Map(snapshots.map(s => [s.id, s]));
   const boundCharSnapId = charId ? String(store?.bindings?.characters?.[charId] || '') : '';
   const curCharTimelines = (charId && Array.isArray(store?.timelines?.[charId])) ? store.timelines[charId] : [];
 
-  const schemeItems = [];
+  const allSchemeItems = [];
+  const charKeys = new Set();
+  const presetKeys = new Set();
+  const groupCounts = new Map();
   const seenKeys = new Set();
+
+  const matchesChar = snap => {
+    if (!snap) return false;
+    if (boundCharSnapId && snap.id === boundCharSnapId) return true;
+    if (charId && snap.charId === charId) return true;
+    if (charName && snap.group && snap.group === charName) return true;
+    if (charName && snap.charName && snap.charName === charName) return true;
+    return false;
+  };
+
+  const matchesPreset = snap => {
+    if (!activePreset || !snap?.preset?.name) return false;
+    return normalizeSimple(snap.preset.name) === normalizeSimple(activePreset);
+  };
+
+  const getValidGroup = snap => {
+    const g = String(snap?.group || '').trim();
+    return g && g !== '未分组' && g !== '无' ? g : '';
+  };
 
   const pushScheme = (snap, section, { isActive = false, tag = '' } = {}) => {
     if (!snap || !snap.id) return;
@@ -192,12 +215,21 @@ export function buildQuickSwitcherItems({
     if (seenKeys.has(key)) return;
     seenKeys.add(key);
     const { badge, subtitle } = buildSchemeBadgeAndSubtitle(snap, { isActive, tag });
-    schemeItems.push({
+    const grp = getValidGroup(snap);
+    const isCharMatch = matchesChar(snap);
+    const isPresetMatch = matchesPreset(snap);
+    if (isCharMatch) charKeys.add(key);
+    if (isPresetMatch) presetKeys.add(key);
+    if (grp) groupCounts.set(grp, (groupCounts.get(grp) || 0) + 1);
+    allSchemeItems.push({
       kind: 'snapshot',
       id: snap.id,
       name: String(snap.name || '未命名方案'),
       badge,
       subtitle,
+      group: grp,
+      isCharMatch,
+      isPresetMatch,
       section,
       starred: !!snap.starred,
       isActive,
@@ -211,13 +243,19 @@ export function buildQuickSwitcherItems({
     const key = `tl:${tl.id}`;
     if (seenKeys.has(key)) return;
     seenKeys.add(key);
-    schemeItems.push({
+    charKeys.add(key);
+    const grp = getValidGroup(base);
+    if (grp) groupCounts.set(grp, (groupCounts.get(grp) || 0) + 1);
+    allSchemeItems.push({
       kind: 'timeline',
       id: tl.id,
       baseSchemeId: base.id,
       name: String(tl.name || '未命名时间线'),
       badge: charName || base.group || '时间线',
       subtitle: `时间线 · ${base.name}`,
+      group: grp,
+      isCharMatch: true,
+      isPresetMatch: matchesPreset(base),
       section: 'char',
       starred: false,
       isActive: false,
@@ -230,7 +268,7 @@ export function buildQuickSwitcherItems({
   }
   if (charId || charName) {
     snapshots
-      .filter(s => (charId && s.charId === charId) || (charName && s.group && s.group === charName))
+      .filter(s => matchesChar(s))
       .sort((a, b) => getSchemeRecency(b) - getSchemeRecency(a))
       .forEach(s => pushScheme(s, 'char', { tag: s.group || '当前角色' }));
   }
@@ -247,14 +285,46 @@ export function buildQuickSwitcherItems({
     .sort((a, b) => getSchemeRecency(b) - getSchemeRecency(a))
     .forEach(s => pushScheme(s, 'recent'));
 
-  // Entry schemes (author greeting lore + WB local schemes + Preset local schemes)
-  const entryItems = [];
+  // Build horizontal filter chips: 当前角色 (if any) -> 当前预设 (if any) -> 全部 -> 分组
+  const schemeFilters = [];
+  if ((charId || charName) && charKeys.size > 0) {
+    schemeFilters.push({ id: '__char__', label: '当前角色', count: charKeys.size });
+  }
+  if (activePreset && presetKeys.size > 0) {
+    schemeFilters.push({ id: '__preset__', label: '当前预设', count: presetKeys.size });
+  }
+  schemeFilters.push({ id: '__all__', label: '全部', count: allSchemeItems.length });
+  Array.from(groupCounts.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hans-CN'))
+    .forEach(([grp, count]) => {
+      schemeFilters.push({ id: `group:${grp}`, label: grp, count });
+    });
+
+  const validFilterIds = new Set(schemeFilters.map(f => f.id));
+  let activeSchemeFilter = schemeFilter;
+  if (activeSchemeFilter === 'auto') {
+    activeSchemeFilter = validFilterIds.has('__char__') ? '__char__' : '__all__';
+  } else if (!validFilterIds.has(activeSchemeFilter)) {
+    activeSchemeFilter = '__all__';
+  }
+
+  const filteredSchemes = allSchemeItems.filter(it => {
+    if (activeSchemeFilter === '__char__') return !!it.isCharMatch;
+    if (activeSchemeFilter === '__preset__') return !!it.isPresetMatch;
+    if (activeSchemeFilter.startsWith('group:')) {
+      return it.group === activeSchemeFilter.slice('group:'.length);
+    }
+    return true;
+  });
+
+  // Entry schemes grouped cleanly (author greeting lore / WB local / Preset local)
+  const greetingItems = [];
   if (greetingLoreIndex?.hasAnyScheme && Array.isArray(greetingLoreIndex.items)) {
     greetingLoreIndex.items
       .filter(it => it?.hasLoreScheme)
       .forEach(it => {
         const isCur = Number(it.swipeIndex) === Number(greetingLoreSwipeId);
-        entryItems.push({
+        greetingItems.push({
           kind: 'greeting-lore',
           id: `gl:${it.swipeIndex}`,
           swipeIndex: Number(it.swipeIndex) || 0,
@@ -268,35 +338,41 @@ export function buildQuickSwitcherItems({
   const wbSchemes = activeBook && Array.isArray(store?.worldbookSchemes?.[activeBook])
     ? store.worldbookSchemes[activeBook]
     : [];
-  wbSchemes.forEach(sc => {
-    entryItems.push({
-      kind: 'wb-scheme',
-      id: sc.id,
-      bookName: activeBook,
-      name: String(sc.name || '未命名方案'),
-      subtitle: `世界书 · ${activeBook}`,
-      section: 'worldbook',
-      isActive: false,
-    });
-  });
+  const wbItems = wbSchemes.map(sc => ({
+    kind: 'wb-scheme',
+    id: sc.id,
+    bookName: activeBook,
+    name: String(sc.name || '未命名方案'),
+    subtitle: `世界书 · ${activeBook}`,
+    section: 'worldbook',
+    isActive: false,
+  }));
   const prSchemes = activePreset && Array.isArray(store?.presetSchemes?.[activePreset])
     ? store.presetSchemes[activePreset]
     : [];
-  prSchemes.forEach(sc => {
-    entryItems.push({
-      kind: 'pr-scheme',
-      id: sc.id,
-      presetName: activePreset,
-      name: String(sc.name || '未命名方案'),
-      subtitle: `预设 · ${activePreset}`,
-      section: 'preset',
-      isActive: false,
-    });
-  });
+  const prItems = prSchemes.map(sc => ({
+    kind: 'pr-scheme',
+    id: sc.id,
+    presetName: activePreset,
+    name: String(sc.name || '未命名方案'),
+    subtitle: `预设 · ${activePreset}`,
+    section: 'preset',
+    isActive: false,
+  }));
+
+  const entryGroups = [
+    ...(greetingItems.length ? [{ id: 'greeting', label: '作者开场白配置', items: greetingItems }] : []),
+    ...(wbItems.length ? [{ id: 'worldbook', label: '当前世界书条目方案', items: wbItems }] : []),
+    ...(prItems.length ? [{ id: 'preset', label: '当前预设条目方案', items: prItems }] : []),
+  ];
+  const entryItems = [...greetingItems, ...wbItems, ...prItems];
 
   return {
-    schemeItems: schemeItems.slice(0, maxSchemes),
+    schemeItems: activeSchemeFilter === '__all__' ? filteredSchemes.slice(0, maxSchemes) : filteredSchemes,
+    schemeFilters,
+    activeSchemeFilter,
     entryItems,
+    entryGroups,
     hasEntryTab: entryItems.length > 0,
   };
 }

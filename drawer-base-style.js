@@ -20,13 +20,24 @@ export const DRAWER_BASE_STYLE = `:host {
 }
 
 :host {
-  --snap-font-serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "Georgia", serif;
-  --snap-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --snap-font-body: var(--snap-font-serif);
+  --snap-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  --snap-font-serif: "SF Pro Text", "Helvetica Neue", "Songti SC", "Noto Serif SC", "Source Han Serif SC", sans-serif;
+  --snap-font-body: var(--snap-font-sans);
 }
 
 :host, .snap-root, button, input, select, textarea {
-  font-family: var(--snap-font-body, "Songti SC", "Noto Serif SC", "Source Han Serif SC", "Georgia", serif);
+  font-family: var(--snap-font-body, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif);
+}
+
+.snap-dashboard-stat-value,
+.snap-dashboard-stat-value strong,
+.snap-plan-time,
+.snap-badge,
+.snap-token-bar-value,
+.snap-slider-head strong,
+.snap-qs-tag {
+  font-family: var(--snap-font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif);
+  font-variant-numeric: tabular-nums;
 }
 
 :where(button, select) {

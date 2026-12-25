@@ -44,12 +44,15 @@ export function createQuickSwitcherController(shell, state, {
   let panelEl = null;
   let isOpen = false;
   let activeTab = 'schemes'; // 'schemes' | 'entries'
+  let activeSchemeFilter = 'auto';
+  let lastCharId = '';
   let lastTrigger = { source: 'edge', anchorRect: null, handleSide: 'left' };
   let lastActiveSchemeId = '';
   let lastActiveEntryKey = '';
   let busy = false;
   let openedAt = 0;
   let qsDrag = null;
+  let headDragAc = null;
 
   function persistPos(pos) {
     const clean = normalizeQuickSwitcherPos(pos);
@@ -57,22 +60,27 @@ export function createQuickSwitcherController(shell, state, {
     onPositionChange?.(clean);
   }
 
-  function bindHeaderDrag(el) {
-    el.addEventListener('pointerdown', ev => {
+  function bindHeaderDrag(panel, head) {
+    headDragAc?.abort();
+    headDragAc = new AbortController();
+    const headSignal = headDragAc.signal;
+    const combinedSignal = signal && typeof AbortSignal?.any === 'function'
+      ? AbortSignal.any([signal, headSignal])
+      : headSignal;
+
+    head.addEventListener('pointerdown', ev => {
       if (ev.button !== 0 && ev.pointerType === 'mouse') return;
-      const head = ev.target?.closest?.('.snap-qs-head');
-      if (!head || !el.contains(head)) return;
       if (ev.target?.closest?.(QS_DRAG_IGNORE_SELECTOR)) return;
-      const rect = el.getBoundingClientRect();
-      const origLeft = Number.isFinite(rect.left) ? rect.left : (parseFloat(el.style.left) || 0);
-      const origTop = Number.isFinite(rect.top) ? rect.top : (parseFloat(el.style.top) || 0);
+      const rect = panel.getBoundingClientRect();
+      const origLeft = Number.isFinite(rect.left) ? rect.left : (parseFloat(panel.style.left) || 0);
+      const origTop = Number.isFinite(rect.top) ? rect.top : (parseFloat(panel.style.top) || 0);
       // Lock position immediately & kill transitions BEFORE any movement to eliminate bounce
-      el.classList.add('is-dragging');
-      el.style.left = `${Math.round(origLeft)}px`;
-      el.style.top = `${Math.round(origTop)}px`;
-      el.style.right = 'auto';
-      el.style.bottom = 'auto';
-      el.style.transform = 'translate3d(0px, 0px, 0)';
+      panel.classList.add('is-dragging');
+      panel.style.left = `${Math.round(origLeft)}px`;
+      panel.style.top = `${Math.round(origTop)}px`;
+      panel.style.right = 'auto';
+      panel.style.bottom = 'auto';
+      panel.style.transform = 'translate3d(0px, 0px, 0)';
       qsDrag = {
         pointerId: ev.pointerId,
         startX: ev.clientX,
@@ -81,14 +89,14 @@ export function createQuickSwitcherController(shell, state, {
         lastDy: 0,
         origLeft,
         origTop,
-        width: rect.width || el.offsetWidth || 258,
-        height: rect.height || el.offsetHeight || 300,
+        width: rect.width || panel.offsetWidth || 258,
+        height: rect.height || panel.offsetHeight || 300,
         moved: false,
       };
-      try { el.setPointerCapture(ev.pointerId); } catch (_) {}
-    }, { signal });
+      try { head.setPointerCapture(ev.pointerId); } catch (_) {}
+    }, { signal: combinedSignal });
 
-    el.addEventListener('pointermove', ev => {
+    head.addEventListener('pointermove', ev => {
       if (!qsDrag || ev.pointerId !== qsDrag.pointerId) return;
       ev.preventDefault();
       const dx = ev.clientX - qsDrag.startX;
@@ -98,14 +106,14 @@ export function createQuickSwitcherController(shell, state, {
       if (!qsDrag.moved && Math.hypot(dx, dy) < 3) return;
       qsDrag.moved = true;
       // Only mutate GPU transform during drag — never left/top
-      el.style.transform = `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0)`;
-    }, { signal });
+      panel.style.transform = `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0)`;
+    }, { signal: combinedSignal });
 
     function finishDrag(ev) {
       if (!qsDrag || ev.pointerId !== qsDrag.pointerId) return;
       const finished = qsDrag;
       qsDrag = null;
-      try { el.releasePointerCapture?.(ev.pointerId); } catch (_) {}
+      try { head.releasePointerCapture?.(ev.pointerId); } catch (_) {}
       const dx = ev.type === 'pointercancel'
         ? finished.lastDx
         : (Number.isFinite(ev.clientX) ? ev.clientX - finished.startX : finished.lastDx);
@@ -118,35 +126,33 @@ export function createQuickSwitcherController(shell, state, {
           { x: finished.origLeft + dx, y: finished.origTop + dy },
           { viewport: vp, panelWidth: finished.width, panelHeight: finished.height },
         );
-        el.style.left = `${clamped.left}px`;
-        el.style.top = `${clamped.top}px`;
-        el.style.right = 'auto';
-        el.style.bottom = 'auto';
-        el.style.width = `${clamped.width}px`;
-        el.style.maxHeight = `${clamped.maxHeight}px`;
-        el.style.transform = '';
+        panel.style.left = `${clamped.left}px`;
+        panel.style.top = `${clamped.top}px`;
+        panel.style.right = 'auto';
+        panel.style.bottom = 'auto';
+        panel.style.width = `${clamped.width}px`;
+        panel.style.maxHeight = `${clamped.maxHeight}px`;
+        panel.style.transform = '';
         // Force synchronous layout flush while .is-dragging (transition: none) is still active
-        void el.offsetWidth;
-        el.classList.remove('is-dragging');
+        void panel.offsetWidth;
+        panel.classList.remove('is-dragging');
         persistPos({ x: clamped.left, y: clamped.top });
       } else {
-        el.style.transform = '';
-        void el.offsetWidth;
-        el.classList.remove('is-dragging');
+        panel.style.transform = '';
+        void panel.offsetWidth;
+        panel.classList.remove('is-dragging');
       }
     }
 
-    el.addEventListener('pointerup', finishDrag, { signal });
-    el.addEventListener('pointercancel', finishDrag, { signal });
+    head.addEventListener('pointerup', finishDrag, { signal: combinedSignal });
+    head.addEventListener('pointercancel', finishDrag, { signal: combinedSignal });
 
-    el.addEventListener('dblclick', ev => {
-      const head = ev.target?.closest?.('.snap-qs-head');
-      if (!head || !el.contains(head)) return;
+    head.addEventListener('dblclick', ev => {
       if (ev.target?.closest?.(QS_DRAG_IGNORE_SELECTOR)) return;
       persistPos(null);
       applyPosition();
       shell.toast?.('已重置速切面板位置', 'info');
-    }, { signal });
+    }, { signal: combinedSignal });
   }
 
   function ensurePanel() {
@@ -160,7 +166,6 @@ export function createQuickSwitcherController(shell, state, {
     panelEl.setAttribute('aria-label', '时匣速切');
     panelEl.hidden = true;
     stopBubble(panelEl, signal);
-    bindHeaderDrag(panelEl);
     panelEl.addEventListener('click', handlePanelClick, { signal });
     host.appendChild(panelEl);
     return panelEl;
@@ -208,9 +213,19 @@ export function createQuickSwitcherController(shell, state, {
     if (!el) return;
     const charId = state.charInfo?.id || '';
     const charName = state.charInfo?.name || '';
+    if (charId !== lastCharId) {
+      lastCharId = charId;
+      activeSchemeFilter = 'auto';
+    }
     const activeBook = state.charWorldbooks?.primary || state.activeBook || '';
     const activePreset = state.loadedPresetName || '';
-    const { schemeItems, entryItems, hasEntryTab } = buildQuickSwitcherItems({
+    const {
+      schemeItems,
+      schemeFilters,
+      activeSchemeFilter: resolvedFilter,
+      entryGroups,
+      hasEntryTab,
+    } = buildQuickSwitcherItems({
       store: state.store,
       charId,
       charName,
@@ -218,6 +233,7 @@ export function createQuickSwitcherController(shell, state, {
       activePreset,
       greetingLoreIndex: state.greetingLoreIndex,
       greetingLoreSwipeId: state.greetingLoreSwipeId,
+      schemeFilter: activeSchemeFilter,
     });
 
     if (!hasEntryTab && activeTab === 'entries') activeTab = 'schemes';
@@ -227,23 +243,40 @@ export function createQuickSwitcherController(shell, state, {
       ? escapeHtml(charName)
       : '<span class="snap-brand-name">时匣</span><span class="snap-brand-en">Chrono</span>';
 
+    let filterStripHtml = '';
+    if (activeTab === 'schemes' && schemeFilters.length > 1) {
+      filterStripHtml = `
+        <div class="snap-qs-filters" role="tablist" aria-label="方案筛选">
+          ${schemeFilters.map(f => {
+            const isSel = f.id === resolvedFilter;
+            return `<button type="button" role="tab" aria-selected="${isSel}" class="snap-qs-filter-chip ${isSel ? 'active' : ''}" data-qs-filter="${escapeHtml(f.id)}">${escapeHtml(f.label)}</button>`;
+          }).join('')}
+        </div>
+      `;
+    }
+
     let bodyHtml = '';
     if (activeTab === 'entries' && hasEntryTab) {
-      bodyHtml = `<div class="snap-qs-list">${entryItems.map(it => {
-        const key = `${it.kind}:${it.id}`;
-        const active = it.isActive || key === lastActiveEntryKey;
-        const badgeText = it.kind === 'greeting-lore' ? '开场' : (it.kind === 'wb-scheme' ? '世界书' : '预设');
-        return `
-          <button type="button" class="snap-qs-item ${active ? 'is-active' : ''}" data-qs-kind="${escapeHtml(it.kind)}" data-qs-id="${escapeHtml(it.id)}" ${it.swipeIndex != null ? `data-qs-swipe="${it.swipeIndex}"` : ''}>
-            <span class="snap-qs-dot" aria-hidden="true"></span>
-            <span class="snap-qs-copy">
-              <strong class="snap-qs-name">${escapeHtml(it.name)}</strong>
-              <small class="snap-qs-sub">${escapeHtml(it.subtitle || badgeText)}</small>
-            </span>
-            <span class="snap-qs-tag">${badgeText}</span>
-          </button>
-        `;
-      }).join('')}</div>`;
+      bodyHtml = entryGroups.map(group => `
+        <div class="snap-qs-section">
+          <div class="snap-qs-section-head">${escapeHtml(group.label)}</div>
+          <div class="snap-qs-list">${group.items.map(it => {
+            const key = `${it.kind}:${it.id}`;
+            const active = it.isActive || key === lastActiveEntryKey;
+            const badgeText = it.kind === 'greeting-lore' ? '开场' : (it.kind === 'wb-scheme' ? '世界书' : '预设');
+            return `
+              <button type="button" class="snap-qs-item ${active ? 'is-active' : ''}" data-qs-kind="${escapeHtml(it.kind)}" data-qs-id="${escapeHtml(it.id)}" ${it.swipeIndex != null ? `data-qs-swipe="${it.swipeIndex}"` : ''}>
+                <span class="snap-qs-dot" aria-hidden="true"></span>
+                <span class="snap-qs-copy">
+                  <strong class="snap-qs-name">${escapeHtml(it.name)}</strong>
+                  <small class="snap-qs-sub">${escapeHtml(it.subtitle || badgeText)}</small>
+                </span>
+                <span class="snap-qs-tag">${badgeText}</span>
+              </button>
+            `;
+          }).join('')}</div>
+        </div>
+      `).join('');
     } else if (schemeItems.length) {
       bodyHtml = `<div class="snap-qs-list">${schemeItems.map(it => {
         const active = it.isActive || it.id === lastActiveSchemeId;
@@ -283,16 +316,28 @@ export function createQuickSwitcherController(shell, state, {
             <button type="button" role="tab" aria-selected="${activeTab === 'entries'}" class="${activeTab === 'entries' ? 'active' : ''}" data-qs-tab="entries">条目</button>
           </div>
         ` : ''}
+        ${filterStripHtml}
         <div class="snap-qs-body">${bodyHtml}</div>
       </div>
     `;
+    const headEl = el.querySelector('.snap-qs-head');
+    if (headEl) bindHeaderDrag(el, headEl);
   }
 
   async function handlePanelClick(ev) {
-    const t = ev.target;
+    const rawTarget = ev.target;
+    const t = rawTarget?.closest ? rawTarget : rawTarget?.parentElement;
+    if (!t) return;
     const tabBtn = t.closest('[data-qs-tab]');
     if (tabBtn) {
       activeTab = tabBtn.dataset.qsTab === 'entries' ? 'entries' : 'schemes';
+      render();
+      applyPosition();
+      return;
+    }
+    const filterBtn = t.closest('[data-qs-filter]');
+    if (filterBtn) {
+      activeSchemeFilter = filterBtn.dataset.qsFilter || '__all__';
       render();
       applyPosition();
       return;
@@ -313,6 +358,7 @@ export function createQuickSwitcherController(shell, state, {
       if (act === 'undo') {
         if (busy) return;
         busy = true;
+        panelEl?.classList.add('is-busy');
         try {
           const res = await onUndo?.();
           if (res?.ok) shell.toast(`已撤销：${res.label || '上一步'}`, 'success');
@@ -322,6 +368,7 @@ export function createQuickSwitcherController(shell, state, {
           }
         } finally {
           busy = false;
+          panelEl?.classList.remove('is-busy');
         }
         return;
       }
@@ -332,6 +379,7 @@ export function createQuickSwitcherController(shell, state, {
     const id = itemBtn.dataset.qsId || '';
     const itemName = itemBtn.querySelector('.snap-qs-name')?.textContent?.replace(/^★\s*/, '') || '';
     busy = true;
+    panelEl?.classList.add('is-busy');
     try {
       if (kind === 'snapshot') {
         lastActiveSchemeId = id;
@@ -361,6 +409,7 @@ export function createQuickSwitcherController(shell, state, {
       shell.toast(`切换失败：${err?.message || err}`, 'error');
     } finally {
       busy = false;
+      panelEl?.classList.remove('is-busy');
     }
   }
 

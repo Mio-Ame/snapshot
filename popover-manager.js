@@ -119,7 +119,7 @@ export function createPopoverManager({
         return;
       }
       const inCustomWrap = closestInPath(path, n =>
-        matchesSelector(n, '.snap-tag-create-wrap, .snap-batch-tag-wrap, .snap-group-popover, [data-action="toggle-group-popover"], #snap-group-expand-btn'));
+        matchesSelector(n, '#snap-quick-switcher, .snap-qs-panel, .snap-tag-create-wrap, .snap-batch-tag-wrap, .snap-group-popover, [data-action="toggle-group-popover"], #snap-group-expand-btn'));
       if (inCustomWrap) {
         closeAll({ preserveCustom: true });
         return;
