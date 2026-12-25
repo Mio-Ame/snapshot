@@ -952,50 +952,93 @@ const SCOPE_ITEMS = [
   ['background', '酒馆背景', 'camera'],
 ];
 
-export function buildSaveSnapshotPreviewItems(state, d) {
+export function buildScopeTileSubtitle(state, d, key) {
   const sc = d?.scope || {};
-  const items = [];
-  if (sc.charVersion && state?.charInfo?.name) {
-    items.push({ kind: 'char', label: '角色设定', value: String(state.charInfo.name).trim() });
+  const liveThemeName = String(state?.currentHostTheme || '').trim();
+  const liveBgName = String(state?.currentBackground?.name || '').trim();
+  const selectedArr = Array.isArray(d?.selectedBooks) ? d.selectedBooks : [];
+  const charBookSet = new Set([
+    state?.charWorldbooks?.primary,
+    ...(Array.isArray(state?.charWorldbooks?.additional) ? state.charWorldbooks.additional : []),
+    state?.chatWorldbook,
+  ].filter(Boolean));
+  const globalBookSet = new Set(Array.isArray(state?.globalWorldbooks) ? state.globalWorldbooks.filter(Boolean) : []);
+
+  switch (key) {
+    case 'charVersion': {
+      const name = String(state?.charInfo?.name || '').trim();
+      return { text: name || '未选择角色', title: name || '未选择角色', action: '' };
+    }
+    case 'persona': {
+      const name = String(state?.currentPersona?.name || '').trim();
+      if (!name) return { text: '未选择人设', title: '未选择人设', action: '' };
+      const hasBook = !!String(state?.currentPersona?.lorebook || '').trim();
+      const txt = `${name} · 含描述${hasBook ? '+书' : ''}`;
+      return { text: txt, title: txt, action: '' };
+    }
+    case 'charWorldbooks': {
+      const n = selectedArr.filter(bk => charBookSet.has(bk)).length;
+      const txt = n > 0 ? `已选 ${n} 本` : '当前未挂载';
+      return { text: txt, title: txt, action: '' };
+    }
+    case 'globalWorldbooks': {
+      const n = selectedArr.filter(bk => globalBookSet.has(bk)).length;
+      const txt = `已选 ${n} 本`;
+      return { text: txt, title: txt, action: '' };
+    }
+    case 'preset': {
+      const name = String(state?.loadedPresetName || '').trim();
+      return { text: name || '未加载预设', title: name || '未加载预设', action: '' };
+    }
+    case 'reasoning': {
+      const name = String(state?.reasoningTemplate || state?.currentReasoning?.name || '').trim();
+      return { text: name || '默认', title: name || '默认', action: '' };
+    }
+    case 'api': {
+      const label = String(state?.currentApi?.model || state?.currentApi?.profileName || '').trim();
+      return { text: label || '默认连接', title: label || '默认连接', action: '' };
+    }
+    case 'regex': {
+      const onCount = Array.isArray(state?.regexList) ? state.regexList.filter(r => r?.enabled).length : 0;
+      const txt = `${onCount} 条已开`;
+      return { text: txt, title: txt, action: '' };
+    }
+    case 'theme': {
+      if (sc.theme) {
+        const name = String(d?.theme || liveThemeName || '当前主题').trim();
+        return { text: `${name} · 换 ›`, title: name, action: 'theme' };
+      }
+      return { text: '未收录', title: '点击选择酒馆主题并自动勾选', action: 'theme' };
+    }
+    case 'background': {
+      if (sc.background) {
+        const name = String(d?.background?.name || liveBgName || '当前背景').trim();
+        return { text: `${name} · 换 ›`, title: name, action: 'background' };
+      }
+      return { text: '未收录', title: '点击选择酒馆背景并自动勾选', action: 'background' };
+    }
+    case 'helperScripts': {
+      const list = Array.isArray(state?.helperScripts) ? state.helperScripts : [];
+      const onCount = list.filter(s => s?.enabled).length;
+      const txt = `${onCount} 个已开`;
+      return { text: txt, title: txt, action: '' };
+    }
+    case 'avatars': {
+      const hasChar = !!d?.avatars?.char;
+      const hasUser = !!d?.avatars?.user;
+      if (hasChar || hasUser) {
+        const slots = [hasChar ? '角色' : '', hasUser ? 'User' : ''].filter(Boolean).join('/');
+        const txt = `已设${slots} · 改 ›`;
+        return { text: txt, title: txt, action: 'avatars' };
+      }
+      if (sc.avatars) {
+        return { text: '点此上传 ›', title: '点击设置角色或 User 专属头像', action: 'avatars' };
+      }
+      return { text: '不覆盖原卡面', title: '点击设置专属临时头像', action: 'avatars' };
+    }
+    default:
+      return { text: '', title: '', action: '' };
   }
-  if (sc.persona && state?.currentPersona?.name) {
-    const hasBook = !!String(state.currentPersona.lorebook || '').trim();
-    items.push({ kind: 'persona', label: '人设', value: `${String(state.currentPersona.name).trim()}（含描述${hasBook ? ' + 人设书' : ''}）` });
-  }
-  if (sc.charWorldbooks || sc.globalWorldbooks) {
-    const bookCount = Array.isArray(d?.selectedBooks) ? d.selectedBooks.length : 0;
-    if (bookCount > 0) items.push({ kind: 'worldbook', label: `${bookCount} 本书`, value: '' });
-  }
-  if (sc.preset && state?.loadedPresetName) {
-    items.push({ kind: 'preset', label: '预设', value: String(state.loadedPresetName).trim() });
-  }
-  if (sc.reasoning) {
-    items.push({ kind: 'reasoning', label: '推理', value: '' });
-  }
-  if (sc.api) {
-    const apiLabel = String(state?.currentApi?.model || state?.currentApi?.profileName || '').trim();
-    items.push({ kind: 'api', label: 'API', value: apiLabel });
-  }
-  if (sc.regex) {
-    const rgCount = Array.isArray(state?.regexList) ? state.regexList.filter(r => r?.enabled).length : 0;
-    items.push({ kind: 'regex', label: rgCount > 0 ? `${rgCount} 正则` : '正则', value: '' });
-  }
-  if (sc.theme) {
-    const themeLabel = String(d?.theme || '').trim();
-    items.push({ kind: 'theme', label: '主题', value: themeLabel });
-  }
-  if (sc.background) {
-    const bgLabel = String(d?.background?.name || '').trim();
-    items.push({ kind: 'background', label: '背景', value: bgLabel });
-  }
-  if (sc.helperScripts) {
-    items.push({ kind: 'scripts', label: '脚本', value: '' });
-  }
-  if (sc.avatars && (d?.avatars?.char || d?.avatars?.user)) {
-    const avParts = [d.avatars.char ? 'Char' : '', d.avatars.user ? 'User' : ''].filter(Boolean).join('/');
-    items.push({ kind: 'avatars', label: '专属头像', value: avParts });
-  }
-  return items;
 }
 
 export function renderSaveSnapshotSubpage(shell, state, d) {
@@ -1035,10 +1078,6 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
     ? (charShortName.length > 6 ? `角色(${charShortName.slice(0, 6)}…)` : `角色(${charShortName})`)
     : '当前角色';
   const hasChatId = !!state.chatId;
-  const previewItems = buildSaveSnapshotPreviewItems(state, d);
-  const showAppearanceLink = !!(d.scope.theme || d.scope.background);
-  const liveThemeName = String(state.currentHostTheme || '').trim();
-  const liveBgName = String(state.currentBackground?.name || '').trim();
 
   const body = `
     <div class="snap-card">
@@ -1090,64 +1129,27 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
 
     <div class="snap-card">
       <div class="snap-section-title">包含内容</div>
+      <input type="file" id="snap-ss-avatar-char-file" accept="image/*" hidden />
+      <input type="file" id="snap-ss-avatar-user-file" accept="image/*" hidden />
       <div class="snap-scope-grid">
         ${scopeEntries.map(([k, lbl, iconKey]) => {
           const checked = !!d.scope[k];
+          const sub = buildScopeTileSubtitle(state, d, k);
+          const subHtml = sub.action
+            ? `<button type="button" class="snap-scope-sub snap-scope-sub-btn" data-ss-tile-action="${sub.action}" title="${escapeHtml(sub.title)}">${escapeHtml(sub.text)}</button>`
+            : `<span class="snap-scope-sub" title="${escapeHtml(sub.title)}">${escapeHtml(sub.text)}</span>`;
           return `
             <label class="snap-scope-tile ${checked ? 'is-checked' : ''}">
               <input type="checkbox" class="snap-sr-only" data-ss-scope="${k}" ${checked ? 'checked' : ''} />
               <span class="snap-scope-icon" aria-hidden="true">${ICONS[iconKey] || ICONS.layers}</span>
-              <span class="snap-scope-label" title="${escapeHtml(lbl)}">${escapeHtml(lbl)}</span>
+              <span class="snap-scope-text">
+                <span class="snap-scope-label" title="${escapeHtml(lbl)}">${escapeHtml(lbl)}</span>
+                ${subHtml}
+              </span>
               <span class="snap-scope-check" aria-hidden="true">${ICONS.check}</span>
             </label>
           `;
         }).join('')}
-      </div>
-      ${d.scope.avatars ? `
-        <div class="snap-ss-avatar-section" style="margin-top:8px;">
-          <div class="snap-row" style="gap:6px;flex-wrap:wrap;">
-            <input type="file" id="snap-ss-avatar-char-file" accept="image/*" hidden />
-            <input type="file" id="snap-ss-avatar-user-file" accept="image/*" hidden />
-            <button type="button" class="snap-btn compact ${d.avatars?.char ? 'soft' : ''}" id="snap-ss-avatar-char-btn">${d.avatars?.char ? '更换 Char 头像' : '设 Char 专属头像'}</button>
-            ${d.avatars?.char ? '<button type="button" class="snap-btn compact" id="snap-ss-avatar-char-clear">清除</button>' : ''}
-            <button type="button" class="snap-btn compact ${d.avatars?.user ? 'soft' : ''}" id="snap-ss-avatar-user-btn">${d.avatars?.user ? '更换 User 头像' : '设 User 专属头像'}</button>
-            ${d.avatars?.user ? '<button type="button" class="snap-btn compact" id="snap-ss-avatar-user-clear">清除</button>' : ''}
-          </div>
-          <div class="snap-note" style="margin-top:4px;">不覆盖原卡面与原头像，切回其他方案自动恢复。</div>
-        </div>
-      ` : ''}
-      ${showAppearanceLink ? `
-        <div class="snap-ss-media-row">
-          <span class="snap-ss-media-label">酒馆主题</span>
-          <button type="button" class="snap-btn compact ${d.scope.theme ? 'soft' : ''} snap-ss-media-btn" id="snap-ss-theme-btn">
-            <span>${escapeHtml(d.scope.theme ? `${d.theme || liveThemeName || '当前主题'} ›` : '选择主题 ›')}</span>
-          </button>
-        </div>
-        ${(() => {
-          const bg = d.background;
-          const bgThumb = (d.scope.background && bg?.name) ? (bg.path || `/backgrounds/${encodeURIComponent(bg.name)}`) : '';
-          const bgLabel = d.scope.background ? `${bg?.name || liveBgName || '当前背景'} ›` : '选择背景 ›';
-          return `
-            <div class="snap-ss-media-row">
-              <span class="snap-ss-media-label">酒馆背景</span>
-              <button type="button" class="snap-btn compact ${d.scope.background ? 'soft' : ''} snap-ss-media-btn" id="snap-ss-bg-btn">
-                ${bgThumb ? `<img class="snap-ss-bg-thumb" src="${escapeHtml(bgThumb)}" alt="" loading="eager" decoding="async" />` : ''}
-                <span>${escapeHtml(bgLabel)}</span>
-              </button>
-            </div>
-          `;
-        })()}
-      ` : ''}
-      <div class="snap-ss-live-preview" id="snap-ss-live-preview">
-        <span class="snap-ss-live-preview-label">本次将保存</span>
-        <div class="snap-plan-manifest">
-          ${previewItems.length
-            ? previewItems.map(it => {
-                const txt = it.value ? `${it.label} · ${it.value}` : it.label;
-                return `<span class="snap-plan-manifest-item" title="${escapeHtml(txt)}">${escapeHtml(txt)}</span>`;
-              }).join('')
-            : '<span class="snap-note" style="margin:0;">尚未勾选任何包含项</span>'}
-        </div>
       </div>
     </div>
 

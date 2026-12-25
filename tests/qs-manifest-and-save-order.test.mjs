@@ -72,13 +72,20 @@ test('floating ball drag uses pure GPU translate3d without mutating left/top/.is
   assert.match(baseStyleSrc, /will-change:\s*transform;/);
 });
 
-test('save subpage exposes live manifest preview, odd-tile fallback, and linked theme/bg without contradictory labels', () => {
+test('save subpage uses 2-line inline tile subtitles, no redundant bottom rows, and inline modal actions', () => {
   assert.match(cardStyleSrc, /\.snap-scope-tile:last-child:nth-child\(odd\)\s*\{\s*grid-column:\s*1 \/ -1;/);
-  assert.match(subpagesSrc, /id="snap-ss-live-preview"/);
-  assert.match(subpagesSrc, /本次将保存/);
+  assert.match(cardStyleSrc, /\.snap-scope-text\s*\{/);
+  assert.match(cardStyleSrc, /\.snap-scope-sub\s*\{/);
+  assert.match(cardStyleSrc, /\.snap-scope-sub-btn\s*\{/);
+  assert.match(subpagesSrc, /export function buildScopeTileSubtitle/);
+  assert.match(subpagesSrc, /data-ss-tile-action="/);
+  assert.doesNotMatch(subpagesSrc, /id="snap-ss-live-preview"/);
+  assert.doesNotMatch(subpagesSrc, /本次将保存/);
+  assert.doesNotMatch(subpagesSrc, /snap-ss-media-row/);
+  assert.doesNotMatch(subpagesSrc, /snap-ss-avatar-section/);
   assert.doesNotMatch(subpagesSrc, /不切换主题/);
   assert.doesNotMatch(subpagesSrc, /不切换背景/);
-  assert.match(subpagesSrc, /'选择主题 ›'/);
-  assert.match(subpagesSrc, /'选择背景 ›'/);
+  assert.match(indexSrc, /function openSaveAvatarModal/);
+  assert.match(indexSrc, /if \(act === 'avatars'\)/);
   assert.match(indexSrc, /if \(bg\) d\.scope\.background = true;/);
 });

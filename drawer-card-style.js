@@ -528,24 +528,11 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
 .snap-scope-tile:last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
-.snap-ss-live-preview {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--snap-line);
-}
-.snap-ss-live-preview-label {
-  font-size: 11px;
-  font-weight: 550;
-  color: var(--snap-muted);
-}
 .snap-scope-tile {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
   padding: 9px 10px;
   border-radius: 13px;
@@ -580,12 +567,48 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
 .snap-scope-tile.is-checked .snap-scope-icon {
   color: var(--snap-accent);
 }
-.snap-scope-label {
+.snap-scope-text {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.snap-scope-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 1.25;
+}
+.snap-scope-sub {
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.25;
+  color: var(--snap-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-scope-sub-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  max-width: 100%;
+  width: fit-content;
+}
+.snap-scope-tile.is-checked .snap-scope-sub-btn {
+  color: var(--snap-accent);
+  font-weight: 500;
+}
+.snap-scope-sub-btn:hover {
+  text-decoration: underline;
 }
 .snap-scope-check {
   display: inline-flex;

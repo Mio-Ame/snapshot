@@ -1921,6 +1921,91 @@ function initExtension() {
     });
   }
 
+  function openSaveAvatarModal(d) {
+    if (!d) return;
+    const host = shell.elOverlayRoot || shell.elDrawer || shell.root;
+    if (!host) return;
+    host.querySelector?.('.snap-ss-avatar-overlay')?.remove?.();
+    const overlay = document.createElement('div');
+    overlay.className = 'snap-bg-picker-overlay snap-ss-avatar-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', '专属临时头像');
+
+    let closed = false;
+    let unregisterOverlay = () => {};
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      unregisterOverlay();
+      overlay.remove();
+    };
+    unregisterOverlay = shell.registerOverlay?.(close) || (() => {});
+
+    const draw = () => {
+      const hasChar = !!d.avatars?.char;
+      const hasUser = !!d.avatars?.user;
+      overlay.innerHTML = `
+        <div class="snap-bg-picker-sheet" style="max-width:340px;">
+          <div class="snap-bg-picker-head">
+            <strong>专属临时头像</strong>
+            <button type="button" class="snap-icon-btn" data-sa-close="1" aria-label="关闭">×</button>
+          </div>
+          <div class="snap-note" style="margin:0 0 10px;">不覆盖原卡面与原头像，切回其他方案自动恢复。</div>
+          <div class="snap-col" style="gap:8px;">
+            <div class="snap-row" style="justify-content:space-between;align-items:center;gap:8px;">
+              <span>角色头像</span>
+              <div class="snap-row" style="gap:6px;">
+                <button type="button" class="snap-btn compact ${hasChar ? 'soft' : 'primary'}" data-sa-pick="char">${hasChar ? '更换' : '上传'}</button>
+                ${hasChar ? '<button type="button" class="snap-btn compact" data-sa-clear="char">清除</button>' : ''}
+              </div>
+            </div>
+            <div class="snap-row" style="justify-content:space-between;align-items:center;gap:8px;">
+              <span>User 头像</span>
+              <div class="snap-row" style="gap:6px;">
+                <button type="button" class="snap-btn compact ${hasUser ? 'soft' : 'primary'}" data-sa-pick="user">${hasUser ? '更换' : '上传'}</button>
+                ${hasUser ? '<button type="button" class="snap-btn compact" data-sa-clear="user">清除</button>' : ''}
+              </div>
+            </div>
+          </div>
+          <div class="snap-row" style="justify-content:flex-end;margin-top:12px;">
+            <button type="button" class="snap-btn compact primary" data-sa-close="1">完成</button>
+          </div>
+        </div>
+      `;
+    };
+
+    overlay.addEventListener('click', ev => {
+      ev.stopPropagation();
+      const target = ev.target;
+      if (target === overlay || target.closest('[data-sa-close]')) {
+        close();
+        return;
+      }
+      const pickBtn = target.closest('[data-sa-pick]');
+      if (pickBtn) {
+        const slot = pickBtn.dataset.saPick === 'user' ? 'user' : 'char';
+        close();
+        shell.shadow.getElementById(slot === 'user' ? 'snap-ss-avatar-user-file' : 'snap-ss-avatar-char-file')?.click();
+        return;
+      }
+      const clearBtn = target.closest('[data-sa-clear]');
+      if (clearBtn) {
+        const slot = clearBtn.dataset.saClear === 'user' ? 'user' : 'char';
+        if (d.avatars) delete d.avatars[slot];
+        if (!d.avatars?.char && !d.avatars?.user) {
+          d.avatars = null;
+          d.scope.avatars = false;
+        }
+        renderSubpage();
+        draw();
+      }
+    });
+
+    host.appendChild(overlay);
+    draw();
+  }
+
   function openSaveSnapshotSubpage() {
     const scope = { ...state.store.settings.defaultSnapshotScope };
     const { charBooks, globalBooks } = getLiveCategoryBooks();
@@ -4075,6 +4160,13 @@ function initExtension() {
           renderSubpage();
           return;
         }
+        if (key === 'theme' || key === 'background' || key === 'avatars') {
+          renderSubpage();
+          if (key === 'avatars' && checked && !d.avatars?.char && !d.avatars?.user) {
+            openSaveAvatarModal(d);
+          }
+          return;
+        }
         const label = el.closest?.('.snap-scope-tile, .snap-micro-chip');
         if (label) {
           label.classList.toggle(label.classList.contains('snap-scope-tile') ? 'is-checked' : 'active', checked);
@@ -4389,6 +4481,59 @@ function initExtension() {
         renderSaveSnapshotBookList(shell, state, d);
         return;
       }
+      const openSaveThemePicker = () => {
+        const themes = listInstalledThemes();
+        openThemePickerModal(shell, {
+          themes,
+          selectedName: d.theme || getCurrentHostTheme(),
+          currentHostTheme: getCurrentHostTheme(),
+          title: '选择酒馆主题',
+          themeAdapter: getEffectiveThemeAdapter(state.store?.settings?.ecosystem),
+          onSelect: name => {
+            d.theme = name || '';
+            if (name) d.scope.theme = true;
+            renderSubpage();
+          },
+          onSyncBackground: bg => {
+            if (!bg) return;
+            d.background = bg;
+            d.scope.background = true;
+            renderSubpage();
+            shell.toast(`已同步勾选背景「${bg.name}」`, 'success');
+          },
+        });
+      };
+      const openSaveBgPicker = async () => {
+        const bgs = await listAvailableBackgrounds();
+        openBackgroundPickerModal(shell, {
+          backgrounds: bgs,
+          selectedName: d.background?.name || '',
+          title: '选择酒馆背景',
+          onSelect: bg => {
+            d.background = bg || null;
+            if (bg) d.scope.background = true;
+            renderSubpage();
+          },
+        });
+      };
+      const tileActionBtn = t.closest('[data-ss-tile-action]');
+      if (tileActionBtn) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const act = tileActionBtn.dataset.ssTileAction;
+        if (act === 'theme') {
+          openSaveThemePicker();
+          return;
+        }
+        if (act === 'background') {
+          await openSaveBgPicker();
+          return;
+        }
+        if (act === 'avatars') {
+          openSaveAvatarModal(d);
+          return;
+        }
+      }
       if (t.closest('#snap-ss-avatar-char-btn')) {
         shell.shadow.getElementById('snap-ss-avatar-char-file')?.click();
         return;
@@ -4410,40 +4555,11 @@ function initExtension() {
         return;
       }
       if (t.closest('#snap-ss-theme-btn')) {
-        const themes = listInstalledThemes();
-        openThemePickerModal(shell, {
-          themes,
-          selectedName: d.theme || getCurrentHostTheme(),
-          currentHostTheme: getCurrentHostTheme(),
-          title: '选择酒馆主题',
-          themeAdapter: getEffectiveThemeAdapter(state.store?.settings?.ecosystem),
-          onSelect: name => {
-            d.theme = name || '';
-            if (name) d.scope.theme = true;
-            renderSubpage();
-          },
-          onSyncBackground: bg => {
-            if (!bg) return;
-            d.background = bg;
-            d.scope.background = true;
-            renderSubpage();
-            shell.toast(`已同步勾选背景「${bg.name}」`, 'success');
-          },
-        });
+        openSaveThemePicker();
         return;
       }
       if (t.closest('#snap-ss-bg-btn')) {
-        const bgs = await listAvailableBackgrounds();
-        openBackgroundPickerModal(shell, {
-          backgrounds: bgs,
-          selectedName: d.background?.name || '',
-          title: '选择酒馆背景',
-          onSelect: bg => {
-            d.background = bg || null;
-            if (bg) d.scope.background = true;
-            renderSubpage();
-          },
-        });
+        await openSaveBgPicker();
         return;
       }
       const bindModeBtn = t.closest('[data-ss-bind-mode]');

@@ -78,8 +78,9 @@ test('UI wiring exposes smart scope counts, manual selection lock, theme selecto
 
   const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
   assert.match(subSrc, /data-vs-hs-scope=/);
-  assert.match(subSrc, /id="snap-ss-theme-btn"/);
-  assert.match(subSrc, /id="snap-ss-bg-btn"/);
+  assert.match(subSrc, /data-ss-tile-action="/);
+  assert.match(subSrc, /action: 'theme'/);
+  assert.match(subSrc, /action: 'background'/);
   assert.match(subSrc, /data-vs-pick-theme="1"/);
   assert.match(subSrc, /data-vs-pick-bg="1"/);
 
