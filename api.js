@@ -2504,3 +2504,52 @@ export async function applyGreetingLoreSchemeLive(bookName, patch, store) {
     changed: patch.diffCount || 0,
   };
 }
+
+export function listInstalledThemes() {
+  const select = document.getElementById('themes');
+  const out = [];
+  const seen = new Set();
+  if (select && select.options) {
+    Array.from(select.options).forEach(opt => {
+      if (!opt || opt.disabled) return;
+      const name = String(opt.value || '').trim();
+      if (!name || seen.has(name)) return;
+      seen.add(name);
+      out.push(name);
+    });
+  }
+  const cur = String(power_user?.theme || '').trim();
+  if (cur && !seen.has(cur)) out.unshift(cur);
+  return out;
+}
+
+export function getCurrentHostTheme() {
+  const select = document.getElementById('themes');
+  return String(power_user?.theme || select?.value || '').trim();
+}
+
+export async function listAvailableBackgrounds() {
+  const seen = new Set();
+  const out = [];
+  const pushItem = rawName => {
+    const name = String(rawName || '').trim();
+    if (!name || seen.has(name)) return;
+    seen.add(name);
+    out.push({ kind: 'global', name, path: `/backgrounds/${encodeURIComponent(name)}` });
+  };
+  try {
+    const res = await fetch('/api/backgrounds/all', { method: 'POST', headers: getRequestHeaders() });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data?.images)) data.images.forEach(pushItem);
+      else if (Array.isArray(data)) data.forEach(item => pushItem(typeof item === 'string' ? item : item?.name));
+    }
+  } catch (_) {}
+  if (!out.length) {
+    document.querySelectorAll('#bg_menu_content .bg_example').forEach(el => {
+      const bgFile = el.getAttribute('bgfile') || el.dataset?.bgfile || '';
+      if (bgFile) pushItem(bgFile);
+    });
+  }
+  return out;
+}

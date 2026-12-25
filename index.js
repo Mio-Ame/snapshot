@@ -55,12 +55,15 @@ import {
   emitWindowEvent,
   eventSource,
   event_types,
+  getCurrentHostTheme,
   getDefaultSnapshotBooks,
   getOrganizerSettings,
   hydrateStoreFromIdb,
   isNativeCharBarEnabled,
   isNativePersonaBarEnabled,
   isNativeUserTagBarEnabled,
+  listAvailableBackgrounds,
+  listInstalledThemes,
   loadStore,
   persistStore,
   readCurrentCharInfo,
@@ -129,6 +132,7 @@ import { getRegexGroupDefinition } from './regex-groups.js';
 import { isRegexScriptInGroup } from './regex-group-model.js';
 import { listAvailableReasoningTemplates } from './reasoning-format.js';
 import { buildGreetingLoreIndex, computeGreetingLorePatch } from './greeting-lore-scheme.js';
+import { openBackgroundPickerModal, pickDefaultNonEmptyScope } from './background-picker.js';
 
 import {
   buildSnapshotTokenParts,
@@ -1587,7 +1591,19 @@ function initExtension() {
       if (!state.wbManualSelectedBook) state.activeBook = resolveDefaultActiveWorldbook();
       if (state.activeBook) await ensureBookEntries(state.activeBook, false);
     }
-    if (nextTab === 'regex') state.regexList = await Host.getRegexes(state.regexScope);
+    if (nextTab === 'regex') {
+      const [gList, cList, pList] = await Promise.all([
+        Host.getRegexes('global'),
+        Host.getRegexes('character'),
+        Host.getRegexes('preset'),
+      ]);
+      const byScope = { global: gList || [], character: cList || [], preset: pList || [] };
+      state.regexScopeCounts = { global: byScope.global.length, character: byScope.character.length, preset: byScope.preset.length };
+      if (!state.regexScopeManual) {
+        state.regexScope = pickDefaultNonEmptyScope(state.regexScopeCounts);
+      }
+      state.regexList = byScope[state.regexScope] || [];
+    }
     if (nextTab === 'preset') syncPresetViewData();
     renderActiveTab();
     renderFooter(shell, state);
@@ -1654,7 +1670,18 @@ function initExtension() {
         if (!state.wbManualSelectedBook) state.activeBook = resolveDefaultActiveWorldbook();
         if (state.activeBook) await ensureBookEntries(state.activeBook, false);
       }
-      if (state.tab === 'regex') state.regexList = await Host.getRegexes(state.regexScope);
+      if (state.tab === 'regex') {
+        const [gList, cList, pList] = await Promise.all([
+          Host.getRegexes('global'),
+          Host.getRegexes('character'),
+          Host.getRegexes('preset'),
+        ]);
+        const byScope = { global: gList || [], character: cList || [], preset: pList || [] };
+        state.regexScopeCounts = { global: byScope.global.length, character: byScope.character.length, preset: byScope.preset.length };
+        state.regexScopeManual = false;
+        state.regexScope = pickDefaultNonEmptyScope(state.regexScopeCounts);
+        state.regexList = byScope[state.regexScope] || [];
+      }
       if (state.tab === 'preset') syncPresetViewData();
       renderAll();
       return;
@@ -1939,8 +1966,13 @@ function initExtension() {
     // Regex toolbar
     const rgScopeBtn = t.closest('[data-rg-scope]');
     if (rgScopeBtn) {
+      state.regexScopeManual = true;
       state.regexScope = rgScopeBtn.dataset.rgScope || 'global';
       state.regexList = await Host.getRegexes(state.regexScope);
+      state.regexScopeCounts = {
+        ...(state.regexScopeCounts || {}),
+        [state.regexScope]: state.regexList.length,
+      };
       renderRegexTab(shell, state);
       renderFooter(shell, state);
       return;
@@ -3030,6 +3062,44 @@ function initExtension() {
         renderSubpage();
         return;
       }
+      if (t.closest('#snap-ss-theme-btn')) {
+        const themes = listInstalledThemes();
+        const curTheme = d.theme || getCurrentHostTheme();
+        glassSelector.open({
+          title: '选择酒馆主题',
+          items: themes.map(nm => ({
+            id: nm,
+            name: nm,
+            badges: nm === getCurrentHostTheme() ? [{ label: '当前', tone: 'ok' }] : [],
+            initial: 'T',
+            searchText: nm.toLowerCase(),
+          })),
+          selectedId: curTheme,
+          showAvatar: false,
+          alwaysSearch: themes.length > 6,
+          allowEmpty: true,
+          emptyLabel: '跟随当前主题',
+          placeholder: '搜索主题名称…',
+          onSelect: item => {
+            d.theme = item ? item.id : '';
+            renderSubpage();
+          },
+        });
+        return;
+      }
+      if (t.closest('#snap-ss-bg-btn')) {
+        const bgs = await listAvailableBackgrounds();
+        openBackgroundPickerModal(shell, {
+          backgrounds: bgs,
+          selectedName: d.background?.name || '',
+          title: '选择酒馆背景',
+          onSelect: bg => {
+            d.background = bg || null;
+            renderSubpage();
+          },
+        });
+        return;
+      }
       if (t.closest('#snap-ss-confirm-btn')) {
         const name = (shell.shadow.getElementById('snap-ss-name')?.value || d.name || '').trim() || '未命名方案';
         const group = (shell.shadow.getElementById('snap-ss-group')?.value || '').trim();
@@ -3043,6 +3113,14 @@ function initExtension() {
           avatars: d.avatars || null,
           selectedBooks: d.selectedBooks,
         }, state.store);
+        if (d.scope.theme && d.theme) {
+          snap.theme = d.theme;
+          snap.scope.theme = true;
+        }
+        if (d.scope.background && d.background) {
+          snap.background = d.background;
+          snap.scope.background = true;
+        }
         state.store.snapshots.unshift(snap);
         persistStore(state.store);
         shell.closeSubpage();
@@ -3397,6 +3475,64 @@ function initExtension() {
         if (!d.draft.regex[sc]) d.draft.regex[sc] = {};
         d.draft.regex[sc][id] = rgSw.getAttribute('aria-checked') !== 'true';
         d.dirty = true;
+        renderSubpage();
+        return;
+      }
+      if (t.closest('[data-vs-pick-theme]')) {
+        const themes = listInstalledThemes();
+        glassSelector.open({
+          title: '选择酒馆主题',
+          items: themes.map(nm => ({
+            id: nm,
+            name: nm,
+            badges: nm === getCurrentHostTheme() ? [{ label: '当前', tone: 'ok' }] : [],
+            initial: 'T',
+            searchText: nm.toLowerCase(),
+          })),
+          selectedId: d.draft.theme || '',
+          showAvatar: false,
+          alwaysSearch: themes.length > 6,
+          allowEmpty: true,
+          emptyLabel: '跟随当前主题 / 不指定',
+          placeholder: '搜索主题名称…',
+          onSelect: item => {
+            if (!item) {
+              d.draft.theme = '';
+              d.draft.scope.theme = false;
+            } else {
+              d.draft.theme = item.id;
+              d.draft.scope.theme = true;
+            }
+            d.dirty = true;
+            renderSubpage();
+          },
+        });
+        return;
+      }
+      if (t.closest('[data-vs-pick-bg]')) {
+        const bgs = await listAvailableBackgrounds();
+        openBackgroundPickerModal(shell, {
+          backgrounds: bgs,
+          selectedName: d.draft.background?.name || '',
+          title: '选择酒馆背景',
+          onSelect: bg => {
+            if (!bg) {
+              d.draft.background = null;
+              d.draft.scope.background = false;
+            } else {
+              d.draft.background = bg;
+              d.draft.scope.background = true;
+            }
+            d.dirty = true;
+            renderSubpage();
+          },
+        });
+        return;
+      }
+      const hsScopeBtn = t.closest('[data-vs-hs-scope]');
+      if (hsScopeBtn) {
+        d.scriptScope = hsScopeBtn.dataset.vsHsScope || 'global';
+        d.scriptScopeManual = true;
         renderSubpage();
         return;
       }

@@ -45,6 +45,7 @@ import { withPreservedScroll } from './scroll-preserve.js';
 import { diffCharVersionFields } from './char-versions.js';
 import { formatChatTimestampShort } from './chat-preview.js';
 import { groupHelperScriptsByFolder, resolveHelperScriptDisplayList } from './tavern-helper-scripts.js';
+import { pickDefaultNonEmptyScope } from './background-picker.js';
 import {
   collectCharacterTokensText,
   collectPresetTokensText,
@@ -249,9 +250,17 @@ export function renderViewSnapshotSubpage(shell, state, d) {
           </div>
           ${manifestRows.map(row => {
             const isAvatarRow = row.id === 'avatars';
-            const canJump = isAvatarRow || (!!row.tab && row.included);
-            const showArrow = isAvatarRow ? row.included : canJump;
-            const jumpAttr = isAvatarRow ? 'data-vs-open-avatar-modal="1"' : `data-vs-tab="${row.tab}"`;
+            const isThemeRow = row.id === 'theme';
+            const isBgRow = row.id === 'background';
+            const canJump = isAvatarRow || isThemeRow || isBgRow || (!!row.tab && row.included);
+            const showArrow = (isAvatarRow || isThemeRow || isBgRow) ? row.included : canJump;
+            const jumpAttr = isAvatarRow
+              ? 'data-vs-open-avatar-modal="1"'
+              : isThemeRow
+                ? 'data-vs-pick-theme="1"'
+                : isBgRow
+                  ? 'data-vs-pick-bg="1"'
+                  : `data-vs-tab="${row.tab}"`;
             return `
               <div class="snap-vs-manifest-row ${row.included ? '' : 'is-off'}">
                 <button type="button" class="snap-vs-manifest-main" ${canJump ? jumpAttr : 'disabled'}>
@@ -527,40 +536,55 @@ export function renderViewSnapshotSubpage(shell, state, d) {
       </div>
     `;
     if (hsOn) {
-      body += [['global', '全局脚本'], ['local', '角色 / 预设局部脚本']].map(([sc, label]) => {
-        const list = resolveHelperScriptDisplayList(snap.helperScripts[sc] || {}, snap.helperScripts.names?.[sc] || {}, liveCat[sc] || []);
-        const folders = groupHelperScriptsByFolder(list);
-        const onCnt = list.filter(x => x.enabled).length;
-        return `
-          <div class="snap-card">
-            <div class="snap-section-title"><span>${label}</span><span class="snap-badge">${onCnt}/${list.length}</span></div>
-            ${folders.length ? folders.map(folder => {
-              const fOn = folder.items.filter(x => x.enabled).length;
-              const fKey = `hs::${sc}::${folder.id}`;
-              const folded = d.foldMap[fKey] === true;
-              return `
-                <div class="snap-group-box ${folded ? 'is-collapsed' : ''}">
-                  <div class="snap-group-head">
-                    <button type="button" class="snap-group-toggle" data-vs-hsg-fold="${escapeHtml(fKey)}">
-                      <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
-                      <span class="snap-group-name">${escapeHtml(folder.name)}</span>
-                      <span class="snap-badge">${fOn}/${folder.items.length}</span>
-                    </button>
-                  </div>
-                  <div class="snap-group-items">
-                    ${folder.items.map(item => `
-                      <div class="snap-entry-row ${item.enabled ? 'is-on' : ''}">
-                        <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(item.name)}${item.deleted ? ' <span class="snap-removed-mark">已删除</span>' : ''}</div></div>
-                        <button type="button" class="snap-switch" role="switch" aria-checked="${item.enabled}" data-vs-hs-toggle="${sc}::${escapeHtml(item.id)}"></button>
-                      </div>
-                    `).join('')}
-                  </div>
+      const globalList = resolveHelperScriptDisplayList(snap.helperScripts.global || {}, snap.helperScripts.names?.global || {}, liveCat.global || []);
+      const localList = resolveHelperScriptDisplayList(snap.helperScripts.local || {}, snap.helperScripts.names?.local || {}, liveCat.local || []);
+      const hsCounts = { global: globalList.length, local: localList.length };
+      if (!d.scriptScopeManual) {
+        d.scriptScope = pickDefaultNonEmptyScope(hsCounts, ['global', 'local']);
+      }
+      const curHsScope = d.scriptScope === 'local' ? 'local' : 'global';
+      const activeList = curHsScope === 'local' ? localList : globalList;
+      const activeLabel = curHsScope === 'local' ? '角色 / 预设局部脚本' : '全局脚本';
+      const folders = groupHelperScriptsByFolder(activeList);
+      const onCnt = activeList.filter(x => x.enabled).length;
+      const chip = (sc, lbl) => {
+        const cnt = hsCounts[sc];
+        const txt = cnt > 0 ? `${lbl} ${cnt}` : `${lbl} <span class="snap-scope-zero">0</span>`;
+        return `<button type="button" class="snap-chip ${curHsScope === sc ? 'active' : ''} ${cnt === 0 ? 'is-zero' : ''}" data-vs-hs-scope="${sc}">${txt}</button>`;
+      };
+      body += `
+        <div class="snap-chip-strip">
+          ${chip('global', '全局')}
+          ${chip('local', '局部')}
+        </div>
+        <div class="snap-card">
+          <div class="snap-section-title"><span>${activeLabel}</span><span class="snap-badge">${onCnt}/${activeList.length}</span></div>
+          ${folders.length ? folders.map(folder => {
+            const fOn = folder.items.filter(x => x.enabled).length;
+            const fKey = `hs::${curHsScope}::${folder.id}`;
+            const folded = d.foldMap[fKey] === true;
+            return `
+              <div class="snap-group-box ${folded ? 'is-collapsed' : ''}">
+                <div class="snap-group-head">
+                  <button type="button" class="snap-group-toggle" data-vs-hsg-fold="${escapeHtml(fKey)}">
+                    <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
+                    <span class="snap-group-name">${escapeHtml(folder.name)}</span>
+                    <span class="snap-badge">${fOn}/${folder.items.length}</span>
+                  </button>
                 </div>
-              `;
-            }).join('') : '<div class="snap-vs-regex-empty">无记录</div>'}
-          </div>
-        `;
-      }).join('');
+                <div class="snap-group-items">
+                  ${folder.items.map(item => `
+                    <div class="snap-entry-row ${item.enabled ? 'is-on' : ''}">
+                      <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(item.name)}${item.deleted ? ' <span class="snap-removed-mark">已删除</span>' : ''}</div></div>
+                      <button type="button" class="snap-switch" role="switch" aria-checked="${item.enabled}" data-vs-hs-toggle="${curHsScope}::${escapeHtml(item.id)}"></button>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            `;
+          }).join('') : '<div class="snap-vs-regex-empty">无记录</div>'}
+        </div>
+      `;
     }
   }
 
@@ -868,6 +892,27 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
         </div>
         <div class="snap-note" style="margin-top:4px;">可为当前剧情临时换情侣头像或 AU 立绘，切回其他方案自动恢复原卡面与原头像。</div>
       </details>
+      ${d.scope.theme ? `
+        <div class="snap-ss-media-row">
+          <span class="snap-ss-media-label">酒馆主题</span>
+          <button type="button" class="snap-btn compact soft snap-ss-media-btn" id="snap-ss-theme-btn">
+            <span>${escapeHtml(d.theme || '跟随当前主题')}</span>
+          </button>
+        </div>
+      ` : ''}
+      ${d.scope.background ? (() => {
+        const bg = d.background;
+        const bgThumb = bg?.name ? (bg.path || `/backgrounds/${encodeURIComponent(bg.name)}`) : '';
+        return `
+          <div class="snap-ss-media-row">
+            <span class="snap-ss-media-label">酒馆背景</span>
+            <button type="button" class="snap-btn compact soft snap-ss-media-btn" id="snap-ss-bg-btn">
+              ${bgThumb ? `<img class="snap-ss-bg-thumb" src="${escapeHtml(bgThumb)}" alt="" loading="lazy" decoding="sync" />` : ''}
+              <span>${escapeHtml(bg?.name || '跟随当前背景')}</span>
+            </button>
+          </div>
+        `;
+      })() : ''}
     </div>
 
     ${d.scope.worldbooks ? `

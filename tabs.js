@@ -813,6 +813,18 @@ export function renderRegexTab(shell, state) {
   const rgEngine = getRegexEngineState();
   const list = state.regexList || [];
   const onCount = list.filter(r => r.enabled).length;
+  const counts = state.regexScopeCounts || {
+    global: state.regexScope === 'global' ? list.length : null,
+    character: state.regexScope === 'character' ? list.length : null,
+    preset: state.regexScope === 'preset' ? list.length : null,
+  };
+  const renderScopeChip = (id, label) => {
+    const cnt = counts[id];
+    const hasNum = typeof cnt === 'number';
+    const isZero = hasNum && cnt === 0;
+    const text = hasNum && cnt > 0 ? `${label} ${cnt}` : (isZero ? `${label} <span class="snap-scope-zero">0</span>` : label);
+    return `<button type="button" class="snap-chip ${state.regexScope === id ? 'active' : ''} ${isZero ? 'is-zero' : ''}" data-rg-scope="${id}">${text}</button>`;
+  };
 
   shell.elToolbar.innerHTML = `
     <div class="snap-tb-row snap-home-search-row">
@@ -823,9 +835,9 @@ export function renderRegexTab(shell, state) {
       <button type="button" class="snap-chip ${state.regexOnlyOn ? 'active' : ''}" id="snap-rg-onlyon-btn">${state.regexOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
     </div>
     <div class="snap-chip-strip">
-      <button type="button" class="snap-chip ${state.regexScope === 'global' ? 'active' : ''}" data-rg-scope="global">全局</button>
-      <button type="button" class="snap-chip ${state.regexScope === 'character' ? 'active' : ''}" data-rg-scope="character">当前角色</button>
-      <button type="button" class="snap-chip ${state.regexScope === 'preset' ? 'active' : ''}" data-rg-scope="preset">当前预设</button>
+      ${renderScopeChip('global', '全局')}
+      ${renderScopeChip('character', '当前角色')}
+      ${renderScopeChip('preset', '当前预设')}
       <span class="snap-badge" style="margin-left:auto;">${rgEnabled && rgEngine !== false ? `${onCount}/${list.length}` : '不可用'}</span>
     </div>
   `;
