@@ -238,9 +238,10 @@ export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll
       const file = el.files[0];
       el.value = '';
       openAvatarCropper(shell, file, {
-        aspect: '1:1',
-        allowAspectSwitch: true,
-        title: '裁剪 User 头像',
+        aspect: '2:3',
+        allowAspectSwitch: false,
+        format: 'image/png',
+        title: '裁剪 User 头像（酒馆 2:3）',
         signal,
       }).then(croppedBlob => {
         if (!croppedBlob || shell.getSubpage() !== d) return;

@@ -949,20 +949,26 @@ function initExtension() {
     if (t.closest('#snap-auto-bind-chip')) {
       state.store.settings.autoApplyBindings = !state.store.settings.autoApplyBindings;
       persistStore(state.store);
-      renderSnapshotsTab(shell, state);
+      const chip = t.closest('#snap-auto-bind-chip');
+      if (chip) chip.textContent = `自动切换：${state.store.settings.autoApplyBindings ? '开' : '关'}`;
+      chip?.closest?.('details')?.removeAttribute?.('open');
       return;
     }
     if (t.closest('#snap-batch-btn') && state.store.snapshots.length) {
       state.snapBatchMode = true;
       state.snapSelectedIds.clear();
       shell.clearConfirm('snap-batch-del');
-      renderSnapshotsTab(shell, state);
+      t.closest('details')?.removeAttribute?.('open');
+      renderSnapshotsBody(shell, state);
       return;
     }
     const grpBtn = t.closest('[data-snap-group]');
     if (grpBtn) {
       state.snapGroup = grpBtn.dataset.snapGroup || '';
-      renderSnapshotsTab(shell, state);
+      shell.elToolbar.querySelectorAll('[data-snap-group]').forEach(btn => {
+        btn.classList.toggle('active', (btn.dataset.snapGroup || '') === state.snapGroup);
+      });
+      renderSnapshotsBody(shell, state);
       return;
     }
 
@@ -1135,7 +1141,7 @@ function initExtension() {
       state.snapBatchMode = false;
       state.snapSelectedIds.clear();
       shell.clearConfirm('snap-batch-del');
-      renderSnapshotsTab(shell, state);
+      renderSnapshotsBody(shell, state);
       return;
     }
     if (t.closest('#snap-batch-all-btn')) {
@@ -1144,13 +1150,13 @@ function initExtension() {
       const allSel = ids.length > 0 && ids.every(id => state.snapSelectedIds.has(id));
       state.snapSelectedIds.clear();
       if (!allSel) ids.forEach(id => state.snapSelectedIds.add(id));
-      renderSnapshotsTab(shell, state);
+      renderSnapshotsBody(shell, state);
       return;
     }
     if (t.closest('#snap-batch-del-btn')) {
       if (!shell.isConfirmArmed('snap-batch-del')) {
         shell.armConfirm('snap-batch-del');
-        renderSnapshotsTab(shell, state);
+        renderSnapshotsBody(shell, state);
         return;
       }
       shell.clearConfirm('snap-batch-del');

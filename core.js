@@ -2312,3 +2312,16 @@ export function resolveSnapshotRegexDisplay(id, liveMap = null, cachedNames = nu
   // Catalog unconfirmed (null / undefined): never falsely mark as removed.
   return { name: cachedName || '未命名正则', deleted: false, fallbackId: key };
 }
+
+const AUTO_BACKUP_VERSION_RE = /^(?:切换前备份|默认|默认版本|自动备份|初始版本|backup)/i;
+
+export function formatSnapshotPersonaSummary(persona) {
+  if (!persona || typeof persona !== 'object') return '';
+  const name = String(persona.name || '').trim();
+  if (!name) return '';
+  const ver = String(persona.versionName || '').trim();
+  if (!ver || ver === name || AUTO_BACKUP_VERSION_RE.test(ver)) {
+    return name;
+  }
+  return `${name}·${ver}`;
+}

@@ -3,7 +3,7 @@
 
 export const CROP_ASPECTS = Object.freeze({
   '1:1': Object.freeze({ ratio: 1, outW: 512, outH: 512, label: '1:1 头像' }),
-  '2:3': Object.freeze({ ratio: 2 / 3, outW: 512, outH: 768, label: '2:3 竖版' }),
+  '2:3': Object.freeze({ ratio: 2 / 3, outW: 400, outH: 600, label: '2:3 头像' }),
 });
 
 export function getCoverScale(imgW, imgH, boxW, boxH) {
@@ -62,6 +62,10 @@ function loadImage(src) {
 
 function canvasToBlob(canvas, type = 'image/webp', quality = 0.92) {
   return new Promise(resolve => {
+    if (type === 'image/png') {
+      canvas.toBlob(png => resolve(png), 'image/png');
+      return;
+    }
     canvas.toBlob(blob => {
       if (blob) resolve(blob);
       else canvas.toBlob(png => resolve(png), 'image/png');
@@ -72,6 +76,7 @@ function canvasToBlob(canvas, type = 'image/webp', quality = 0.92) {
 export async function openAvatarCropper(shell, fileOrBlob, {
   aspect = '1:1',
   allowAspectSwitch = true,
+  format = 'image/webp',
   title = '裁剪头像',
   signal,
 } = {}) {
@@ -242,7 +247,7 @@ export async function openAvatarCropper(shell, fileOrBlob, {
         outCtx.imageSmoothingEnabled = true;
         outCtx.imageSmoothingQuality = 'high';
         outCtx.drawImage(img, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, spec.outW, spec.outH);
-        const blob = await canvasToBlob(outCanvas, 'image/webp', 0.92);
+        const blob = await canvasToBlob(outCanvas, format, 0.92);
         finish(blob);
       }
     }, { signal: ac.signal });

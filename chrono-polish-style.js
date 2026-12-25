@@ -29,31 +29,62 @@ export const CHRONO_POLISH_STYLE = `
 .snap-plan-group { flex: 0 0 auto; max-width: 38%; padding: 2px 7px; border-radius: 6px; color: var(--snap-accent); background: rgba(78, 110, 129, 0.09); font-size: 11px; }
 .snap-plan-summary { min-width: 0; color: var(--snap-muted); font-size: 11.5px; }
 .snap-plan-group, .snap-plan-summary { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
-.snap-plan-card .snap-card-actions { justify-content: flex-end; align-items: center; flex-wrap: nowrap; gap: 6px; }
-.snap-plan-card .snap-card-actions .snap-btn { height: 28px; padding: 0 10px; border-radius: 999px; font-weight: 500; }
+.snap-plan-card .snap-card-actions,
+.snap-card-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.snap-plan-card .snap-card-actions .snap-btn { height: 28px; padding: 0 11px; border-radius: 999px; font-weight: 500; }
 .snap-plan-card .snap-card-actions .snap-btn:not(.primary) { background: transparent; box-shadow: none; }
-.snap-plan-card .snap-more > summary { width: 28px; height: 28px; border-radius: 50%; }
+.snap-plan-card .snap-more { display: inline-flex; align-items: center; flex-shrink: 0; }
+.snap-plan-card .snap-more > summary { width: 28px; height: 28px; min-height: 28px; border-radius: 50%; }
+.snap-head-actions { gap: 6px; }
+.snap-head-actions .snap-icon-btn { width: 30px; height: 30px; border-radius: 50%; }
 .snap-footer:not(.is-batch-bar) > .snap-btn { height: 36px; padding: 0 13px; font-size: 13px; font-weight: 500; }
 .snap-removed-mark { font-size: 11px; color: var(--snap-micro); white-space: nowrap; }
-.snap-thumb-img, .snap-dashboard-avatar img, .snap-gs-avatar img, .snap-avatar-preview img { object-fit: cover !important; object-position: center !important; }
+.snap-thumb-img, .snap-dashboard-avatar img, .snap-gs-avatar img, .snap-avatar-preview img, .snap-pe-avatar-preview img { object-fit: cover !important; object-position: center 20% !important; }
+.snap-pe-avatar-preview { width: 56px; height: 84px; border-radius: 12px; }
 .snap-apply-advanced { font-size: 12px; color: var(--snap-muted); }
 .snap-apply-advanced summary { cursor: pointer; padding: 4px 0; }
 .snap-option-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; }
-.snap-mobile-size { display: none; }
-.snap-drawer.is-mobile-sheet .snap-mobile-size { display: inline-flex; }
 .snap-drawer.is-mobile-sheet { min-width: 0; min-height: 0; max-width: none; max-height: none; transform: translate3d(0, 8px, 0) scale(.98); }
 .snap-root.is-open .snap-drawer.is-mobile-sheet { transform: none; }
-.snap-drawer.is-mobile-sheet .snap-resize-handle.is-br { display: block !important; width: 36px; height: 36px; }
-.snap-resize-handle.is-br::after { content: ''; position: absolute; bottom: 7px; right: 7px; width: 8px; height: 8px; border-right: 1px solid var(--snap-muted); border-bottom: 1px solid var(--snap-muted); border-radius: 0 0 3px 0; opacity: .6; }
+.snap-drawer.is-mobile-sheet .snap-resize-handle { display: none !important; }
 .snap-header, .snap-sub-head { touch-action: none; }
-/* Home inline Save capsule */
+/* Home inline search trio: strictly aligned at 34px */
+.snap-home-search-row {
+  align-items: center;
+  gap: 6px;
+}
+.snap-home-search-row .snap-input-wrap {
+  height: 34px !important;
+  min-height: 34px;
+}
 .snap-home-save-btn {
-  height: 30px;
-  padding: 0 11px;
+  height: 34px !important;
+  min-height: 34px;
+  padding: 0 13px;
   font-size: 12.5px;
   font-weight: 550;
   border-radius: 999px;
   flex-shrink: 0;
+}
+.snap-home-search-row .snap-more {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.snap-home-search-row .snap-more > summary {
+  width: 34px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  border-radius: 50%;
+}
+.snap-chip.active {
+  box-shadow: 0 2px 8px rgba(78, 110, 129, 0.20) !important;
 }
 
 /* Worldbook top selector card & mounted quick-switch pill strip */

@@ -8,7 +8,6 @@ import {
   clampPanelRect,
   clearPanelGeometry,
   computeDefaultPanelRect,
-  computeMobilePanelRect,
   computeResizedPanelRect,
   isMobileViewport,
   loadPanelGeometry,
@@ -235,18 +234,6 @@ export function createDrawerShell({
     if (notify) toast('已复位悬浮面板位置与尺寸', 'info');
   }
 
-  elHeader.addEventListener('click', event => {
-    const button = event.target.closest('#snap-mobile-size');
-    if (!button || !mobileMode) return;
-    const viewport = getViewportMetrics();
-    const rect = clampPanelRect(panelRect || computeMobilePanelRect(viewport), viewport);
-    const half = rect.height > viewport.height * 0.75;
-    panelRect = computeMobilePanelRect(viewport, null, half);
-    savePanelGeometry(panelRect, undefined, true);
-    applyPanelGeometry();
-    button.textContent = half ? '全屏' : '半屏';
-  }, { signal });
-
   function syncViewport() {
     const m = getViewportMetrics();
     root.style.setProperty('--snap-vv-h', `${m.height}px`);
@@ -273,7 +260,7 @@ export function createDrawerShell({
       elEar.innerHTML = expectedIcon;
       elEar.dataset.iconMode = mode;
     }
-    elEar.title = isBall ? '打开快照管家（可拖拽并自动贴边）' : '打开快照管家（可上下拖动贴边）';
+    elEar.title = isBall ? '打开时匣 · Chrono（可拖拽并自动贴边）' : '打开时匣 · Chrono（可上下拖动贴边）';
     elEar.style.top = `${topPx}px`;
     elEar.style.left = '';
     elEar.style.right = '';
@@ -433,7 +420,7 @@ export function createDrawerShell({
     if (!handle) return;
     if (ev.button !== 0 && ev.pointerType === 'mouse') return;
     const m = getViewportMetrics();
-    if (isMobileViewport(m) && handle.dataset.resizeEdge !== 'bottom-right') return;
+    if (isMobileViewport(m)) return;
     ev.preventDefault();
     ev.stopPropagation();
     const startRect = panelRect

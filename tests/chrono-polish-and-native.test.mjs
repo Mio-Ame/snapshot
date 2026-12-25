@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { buildMountedWorldbookChips } from '../worldbook-groups.js';
+import { formatSnapshotPersonaSummary } from '../core.js';
 import { calibrateCharacterSnapshot } from '../character-calibration.js';
 import { applyMigration, countSourceReferences, planCharacterUpgrade, undoMigration } from '../version-migration.js';
 import { buildCharacterSelectorItems } from '../selector-model.js';
 import { parseBackgroundUrl } from '../tavern-background.js';
-import { clampCropState, computeCropSourceRect } from '../avatar-cropper.js';
+import { CROP_ASPECTS, clampCropState, computeCropSourceRect } from '../avatar-cropper.js';
 import { sanitizeSnapshotAvatars, sanitizeWardrobeList } from '../avatar-wardrobe.js';
 import {
   collectNativeCharCategories,
@@ -181,4 +182,41 @@ test('UI & CSS guards: 0.92 opaque popovers, no Home footer, picker 14px/11.5px,
   assert.match(nativeSrc, /Chrono 版本/);
   assert.match(nativeSrc, /Chrono 分类/);
   assert.match(nativeSrc, /版本管理/);
+});
+
+test('avatar 2:3 PNG sync, no mobile half-screen/corner mark, no flicker on group switch, clean Home actions & persona summary', () => {
+  // Exact SillyTavern native 2:3 portrait dimensions
+  assert.deepEqual(CROP_ASPECTS['2:3'], { ratio: 2 / 3, outW: 400, outH: 600, label: '2:3 头像' });
+
+  const peSrc = readFileSync(new URL('../persona-editor-subpage.js', import.meta.url), 'utf8');
+  assert.match(peSrc, /aspect:\s*'2:3'/);
+  assert.match(peSrc, /allowAspectSwitch:\s*false/);
+  assert.match(peSrc, /format:\s*'image\/png'/);
+
+  const apiSrc = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
+  assert.match(apiSrc, /cache:\s*'reload'/);
+  assert.match(apiSrc, /USER_AVATAR_UPDATED/);
+
+  // Auto backup/default suffixes omitted; custom version names preserved
+  assert.equal(formatSnapshotPersonaSummary({ name: '池清涟', versionName: '切换前备份' }), '池清涟');
+  assert.equal(formatSnapshotPersonaSummary({ name: '池清涟', versionName: '切换前备份（池清涟）' }), '池清涟');
+  assert.equal(formatSnapshotPersonaSummary({ name: '池清涟', versionName: '默认版本' }), '池清涟');
+  assert.equal(formatSnapshotPersonaSummary({ name: '池清涟', versionName: '古代线' }), '池清涟·古代线');
+
+  // No 半屏 button, no ugly mobile bottom-right corner mark
+  const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(tabsSrc, /snap-mobile-size/);
+  assert.doesNotMatch(tabsSrc, /半屏/);
+  assert.doesNotMatch(CHRONO_POLISH_STYLE, /is-br::after/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-plan-card \.snap-card-actions,[\s\S]*?flex-wrap:\s*nowrap/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-home-search-row \.snap-input-wrap \{[\s\S]*?height:\s*34px/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-home-save-btn \{[\s\S]*?height:\s*34px/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-home-search-row \.snap-more > summary \{[\s\S]*?height:\s*34px/);
+  assert.match(DRAWER_CONTROL_STYLE, /box-shadow:\s*0 2px 8px rgba\(78, 110, 129, 0\.20\)/);
+
+  // Switching snapshot group refreshes ONLY body, not toolbar/dashboard avatars
+  const indexSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  const grpBlock = indexSrc.match(/const grpBtn = t\.closest\('\[data-snap-group\]'\);[\s\S]*?return;\s*\}/)?.[0] || '';
+  assert.match(grpBlock, /renderSnapshotsBody/);
+  assert.doesNotMatch(grpBlock, /renderSnapshotsTab/);
 });

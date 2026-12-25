@@ -579,8 +579,12 @@ export const Host = {
     const targetId = String(avatarId || '').trim();
     if (!targetId || !power_user?.personas?.[targetId]) throw new Error('未找到目标 User');
     if (!fileOrBlob || !(fileOrBlob.size > 0)) throw new Error('请选择有效的头像图片');
+    const mime = fileOrBlob.type || 'image/png';
+    const uploadFile = typeof File === 'function'
+      ? new File([fileOrBlob], targetId, { type: mime })
+      : fileOrBlob;
     const fd = new FormData();
-    fd.append('avatar', fileOrBlob, targetId);
+    fd.append('avatar', uploadFile, targetId);
     fd.append('overwrite_name', targetId);
     const headers = { ...(getRequestHeaders() || {}) };
     delete headers['Content-Type'];
@@ -588,13 +592,45 @@ export const Host = {
     const resp = await fetch('/api/avatars/upload', {
       method: 'POST',
       headers,
+      cache: 'no-cache',
       body: fd,
     });
     if (!resp || !resp.ok) {
       throw new Error(`更新头像失败 (${resp?.status || 'network'})`);
     }
-    try { await getUserAvatars(true, targetId); } catch (_) {}
-    return Date.now();
+    let data = null;
+    try { data = await resp.json(); } catch (_) { data = null; }
+    const savedId = String(data?.path || targetId).trim() || targetId;
+    const ts = Date.now();
+    const rawUrl = `/User Avatars/${encodeURIComponent(savedId)}`;
+    const bustedUrl = `${rawUrl}?t=${ts}`;
+    try { await fetch(rawUrl, { cache: 'reload' }); } catch (_) {}
+    try { await getUserAvatars(true, savedId); } catch (_) {}
+    if (typeof document !== 'undefined') {
+      const encodedId = encodeURIComponent(savedId);
+      document.querySelectorAll('#user_avatar_block .avatar-container').forEach(card => {
+        const aid = card.dataset?.avatarId || card.getAttribute('data-avatar-id') || '';
+        if (aid === savedId) {
+          const img = card.querySelector('img');
+          if (img) img.src = bustedUrl;
+        }
+      });
+      document.querySelectorAll('#persona_management .avatar img, #avatar_load_preview').forEach(img => {
+        const src = String(img.getAttribute('src') || '');
+        if (src.includes(savedId) || src.includes(encodedId)) img.src = bustedUrl;
+      });
+      if (savedId === user_avatar) {
+        document.querySelectorAll('#chat .mes[is_user="true"] .avatar img').forEach(img => {
+          img.src = bustedUrl;
+        });
+      }
+    }
+    try {
+      if (event_types?.USER_AVATAR_UPDATED) {
+        eventSource.emit?.(event_types.USER_AVATAR_UPDATED);
+      }
+    } catch (_) {}
+    return ts;
   },
   async switchPersona(avatarId) {
     if (!avatarId || !power_user?.personas?.[avatarId]) return false;

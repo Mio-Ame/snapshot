@@ -4,6 +4,7 @@
 import {
   buildPresetRenderNodes,
   escapeHtml,
+  formatSnapshotPersonaSummary,
   formatTimeShort,
   inspectTagHygiene,
   normalizeText,
@@ -83,7 +84,6 @@ export function renderHeader(shell, state) {
       ` : `<div class="snap-title">${escapeHtml(MAIN_TABS.find(tab => tab.id === state.tab)?.label || '时匣')}</div>`}
     </div>
     <div class="snap-head-actions">
-      <button type="button" class="snap-btn compact snap-mobile-size" id="snap-mobile-size" aria-label="切换半屏或全屏">半屏</button>
       ${onHome ? `<button type="button" class="snap-icon-btn" id="snap-open-migration-btn" data-open-migration="" title="版本升级迁移" aria-label="版本升级迁移">${ICONS.migrate}</button>` : ''}
       <button type="button" class="snap-icon-btn" id="snap-open-skin-btn" title="外观 / DIY 皮肤">${ICONS.palette}</button>
       <button type="button" class="snap-icon-btn" id="snap-open-settings-btn" title="设置与备份">${ICONS.settings}</button>
@@ -160,8 +160,8 @@ export function renderSnapshotsBody(shell, state) {
   html += filtered.map(s => {
     const summary = [];
     if (s.scope.persona && s.persona) {
-      const pv = s.persona.versionName ? `${s.persona.name}·${s.persona.versionName}` : s.persona.name;
-      summary.push(pv);
+      const pv = formatSnapshotPersonaSummary(s.persona);
+      if (pv) summary.push(pv);
     }
     if (s.scope.worldbooks && s.worldbooks) {
       const n = Object.keys(s.worldbooks.entries || {}).length;
@@ -226,7 +226,7 @@ export function renderSnapshotsTab(shell, state) {
 
   shell.elToolbar.innerHTML = `
     ${renderDashboard(state)}
-    <div class="snap-tb-row">
+    <div class="snap-tb-row snap-home-search-row">
       <div class="snap-input-wrap">
         ${ICONS.search}
         <input type="text" id="snap-search-input" spellcheck="false" placeholder="搜索方案名称、分组或备注…" value="${escapeHtml(state.snapSearch)}" />
@@ -423,7 +423,7 @@ export function renderWorldbookTab(shell, state, entries = []) {
         `).join('')}
       </div>
     ` : ''}
-    <div class="snap-tb-row">
+    <div class="snap-tb-row snap-home-search-row">
       <div class="snap-input-wrap">
         ${ICONS.search}
         <input type="text" id="snap-wb-search" spellcheck="false" placeholder="搜索条目标题或正文…" value="${escapeHtml(state.wbEntrySearch)}" />
@@ -538,7 +538,7 @@ export function renderPresetTab(shell, state) {
         </div>
       </details>
     </div>
-    <div class="snap-tb-row">
+    <div class="snap-tb-row snap-home-search-row">
       <div class="snap-input-wrap">
         ${ICONS.search}
         <input type="text" id="snap-pr-search" spellcheck="false" placeholder="搜索分组、提示词标题或正文…" value="${escapeHtml(state.presetSearch)}" />
@@ -636,7 +636,7 @@ export function renderRegexTab(shell, state) {
   const onCount = list.filter(r => r.enabled).length;
 
   shell.elToolbar.innerHTML = `
-    <div class="snap-tb-row">
+    <div class="snap-tb-row snap-home-search-row">
       <div class="snap-input-wrap">
         ${ICONS.search}
         <input type="text" id="snap-rg-search" spellcheck="false" placeholder="搜索正则名称或规则…" value="${escapeHtml(state.regexSearch)}" />
