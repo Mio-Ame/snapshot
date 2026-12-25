@@ -7,6 +7,9 @@ import { preserveScrollPosition } from './scroll-preserve.js';
 import { ICONS } from './drawer.js';
 import {
   OPEN_MODE_LABELS,
+  QS_MAX_HEIGHT,
+  QS_MIN_HEIGHT,
+  QS_WIDTH,
   buildEntryGuideBarHtml,
   buildQuickSwitcherItems,
   clampQuickSwitcherPos,
@@ -104,8 +107,8 @@ export function createQuickSwitcherController(shell, state, {
         lastDy: 0,
         origLeft,
         origTop,
-        width: rect.width || panel.offsetWidth || 258,
-        height: rect.height || panel.offsetHeight || 300,
+        width: rect.width || panel.offsetWidth || QS_WIDTH,
+        height: rect.height || panel.offsetHeight || QS_MIN_HEIGHT,
         moved: false,
       };
       try { head.setPointerCapture(ev.pointerId); } catch (_) {}
@@ -187,14 +190,17 @@ export function createQuickSwitcherController(shell, state, {
   }
 
   function applyPosition() {
-    if (!panelEl || !isOpen) return;
+    if (!panelEl || !isOpen || qsDrag) return;
     const vp = getViewportMetrics();
-    const measuredH = panelEl.offsetHeight > 40 ? panelEl.offsetHeight : 300;
+    const isMobile = vp.width < 640;
+    const measuredH = panelEl.offsetHeight > 40 ? panelEl.offsetHeight : QS_MIN_HEIGHT;
+    const estH = Math.min(QS_MAX_HEIGHT, Math.max(QS_MIN_HEIGHT, measuredH));
     const savedPos = normalizeQuickSwitcherPos(state.store?.settings?.quickSwitcherPos);
-    if (savedPos) {
+    const ignoreSaved = isMobile && (lastTrigger.source === 'ball' || lastTrigger.source === 'edge');
+    if (savedPos && !ignoreSaved) {
       const pos = clampQuickSwitcherPos(savedPos, {
         viewport: vp,
-        panelHeight: Math.min(360, measuredH),
+        panelHeight: estH,
       });
       panelEl.style.left = `${pos.left}px`;
       panelEl.style.top = `${pos.top}px`;
@@ -211,7 +217,7 @@ export function createQuickSwitcherController(shell, state, {
       anchorRect: lastTrigger.anchorRect,
       handleSide: lastTrigger.handleSide || state.store?.settings?.handleSide || 'left',
       viewport: vp,
-      panelHeight: Math.min(360, measuredH),
+      panelHeight: estH,
     });
     panelEl.style.left = `${pos.left}px`;
     panelEl.style.top = `${pos.top}px`;

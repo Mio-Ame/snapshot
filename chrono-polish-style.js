@@ -4431,8 +4431,9 @@ export const CHRONO_POLISH_STYLE = `
 .snap-qs-panel {
   position: fixed;
   z-index: var(--z-quick-switcher, 80);
-  width: 258px;
-  max-height: 360px;
+  width: 300px;
+  min-height: 232px;
+  max-height: 420px;
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -4681,8 +4682,8 @@ export const CHRONO_POLISH_STYLE = `
   box-shadow: none;
 }
 .snap-qs-body {
-  flex: 1;
-  min-height: 0;
+  flex: 1 1 auto;
+  min-height: 120px;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;

@@ -61,7 +61,7 @@ test('defaultOpenMode defaults to remember, tracks lastPanelMode & entryPrefGuid
 });
 
 test('computeQuickSwitcherPosition docks cleanly for edge, ball, and menu on desktop & mobile', () => {
-  // Desktop left edge strip
+  // Desktop left edge strip (width 288-312, default 300, maxHeight 420)
   const leftEdge = computeQuickSwitcherPosition({
     source: 'edge',
     handleSide: 'left',
@@ -70,7 +70,8 @@ test('computeQuickSwitcherPosition docks cleanly for edge, ball, and menu on des
   });
   assert.equal(leftEdge.anchorClass, 'from-left');
   assert.equal(leftEdge.left, 6);
-  assert.ok(leftEdge.width >= 248 && leftEdge.width <= 268);
+  assert.equal(leftEdge.width, 300);
+  assert.equal(leftEdge.maxHeight, 420);
   assert.ok(leftEdge.top >= 12 && leftEdge.top + leftEdge.maxHeight <= 800);
 
   // Desktop right edge strip
@@ -83,28 +84,29 @@ test('computeQuickSwitcherPosition docks cleanly for edge, ball, and menu on des
   assert.equal(rightEdge.anchorClass, 'from-right');
   assert.equal(rightEdge.left, 1280 - rightEdge.width - 6);
 
-  // Floating orb near bottom-right on mobile (must clamp inside viewport)
+  // Floating orb near bottom-right on mobile: horizontally centered, flips ABOVE ball
   const mobileBall = computeQuickSwitcherPosition({
     source: 'ball',
     handleSide: 'right',
     anchorRect: { left: 325, top: 610, width: 44, height: 44 },
     viewport: { width: 375, height: 667, offsetTop: 0 },
+    panelHeight: 260,
   });
-  assert.equal(mobileBall.anchorClass, 'from-right');
-  assert.ok(mobileBall.left >= 8);
-  assert.ok(mobileBall.left + mobileBall.width <= 375 - 8);
-  assert.ok(mobileBall.top >= 10);
-  assert.ok(mobileBall.top + 300 <= 667);
+  assert.equal(mobileBall.width, 351); // 375 - 24
+  assert.equal(mobileBall.maxHeight, Math.min(420, Math.round(667 * 0.56)));
+  assert.equal(mobileBall.left, 12); // centered with 12px side margin
+  assert.equal(mobileBall.top, 610 - 260 - 10); // flipped above ball with gap=10
 
-  // Floating orb near left edge on mobile
-  const mobileLeftBall = computeQuickSwitcherPosition({
+  // Floating orb near top on mobile: horizontally centered, opens BELOW ball
+  const mobileTopBall = computeQuickSwitcherPosition({
     source: 'ball',
     handleSide: 'left',
     anchorRect: { left: 4, top: 40, width: 44, height: 44 },
     viewport: { width: 375, height: 667, offsetTop: 0 },
+    panelHeight: 232,
   });
-  assert.equal(mobileLeftBall.anchorClass, 'from-left');
-  assert.ok(mobileLeftBall.left >= 8 && mobileLeftBall.left + mobileLeftBall.width <= 375 - 8);
+  assert.equal(mobileTopBall.left, 12);
+  assert.equal(mobileTopBall.top, 40 + 44 + 10);
 
   // Extensions menu on mobile centers horizontally
   const mobileMenu = computeQuickSwitcherPosition({
@@ -222,18 +224,19 @@ test('Quick Switcher drag position normalization, clamping, and light-config per
 
   const clampedHigh = clampQuickSwitcherPos({ x: 9999, y: 9999 }, {
     viewport: { width: 1280, height: 800, offsetTop: 0 },
-    panelWidth: 258,
+    panelWidth: 300,
     panelHeight: 300,
   });
-  assert.equal(clampedHigh.left, 1280 - 258 - 12);
+  assert.equal(clampedHigh.left, 1280 - 300 - 12);
   assert.equal(clampedHigh.top, 800 - 300 - 12);
 
   const clampedLow = clampQuickSwitcherPos({ x: -200, y: -50 }, {
     viewport: { width: 375, height: 667, offsetTop: 20 },
-    panelWidth: 258,
+    panelWidth: 300,
     panelHeight: 240,
   });
-  assert.equal(clampedLow.left, 8);
+  assert.equal(clampedLow.left, 12);
+  assert.equal(clampedLow.width, 351);
   assert.equal(clampedLow.top, 30);
 
   assert.equal(createEmptyStore().settings.quickSwitcherPos, null);

@@ -60,9 +60,9 @@ export function renderPaginationBar({
   return `
     <nav class="snap-pagination ${pinned ? 'is-pinned' : ''}" aria-label="分页导航" data-page-bar="${safeKey}">
       <div class="snap-page-pill">
-        <button type="button" class="snap-page-btn is-round" data-page-nav="${safeKey}" data-page-to="${cur - 1}" ${cur <= 1 ? 'disabled' : ''} aria-label="上一页"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button>
+        <button type="button" class="snap-page-btn is-round" data-page-nav="${safeKey}" data-page-to="${cur - 1}" ${cur <= 1 ? 'disabled' : ''} aria-label="上一页"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button>
         <button type="button" class="snap-page-indicator" data-page-jump="${safeKey}" data-page-cur="${cur}" data-page-total="${total}" title="点击输入页码跳转（共 ${totalItems} 项）">${cur} / ${total}</button>
-        <button type="button" class="snap-page-btn is-round" data-page-nav="${safeKey}" data-page-to="${cur + 1}" ${cur >= total ? 'disabled' : ''} aria-label="下一页"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></button>
+        <button type="button" class="snap-page-btn is-round" data-page-nav="${safeKey}" data-page-to="${cur + 1}" ${cur >= total ? 'disabled' : ''} aria-label="下一页"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></button>
         ${sizeHtml}
       </div>
     </nav>

@@ -7,8 +7,9 @@ export const OPEN_MODE_LABELS = Object.freeze({
   full: '完整面板',
   mini: '速切面板',
 });
-export const QS_WIDTH = 258;
-export const QS_MAX_HEIGHT = 360;
+export const QS_WIDTH = 300;
+export const QS_MAX_HEIGHT = 420;
+export const QS_MIN_HEIGHT = 232;
 
 export function normalizeDefaultOpenMode(raw) {
   if (raw === 'full' || raw === 'mini' || raw === 'remember') return raw;
@@ -58,23 +59,37 @@ export function normalizeQuickSwitcherPos(raw) {
   return { x: Math.round(x), y: Math.round(y) };
 }
 
+function resolveQsBox(viewport, panelWidth, panelHeight) {
+  const vw = Math.max(280, Math.round(Number(viewport?.width) || 1280));
+  const vh = Math.max(300, Math.round(Number(viewport?.height) || 800));
+  const offsetTop = Math.max(0, Math.round(Number(viewport?.offsetTop) || 0));
+  const isMobile = vw < 640;
+  const edgePad = isMobile ? 12 : 12;
+  const topPad = offsetTop + (isMobile ? 10 : 12);
+  const bottomPad = 12;
+  const availH = Math.max(QS_MIN_HEIGHT, vh - (topPad - offsetTop) - bottomPad);
+
+  const width = isMobile
+    ? Math.min(360, Math.max(280, vw - 24))
+    : Math.min(312, Math.max(288, Math.round(panelWidth || QS_WIDTH)), Math.max(288, vw - edgePad * 2));
+  const maxHeight = isMobile
+    ? Math.min(QS_MAX_HEIGHT, Math.round(vh * 0.56), availH)
+    : Math.min(QS_MAX_HEIGHT, availH);
+  const estHeight = Math.min(maxHeight, Math.max(QS_MIN_HEIGHT, Math.round(panelHeight || QS_MIN_HEIGHT)));
+
+  return { vw, vh, offsetTop, isMobile, edgePad, topPad, bottomPad, width, maxHeight, estHeight };
+}
+
 export function clampQuickSwitcherPos(pos, {
   viewport = { width: 1280, height: 800, offsetTop: 0 },
   panelWidth = QS_WIDTH,
   panelHeight = QS_MAX_HEIGHT,
 } = {}) {
-  const vw = Math.max(280, Math.round(Number(viewport?.width) || 1280));
-  const vh = Math.max(300, Math.round(Number(viewport?.height) || 800));
-  const offsetTop = Math.max(0, Math.round(Number(viewport?.offsetTop) || 0));
-  const isMobile = vw < 640;
-  const edgePad = isMobile ? 8 : 12;
-  const topPad = offsetTop + (isMobile ? 10 : 12);
-  const bottomPad = 12;
-
-  const width = Math.min(Math.max(248, Math.round(panelWidth || QS_WIDTH)), 268, Math.max(220, vw - edgePad * 2));
-  const maxHeight = Math.min(QS_MAX_HEIGHT, Math.max(180, vh - (topPad - offsetTop) - bottomPad));
-  const estHeight = Math.min(maxHeight, Math.max(120, Math.round(panelHeight || QS_MAX_HEIGHT)));
-
+  const { vw, vh, offsetTop, edgePad, topPad, bottomPad, width, maxHeight, estHeight } = resolveQsBox(
+    viewport,
+    panelWidth,
+    panelHeight,
+  );
   const left = Math.round(Math.max(edgePad, Math.min(vw - width - edgePad, Number(pos?.x) || edgePad)));
   const top = Math.round(Math.max(topPad, Math.min(offsetTop + vh - estHeight - bottomPad, Number(pos?.y) || topPad)));
   return { left, top, width, maxHeight };
@@ -88,17 +103,11 @@ export function computeQuickSwitcherPosition({
   panelWidth = QS_WIDTH,
   panelHeight = QS_MAX_HEIGHT,
 } = {}) {
-  const vw = Math.max(280, Math.round(Number(viewport?.width) || 1280));
-  const vh = Math.max(300, Math.round(Number(viewport?.height) || 800));
-  const offsetTop = Math.max(0, Math.round(Number(viewport?.offsetTop) || 0));
-  const isMobile = vw < 640;
-  const edgePad = isMobile ? 8 : 12;
-  const topPad = offsetTop + (isMobile ? 10 : 12);
-  const bottomPad = 12;
-
-  const width = Math.min(Math.max(248, Math.round(panelWidth || QS_WIDTH)), 268, Math.max(220, vw - edgePad * 2));
-  const maxHeight = Math.min(QS_MAX_HEIGHT, Math.max(180, vh - (topPad - offsetTop) - bottomPad));
-  const estHeight = Math.min(maxHeight, Math.max(140, Math.round(panelHeight || QS_MAX_HEIGHT)));
+  const { vw, vh, offsetTop, isMobile, edgePad, topPad, bottomPad, width, maxHeight, estHeight } = resolveQsBox(
+    viewport,
+    panelWidth,
+    panelHeight,
+  );
 
   const clampX = x => Math.round(Math.max(edgePad, Math.min(vw - width - edgePad, x)));
   const clampY = y => Math.round(Math.max(topPad, Math.min(offsetTop + vh - estHeight - bottomPad, y)));
@@ -125,6 +134,24 @@ export function computeQuickSwitcherPosition({
     const bTop = hasRect ? Number(anchorRect.top) : offsetTop + vh * 0.38;
     const bW = hasRect ? (Number(anchorRect.width) || 44) : 44;
     const bH = hasRect ? (Number(anchorRect.height) || 44) : 44;
+
+    if (isMobile) {
+      const gap = 10;
+      const left = Math.round((vw - width) / 2);
+      const belowTop = bTop + bH + gap;
+      const spaceBelow = offsetTop + vh - belowTop;
+      const spaceAbove = bTop - gap - topPad;
+      const placeAbove = spaceBelow < estHeight + bottomPad && spaceAbove > spaceBelow;
+      const rawTop = placeAbove ? (bTop - estHeight - gap) : belowTop;
+      return {
+        left,
+        top: clampY(rawTop),
+        width,
+        maxHeight,
+        anchorClass: 'from-top',
+      };
+    }
+
     const centerX = bLeft + bW / 2;
     const placeRight = centerX <= vw / 2;
     const rawLeft = placeRight ? (bLeft + bW + 8) : (bLeft - width - 8);

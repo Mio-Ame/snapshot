@@ -18,7 +18,7 @@ export const NATIVE_CHAR_FILTER_PAGE_SIZE = 50;
 export const NATIVE_USER_FILTER_PAGE_SIZE = 5;
 
 const NATIVE_GROUP_ICON_SVG = '<svg class="chrono-inline-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>';
-const NATIVE_CHEVRON_DOWN_SVG = '<svg class="chrono-inline-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+const NATIVE_CHEVRON_DOWN_SVG = '<svg class="chrono-inline-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
 
 export function sortCharactersForNativeBar(chars = [], { field = 'name', order = 'asc' } = {}) {
   if (!Array.isArray(chars)) return [];
