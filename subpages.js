@@ -39,7 +39,7 @@ import {
   sanitizeSkinSettings,
 } from './skin.js';
 import { renderWorldbookPickerSubpage as renderPickerPage } from './worldbook-picker.js';
-import { getWorldbookDisplayMode } from './worldbook-display.js';
+import { getWorldbookDisplayMode, resolveWorldbookDisplayLabel } from './worldbook-display.js';
 import { buildSaveSnapshotWorldbookGroups } from './worldbook-groups.js';
 import { normalizeLauncherMode } from './floating-panel.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';

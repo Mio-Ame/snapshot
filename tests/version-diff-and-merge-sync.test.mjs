@@ -206,3 +206,18 @@ test('UI wiring checks for WBO diff modal, migration anti-overflow, and merge cl
   assert.match(idxSrc, /pickBestMergeKeeper\(grp\.items,/);
   assert.match(idxSrc, /computeMergeHitsForKeeper\(state\.personas, keeper\.avatar_id\)/);
 });
+
+test('regression: subpages imports resolveWorldbookDisplayLabel and all async click handlers have try/catch', () => {
+  const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
+  assert.match(subSrc, /import\s*\{[^}]*resolveWorldbookDisplayLabel[^}]*\}\s*from\s*'\.\/worldbook-display\.js'/);
+
+  const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  assert.match(idxSrc, /console\.error\('\[Chrono\] renderSubpage failed:'/);
+  assert.match(idxSrc, /shell\.elHeader\.addEventListener\('click', async ev => \{\s*try \{/);
+  assert.match(idxSrc, /shell\.elBody\.addEventListener\('click', async ev => \{\s*try \{/);
+  assert.match(idxSrc, /shell\.elSubpage\.addEventListener\('click', async ev => \{\s*try \{/);
+
+  const vmSrc = readFileSync(new URL('../version-migration-view.js', import.meta.url), 'utf8');
+  assert.match(vmSrc, /shell\.elSubpage\.addEventListener\('click', async event => \{\s*try \{/);
+  assert.match(vmSrc, /打开版本升级迁移失败：/);
+});

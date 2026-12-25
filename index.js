@@ -1734,35 +1734,43 @@ function initExtension() {
     const isSubpageSwitch = lastRenderedSubpageKey !== nextKey;
     lastRenderedSubpageKey = nextKey;
     popoverManager.closeAll();
-    withPreservedScroll(shell.elSubpage, () => {
-      shell.elSubpage.classList.remove('is-book-picker');
-      shell.elSubFoot.hidden = false;
-      if (d.type === 'charDiff') renderCharDiffSubpage(shell, state, d);
-    else if (d.type === 'viewSnapshot') {
-      if (!d.tokenStats) refreshSnapshotTokenStats(d);
-      if (isThemeMgrInstalled() && !d._tmLoaded) {
-        d._tmLoaded = true;
-        void loadThemeMgrData().then(data => {
-          if (data && shell.getSubpage() === d && (d.subTab || 'overview') === 'overview') {
-            renderViewSnapshotSubpage(shell, state, d);
+    try {
+      withPreservedScroll(shell.elSubpage, () => {
+        shell.elSubpage.classList.remove('is-book-picker');
+        shell.elSubFoot.hidden = false;
+        if (d.type === 'charDiff') renderCharDiffSubpage(shell, state, d);
+        else if (d.type === 'viewSnapshot') {
+          if (!d.tokenStats) refreshSnapshotTokenStats(d);
+          if (isThemeMgrInstalled() && !d._tmLoaded) {
+            d._tmLoaded = true;
+            void loadThemeMgrData().then(data => {
+              if (data && shell.getSubpage() === d && (d.subTab || 'overview') === 'overview') {
+                renderViewSnapshotSubpage(shell, state, d);
+              }
+            });
           }
-        });
-      }
-      renderViewSnapshotSubpage(shell, state, d);
+          renderViewSnapshotSubpage(shell, state, d);
+        }
+        else if (d.type === 'personaDiff') renderPersonaDiffSubpage(shell, state, d);
+        else if (d.type === 'editPersona') renderPersonaEditorSubpage(shell, state, d);
+        else if (d.type === 'saveSnapshot') renderSaveSnapshotSubpage(shell, state, d);
+        else if (d.type === 'editSnapshotMeta') renderEditSnapshotMetaSubpage(shell, d);
+        else if (d.type === 'bindSnapshot') renderBindSnapshotSubpage(shell, state, d);
+        else if (d.type === 'versionMigration') renderVersionMigration(shell, state, d);
+        else if (d.type === 'missingAudit') renderMissingAuditSubpage(shell, state, d);
+        else if (d.type === 'globalBooksConfirm') renderGlobalBooksConfirmSubpage(shell, d);
+        else if (d.type === 'bindingsConfirm') renderBindingsConfirmSubpage(shell, d);
+        else if (d.type === 'bookPicker') renderBookPickerSubpage(shell, state, d);
+        else if (d.type === 'appearance') renderAppearanceSubpage(shell, state, d);
+        else if (d.type === 'settings') renderSettingsSubpage(shell, state);
+      }, { reset: isSubpageSwitch });
+    } catch (err) {
+      console.error('[Chrono] renderSubpage failed:', d?.type, err);
+      shell.toast?.(`页面渲染失败：${err?.message || err}`, 'error');
+      shell.elSubHead.innerHTML = `<button type="button" class="snap-icon-btn" id="snap-sub-back-btn" aria-label="返回">${ICONS.back}</button><div class="snap-sub-title">页面加载出错</div>`;
+      shell.elSubBody.innerHTML = `<div class="snap-card"><p class="snap-note" style="margin:0;">${escapeHtml(err?.message || String(err))}</p></div>`;
+      shell.elSubFoot.innerHTML = `<button type="button" class="snap-btn" id="snap-sub-cancel-btn">返回</button>`;
     }
-      else if (d.type === 'personaDiff') renderPersonaDiffSubpage(shell, state, d);
-      else if (d.type === 'editPersona') renderPersonaEditorSubpage(shell, state, d);
-      else if (d.type === 'saveSnapshot') renderSaveSnapshotSubpage(shell, state, d);
-      else if (d.type === 'editSnapshotMeta') renderEditSnapshotMetaSubpage(shell, d);
-      else if (d.type === 'bindSnapshot') renderBindSnapshotSubpage(shell, state, d);
-      else if (d.type === 'versionMigration') renderVersionMigration(shell, state, d);
-      else if (d.type === 'missingAudit') renderMissingAuditSubpage(shell, state, d);
-      else if (d.type === 'globalBooksConfirm') renderGlobalBooksConfirmSubpage(shell, d);
-      else if (d.type === 'bindingsConfirm') renderBindingsConfirmSubpage(shell, d);
-      else if (d.type === 'bookPicker') renderBookPickerSubpage(shell, state, d);
-      else if (d.type === 'appearance') renderAppearanceSubpage(shell, state, d);
-      else if (d.type === 'settings') renderSettingsSubpage(shell, state);
-    }, { reset: isSubpageSwitch });
   }
 
   function renderAll() {
@@ -1958,6 +1966,7 @@ function initExtension() {
   // =========================
 
   shell.elHeader.addEventListener('click', async ev => {
+    try {
     const t = ev.target;
     if (t.closest('[data-dashboard-back]')) {
       popoverManager.closeAll();
@@ -2030,6 +2039,10 @@ function initExtension() {
         target.scrollTop = 0;
       }
     }
+    } catch (err) {
+      console.error('[Chrono]', err);
+      shell.toast?.(`操作失败：${err?.message || err}`, 'error');
+    }
   }, { signal: ac.signal });
 
   shell.elTabs.addEventListener('click', async ev => {
@@ -2077,7 +2090,12 @@ function initExtension() {
     glassSelector,
     openSnapshotDetail: snapId => {
       const snap = state.store.snapshots.find(s => s.id === snapId);
-      if (snap) openViewSnapshotSubpage(snap);
+      if (snap) {
+        void openViewSnapshotSubpage(snap).catch(err => {
+          console.error('[Chrono]', err);
+          shell.toast?.(`打开方案详情失败：${err?.message || err}`, 'error');
+        });
+      }
     },
     openSchemePreset: snapId => {
       const snap = state.store.snapshots.find(s => s.id === snapId);
@@ -2772,6 +2790,7 @@ function initExtension() {
   }, { signal: ac.signal });
 
   shell.elBody.addEventListener('click', async ev => {
+    try {
     const t = ev.target;
 
     // --- Snapshots tab actions ---
@@ -3652,6 +3671,10 @@ function initExtension() {
         preserveScrollPosition(rgClose, () => renderRegexBody(shell, state), { root: shell.shadow || shell.elBody });
       }
     }
+    } catch (err) {
+      console.error('[Chrono]', err);
+      shell.toast?.(`操作失败：${err?.message || err}`, 'error');
+    }
   }, { signal: ac.signal });
 
   // =========================
@@ -3907,6 +3930,7 @@ function initExtension() {
   }, { signal: ac.signal });
 
   shell.elSubpage.addEventListener('click', async ev => {
+    try {
     const t = ev.target;
     const d = shell.getSubpage();
     if (!d) return;
@@ -5630,6 +5654,10 @@ function initExtension() {
       if (t.closest('#snap-import-store-btn')) {
         shell.shadow.getElementById('snap-import-store-file')?.click();
       }
+    }
+    } catch (err) {
+      console.error('[Chrono]', err);
+      shell.toast?.(`操作失败：${err?.message || err}`, 'error');
     }
   }, { signal: ac.signal });
 

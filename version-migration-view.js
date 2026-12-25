@@ -476,12 +476,17 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
   function open(event) {
     const button = event.target.closest('[data-open-migration]');
     if (!button) return;
-    refreshVersions();
-    const page = { type: 'versionMigration', cachedThumbUrls: new Map(), applying: false };
-    const mode = button.dataset.openMigration === 'character' ? 'character' : 'preset';
-    resetSelection(state, page, mode, button.dataset.migrationSource);
-    if (!page.source && !button.dataset.openMigration) resetSelection(state, page, 'character');
-    shell.openSubpage(page);
+    try {
+      refreshVersions();
+      const page = { type: 'versionMigration', cachedThumbUrls: new Map(), applying: false };
+      const mode = button.dataset.openMigration === 'character' ? 'character' : 'preset';
+      resetSelection(state, page, mode, button.dataset.migrationSource);
+      if (!page.source && !button.dataset.openMigration) resetSelection(state, page, 'character');
+      shell.openSubpage(page);
+    } catch (err) {
+      console.error('[Chrono]', err);
+      shell.toast?.(`打开版本升级迁移失败：${err?.message || err}`, 'error');
+    }
   }
 
   for (const element of [shell.elHeader, shell.elFooter, shell.elBody]) {
@@ -501,6 +506,7 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
   }, { signal });
 
   shell.elSubpage.addEventListener('click', async event => {
+    try {
     const page = shell.getSubpage();
     if (page?.type !== 'versionMigration') return;
     const target = event.target;
@@ -715,5 +721,9 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
       }
     } else return;
     renderVersionMigration(shell, state, page);
+    } catch (err) {
+      console.error('[Chrono]', err);
+      shell.toast?.(`操作失败：${err?.message || err}`, 'error');
+    }
   }, { signal });
 }
