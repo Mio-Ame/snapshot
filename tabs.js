@@ -86,6 +86,7 @@ export function renderHeader(shell, state) {
       ` : `<div class="snap-title">${escapeHtml(MAIN_TABS.find(tab => tab.id === state.tab)?.label || '时匣')}</div>`}
     </div>
     <div class="snap-head-actions">
+      ${onHome && Array.isArray(state.store?.historyStack) && state.store.historyStack.length ? `<button type="button" class="snap-icon-btn" id="snap-open-history-btn" title="回到上一刻" aria-label="回到上一刻">${ICONS.undo}</button>` : ''}
       ${onHome ? `<button type="button" class="snap-icon-btn" id="snap-open-migration-btn" data-open-migration="" title="版本升级迁移" aria-label="版本升级迁移">${ICONS.migrate}</button>` : ''}
       <button type="button" class="snap-icon-btn" id="snap-open-skin-btn" title="外观 / DIY 皮肤">${ICONS.palette}</button>
       <button type="button" class="snap-icon-btn" id="snap-open-settings-btn" title="设置与备份">${ICONS.settings}</button>
@@ -184,26 +185,29 @@ function renderSnapshotsBodyInner(shell, state) {
           </div>
           <time class="snap-plan-time">${formatTimeShort(s.updatedAt)}</time>
         </div>
-        ${s.group || summaryText ? `<div class="snap-plan-meta">${s.group ? `<span class="snap-plan-group" title="${escapeHtml(s.group)}">${escapeHtml(s.group)}</span>` : ''}${summaryText ? `<span class="snap-plan-summary" title="${summaryText}">${summaryText}</span>` : ''}</div>` : ''}
+        ${summaryText ? `<div class="snap-plan-summary" title="${summaryText}">${summaryText}</div>` : ''}
         ${(broken.get(s.id) || []).map(ref => `<button type="button" class="snap-migration-reference" ${migrationLink(ref)}>${ICONS.warn}<span>${ref.label} · 去迁移</span></button>`).join('')}
         ${s.note ? `<div class="snap-note">${escapeHtml(s.note)}</div>` : ''}
-        ${state.snapBatchMode ? '' : `
-          <div class="snap-card-actions">
-            <button type="button" class="snap-btn compact" data-snap-view="${sid}">详情</button>
-            <button type="button" class="snap-btn compact primary" data-snap-apply="${sid}">应用</button>
-            <details class="snap-more">
-              <summary aria-label="${escapeHtml(s.name)} 更多操作">${ICONS.more}</summary>
-              <div class="snap-more-menu">
-                <button type="button" data-snap-edit="${sid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.edit}</span><span>改名与备注</span></button>
-                <button type="button" data-snap-dup="${sid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.copy}</span><span>复制为新方案</span></button>
-                <button type="button" class="${ovArmed ? 'armed' : ''}" data-snap-overwrite="${sid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.refresh}</span><span>${ovArmed ? '确认覆盖' : '覆盖当前状态'}</span></button>
-                <button type="button" data-snap-bind="${sid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.link}</span><span>绑定角色或聊天</span></button>
-                <div class="snap-more-sep" role="separator"></div>
-                <button type="button" class="danger ${delArmed ? 'armed' : ''}" data-snap-del="${sid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.trash}</span><span>${delArmed ? '确认删除' : '删除方案'}</span></button>
-              </div>
-            </details>
-          </div>
-        `}
+        <div class="snap-plan-foot">
+          ${s.group ? `<span class="snap-plan-group" title="${escapeHtml(s.group)}">${escapeHtml(s.group)}</span>` : '<span class="snap-plan-group-spacer"></span>'}
+          ${state.snapBatchMode ? '' : `
+            <div class="snap-card-actions">
+              <button type="button" class="snap-btn compact" data-snap-view="${sid}">详情</button>
+              <button type="button" class="snap-btn compact primary" data-snap-apply="${sid}">应用</button>
+              <details class="snap-more">
+                <summary aria-label="${escapeHtml(s.name)} 更多操作">${ICONS.more}</summary>
+                <div class="snap-more-menu">
+                  <button type="button" data-snap-edit="${sid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.edit}</span><span>改名与备注</span></button>
+                  <button type="button" data-snap-dup="${sid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.copy}</span><span>复制为新方案</span></button>
+                  <button type="button" class="${ovArmed ? 'armed' : ''}" data-snap-overwrite="${sid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.refresh}</span><span>${ovArmed ? '确认覆盖' : '覆盖当前状态'}</span></button>
+                  <button type="button" data-snap-bind="${sid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.link}</span><span>绑定角色或聊天</span></button>
+                  <div class="snap-more-sep" role="separator"></div>
+                  <button type="button" class="danger ${delArmed ? 'armed' : ''}" data-snap-del="${sid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.trash}</span><span>${delArmed ? '确认删除' : '删除方案'}</span></button>
+                </div>
+              </details>
+            </div>
+          `}
+        </div>
       </div>
     `;
   }).join('');

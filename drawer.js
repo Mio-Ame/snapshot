@@ -16,7 +16,7 @@ import {
 } from './floating-panel.js';
 
 export const HOST_ID = 'snapshot-ext-host';
-export const MENU_ENTRY_ID = 'snapshot-menu-entry';
+export const MENU_ENTRY_ID = 'chrono_extensions_menu_item';
 export const NATIVE_PERSONA_BAR_ID = 'snapshot-native-persona-bar';
 
 export const ICONS = Object.freeze({
@@ -138,6 +138,16 @@ export function createDrawerShell({
   const elSubBody = shadow.getElementById('snap-sub-body');
   const elSubFoot = shadow.getElementById('snap-sub-foot');
   const elToastStack = shadow.getElementById('snap-toast-stack');
+
+  // Stop panel interactions from bubbling to document so SillyTavern native drawers stay open.
+  ['pointerdown', 'mousedown', 'touchstart', 'click'].forEach(evtName => {
+    root.addEventListener(evtName, ev => {
+      const t = ev.target;
+      if (t && (elDrawer.contains(t) || elEar.contains(t))) {
+        ev.stopPropagation();
+      }
+    }, { signal });
+  });
 
   // WHY: dashboard avatars live in the toolbar while card avatars live in the body, so one root listener must cover both.
   root.addEventListener('error', ev => {

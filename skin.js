@@ -64,14 +64,14 @@ export const APPEARANCE_MODES = Object.freeze([
 ]);
 
 export const TEXTURE_PRESETS = Object.freeze([
-  Object.freeze({
+  {
     id: 'liquid',
     label: '液态玻璃',
     desc: '高通透 · 折射高光边',
-    opacity: 58,
-    blur: 36,
+    opacity: 46,
+    blur: 28,
     saturate: 185,
-  }),
+  },
   Object.freeze({
     id: 'frost',
     label: '柔雾磨砂',
@@ -189,7 +189,7 @@ export function deriveAmbientPalette(ambientHex, { isDark = false, texture = 'li
 
   const solidHex = isDark ? hslToHex(h, Math.min(14, shellS), 11) : hslToHex(h, Math.min(12, shellS), 96);
   const inkHex = isDark ? '#f0f1f3' : '#1f2429';
-  const tileAlphaLight = tex.id === 'minimal' ? 0.84 : (tex.id === 'frost' ? 0.72 : 0.76);
+  const tileAlphaLight = tex.id === 'minimal' ? 0.76 : (tex.id === 'frost' ? 0.66 : 0.60);
   const tileAlphaDark = tex.id === 'minimal' ? 0.095 : 0.065;
   const lineAlphaLight = tex.id === 'minimal' ? 0.1 : 0.085;
   const lineRgb = hslToRgb(h, Math.min(20, shellS + 4), isDark ? 92 : 20);
@@ -570,9 +570,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-glass': `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, ${alpha})`,
       '--snap-glass-glow': isDark
         ? `linear-gradient(142deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.015) 36%, transparent 64%, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.06) 100%), radial-gradient(circle at 12% 8%, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.10) 0%, transparent 45%)`
-        : (isAmbient && tex.id === 'liquid'
-          ? `linear-gradient(142deg, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0.06) 42%, transparent 72%, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.05) 100%)`
-          : 'none'),
+        : `linear-gradient(150deg, rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.08), rgba(255, 255, 255, 0.22) 50%, rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.04))`,
       '--snap-solid': solidHex,
       '--snap-menu-bg': isDark ? 'rgba(24, 27, 34, 0.84)' : 'rgba(255, 255, 255, 0.82)',
       '--snap-menu-border': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.92)',
@@ -585,11 +583,11 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--chrono-accent-rgb': `${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}`,
       '--snap-card': isDark ? tileDark : tileLight,
       '--snap-tile': isDark ? tileDark : tileLight,
-      '--snap-tile-hover': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.89)',
-      '--snap-tile-border': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.9)',
+      '--snap-tile-hover': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.72)',
+      '--snap-tile-border': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.68)',
       '--snap-tile-shadow': isDark
         ? '0 4px 14px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.10)'
-        : '0 2px 10px rgba(15, 23, 42, 0.03), inset 0 1px 0 #ffffff',
+        : 'inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 2px 10px rgba(15, 23, 42, 0.04)',
       '--snap-row-bg': isDark ? 'rgba(255, 255, 255, 0.045)' : 'rgba(255, 255, 255, 0.44)',
       '--snap-card-strong': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.76)',
       '--snap-inset': isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(34, 49, 59, 0.045)',

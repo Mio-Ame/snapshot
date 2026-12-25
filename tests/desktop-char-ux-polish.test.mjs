@@ -16,10 +16,10 @@ import { renderCharTab, renderUserTab } from '../card-tabs.js';
 import { CHRONO_POLISH_STYLE } from '../chrono-polish-style.js';
 import { DRAWER_DESKTOP_STYLE } from '../drawer-desktop-style.js';
 
-test('desktop >=1024px opens at 550px width and ~78vh height', () => {
-  assert.equal(DEFAULT_PANEL_WIDTH, 550);
+test('desktop >=1024px opens at 520px width and ~78vh height', () => {
+  assert.equal(DEFAULT_PANEL_WIDTH, 520);
   const wide = computeDefaultPanelRect({ width: 1440, height: 900, offsetTop: 0 }, 'left');
-  assert.equal(wide.width, 550);
+  assert.equal(wide.width, 520);
   assert.equal(wide.height, Math.round(900 * 0.78));
 
   const compact = computeDefaultPanelRect({ width: 800, height: 900, offsetTop: 0 }, 'left');
@@ -95,10 +95,10 @@ test('pageSize persists in store and pinned pagination renders 12/24/50 controls
     pinned: true,
   });
   assert.match(barHtml, /snap-pagination is-pinned/);
-  assert.match(barHtml, /data-page-size-val="12"/);
-  assert.match(barHtml, /data-page-size-val="24"/);
-  assert.match(barHtml, /data-page-size-val="50"/);
-  assert.match(barHtml, /条\/页/);
+  assert.match(barHtml, /data-page-size-select="char"/);
+  assert.match(barHtml, /12 条\/页/);
+  assert.match(barHtml, /24 条\/页/);
+  assert.match(barHtml, /50 条\/页/);
 });
 
 test('character description fallback and lazy fetch detection handle stub host entries', () => {
@@ -183,7 +183,7 @@ test('Char/User render pinned pagination, collapsible active card, vertical gree
   assert.doesNotMatch(shell.elBody.innerHTML, /版本分组、备注与标签|版本如 v2\/AU/);
   assert.doesNotMatch(shell.elBody.innerHTML, /snap-pagination/);
   assert.match(shell.elFooter.innerHTML, /snap-pagination is-pinned/);
-  assert.match(shell.elFooter.innerHTML, /data-page-size-val="24"/);
+  assert.match(shell.elFooter.innerHTML, /data-page-size-select="char"/);
 
   // Wide split >=680px mode
   state.charWideSplit = true;
@@ -202,6 +202,6 @@ test('Char/User render pinned pagination, collapsible active card, vertical gree
   assert.doesNotMatch(tabsSrc, /\btok\b/);
   assert.match(tabsSrc, /约 \$\{tokens\} Token/);
   assert.match(CHRONO_POLISH_STYLE, /\.snap-char-greet-head\s*\{[^}]*flex-direction:\s*column;/);
-  assert.match(CHRONO_POLISH_STYLE, /\.snap-plan-summary\s*\{[^}]*-webkit-line-clamp:\s*2;/);
-  assert.match(DRAWER_DESKTOP_STYLE, /\.snap-dashboard-stat-sub\s*\{[^}]*-webkit-line-clamp:\s*2;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-plan-summary\s*\{[^}]*white-space:\s*nowrap;[^}]*text-overflow:\s*ellipsis;/);
+  assert.match(DRAWER_DESKTOP_STYLE, /\.snap-dashboard-stat-sub\s*\{[^}]*white-space:\s*nowrap;[^}]*text-overflow:\s*ellipsis;/);
 });

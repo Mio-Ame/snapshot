@@ -44,7 +44,7 @@ import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './paginati
 import { withPreservedScroll } from './scroll-preserve.js';
 import { diffCharVersionFields } from './char-versions.js';
 import { formatChatTimestampShort } from './chat-preview.js';
-import { resolveHelperScriptDisplayList } from './tavern-helper-scripts.js';
+import { groupHelperScriptsByFolder, resolveHelperScriptDisplayList } from './tavern-helper-scripts.js';
 import {
   collectCharacterTokensText,
   collectPresetTokensText,
@@ -250,6 +250,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
           ${manifestRows.map(row => {
             const isAvatarRow = row.id === 'avatars';
             const canJump = isAvatarRow || (!!row.tab && row.included);
+            const showArrow = isAvatarRow ? row.included : canJump;
             const jumpAttr = isAvatarRow ? 'data-vs-open-avatar-modal="1"' : `data-vs-tab="${row.tab}"`;
             return `
               <div class="snap-vs-manifest-row ${row.included ? '' : 'is-off'}">
@@ -257,7 +258,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
                   <span class="snap-vs-manifest-label">${escapeHtml(row.label)}</span>
                   <span class="snap-vs-manifest-val" title="${escapeHtml(row.value)}">
                     <span>${escapeHtml(row.value)}</span>
-                    ${canJump ? `<span class="snap-vs-manifest-chev" aria-hidden="true">${ICONS.chevron}</span>` : ''}
+                    <span class="snap-vs-manifest-chev-slot" aria-hidden="true">${showArrow ? `<span class="snap-vs-manifest-chev">${ICONS.chevron}</span>` : ''}</span>
                   </span>
                 </button>
                 <button type="button" class="snap-switch" role="switch" aria-checked="${row.included}" data-vs-dim-toggle="${row.id}" aria-label="包含${escapeHtml(row.label)}"></button>
@@ -506,16 +507,35 @@ export function renderViewSnapshotSubpage(shell, state, d) {
     if (hsOn) {
       body += [['global', '全局脚本'], ['local', '角色 / 预设局部脚本']].map(([sc, label]) => {
         const list = resolveHelperScriptDisplayList(snap.helperScripts[sc] || {}, snap.helperScripts.names?.[sc] || {}, liveCat[sc] || []);
+        const folders = groupHelperScriptsByFolder(list);
         const onCnt = list.filter(x => x.enabled).length;
         return `
           <div class="snap-card">
             <div class="snap-section-title"><span>${label}</span><span class="snap-badge">${onCnt}/${list.length}</span></div>
-            ${list.length ? list.map(item => `
-              <div class="snap-entry-row ${item.enabled ? 'is-on' : ''}">
-                <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(item.name)}${item.deleted ? ' <span class="snap-removed-mark">已删除</span>' : ''}</div></div>
-                <button type="button" class="snap-switch" role="switch" aria-checked="${item.enabled}" data-vs-hs-toggle="${sc}::${escapeHtml(item.id)}"></button>
-              </div>
-            `).join('') : '<div class="snap-vs-regex-empty">无记录</div>'}
+            ${folders.length ? folders.map(folder => {
+              const fOn = folder.items.filter(x => x.enabled).length;
+              const fKey = `hs::${sc}::${folder.id}`;
+              const folded = d.foldMap[fKey] === true;
+              return `
+                <div class="snap-group-box ${folded ? 'is-collapsed' : ''}">
+                  <div class="snap-group-head">
+                    <button type="button" class="snap-group-toggle" data-vs-hsg-fold="${escapeHtml(fKey)}">
+                      <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
+                      <span class="snap-group-name">${escapeHtml(folder.name)}</span>
+                      <span class="snap-badge">${fOn}/${folder.items.length}</span>
+                    </button>
+                  </div>
+                  <div class="snap-group-items">
+                    ${folder.items.map(item => `
+                      <div class="snap-entry-row ${item.enabled ? 'is-on' : ''}">
+                        <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(item.name)}${item.deleted ? ' <span class="snap-removed-mark">已删除</span>' : ''}</div></div>
+                        <button type="button" class="snap-switch" role="switch" aria-checked="${item.enabled}" data-vs-hs-toggle="${sc}::${escapeHtml(item.id)}"></button>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              `;
+            }).join('') : '<div class="snap-vs-regex-empty">无记录</div>'}
           </div>
         `;
       }).join('');
@@ -986,8 +1006,8 @@ function buildBindSnapshotChatListHtml(state, d) {
             <span class="snap-chat-copy">
               <span class="snap-chat-title-row">
                 <strong title="${cidEsc}">${cidEsc}</strong>
-                ${metaRight ? `<span class="snap-chat-meta">${escapeHtml(metaRight)}</span>` : ''}
               </span>
+              ${metaRight ? `<span class="snap-chat-meta">${escapeHtml(metaRight)}</span>` : ''}
               <span class="snap-chat-snippet">${escapeHtml(ch.preview || '暂无可显示的纯文本摘要')}</span>
             </span>
           </button>
@@ -1056,7 +1076,7 @@ export function renderBindSnapshotSubpage(shell, state, d) {
         })}
         <button type="button" class="snap-icon-btn" id="snap-bind-scan-btn" title="刷新聊天档列表" aria-label="刷新聊天档列表" ${d.selectedCharAvatar ? '' : 'disabled'}>${ICONS.refresh}</button>
       </div>
-      <div class="snap-scroll-list snap-bind-chat-list" id="snap-bind-chat-list" style="max-height:300px;">
+      <div class="snap-scroll-list snap-bind-chat-list" id="snap-bind-chat-list">
         ${buildBindSnapshotChatListHtml(state, d)}
       </div>
     </div>
@@ -1354,7 +1374,7 @@ export function renderSettingsSubpage(shell, state) {
         ${launcherMode !== 'hidden' ? '<button type="button" class="snap-btn compact" id="snap-set-reset-handle-y">重置入口高度</button>' : ''}
       </div>
       <div class="snap-note">桌面端可拖动顶部标题栏移动面板、拖动边缘/底角缩放，双击标题栏空白处快速复位。快捷键：<strong>Alt + S</strong> 切换面板显隐。</div>
-      <div class="snap-row" style="justify-content:space-between;">
+      <div class="snap-option-line">
         <span>在酒馆原生界面显示 Chrono 版本条与独立分类栏</span>
         <button type="button" class="snap-switch" id="snap-set-native-bar" role="switch" aria-checked="${st.showNativePersonaBar !== false}"></button>
       </div>
@@ -1388,7 +1408,7 @@ export function renderSettingsSubpage(shell, state) {
 
     <div class="snap-card">
       <div class="snap-section-title">数据备份</div>
-      <div class="snap-note">存档键：<code>snapshot_ext_store</code> · 绝不含 API 密钥。</div>
+      <div class="snap-note">本地独立数据库存储 · 不占用酒馆 settings.json · 绝不含 API 密钥。</div>
       <input type="file" id="snap-import-store-file" accept=".json,application/json" hidden />
       <div class="snap-row">
         <button type="button" class="snap-btn compact soft" id="snap-export-store-btn">${ICONS.backup}<span>导出全部方案</span></button>

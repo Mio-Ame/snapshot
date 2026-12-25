@@ -260,7 +260,7 @@ test('visual cohesion guards: zero solid black CTA, refractive glass, transparen
   assert.doesNotMatch(DRAWER_CONTROL_STYLE, /#1d1d1f/i);
   assert.doesNotMatch(indexSrc, /keepSearchFocus|restoreInputFocus/);
 
-  assert.match(DRAWER_BASE_STYLE, /rgba\(248, 249, 252, 0\.58\)/);
+  assert.match(DRAWER_BASE_STYLE, /rgba\(246, 248, 252, 0\.46\)/);
   assert.match(DRAWER_BASE_STYLE, /--snap-cta-bg:\s*#4E6E81/i);
   assert.match(DRAWER_BASE_STYLE, /--snap-menu-bg:\s*rgba\(255, 255, 255, 0\.82\)/);
   assert.match(DRAWER_CARD_STYLE, /\.snap-subpage \{[\s\S]*?background: transparent;[\s\S]*?backdrop-filter: none;/);

@@ -1,24 +1,4 @@
 /* Host-side minimal styling only; drawer, handle, and all subpages are isolated inside Shadow DOM. */
-#snapshot-menu-entry {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-#snapshot-menu-entry .snap-menu-icon {
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-#snapshot-menu-entry .snap-menu-icon svg {
-  width: 15px;
-  height: 15px;
-  display: block;
-}
 
 /* Single-line restrained Chrono version bar inside ST Persona Management */
 .chrono-native-ver-bar {

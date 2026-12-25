@@ -788,7 +788,18 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   white-space: nowrap;
 }
 
+.snap-bind-chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+}
 .snap-chat-card {
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  height: auto;
   border-radius: 13px;
   border: 1px solid var(--snap-line);
   background: var(--snap-row-bg);
@@ -882,6 +893,7 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   word-break: break-word;
 }
 .snap-chat-preview-box {
+  flex-shrink: 0;
   border-top: 1px solid var(--snap-line);
   background: var(--snap-inset);
   padding: 8px 10px;

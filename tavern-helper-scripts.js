@@ -18,22 +18,35 @@ export function detectTavernHelperRuntime(win = null, extSettings = null) {
   }
 }
 
-function flattenScriptNodes(nodes, out = []) {
+function flattenScriptNodes(nodes, out = [], folderCtx = null) {
   if (!Array.isArray(nodes)) return out;
   for (const node of nodes) {
     if (!node || typeof node !== 'object') continue;
     if (node.type === 'folder' && Array.isArray(node.scripts)) {
-      flattenScriptNodes(node.scripts, out);
+      const fId = String(node.id || node.uid || node.name || '').trim();
+      const fName = String(node.name || node.title || '未命名文件夹').trim().slice(0, 64);
+      const fEnabled = node.enabled !== undefined ? !!node.enabled : true;
+      flattenScriptNodes(node.scripts, out, { folderId: fId, folderName: fName, folderEnabled: fEnabled });
       continue;
     }
     if (Array.isArray(node.children)) {
-      flattenScriptNodes(node.children, out);
+      const fId = String(node.id || node.uid || node.name || '').trim();
+      const fName = String(node.name || node.title || '').trim().slice(0, 64);
+      const fEnabled = node.enabled !== undefined ? !!node.enabled : true;
+      flattenScriptNodes(node.children, out, fName ? { folderId: fId, folderName: fName, folderEnabled: fEnabled } : folderCtx);
     }
     const id = String(node.id || node.uid || '').trim();
     if (!id || UNSAFE_KEYS.has(id)) continue;
     const name = String(node.name || node.title || id).trim().slice(0, 120);
     const enabled = node.enabled !== undefined ? !!node.enabled : (node.disabled !== undefined ? !node.disabled : true);
-    out.push({ id, name, enabled });
+    out.push({
+      id,
+      name,
+      enabled,
+      folderId: folderCtx?.folderId || String(node.folderId || node.folder_id || '').trim(),
+      folderName: folderCtx?.folderName || String(node.folderName || node.folder || '').trim().slice(0, 64),
+      folderEnabled: folderCtx ? folderCtx.folderEnabled : true,
+    });
   }
   return out;
 }
@@ -118,6 +131,34 @@ export function sanitizeHelperScriptsPayload(raw) {
   return out;
 }
 
+export function groupHelperScriptsByFolder(items = []) {
+  const list = Array.isArray(items) ? items : [];
+  const groups = new Map();
+  const ungrouped = [];
+  for (const item of list) {
+    const fName = String(item?.folderName || '').trim();
+    if (!fName) {
+      ungrouped.push(item);
+      continue;
+    }
+    const fKey = String(item.folderId || fName);
+    if (!groups.has(fKey)) {
+      groups.set(fKey, {
+        id: fKey,
+        name: fName,
+        enabled: item.folderEnabled !== false,
+        items: [],
+      });
+    }
+    groups.get(fKey).items.push(item);
+  }
+  const sections = Array.from(groups.values());
+  if (ungrouped.length) {
+    sections.push({ id: '__ungrouped__', name: '未分组', enabled: true, items: ungrouped });
+  }
+  return sections;
+}
+
 export function resolveHelperScriptDisplayList(savedScopeMap = {}, savedNameMap = {}, liveList = []) {
   const liveMap = new Map((Array.isArray(liveList) ? liveList : []).map(it => [String(it.id), it]));
   const ids = Object.keys(savedScopeMap || {});
@@ -130,6 +171,9 @@ export function resolveHelperScriptDisplayList(savedScopeMap = {}, savedNameMap 
       name,
       enabled: !!savedScopeMap[id],
       deleted,
+      folderId: live?.folderId || '',
+      folderName: live?.folderName || '',
+      folderEnabled: live ? live.folderEnabled !== false : true,
     };
   });
 }

@@ -3,7 +3,7 @@
 // Zero SillyTavern host or DOM-global dependencies — unit-testable in Node ESM.
 
 export const PANEL_GEO_STORAGE_KEY = 'snapshot.floating-panel.geometry.v1';
-export const DEFAULT_PANEL_WIDTH = 550;
+export const DEFAULT_PANEL_WIDTH = 520;
 export const COMPACT_DESKTOP_WIDTH = 480;
 export const DESKTOP_WIDE_BREAKPOINT = 1024;
 export const DEFAULT_PANEL_HEIGHT_RATIO = 0.78;

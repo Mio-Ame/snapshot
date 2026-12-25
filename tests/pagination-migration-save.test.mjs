@@ -28,9 +28,9 @@ test('pagination slices lists cleanly above 24 items and renders minimal glass p
   assert.equal(clamped.items.length, 2);
 
   const html = renderPaginationBar({ key: 'char', page: 2, totalPages: 3, totalItems: 50 });
-  assert.match(html, /‹ 上一页/);
+  assert.match(html, /aria-label="上一页"/);
   assert.match(html, /2 \/ 3/);
-  assert.match(html, /下一页 ›/);
+  assert.match(html, /aria-label="下一页"/);
   assert.match(html, /data-page-jump="char"/);
 });
 

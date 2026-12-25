@@ -72,7 +72,8 @@ test('glass selector and cropper share outer single-layer glass without double-s
   assert.match(DRAWER_CONTROL_STYLE, /\.snap-selector-overlay\s*\{[^}]*background:\s*transparent/);
   assert.match(DRAWER_CONTROL_STYLE, /\.snap-selector-sheet\s*\{[^}]*background:\s*transparent/);
   assert.match(CHRONO_POLISH_STYLE, /\.snap-cropper-overlay\s*\{[^}]*background:\s*transparent/);
-  assert.match(CHRONO_POLISH_STYLE, /\.snap-cropper-overlay\.is-darkroom\s*\{[^}]*rgba\(18,\s*20,\s*26,\s*0\.72\)/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-cropper-overlay\.is-darkroom\s*\{[^}]*rgba\(248,\s*250,\s*252,\s*0\.92\)/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-root\.is-dark \.snap-cropper-overlay\.is-darkroom\s*\{[^}]*rgba\(18,\s*20,\s*26,\s*0\.84\)/);
 
   const gsSrc = readFileSync(new URL('../glass-selector.js', import.meta.url), 'utf8');
   assert.match(gsSrc, /classList\?\.add\('has-selector'\)/);

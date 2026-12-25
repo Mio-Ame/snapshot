@@ -77,17 +77,14 @@ export const DRAWER_DESKTOP_STYLE = `
   white-space: nowrap;
 }
 .snap-dashboard-stat-sub {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  display: block;
   width: 100%;
   overflow: hidden;
-  color: var(--snap-muted);
-  opacity: 0.88;
-  font-size: 11px;
+  color: var(--snap-meta-ink, #64748B);
+  font-size: var(--chrono-fs-meta, 11.5px);
   line-height: 1.35;
-  white-space: normal;
-  word-break: break-word;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 @container snap-panel (min-width: 580px) {

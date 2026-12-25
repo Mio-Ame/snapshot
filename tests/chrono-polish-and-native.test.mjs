@@ -213,7 +213,7 @@ test('avatar 2:3 PNG sync, no mobile half-screen/corner mark, no flicker on grou
   const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
   assert.doesNotMatch(tabsSrc, /snap-mobile-size/);
   assert.doesNotMatch(tabsSrc, /半屏/);
-  assert.doesNotMatch(CHRONO_POLISH_STYLE, /is-br::after/);
+  assert.doesNotMatch(CHRONO_POLISH_STYLE, /content:\s*""[\s\S]*?is-br/);
   assert.match(CHRONO_POLISH_STYLE, /\.snap-plan-card \.snap-card-actions,[\s\S]*?flex-wrap:\s*nowrap/);
   assert.match(CHRONO_POLISH_STYLE, /\.snap-home-search-row \.snap-input-wrap \{[\s\S]*?height:\s*34px/);
   assert.match(CHRONO_POLISH_STYLE, /\.snap-home-save-btn \{[\s\S]*?height:\s*34px/);

@@ -60,6 +60,12 @@ import {
   detectTavernHelperRuntime,
   extractHelperScriptsFromSettings,
 } from './tavern-helper-scripts.js';
+import {
+  extractLightSettings,
+  hasHeavyDataInLegacyObject,
+  loadHeavyStoreFromIdb,
+  saveHeavyStoreToIdb,
+} from './chrono-db.js';
 
 export { eventSource, event_types };
 
@@ -238,40 +244,56 @@ export function getRuntimePresetGroups() {
 }
 
 // =========================
-// Store Persistence (ST extension_settings['snapshot_ext_store'])
+// Store Persistence (IndexedDB st_chrono_db + lightweight ST extension_settings)
 // =========================
 
+let inMemoryStore = null;
+
 export function loadStore() {
+  if (inMemoryStore) return inMemoryStore;
   const raw = extension_settings?.[EXT_KEY];
   const clean = sanitizeStore(raw || createEmptyStore());
   clean.settings.skin = sanitizeSkinSettings(clean.settings.skin);
-  if (raw && typeof raw === 'object' && extension_settings[EXT_KEY] === raw) {
-    raw.version = clean.version;
-    raw.settings = clean.settings;
-    raw.snapshots = clean.snapshots;
-    raw.migrationBackup = clean.migrationBackup;
-    raw.personaVersions = clean.personaVersions;
-    raw.personaTags = clean.personaTags;
-    raw.personaMeta = clean.personaMeta;
-    raw.personaTrash = clean.personaTrash;
-    raw.charTags = clean.charTags;
-    raw.charMeta = clean.charMeta;
-    raw.charVersions = clean.charVersions;
-    raw.activeCharVersions = clean.activeCharVersions;
-    raw.avatarWardrobe = clean.avatarWardrobe;
-    raw.bindings = clean.bindings;
-    return raw;
+  inMemoryStore = clean;
+  return inMemoryStore;
+}
+
+export async function hydrateStoreFromIdb() {
+  const legacyRaw = extension_settings?.[EXT_KEY];
+  const idbData = await loadHeavyStoreFromIdb();
+  if (idbData) {
+    const merged = sanitizeStore({
+      ...(legacyRaw && typeof legacyRaw === 'object' ? legacyRaw : {}),
+      ...idbData,
+      settings: {
+        ...(legacyRaw?.settings && typeof legacyRaw.settings === 'object' ? legacyRaw.settings : {}),
+        ...(idbData.tempAvatars ? { tempAvatars: idbData.tempAvatars } : {}),
+      },
+    });
+    merged.settings.skin = sanitizeSkinSettings(merged.settings.skin);
+    inMemoryStore = merged;
+    if (hasHeavyDataInLegacyObject(legacyRaw) && extension_settings && typeof extension_settings === 'object') {
+      extension_settings[EXT_KEY] = extractLightSettings(merged);
+      try { saveSettingsDebounced(); } catch (_) {}
+    }
+    return merged;
   }
-  if (extension_settings && typeof extension_settings === 'object') {
-    extension_settings[EXT_KEY] = clean;
+
+  const current = loadStore();
+  if (hasHeavyDataInLegacyObject(legacyRaw)) {
+    const ok = await saveHeavyStoreToIdb(current);
+    if (ok && extension_settings && typeof extension_settings === 'object') {
+      extension_settings[EXT_KEY] = extractLightSettings(current);
+      try { saveSettingsDebounced(); } catch (_) {}
+    }
   }
-  return clean;
+  return current;
 }
 
 export function persistStore(store) {
   const clean = sanitizeStore(store);
   clean.settings.skin = sanitizeSkinSettings(clean.settings.skin);
-  if (store && typeof store === 'object' && extension_settings?.[EXT_KEY] === store) {
+  if (store && typeof store === 'object') {
     store.version = clean.version;
     store.settings = clean.settings;
     store.snapshots = clean.snapshots;
@@ -282,16 +304,23 @@ export function persistStore(store) {
     store.personaTrash = clean.personaTrash;
     store.charTags = clean.charTags;
     store.charMeta = clean.charMeta;
+    store.charVersions = clean.charVersions;
+    store.activeCharVersions = clean.activeCharVersions;
+    store.timelines = clean.timelines;
+    store.historyStack = clean.historyStack;
     store.avatarWardrobe = clean.avatarWardrobe;
     store.bindings = clean.bindings;
-    try { saveSettingsDebounced(); } catch (_) {}
-    return store;
+    inMemoryStore = store;
+  } else {
+    inMemoryStore = clean;
   }
+  // Keep ST extension_settings strictly lightweight (<5KB); heavy data persists in IndexedDB st_chrono_db.
   if (extension_settings && typeof extension_settings === 'object') {
-    extension_settings[EXT_KEY] = clean;
+    extension_settings[EXT_KEY] = extractLightSettings(inMemoryStore);
   }
+  void saveHeavyStoreToIdb(inMemoryStore);
   try { saveSettingsDebounced(); } catch (_) {}
-  return clean;
+  return inMemoryStore;
 }
 
 export function isNativePersonaBarEnabled() {

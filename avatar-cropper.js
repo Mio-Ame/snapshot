@@ -221,21 +221,23 @@ export async function openAvatarCropper(shell, fileOrBlob, {
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, cx - drawW / 2, cy - drawH / 2, drawW, drawH);
 
-      // 2. Darkroom semi-transparent mask outside the crop cutout.
+      const isDarkTheme = !!(shell.root?.classList?.contains?.('is-dark') || shell.elDrawer?.closest?.('[data-theme="dark"]'));
+
+      // 2. Theme-aware semi-transparent mask outside the crop cutout.
       ctx.save();
-      ctx.fillStyle = 'rgba(10, 12, 18, 0.56)';
+      ctx.fillStyle = isDarkTheme ? 'rgba(10, 12, 18, 0.56)' : 'rgba(15, 23, 42, 0.28)';
       ctx.beginPath();
       ctx.rect(0, 0, stageW, stageH);
       traceRoundedRect(ctx, cropX, cropY, boxW, boxH, 12);
       ctx.fill('evenodd');
       ctx.restore();
 
-      // 3. Crisp 1px white crop frame border.
+      // 3. Crisp 1.5px crop frame border.
       ctx.save();
       ctx.beginPath();
       traceRoundedRect(ctx, cropX + 0.5, cropY + 0.5, boxW - 1, boxH - 1, 12);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = isDarkTheme ? 'rgba(255, 255, 255, 0.90)' : 'rgba(255, 255, 255, 0.96)';
+      ctx.lineWidth = 1.5;
       ctx.stroke();
       ctx.restore();
 

@@ -5,6 +5,7 @@ import { presetGroupLayout } from './group-compat.js';
 import { normalizeLauncherMode } from './floating-panel.js';
 import { sanitizeSnapshotAvatars, sanitizeWardrobeList } from './avatar-wardrobe.js';
 import { pickCharVersionFields, sanitizeActiveCharVersionsMap, sanitizeCharVersionsMap } from './char-versions.js';
+import { sanitizeHistoryStack, sanitizeTimelinesMap } from './timelines.js';
 import { sanitizeHelperScriptsPayload } from './tavern-helper-scripts.js';
 
 export const APP_VERSION = '1.0.0';
@@ -79,6 +80,8 @@ export function createEmptyStore() {
     charMeta: {},
     charVersions: {},
     activeCharVersions: {},
+    timelines: {},
+    historyStack: [],
     snapshots: [],
     avatarWardrobe: [],
     migrationBackup: null,
@@ -242,6 +245,8 @@ export function sanitizeStore(raw) {
   base.charTags = sanitizeTagList(raw.charTags, 40, 24);
   base.charVersions = sanitizeCharVersionsMap(raw.charVersions);
   base.activeCharVersions = sanitizeActiveCharVersionsMap(raw.activeCharVersions);
+  base.timelines = sanitizeTimelinesMap(raw.timelines);
+  base.historyStack = sanitizeHistoryStack(raw.historyStack);
   const cMetaRaw = sanitizePlainMap(raw.charMeta);
   Object.keys(cMetaRaw).forEach(cid => {
     const m = cMetaRaw[cid];
@@ -2575,14 +2580,20 @@ export function duplicateSnapshot(snap, existingNames = []) {
 export function buildHomeSnapshotSummary(snap, { isChatBound = false, isCharBound = false } = {}) {
   if (!snap || typeof snap !== 'object') return '';
   const sc = snap.scope && typeof snap.scope === 'object' ? snap.scope : {};
+  const titleNorm = normalizeText(snap.name || '');
   const parts = [];
   if (sc.preset && snap.preset) {
     const presetName = String(snap.preset.name || '').trim();
-    if (presetName) parts.push(presetName);
+    if (presetName && !titleNorm.includes(normalizeText(presetName))) {
+      parts.push(presetName);
+    }
   }
   if (sc.persona && snap.persona) {
     const pv = formatSnapshotPersonaSummary(snap.persona);
-    if (pv) parts.push(pv);
+    const pName = String(snap.persona.name || '').trim();
+    if (pv && !(pName && titleNorm.includes(normalizeText(pName)))) {
+      parts.push(pv);
+    }
   }
   if (sc.worldbooks && snap.worldbooks) {
     const n = Object.keys(snap.worldbooks.entries || {}).length;
@@ -2590,6 +2601,13 @@ export function buildHomeSnapshotSummary(snap, { isChatBound = false, isCharBoun
     if (Array.isArray(snap.worldbooks.deletedBooks) && snap.worldbooks.deletedBooks.length) {
       parts.push(`缺少 ${snap.worldbooks.deletedBooks.length} 本书`);
     }
+  }
+  if (sc.regex && snap.regex) {
+    const rgCount = ['global', 'character', 'preset'].reduce(
+      (sum, k) => sum + Object.values(snap.regex[k] || {}).filter(Boolean).length,
+      0,
+    );
+    if (rgCount > 0) parts.push(`${rgCount} 正则`);
   }
   if (sc.api && snap.api) {
     const model = String(snap.api.model || '').trim();

@@ -615,12 +615,19 @@ export function renderPersonaMergeCandidateList(shell, state) {
     const protectedCurrent = p.avatar_id === state.currentPersona?.avatar_id;
     const protectedItem = locked || protectedCurrent;
     const checked = !protectedItem && m.absorbIds.includes(p.avatar_id);
+    const thumb = userAvatarUrl(state, p.avatar_id);
     return `
-      <label class="snap-check-item snap-item-card" style="padding:6px 8px;${protectedItem ? 'opacity:0.65;' : ''}">
-        <input type="checkbox" data-merge-cand="${aid}" ${checked ? 'checked' : ''} ${protectedItem ? 'disabled' : ''} />
-        <div style="min-width:0;flex:1;">
-          <div class="snap-item-name">${escapeHtml(p.name)} <span class="snap-badge">${String(p.description || '').length} 字</span> ${locked ? `<span class="snap-badge warn">${ICONS.lock} 已锁定</span>` : ''}${protectedCurrent ? '<span class="snap-badge warn">当前生效</span>' : ''}</div>
-          <div class="snap-clamp-2">${escapeHtml(makeSnippet(p.description, m.query, 68))}</div>
+      <label class="snap-merge-cand-row snap-item-card" style="${protectedItem ? 'opacity:0.65;' : ''}">
+        <input type="checkbox" class="snap-merge-cand-check" data-merge-cand="${aid}" ${checked ? 'checked' : ''} ${protectedItem ? 'disabled' : ''} />
+        ${renderThumbHtml(thumb, p.name)}
+        <div class="snap-merge-cand-copy">
+          <div class="snap-item-title-row">
+            <span class="snap-item-name">${escapeHtml(p.name)}</span>
+            <span class="snap-badge">${String(p.description || '').length} 字</span>
+            ${locked ? `<span class="snap-badge warn">${ICONS.lock} 已锁定</span>` : ''}
+            ${protectedCurrent ? '<span class="snap-badge warn">当前生效</span>' : ''}
+          </div>
+          <div class="snap-merge-cand-desc">${escapeHtml(makeSnippet(p.description, m.query, 68))}</div>
         </div>
       </label>
     `;
@@ -653,8 +660,8 @@ function renderPersonaCardHtml(shell, state, p) {
               ${selected && !p.isActive ? '<span class="snap-badge">预览中</span>' : ''}
               ${p.versionCount ? `<span class="snap-badge accent">${p.versionCount} 版</span>` : ''}
             </div>
-            <div class="snap-clamp-2">${escapeHtml(makeSnippet(p.description, state.userSearch, 88))}</div>
-            ${p.tags.length ? `
+            ${selected ? '' : `<div class="snap-clamp-2">${escapeHtml(makeSnippet(p.description, state.userSearch, 88))}</div>`}
+            ${!selected && p.tags.length ? `
               <div class="snap-tag-row">
                 ${p.tags.map(tg => `<span class="snap-badge">${escapeHtml(tg)}</span>`).join('')}
               </div>
@@ -690,12 +697,13 @@ function renderPersonaCardHtml(shell, state, p) {
         </div>`}
       </div>
       ${selected ? `
-        <div class="snap-card-expand">
-          <div class="snap-row">
-            ${p.lorebook ? `<span class="snap-badge">世界书: ${escapeHtml(p.lorebook)}</span>` : ''}
-            <span class="snap-badge">${String(p.description || '').length} 字</span>
-            <button type="button" class="snap-btn compact ${state.store?.settings?.tempAvatars?.user?.[p.avatar_id]?.blobKey ? 'active' : ''}" data-p-temp-avatar="${aid}" style="margin-left:auto;" title="设置或还原当前人设的临时头像（不覆盖原图）">${ICONS.camera}<span>临时头像</span></button>
-            <button type="button" class="snap-btn compact soft" data-p-full-edit="${aid}">${ICONS.edit}<span>完整编辑</span></button>
+        <div class="snap-card-expand snap-user-expand">
+          <div class="snap-user-meta-bar">
+            <span class="snap-user-char-count">${String(p.description || '').length} 字${p.lorebook ? ` · 世界书: ${escapeHtml(p.lorebook)}` : ''}</span>
+            <div class="snap-user-meta-actions">
+              <button type="button" class="snap-btn compact snap-user-tool-btn ${state.store?.settings?.tempAvatars?.user?.[p.avatar_id]?.blobKey ? 'active' : ''}" data-p-temp-avatar="${aid}" title="设置或还原当前人设的临时头像（不覆盖原图）">${ICONS.camera}<span>临时头像</span></button>
+              <button type="button" class="snap-btn compact soft snap-user-tool-btn" data-p-full-edit="${aid}">${ICONS.edit}<span>完整编辑</span></button>
+            </div>
           </div>
           ${deletePromptOpen ? `
             <div class="snap-strip is-danger snap-confirm-box">
@@ -706,7 +714,7 @@ function renderPersonaCardHtml(shell, state, p) {
               </div>
             </div>
           ` : ''}
-          ${!(p.isActive && state.userInlineEditor === 'body') ? `<pre class="snap-pre" style="max-height:190px;">${escapeHtml(p.description || '这个 User 还没有正文')}</pre>` : ''}
+          ${!(p.isActive && state.userInlineEditor === 'body') ? `<pre class="snap-pre snap-user-preview-pre">${escapeHtml(p.description || '这个 User 还没有正文')}</pre>` : ''}
 
           ${p.isActive && state.lastPersonaSwitchUndo ? `<div class="snap-note">切换前已备份「${escapeHtml(state.lastPersonaSwitchUndo.name)}」，可在卡片操作区还原上一步。</div>` : ''}
 
@@ -868,7 +876,7 @@ function renderUserBodyInner(shell, state) {
         </div>
       ` : ''}
       <div class="snap-card">
-        <div class="snap-section-title">1. 保留的主 User 槽位</div>
+        <div class="snap-section-title">1. 选择保留的主人设</div>
         ${dupGroups.length ? `
           <div class="snap-chip-strip">
             ${dupGroups.map((g, i) => `<button type="button" class="snap-chip" data-merge-group="${i}">${escapeHtml(g.baseName)} (${g.items.length})</button>`).join('')}
@@ -880,20 +888,20 @@ function renderUserBodyInner(shell, state) {
           subtitle: keepObj ? `${String(keepObj.description || '').length} 字` : '',
           avatarUrl: keepObj ? userAvatarUrl(state, keepObj.avatar_id) : '',
           initial: keepObj ? avatarInitial(keepObj.name) : '',
-          placeholder: '选择保留的主 User…',
+          placeholder: '选择保留的主人设…',
         })}
       </div>
       <div class="snap-card">
-        <div class="snap-section-title">2. 勾选待收纳分身</div>
+        <div class="snap-section-title">2. 勾选要合并进版本库的人设</div>
         <div class="snap-input-wrap">
           ${ICONS.search}
-          <input type="text" id="snap-merge-search" spellcheck="false" placeholder="筛选分身…" value="${escapeHtml(m.query || '')}" />
+          <input type="text" id="snap-merge-search" spellcheck="false" placeholder="筛选人设…" value="${escapeHtml(m.query || '')}" />
         </div>
         <div class="snap-scroll-list" id="snap-merge-cand-list"></div>
       </div>
       <div class="snap-card">
         <div class="snap-section-title">3. 确认整理方案</div>
-        ${plan.candidates.length ? plan.candidates.map(c => `<div class="snap-note">• 「${escapeHtml(c.name)}」→ 内部版本「${escapeHtml(c.versionName)}」</div>`).join('') : '<div class="snap-note">请先勾选至少一个未锁定分身</div>'}
+        ${plan.candidates.length ? plan.candidates.map(c => `<div class="snap-note">• 「${escapeHtml(c.name)}」→ 内部版本「${escapeHtml(c.versionName)}」</div>`).join('') : '<div class="snap-note">请先勾选至少 1 个待合并人设（已锁定到聊天的人设暂不可合并）</div>'}
         <label class="snap-check-item">
           <input type="checkbox" id="snap-merge-del-old" ${m.deleteOld ? 'checked' : ''} />
           <span>收纳后移入回收站</span>

@@ -1,5 +1,5 @@
 import { Host, persistStore } from './api.js';
-import { buildPresetRenderNodes, escapeHtml, normalizeText } from './core.js';
+import { buildPresetRenderNodes, escapeHtml, formatTimeShort, normalizeText } from './core.js';
 import { ICONS } from './drawer.js';
 import { loadMediaBlob } from './skin.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
@@ -186,26 +186,34 @@ function renderFullPresetInspector(shell, state, page, view) {
   const foldMap = page.inspectFoldMap || {};
   const expIds = page.inspectExpandedIds instanceof Set ? page.inspectExpandedIds : new Set();
 
-  const prompts = (view.destinationPreset.prompts || []).map(p => ({
-    ...p,
-    enabled: Object.prototype.hasOwnProperty.call(enabledMap, p.id) ? !!enabledMap[p.id] : !!p.enabled,
-    _status: addedIds.has(p.id) ? 'added' : 'carried',
-  }));
+  const prompts = (view.destinationPreset.prompts || []).map(p => {
+    const isAdded = addedIds.has(p.id);
+    const nextEnabled = Object.prototype.hasOwnProperty.call(enabledMap, p.id) ? !!enabledMap[p.id] : !!p.enabled;
+    const origEnabled = Object.prototype.hasOwnProperty.call(snap.preset?.prompts || {}, p.id) ? !!snap.preset.prompts[p.id] : null;
+    const switchChanged = !isAdded && origEnabled !== null && origEnabled !== nextEnabled;
+    const status = isAdded ? 'added' : (switchChanged ? 'diff' : 'carried');
+    return { ...p, enabled: nextEnabled, _status: status };
+  });
+  const diffCount = prompts.filter(p => p._status === 'added' || p._status === 'diff').length + removedList.length;
+  const onCount = prompts.filter(p => p.enabled).length;
   const filteredPrompts = prompts.filter(p => {
-    if (filterMode === 'changed' && p._status !== 'added') return false;
+    if (filterMode === 'diff' && p._status !== 'added' && p._status !== 'diff') return false;
+    if (filterMode === 'added' && p._status !== 'added') return false;
+    if (filterMode === 'on' && !p.enabled) return false;
+    if (filterMode === 'removed') return false;
     if (q && !normalizeText(`${p.name} ${p.id} ${p.content || ''}`).includes(q)) return false;
     return true;
   });
   const nodes = buildPresetRenderNodes({ ...view.destinationPreset, prompts: filteredPrompts }, { foldState: foldMap });
-  const visibleRemoved = filterMode === 'changed'
-    ? removedList.filter(r => !q || normalizeText(`${r.name} ${r.id}`).includes(q))
-    : (q ? removedList.filter(r => normalizeText(`${r.name} ${r.id}`).includes(q)) : removedList);
+  const visibleRemoved = (filterMode === 'all' || filterMode === 'diff' || filterMode === 'removed')
+    ? (q ? removedList.filter(r => normalizeText(`${r.name} ${r.id}`).includes(q)) : removedList)
+    : [];
 
   const renderPromptRow = (p, inside = false) => {
     const pid = escapeHtml(p.id);
     const isExp = expIds.has(p.id);
-    const badgeClass = p._status === 'added' ? 'is-added' : 'is-carried';
-    const badgeText = p._status === 'added' ? '新版新增' : '已继承';
+    const badgeClass = p._status === 'added' ? 'is-added' : (p._status === 'diff' ? 'is-diff' : 'is-carried');
+    const badgeText = p._status === 'added' ? '新增' : (p._status === 'diff' ? '已微调' : '继承');
     return `
       <div class="snap-entry-wrap ${inside ? 'snap-preset-member' : ''} ${isExp ? 'is-expanded' : ''}">
         <div class="snap-entry-row ${p.enabled ? 'is-on' : ''}">
@@ -228,50 +236,60 @@ function renderFullPresetInspector(shell, state, page, view) {
   shell.elSubBody.innerHTML = `
     <div class="snap-vm-inspector-sheet">
       <div class="snap-card" style="gap:8px;">
-        <div class="snap-chip-strip">
-          <button type="button" class="snap-chip ${filterMode === 'all' ? 'active' : ''}" data-vm-pr-filter="all">全部条目 ${prompts.length}</button>
-          <button type="button" class="snap-chip ${filterMode === 'changed' ? 'active' : ''}" data-vm-pr-filter="changed">仅看变动 ${addedIds.size + removedList.length}</button>
-        </div>
         <div class="snap-input-wrap">
           ${ICONS.search}
           <input type="text" id="snap-vm-pr-search" spellcheck="false" placeholder="搜索新版预设条目名或正文…" value="${escapeHtml(page.inspectSearch || '')}" />
         </div>
+        <div class="snap-chip-strip">
+          <button type="button" class="snap-chip ${filterMode === 'all' ? 'active' : ''}" data-vm-pr-filter="all">全部 (${prompts.length})</button>
+          <button type="button" class="snap-chip ${filterMode === 'diff' ? 'active' : ''}" data-vm-pr-filter="diff">仅差异 (${diffCount})</button>
+          <button type="button" class="snap-chip ${filterMode === 'added' ? 'active' : ''}" data-vm-pr-filter="added">仅新版 (${addedIds.size})</button>
+          <button type="button" class="snap-chip ${filterMode === 'removed' ? 'active' : ''}" data-vm-pr-filter="removed">已移除 (${removedList.length})</button>
+          <button type="button" class="snap-chip ${filterMode === 'on' ? 'active' : ''}" data-vm-pr-filter="on">只看已开 (${onCount})</button>
+        </div>
       </div>
-      <div class="snap-entry-list">
-        ${nodes.map(node => {
-          if (node.type === 'group') {
-            const g = node.group;
-            const gid = escapeHtml(g.id);
-            const folded = foldMap[g.id] === true;
-            return `
-              <div class="snap-group-box ${folded ? 'is-collapsed' : ''}">
-                <div class="snap-group-head">
-                  <button type="button" class="snap-group-toggle" data-vm-prg-fold="${gid}">
-                    <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
-                    <span class="snap-group-name">${escapeHtml(g.name)}</span>
-                    <span class="snap-badge">${node.items.length}</span>
-                  </button>
+      ${filterMode !== 'removed' ? `
+        <div class="snap-entry-list">
+          ${nodes.map(node => {
+            if (node.type === 'group') {
+              const g = node.group;
+              const gid = escapeHtml(g.id);
+              const folded = foldMap[g.id] === true;
+              return `
+                <div class="snap-group-box ${folded ? 'is-collapsed' : ''}">
+                  <div class="snap-group-head">
+                    <button type="button" class="snap-group-toggle" data-vm-prg-fold="${gid}">
+                      <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
+                      <span class="snap-group-name">${escapeHtml(g.name)}</span>
+                      <span class="snap-badge">${node.items.length}</span>
+                    </button>
+                  </div>
+                  <div class="snap-group-items">${node.items.map(it => renderPromptRow(it, true)).join('')}</div>
                 </div>
-                <div class="snap-group-items">${node.items.map(it => renderPromptRow(it, true)).join('')}</div>
-              </div>
-            `;
-          }
-          return renderPromptRow(node.prompt, false);
-        }).join('') || '<div class="snap-empty">没有匹配的新版预设条目</div>'}
-      </div>
-      ${visibleRemoved.length ? `
-        <div class="snap-card">
-          <div class="snap-section-title">旧版已删（已跳过） <span class="snap-badge warn">${visibleRemoved.length}</span></div>
-          <div class="snap-vm-diff-names">${escapeHtml(visibleRemoved.map(r => r.name || r.id).join('、'))}</div>
+              `;
+            }
+            return renderPromptRow(node.prompt, false);
+          }).join('') || '<div class="snap-empty">没有匹配的新版预设条目</div>'}
         </div>
       ` : ''}
+      ${visibleRemoved.length ? `
+        <div class="snap-card">
+          <div class="snap-section-title">已移除（旧版有 · 新版已删） <span class="snap-badge warn">${visibleRemoved.length}</span></div>
+          <div class="snap-vm-diff-names">${escapeHtml(visibleRemoved.map(r => r.name || r.id).join('、'))}</div>
+        </div>
+      ` : (filterMode === 'removed' ? '<div class="snap-empty">无已移除条目</div>' : '')}
     </div>
   `;
-  shell.elSubFoot.innerHTML = `<button type="button" class="snap-btn primary" id="snap-vm-inspect-back">完成微调并返回</button>`;
+  shell.elSubFoot.innerHTML = `<button type="button" class="snap-btn primary" id="snap-vm-inspect-back">保存微调并返回</button>`;
   return true;
 }
 
 export function renderVersionMigration(shell, state, page) {
+  const view = preview(state, page);
+  if (page.inspectSnapshotId && page.mode === 'preset') {
+    shell.elSubBody.scrollTop = 0;
+    if (renderFullPresetInspector(shell, state, page, view)) return;
+  }
   withPreservedScroll(shell.elSubpage, () => {
     renderVersionMigrationInner(shell, state, page);
   });
@@ -356,28 +374,29 @@ function renderVersionMigrationInner(shell, state, page) {
           const summary = match
             ? `继承 ${match.carried} · 新增 ${match.added} · 移除 ${match.removed}`
             : snap.id === view.defaultId ? (view.isInPlace ? '同步清理默认方案' : '旧版角色的默认方案') : '';
+          const metaLine = [snap.group ? `分组：${snap.group}` : '', formatTimeShort(snap.updatedAt)].filter(Boolean).join(' · ');
           return `
             <div class="snap-vm-item-card">
-              <label class="snap-check-item" title="${escapeHtml(snap.name)}">
-                <input type="checkbox" data-vm-snapshot="${sid}" ${page.excluded.has(snap.id) ? '' : 'checked'} />
-                <span><strong>${escapeHtml(snap.name)}</strong>${summary ? `<small>${summary}</small>` : ''}</span>
-              </label>
+              <div class="snap-vm-item-head">
+                <label class="snap-check-item snap-vm-item-check" title="${escapeHtml(snap.name)}">
+                  <input type="checkbox" data-vm-snapshot="${sid}" ${page.excluded.has(snap.id) ? '' : 'checked'} />
+                  <span class="snap-badge accent snap-vm-scheme-badge">方案</span>
+                  <span class="snap-vm-item-title">${escapeHtml(snap.name)}</span>
+                </label>
+                ${match ? `<button type="button" class="snap-btn compact soft snap-vm-inspect-btn" data-vm-inspect-preset="${sid}">查看整体新版预设</button>` : ''}
+              </div>
+              <div class="snap-vm-item-meta">${escapeHtml(metaLine)}${summary ? ` · ${escapeHtml(summary)}` : ''}</div>
               ${match ? `
-                <div class="snap-row" style="justify-content:space-between;padding-left:22px;">
-                  <details class="snap-details" style="flex:1;">
-                    <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>变动明细</span></summary>
-                    ${renderPresetDiffDetailsHtml(match, snap.id, expandAllAdded.has(snap.id))}
-                  </details>
-                  <button type="button" class="snap-btn compact soft" data-vm-inspect-preset="${sid}" style="align-self:flex-start;">查看整体新版预设</button>
-                </div>
+                <details class="snap-details snap-vm-diff-details">
+                  <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>展开变动明细</span></summary>
+                  ${renderPresetDiffDetailsHtml(match, snap.id, expandAllAdded.has(snap.id))}
+                </details>
               ` : ''}
               ${charSum ? `
-                <div style="padding-left:22px;">
-                  <details class="snap-details">
-                    <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>变动明细</span></summary>
-                    ${renderCharDiffDetailsHtml(charSum)}
-                  </details>
-                </div>
+                <details class="snap-details snap-vm-diff-details">
+                  <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>展开变动明细</span></summary>
+                  ${renderCharDiffDetailsHtml(charSum)}
+                </details>
               ` : ''}
             </div>
           `;

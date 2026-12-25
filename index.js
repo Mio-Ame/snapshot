@@ -35,6 +35,7 @@ import { bindPersonaDiffSubpageEvents, renderPersonaDiffSubpage } from './person
 import { bindPersonaEditorEvents, renderPersonaEditorSubpage } from './persona-editor-subpage.js';
 import { bindImeSearchRoot, isEventComposing } from './ime-search.js';
 import { createPopoverManager } from './popover-manager.js';
+import { createNavStack } from './nav-stack.js';
 import { createGlassSelector } from './glass-selector.js';
 import { buildCharacterSelectorItems, buildPersonaSelectorItems, buildPresetSelectorItems, buildWorldbookSelectorItems } from './selector-model.js';
 import { openAvatarCropper } from './avatar-cropper.js';
@@ -55,6 +56,7 @@ import {
   event_types,
   getDefaultSnapshotBooks,
   getOrganizerSettings,
+  hydrateStoreFromIdb,
   isNativePersonaBarEnabled,
   loadStore,
   persistStore,
@@ -317,6 +319,7 @@ function initExtension() {
   });
 
   const glassSelector = createGlassSelector(shell, { signal: ac.signal });
+  const navStack = createNavStack();
   const avatarOverlay = createAvatarOverlayController({
     getHostContext: () => ({
       charId: readCurrentCharInfo().id || '',
@@ -616,6 +619,11 @@ function initExtension() {
       popoverManager.closeAll();
       snapSearchCtrl.cancelAll();
       listSearchCtrl?.cancelAll?.();
+      navStack.pushView({
+        view: state.tab,
+        params: { selectedCharId: state.selectedCharId },
+        scrollTop: shell.elBody?.scrollTop || 0,
+      });
       state.tab = 'worldbook';
       state.activeBook = bookName;
       state.wbManualSelectedBook = bookName;
@@ -1379,6 +1387,16 @@ function initExtension() {
       popoverManager.closeAll();
       snapSearchCtrl.cancelAll();
       listSearchCtrl?.cancelAll?.();
+      const prev = navStack.popView();
+      if (prev && prev.view && prev.view !== state.tab && prev.view !== 'home') {
+        state.tab = prev.view;
+        if (prev.params?.selectedCharId !== undefined) state.selectedCharId = prev.params.selectedCharId;
+        renderAll();
+        if (prev.scrollTop) {
+          requestAnimationFrame(() => { shell.elBody.scrollTop = prev.scrollTop; });
+        }
+        return;
+      }
       state.charBatchMode = false;
       state.charSelectedIds.clear();
       state.charBatchPopover = '';
@@ -1543,6 +1561,7 @@ function initExtension() {
       return;
     }
     if (t.closest('#snap-batch-btn') && state.store.snapshots.length) {
+      try { window.getSelection?.()?.removeAllRanges?.(); } catch (_) {}
       state.snapBatchMode = true;
       state.snapSelectedIds.clear();
       shell.clearConfirm('snap-batch-del');
@@ -2548,6 +2567,12 @@ function initExtension() {
     if (!d) return;
 
     if (t.closest('#snap-sub-back-btn') || t.closest('#snap-sub-cancel-btn')) {
+      if (d.type === 'viewSnapshot' && d.subTab && d.subTab !== 'overview' && d._tabBack === 'overview' && t.closest('#snap-sub-back-btn')) {
+        d.subTab = 'overview';
+        d._tabBack = '';
+        renderSubpage();
+        return;
+      }
       const popped = shell.closeSubpage();
       if ((popped?.type === 'globalBooksConfirm' || popped?.type === 'bindingsConfirm') && typeof popped.resolve === 'function') {
         popped.resolve(null);
@@ -2807,7 +2832,20 @@ function initExtension() {
         return;
       }
       const vsTab = t.closest('[data-vs-tab]');
-      if (vsTab) { d.subTab = vsTab.dataset.vsTab; renderSubpage(); return; }
+      if (vsTab) {
+        const nextTab = vsTab.dataset.vsTab;
+        const fromManifest = !!vsTab.closest('.snap-vs-manifest-list');
+        if (fromManifest && d.subTab === 'overview' && nextTab !== 'overview') {
+          d._tabBack = 'overview';
+        } else if (nextTab === 'overview') {
+          d._tabBack = '';
+        } else if (!fromManifest) {
+          d._tabBack = '';
+        }
+        d.subTab = nextTab;
+        renderSubpage();
+        return;
+      }
       if (t.closest('[data-vs-open-avatar-modal]')) {
         openTempAvatarModal({ mode: 'scheme', draftSubpage: d });
         return;
@@ -3056,6 +3094,13 @@ function initExtension() {
         if (!d.draft.regex[sc]) d.draft.regex[sc] = {};
         d.draft.regex[sc][id] = rgSw.getAttribute('aria-checked') !== 'true';
         d.dirty = true;
+        renderSubpage();
+        return;
+      }
+      const hsGroupFold = t.closest('[data-vs-hsg-fold]');
+      if (hsGroupFold) {
+        const fKey = hsGroupFold.dataset.vsHsgFold;
+        d.foldMap[fKey] = !(d.foldMap[fKey] === true);
         renderSubpage();
         return;
       }
@@ -3634,7 +3679,7 @@ function initExtension() {
     item.className = 'list-group-item flex-container flexGap5 interactable';
     item.tabIndex = 0;
     item.setAttribute('role', 'button');
-    item.innerHTML = `<span class="snap-menu-icon" aria-hidden="true">${ICONS.camera}</span><span>快照管家</span>`;
+    item.innerHTML = `<div class="fa-solid fa-hourglass-half fa-fw extensionsMenuExtensionButton"></div><span>时匣 · Chrono</span>`;
     const toggle = ev => {
       ev.preventDefault();
       if (state.open) closeDrawer();
@@ -3657,6 +3702,14 @@ function initExtension() {
   updateHandleConfig();
   mountWandMenu();
   syncNativePersonaBar();
+  void hydrateStoreFromIdb().then(hydrated => {
+    if (ac.signal.aborted || !hydrated) return;
+    state.store = hydrated;
+    applySkinNow();
+    updateHandleConfig();
+    syncNativePersonaBar();
+    if (state.open) renderAll();
+  });
 
   function onAppReady() {
     mountWandMenu();

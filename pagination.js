@@ -45,17 +45,18 @@ export function renderPaginationBar({
   const curSize = normalizePageSize(pageSize);
   const safeKey = String(key || '').replace(/"/g, '&quot;');
   const sizeHtml = showPageSize ? `
-    <div class="snap-page-size-wrap" role="group" aria-label="每页显示条数">
-      ${PAGE_SIZE_OPTIONS.map(n => `<button type="button" class="snap-page-size-btn ${curSize === n ? 'active' : ''}" data-page-size-key="${safeKey}" data-page-size-val="${n}">${n}</button>`).join('')}
-      <span class="snap-page-size-unit">条/页</span>
-    </div>
+    <label class="snap-page-size-select-wrap" aria-label="每页显示条数">
+      <select class="snap-select snap-page-size-select" data-page-size-select="${safeKey}">
+        ${PAGE_SIZE_OPTIONS.map(n => `<option value="${n}" ${curSize === n ? 'selected' : ''}>${n} 条/页</option>`).join('')}
+      </select>
+    </label>
   ` : '';
   return `
     <nav class="snap-pagination ${pinned ? 'is-pinned' : ''}" aria-label="分页导航" data-page-bar="${safeKey}">
       <div class="snap-pagination-nav">
-        <button type="button" class="snap-page-btn" data-page-nav="${safeKey}" data-page-to="${cur - 1}" ${cur <= 1 ? 'disabled' : ''}>‹ 上一页</button>
+        <button type="button" class="snap-page-btn is-round" data-page-nav="${safeKey}" data-page-to="${cur - 1}" ${cur <= 1 ? 'disabled' : ''} aria-label="上一页">‹</button>
         <button type="button" class="snap-page-indicator" data-page-jump="${safeKey}" data-page-cur="${cur}" data-page-total="${total}" title="点击输入页码跳转（共 ${totalItems} 项）">${cur} / ${total}</button>
-        <button type="button" class="snap-page-btn" data-page-nav="${safeKey}" data-page-to="${cur + 1}" ${cur >= total ? 'disabled' : ''}>下一页 ›</button>
+        <button type="button" class="snap-page-btn is-round" data-page-nav="${safeKey}" data-page-to="${cur + 1}" ${cur >= total ? 'disabled' : ''} aria-label="下一页">›</button>
       </div>
       ${sizeHtml}
     </nav>
@@ -65,6 +66,14 @@ export function renderPaginationBar({
 export function bindPaginationEvents(container, { key, onPageChange, onPageSizeChange, signal } = {}) {
   if (!container || typeof container.addEventListener !== 'function') return;
   const matchKey = targetKey => !key || targetKey === key;
+
+  container.addEventListener('change', ev => {
+    const sel = ev.target?.closest?.('[data-page-size-select]');
+    if (sel && matchKey(sel.dataset.pageSizeSelect)) {
+      const nextSize = normalizePageSize(sel.value);
+      onPageSizeChange?.(nextSize, sel.dataset.pageSizeSelect);
+    }
+  }, signal ? { signal } : undefined);
 
   container.addEventListener('click', ev => {
     const t = ev.target;

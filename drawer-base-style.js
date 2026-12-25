@@ -62,8 +62,8 @@ details > summary::marker {
 .snap-root {
   --snap-vv-h: 100dvh;
   --snap-vv-top: 0px;
-  --snap-glass: rgba(248, 249, 252, 0.58);
-  --snap-glass-glow: none;
+  --snap-glass: rgba(246, 248, 252, 0.46);
+  --snap-glass-glow: linear-gradient(150deg, rgba(var(--chrono-accent-rgb), 0.08), rgba(255, 255, 255, 0.22) 50%, rgba(var(--chrono-accent-rgb), 0.04));
   --snap-solid: #f7f8f6;
   --snap-menu-bg: rgba(255, 255, 255, 0.82);
   --snap-menu-border: rgba(255, 255, 255, 0.92);
@@ -73,18 +73,18 @@ details > summary::marker {
   --snap-meta-ink: #64748B;
   --snap-fine: #8a929e;
   --snap-micro: #9aa1ac;
-  --snap-card: rgba(255, 255, 255, 0.76);
-  --snap-tile: rgba(255, 255, 255, 0.76);
-  --snap-tile-hover: rgba(255, 255, 255, 0.74);
-  --snap-tile-border: rgba(255, 255, 255, 0.9);
-  --snap-tile-shadow: 0 2px 10px rgba(15, 23, 42, 0.03), inset 0 1px 0 #ffffff;
+  --snap-card: rgba(255, 255, 255, 0.60);
+  --snap-tile: rgba(255, 255, 255, 0.60);
+  --snap-tile-hover: rgba(255, 255, 255, 0.72);
+  --snap-tile-border: rgba(255, 255, 255, 0.68);
+  --snap-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 2px 10px rgba(15, 23, 42, 0.04);
   --snap-row-bg: rgba(255, 255, 255, 0.44);
-  --snap-card-strong: rgba(255, 255, 255, 0.76);
+  --snap-card-strong: rgba(255, 255, 255, 0.72);
   --snap-inset: rgba(34, 49, 59, 0.045);
   --snap-line: rgba(34, 49, 59, 0.085);
   --snap-specular: rgba(255, 255, 255, 0.86);
   --snap-glass-border: rgba(255, 255, 255, 0.78);
-  --snap-glass-filter: blur(var(--snap-blur, 36px)) saturate(185%);
+  --snap-glass-filter: blur(var(--snap-blur, 28px)) saturate(185%);
   --snap-glass-shadow: 0 20px 50px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
   --snap-cta-bg: #4E6E81;
   --snap-cta-bg-hover: #426072;
@@ -226,7 +226,7 @@ details > summary::marker {
   position: fixed;
   top: calc(var(--snap-vv-top, 0px) + 14px);
   left: 14px;
-  width: 550px;
+  width: 520px;
   height: 78vh;
   max-width: 90vw;
   max-height: 90vh;
@@ -299,24 +299,15 @@ details > summary::marker {
 .snap-resize-handle.is-br {
   right: 0;
   bottom: 0;
-  width: 36px;
-  height: 36px;
+  width: 20px;
+  height: 20px;
   z-index: 40;
   cursor: nwse-resize;
   touch-action: none;
 }
-.snap-resize-handle.is-br::after {
-  content: "";
-  position: absolute;
-  right: 7px;
-  bottom: 7px;
-  width: 10px;
-  height: 10px;
-  border-right: 1.5px solid #9AA1AC;
-  border-bottom: 1.5px solid #9AA1AC;
-  border-bottom-right-radius: 5px;
-  opacity: 0.72;
-  pointer-events: none;
+.snap-drawer.is-mobile-sheet .snap-resize-handle.is-br {
+  width: 36px;
+  height: 36px;
 }
 
 /* Mobile centered floating sheet (< 640px) */
