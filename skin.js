@@ -106,9 +106,27 @@ export const RADIUS_STYLES = Object.freeze([
   Object.freeze({ id: 'crisp', label: '利落', panel: '14px', card: '10px', ctrl: '8px' }),
 ]);
 
+export const FONT_STYLES = Object.freeze([
+  Object.freeze({
+    id: 'serif',
+    label: '书卷衬线',
+    family: '"Songti SC", "Noto Serif SC", "Source Han Serif SC", "Georgia", serif',
+  }),
+  Object.freeze({
+    id: 'sans',
+    label: '极简无衬线',
+    family: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
+  }),
+]);
+
 const APPEARANCE_MODE_IDS = APPEARANCE_MODES.map(m => m.id);
 const TEXTURE_PRESET_IDS = TEXTURE_PRESETS.map(t => t.id);
 const RADIUS_STYLE_IDS = RADIUS_STYLES.map(r => r.id);
+const FONT_STYLE_IDS = FONT_STYLES.map(f => f.id);
+
+export function getFontStyle(id) {
+  return FONT_STYLES.find(f => f.id === id) || FONT_STYLES[0];
+}
 
 export function hexToHsl(hex) {
   const { r, g, b } = hexToRgb(hex, { r: 78, g: 110, b: 129 });
@@ -309,6 +327,7 @@ export function createDefaultSkinSettings() {
     texture: 'liquid',
     ambientColor: '#4e6e81',
     radiusStyle: 'rounded',
+    fontStyle: 'serif',
     useAmbientEngine: false,
     panelColor: def.panelColor,
     inkColor: def.inkColor,
@@ -341,6 +360,7 @@ export function sanitizeSkinSettings(raw) {
   const inferredAmbient = presetId === 'warm' ? '#9c7e63' : '#4e6e81';
   base.ambientColor = normalizeHexColor(raw.ambientColor, inferredAmbient);
   base.radiusStyle = RADIUS_STYLE_IDS.includes(raw.radiusStyle) ? raw.radiusStyle : 'rounded';
+  base.fontStyle = FONT_STYLE_IDS.includes(raw.fontStyle) ? raw.fontStyle : 'serif';
   base.useAmbientEngine = !!raw.useAmbientEngine;
   const legacyBlueAccents = new Set(['#2f6fed', '#0284c7', '#7ca2ff', '#2563eb']);
   const legacyDefaultCandidates = {
@@ -492,6 +512,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
   const skin = sanitizeSkinSettings(skinSettings);
   const tex = getTexturePreset(skin.texture);
   const radius = getRadiusStyle(skin.radiusStyle);
+  const font = getFontStyle(skin.fontStyle);
   const useHost = skin.appearanceMode === 'host' || skin.preset === 'host';
   const isAmbient = !!skin.useAmbientEngine;
 
@@ -563,10 +584,12 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
 
   return {
     theme: isDark ? 'dark' : 'light',
+    fontStyle: font.id,
     panelColor: panelHex,
     inkColor: inkHex,
     accentColor: accentHex,
     vars: {
+      '--snap-font-body': font.family,
       '--snap-radius-panel': radius.panel,
       '--snap-radius-card': radius.card,
       '--snap-radius-ctrl': radius.ctrl,
@@ -574,6 +597,12 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-glass-glow': isDark
         ? `linear-gradient(142deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.015) 36%, transparent 64%, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.06) 100%), radial-gradient(circle at 12% 8%, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.10) 0%, transparent 45%)`
         : `linear-gradient(150deg, rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.08), rgba(255, 255, 255, 0.22) 50%, rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.04))`,
+      '--snap-head-bg': isDark
+        ? `linear-gradient(180deg, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.14) 0%, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.10) 100%)`
+        : `linear-gradient(180deg, rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.095) 0%, rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.06) 100%)`,
+      '--snap-head-icon-ink': isDark ? '#CBD5E1' : '#525B66',
+      '--snap-head-hover-bg': isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(15, 23, 42, 0.055)',
+      '--snap-head-active-bg': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(15, 23, 42, 0.10)',
       '--snap-solid': solidHex,
       '--snap-menu-bg': isDark ? 'rgba(24, 27, 34, 0.84)' : 'rgba(255, 255, 255, 0.82)',
       '--snap-menu-border': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.92)',
@@ -635,6 +664,7 @@ export function applySkinToShadow(rootEl, customStyleEl, skinSettings, bgObjectU
   const resolved = buildSkinCssVars(skin, sample);
 
   rootEl.setAttribute('data-snap-theme', resolved.theme);
+  rootEl.setAttribute('data-snap-font', resolved.fontStyle);
   rootEl.classList.toggle('is-dark', resolved.theme === 'dark');
   Object.entries(resolved.vars).forEach(([k, v]) => {
     rootEl.style.setProperty(k, v);

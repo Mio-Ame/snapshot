@@ -4,11 +4,14 @@ import { readFileSync } from 'node:fs';
 
 import {
   buildQuickSwitcherItems,
+  clampQuickSwitcherPos,
   computeQuickSwitcherPosition,
   normalizeDefaultOpenMode,
+  normalizeQuickSwitcherPos,
 } from '../quick-switcher-model.js';
 import { createEmptyStore, sanitizeStore } from '../core.js';
 import { extractLightSettings } from '../chrono-db.js';
+import { FONT_STYLES, buildSkinCssVars, createDefaultSkinSettings, sanitizeSkinSettings } from '../skin.js';
 
 test('defaultOpenMode defaults to mini and persists cleanly in extractLightSettings', () => {
   assert.equal(normalizeDefaultOpenMode(undefined), 'mini');
@@ -160,4 +163,77 @@ test('Quick Switcher UI wiring across settings, header, launcher, and styles', (
   const styleSrc = readFileSync(new URL('../chrono-polish-style.js', import.meta.url), 'utf8');
   assert.match(styleSrc, /\.snap-qs-panel/);
   assert.match(styleSrc, /\.snap-root\.is-dark \.snap-qs-panel/);
+});
+
+test('Quick Switcher drag position normalization, clamping, and light-config persistence', () => {
+  assert.equal(normalizeQuickSwitcherPos(null), null);
+  assert.equal(normalizeQuickSwitcherPos({ x: NaN, y: 10 }), null);
+  assert.deepEqual(normalizeQuickSwitcherPos({ x: 120.4, y: 88.6 }), { x: 120, y: 89 });
+
+  const clampedHigh = clampQuickSwitcherPos({ x: 9999, y: 9999 }, {
+    viewport: { width: 1280, height: 800, offsetTop: 0 },
+    panelWidth: 258,
+    panelHeight: 300,
+  });
+  assert.equal(clampedHigh.left, 1280 - 258 - 12);
+  assert.equal(clampedHigh.top, 800 - 300 - 12);
+
+  const clampedLow = clampQuickSwitcherPos({ x: -200, y: -50 }, {
+    viewport: { width: 375, height: 667, offsetTop: 20 },
+    panelWidth: 258,
+    panelHeight: 240,
+  });
+  assert.equal(clampedLow.left, 8);
+  assert.equal(clampedLow.top, 30);
+
+  assert.equal(createEmptyStore().settings.quickSwitcherPos, null);
+  const store = sanitizeStore({ settings: { quickSwitcherPos: { x: 240, y: 160 } } });
+  assert.deepEqual(store.settings.quickSwitcherPos, { x: 240, y: 160 });
+  assert.deepEqual(extractLightSettings(store).settings.quickSwitcherPos, { x: 240, y: 160 });
+
+  const qsSrc = readFileSync(new URL('../quick-switcher.js', import.meta.url), 'utf8');
+  assert.match(qsSrc, /setPointerCapture/);
+  assert.match(qsSrc, /dblclick/);
+  assert.match(qsSrc, /QS_DRAG_IGNORE_SELECTOR/);
+  assert.match(qsSrc, /snap-qs-main/);
+
+  const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  assert.match(idxSrc, /onPositionChange:/);
+});
+
+test('editorial typography toggle, serif masthead, frameless 16x16 icons & ambient header zone', () => {
+  assert.deepEqual(FONT_STYLES.map(f => f.id), ['serif', 'sans']);
+  assert.equal(createDefaultSkinSettings().fontStyle, 'serif');
+
+  const serifSkin = buildSkinCssVars(sanitizeSkinSettings({ appearanceMode: 'light', ambientColor: '#4e6e81', useAmbientEngine: true }));
+  assert.equal(serifSkin.fontStyle, 'serif');
+  assert.match(serifSkin.vars['--snap-font-body'], /Songti SC/);
+  assert.match(serifSkin.vars['--snap-head-bg'], /linear-gradient/);
+  assert.equal(serifSkin.vars['--snap-head-icon-ink'], '#525B66');
+
+  const darkSans = buildSkinCssVars(sanitizeSkinSettings({ appearanceMode: 'dark', fontStyle: 'sans', ambientColor: '#7d7199', useAmbientEngine: true }));
+  assert.equal(darkSans.fontStyle, 'sans');
+  assert.match(darkSans.vars['--snap-font-body'], /PingFang SC/);
+  assert.match(darkSans.vars['--snap-head-bg'], /0\.14/);
+  assert.equal(darkSans.vars['--snap-head-icon-ink'], '#CBD5E1');
+
+  const spSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
+  assert.match(spSrc, /data-skin-font=/);
+  assert.match(spSrc, /字体风格/);
+
+  const drawerSrc = readFileSync(new URL('../drawer.js', import.meta.url), 'utf8');
+  for (const key of ['undo', 'migrate', 'palette', 'settings', 'minimize', 'maximize', 'close', 'back']) {
+    const line = drawerSrc.split('\n').find(l => l.trim().startsWith(`${key}:`)) || '';
+    assert.match(line, /width="16" height="16"/, `${key} icon must be 16x16`);
+    assert.match(line, /stroke-width="1\.45"/, `${key} icon must use stroke-width 1.45`);
+  }
+
+  const baseCss = readFileSync(new URL('../drawer-base-style.js', import.meta.url), 'utf8');
+  assert.match(baseCss, /\.snap-brand-en[\s\S]*?"Georgia", "New York", "Songti SC", "STSong", serif;[\s\S]*?font-style:\s*italic;[\s\S]*?letter-spacing:\s*0\.02em;/);
+  assert.match(baseCss, /\.snap-header[\s\S]*?background:\s*var\(--snap-head-bg\);/);
+
+  const polishCss = readFileSync(new URL('../chrono-polish-style.js', import.meta.url), 'utf8');
+  assert.match(polishCss, /\.snap-head-actions \.snap-icon-btn[\s\S]*?border:\s*0;[\s\S]*?background:\s*transparent;/);
+  assert.match(polishCss, /\.snap-qs-icon-btn[\s\S]*?border:\s*0;[\s\S]*?background:\s*transparent;/);
+  assert.match(polishCss, /\.snap-qs-head[\s\S]*?background:\s*var\(--snap-head-bg\);/);
 });

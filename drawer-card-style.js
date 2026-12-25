@@ -353,6 +353,7 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   justify-content: space-between;
   gap: 8px;
   padding: 12px 14px 10px;
+  background: var(--snap-head-bg);
   border-bottom: 1px solid var(--snap-line);
   flex-shrink: 0;
   cursor: grab;

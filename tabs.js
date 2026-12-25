@@ -86,7 +86,6 @@ export function renderHeader(shell, state) {
       ${onHome ? `
         <span class="snap-brand-icon" aria-hidden="true">${ICONS.brand}</span>
         <span class="snap-brand-name">时匣</span>
-        <span class="snap-brand-sep" aria-hidden="true">·</span>
         <span class="snap-brand-en">Chrono</span>
       ` : `<div class="snap-title">${escapeHtml(MAIN_TABS.find(tab => tab.id === state.tab)?.label || '时匣')}</div>`}
     </div>

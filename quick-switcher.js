@@ -4,7 +4,14 @@
 
 import { escapeHtml } from './core.js';
 import { ICONS } from './drawer.js';
-import { buildQuickSwitcherItems, computeQuickSwitcherPosition } from './quick-switcher-model.js';
+import {
+  buildQuickSwitcherItems,
+  clampQuickSwitcherPos,
+  computeQuickSwitcherPosition,
+  normalizeQuickSwitcherPos,
+} from './quick-switcher-model.js';
+
+const QS_DRAG_IGNORE_SELECTOR = '.snap-qs-head-actions, button, a, input, select, textarea, summary, label, [role="button"]';
 
 function getViewportMetrics() {
   const vv = window.visualViewport;
@@ -30,6 +37,7 @@ export function createQuickSwitcherController(shell, state, {
   onUndo,
   onOpenFull,
   onOpenSave,
+  onPositionChange,
   refreshContext,
   signal,
 } = {}) {
@@ -41,6 +49,78 @@ export function createQuickSwitcherController(shell, state, {
   let lastActiveEntryKey = '';
   let busy = false;
   let openedAt = 0;
+  let qsDrag = null;
+
+  function persistPos(pos) {
+    const clean = normalizeQuickSwitcherPos(pos);
+    if (state?.store?.settings) state.store.settings.quickSwitcherPos = clean;
+    onPositionChange?.(clean);
+  }
+
+  function bindHeaderDrag(el) {
+    el.addEventListener('pointerdown', ev => {
+      if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+      const head = ev.target?.closest?.('.snap-qs-head');
+      if (!head || !el.contains(head)) return;
+      if (ev.target?.closest?.(QS_DRAG_IGNORE_SELECTOR)) return;
+      const rect = el.getBoundingClientRect();
+      qsDrag = {
+        pointerId: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        origLeft: Number.isFinite(rect.left) ? rect.left : (parseFloat(el.style.left) || 0),
+        origTop: Number.isFinite(rect.top) ? rect.top : (parseFloat(el.style.top) || 0),
+        width: rect.width || el.offsetWidth || 258,
+        height: rect.height || el.offsetHeight || 300,
+        moved: false,
+      };
+      try { el.setPointerCapture(ev.pointerId); } catch (_) {}
+    }, { signal });
+
+    el.addEventListener('pointermove', ev => {
+      if (!qsDrag || ev.pointerId !== qsDrag.pointerId) return;
+      const dx = ev.clientX - qsDrag.startX;
+      const dy = ev.clientY - qsDrag.startY;
+      if (!qsDrag.moved && Math.hypot(dx, dy) < 4) return;
+      qsDrag.moved = true;
+      el.classList.add('is-dragging');
+      el.style.transform = `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0)`;
+    }, { signal });
+
+    function finishDrag(ev) {
+      if (!qsDrag || ev.pointerId !== qsDrag.pointerId) return;
+      const finished = qsDrag;
+      qsDrag = null;
+      el.classList.remove('is-dragging');
+      el.style.transform = '';
+      try { el.releasePointerCapture?.(ev.pointerId); } catch (_) {}
+      if (!finished.moved) return;
+      const dx = ev.clientX - finished.startX;
+      const dy = ev.clientY - finished.startY;
+      const vp = getViewportMetrics();
+      const clamped = clampQuickSwitcherPos(
+        { x: finished.origLeft + dx, y: finished.origTop + dy },
+        { viewport: vp, panelWidth: finished.width, panelHeight: finished.height },
+      );
+      el.style.left = `${clamped.left}px`;
+      el.style.top = `${clamped.top}px`;
+      el.style.width = `${clamped.width}px`;
+      el.style.maxHeight = `${clamped.maxHeight}px`;
+      persistPos({ x: clamped.left, y: clamped.top });
+    }
+
+    el.addEventListener('pointerup', finishDrag, { signal });
+    el.addEventListener('pointercancel', finishDrag, { signal });
+
+    el.addEventListener('dblclick', ev => {
+      const head = ev.target?.closest?.('.snap-qs-head');
+      if (!head || !el.contains(head)) return;
+      if (ev.target?.closest?.(QS_DRAG_IGNORE_SELECTOR)) return;
+      persistPos(null);
+      applyPosition();
+      shell.toast?.('已重置速切面板位置', 'info');
+    }, { signal });
+  }
 
   function ensurePanel() {
     if (panelEl && panelEl.isConnected) return panelEl;
@@ -53,6 +133,7 @@ export function createQuickSwitcherController(shell, state, {
     panelEl.setAttribute('aria-label', '时匣速切');
     panelEl.hidden = true;
     stopBubble(panelEl, signal);
+    bindHeaderDrag(panelEl);
     panelEl.addEventListener('click', handlePanelClick, { signal });
     host.appendChild(panelEl);
     return panelEl;
@@ -62,6 +143,20 @@ export function createQuickSwitcherController(shell, state, {
     if (!panelEl || !isOpen) return;
     const vp = getViewportMetrics();
     const measuredH = panelEl.offsetHeight > 40 ? panelEl.offsetHeight : 300;
+    const savedPos = normalizeQuickSwitcherPos(state.store?.settings?.quickSwitcherPos);
+    if (savedPos) {
+      const pos = clampQuickSwitcherPos(savedPos, {
+        viewport: vp,
+        panelHeight: Math.min(360, measuredH),
+      });
+      panelEl.style.left = `${pos.left}px`;
+      panelEl.style.top = `${pos.top}px`;
+      panelEl.style.width = `${pos.width}px`;
+      panelEl.style.maxHeight = `${pos.maxHeight}px`;
+      panelEl.classList.remove('from-left', 'from-right', 'from-top');
+      panelEl.classList.add('from-top');
+      return;
+    }
     const pos = computeQuickSwitcherPosition({
       source: lastTrigger.source,
       anchorRect: lastTrigger.anchorRect,
@@ -96,7 +191,10 @@ export function createQuickSwitcherController(shell, state, {
 
     if (!hasEntryTab && activeTab === 'entries') activeTab = 'schemes';
     const hasHistory = Array.isArray(state.store?.historyStack) && state.store.historyStack.length > 0;
-    const title = charName || '时匣速切';
+    const title = charName || '时匣 Chrono';
+    const titleHtml = charName
+      ? escapeHtml(charName)
+      : '<span class="snap-brand-name">时匣</span><span class="snap-brand-en">Chrono</span>';
 
     let bodyHtml = '';
     if (activeTab === 'entries' && hasEntryTab) {
@@ -139,20 +237,22 @@ export function createQuickSwitcherController(shell, state, {
     }
 
     el.innerHTML = `
-      <div class="snap-qs-head">
-        <span class="snap-qs-title" title="${escapeHtml(title)}">${escapeHtml(title)}</span>
+      <div class="snap-qs-head" title="拖动移动位置，双击重置">
+        <span class="snap-qs-title ${charName ? '' : 'is-brand'}" title="${escapeHtml(title)}">${titleHtml}</span>
         <div class="snap-qs-head-actions">
           ${hasHistory ? `<button type="button" class="snap-qs-icon-btn" data-qs-action="undo" title="撤销上一步" aria-label="撤销上一步">${ICONS.undo}</button>` : ''}
           <button type="button" class="snap-qs-full-btn" data-qs-action="full" title="展开完整时匣面板" aria-label="展开完整时匣面板">${ICONS.maximize}<span>完整面板</span></button>
         </div>
       </div>
-      ${hasEntryTab ? `
-        <div class="snap-qs-seg" role="tablist" aria-label="速切分类">
-          <button type="button" role="tab" aria-selected="${activeTab === 'schemes'}" class="${activeTab === 'schemes' ? 'active' : ''}" data-qs-tab="schemes">方案</button>
-          <button type="button" role="tab" aria-selected="${activeTab === 'entries'}" class="${activeTab === 'entries' ? 'active' : ''}" data-qs-tab="entries">条目</button>
-        </div>
-      ` : ''}
-      <div class="snap-qs-body">${bodyHtml}</div>
+      <div class="snap-qs-main">
+        ${hasEntryTab ? `
+          <div class="snap-qs-seg" role="tablist" aria-label="速切分类">
+            <button type="button" role="tab" aria-selected="${activeTab === 'schemes'}" class="${activeTab === 'schemes' ? 'active' : ''}" data-qs-tab="schemes">方案</button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'entries'}" class="${activeTab === 'entries' ? 'active' : ''}" data-qs-tab="entries">条目</button>
+          </div>
+        ` : ''}
+        <div class="snap-qs-body">${bodyHtml}</div>
+      </div>
     `;
   }
 

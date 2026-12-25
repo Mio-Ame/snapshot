@@ -29,6 +29,7 @@ import { ICONS } from './drawer.js';
 import {
   AMBIENT_SWATCHES,
   APPEARANCE_MODES,
+  FONT_STYLES,
   RADIUS_STYLES,
   TEXTURE_PRESETS,
   sanitizeSkinSettings,
@@ -1398,6 +1399,14 @@ export function renderAppearanceSubpage(shell, state) {
       <div class="snap-slider-row">
         <div class="snap-slider-head"><span>模糊度</span><strong id="snap-skin-blur-val">${skin.blur}px</strong></div>
         <input type="range" id="snap-skin-blur" min="0" max="40" step="1" value="${skin.blur}" />
+      </div>
+      <div class="snap-field">
+        <span>字体风格</span>
+        <div class="snap-seg" role="radiogroup" aria-label="字体风格">
+          ${FONT_STYLES.map(f => `
+            <button type="button" data-skin-font="${f.id}" class="${skin.fontStyle === f.id ? 'active' : ''}" aria-pressed="${skin.fontStyle === f.id}">${escapeHtml(f.label)}</button>
+          `).join('')}
+        </div>
       </div>
       <div class="snap-field">
         <span>圆角风格</span>

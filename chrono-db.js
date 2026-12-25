@@ -79,6 +79,10 @@ export function extractLightSettings(store) {
       showHandle: st.showHandle !== false,
       launcherMode: st.launcherMode || 'edge',
       defaultOpenMode: st.defaultOpenMode === 'full' ? 'full' : 'mini',
+      quickSwitcherPos: st.quickSwitcherPos && typeof st.quickSwitcherPos === 'object'
+        && Number.isFinite(Number(st.quickSwitcherPos.x)) && Number.isFinite(Number(st.quickSwitcherPos.y))
+        ? { x: Math.round(Number(st.quickSwitcherPos.x)), y: Math.round(Number(st.quickSwitcherPos.y)) }
+        : null,
       handleSide: st.handleSide === 'right' ? 'right' : 'left',
       handleY: Number.isFinite(Number(st.handleY)) ? Number(st.handleY) : 0.38,
       showNativeCharBar: st.showNativeCharBar !== false,

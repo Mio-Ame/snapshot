@@ -9,6 +9,36 @@ export function normalizeDefaultOpenMode(raw) {
   return raw === 'full' ? 'full' : 'mini';
 }
 
+export function normalizeQuickSwitcherPos(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const x = Number(raw.x);
+  const y = Number(raw.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return { x: Math.round(x), y: Math.round(y) };
+}
+
+export function clampQuickSwitcherPos(pos, {
+  viewport = { width: 1280, height: 800, offsetTop: 0 },
+  panelWidth = QS_WIDTH,
+  panelHeight = QS_MAX_HEIGHT,
+} = {}) {
+  const vw = Math.max(280, Math.round(Number(viewport?.width) || 1280));
+  const vh = Math.max(300, Math.round(Number(viewport?.height) || 800));
+  const offsetTop = Math.max(0, Math.round(Number(viewport?.offsetTop) || 0));
+  const isMobile = vw < 640;
+  const edgePad = isMobile ? 8 : 12;
+  const topPad = offsetTop + (isMobile ? 10 : 12);
+  const bottomPad = 12;
+
+  const width = Math.min(Math.max(248, Math.round(panelWidth || QS_WIDTH)), 268, Math.max(220, vw - edgePad * 2));
+  const maxHeight = Math.min(QS_MAX_HEIGHT, Math.max(180, vh - (topPad - offsetTop) - bottomPad));
+  const estHeight = Math.min(maxHeight, Math.max(120, Math.round(panelHeight || QS_MAX_HEIGHT)));
+
+  const left = Math.round(Math.max(edgePad, Math.min(vw - width - edgePad, Number(pos?.x) || edgePad)));
+  const top = Math.round(Math.max(topPad, Math.min(offsetTop + vh - estHeight - bottomPad, Number(pos?.y) || topPad)));
+  return { left, top, width, maxHeight };
+}
+
 export function computeQuickSwitcherPosition({
   source = 'edge',
   anchorRect = null,

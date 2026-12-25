@@ -400,6 +400,10 @@ function initExtension() {
       await openDrawer();
       openSaveSnapshotSubpage();
     },
+    onPositionChange: pos => {
+      state.store.settings.quickSwitcherPos = pos;
+      persistStore(state.store);
+    },
     onUndo: async () => {
       const res = await restoreLastHistoryEntryLive(state.store);
       if (res?.ok && state.open) await refreshAll(true);
@@ -4102,6 +4106,16 @@ function initExtension() {
         const skin = sanitizeSkinSettings(state.store.settings.skin);
         skin.ambientColor = ambBtn.dataset.skinAmbient;
         skin.useAmbientEngine = true;
+        state.store.settings.skin = skin;
+        persistStore(state.store);
+        applySkinNow();
+        renderSubpage();
+        return;
+      }
+      const fontBtn = t.closest('[data-skin-font]');
+      if (fontBtn) {
+        const skin = sanitizeSkinSettings(state.store.settings.skin);
+        skin.fontStyle = fontBtn.dataset.skinFont;
         state.store.settings.skin = skin;
         persistStore(state.store);
         applySkinNow();

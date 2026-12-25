@@ -19,8 +19,14 @@ export const DRAWER_BASE_STYLE = `:host {
   --chrono-accent-rgb: 78, 110, 129;
 }
 
+:host {
+  --snap-font-serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "Georgia", serif;
+  --snap-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --snap-font-body: var(--snap-font-serif);
+}
+
 :host, .snap-root, button, input, select, textarea {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif !important;
+  font-family: var(--snap-font-body, "Songti SC", "Noto Serif SC", "Source Han Serif SC", "Georgia", serif);
 }
 
 :where(button, select) {
@@ -64,6 +70,10 @@ details > summary::marker {
   --snap-vv-top: 0px;
   --snap-glass: rgba(246, 248, 252, 0.46);
   --snap-glass-glow: linear-gradient(150deg, rgba(var(--chrono-accent-rgb), 0.08), rgba(255, 255, 255, 0.22) 50%, rgba(var(--chrono-accent-rgb), 0.04));
+  --snap-head-bg: linear-gradient(180deg, rgba(var(--chrono-accent-rgb), 0.095) 0%, rgba(var(--chrono-accent-rgb), 0.06) 100%);
+  --snap-head-icon-ink: #525B66;
+  --snap-head-hover-bg: rgba(15, 23, 42, 0.055);
+  --snap-head-active-bg: rgba(15, 23, 42, 0.10);
   --snap-solid: #f7f8f6;
   --snap-menu-bg: rgba(255, 255, 255, 0.82);
   --snap-menu-border: rgba(255, 255, 255, 0.92);
@@ -367,7 +377,8 @@ details > summary::marker {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 13px 14px 9px;
+  padding: 12px 12px 10px 15px;
+  background: var(--snap-head-bg);
   border-bottom: 1px solid var(--snap-line);
   flex-shrink: 0;
   cursor: grab;
@@ -388,7 +399,7 @@ details > summary::marker {
 }
 .snap-brand-home {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 6px;
   min-width: 0;
   white-space: nowrap;
@@ -398,10 +409,12 @@ details > summary::marker {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  align-self: center;
   width: 18px;
   height: 18px;
   color: var(--snap-accent);
   flex-shrink: 0;
+  margin-right: 1px;
 }
 .snap-brand-icon svg {
   width: 18px;
@@ -409,24 +422,27 @@ details > summary::marker {
   display: block;
 }
 .snap-brand-name {
-  font-size: 15px;
+  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", "Georgia", serif;
+  font-size: 16px;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.03em;
   color: var(--snap-ink);
-  line-height: 1.25;
+  line-height: 1.2;
 }
 .snap-brand-sep {
   font-size: 13px;
   color: var(--snap-muted);
-  opacity: 0.5;
+  opacity: 0.45;
   flex-shrink: 0;
 }
 .snap-brand-en {
-  font-size: 12px;
-  font-weight: 450;
-  letter-spacing: 0.06em;
+  font-family: "Georgia", "New York", "Songti SC", "STSong", serif;
+  font-style: italic;
+  font-size: 13.5px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
   color: var(--snap-muted);
-  opacity: 0.85;
+  opacity: 0.88;
   overflow: hidden;
   text-overflow: ellipsis;
 }
