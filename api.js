@@ -2623,3 +2623,102 @@ export async function applyPresetLocalSchemeLive(presetName, scheme, store) {
   const res = await Host.batchTogglePresetStates(scheme.prompts, {});
   return { changed: res?.changed || 0 };
 }
+
+export async function pushSnapshotHistoryBackup(store, label = '切换方案前') {
+  if (!store || typeof store !== 'object') return false;
+  try {
+    const oai = getContext()?.chatCompletionSettings;
+    const order = oai ? pickActivePromptOrder(oai.prompt_order) : [];
+    const prompts = {};
+    order.forEach(item => {
+      prompts[String(item.identifier)] = !!item.enabled;
+    });
+    const presetName = Host.getLoadedPresetName() || '';
+    const cw = Host.getCharWorldbooks?.() || {};
+    const bookNames = Array.from(new Set([cw.primary, ...(cw.additional || [])].filter(Boolean)));
+    const worldbooks = {};
+    for (const bn of bookNames) {
+      try {
+        const data = await Host.fetchWorldInfoUncached(bn);
+        if (!data?.entries) continue;
+        const map = {};
+        Object.values(data.entries).forEach(e => {
+          if (e?.uid != null) map[String(e.uid)] = { disable: !!e.disable, constant: !!e.constant };
+        });
+        worldbooks[bn] = map;
+      } catch (_) {}
+    }
+    store.historyStack = pushHistoryEntry(store.historyStack, {
+      label: String(label || '切换方案前').slice(0, 80),
+      state: { kind: 'quick-snapshot', presetName, prompts, worldbooks },
+    });
+    persistStore(store);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+export async function restoreLastHistoryEntryLive(store) {
+  const stack = Array.isArray(store?.historyStack) ? store.historyStack : [];
+  if (!stack.length) return { ok: false, label: '' };
+  const [top, ...rest] = stack;
+  const st = top?.state;
+  if (!st || typeof st !== 'object') {
+    store.historyStack = rest;
+    persistStore(store);
+    return { ok: false, label: top?.label || '' };
+  }
+  if (st.kind === 'worldbook-toggles' && st.bookName && st.entries) {
+    await Host.batchToggleWorldbookEntries(st.bookName, st.entries, { fresh: true });
+  } else if (st.kind === 'worldbook-local-scheme' && st.bookName && st.entries) {
+    const data = await Host.fetchWorldInfoUncached(st.bookName);
+    if (data?.entries) {
+      let changed = 0;
+      Object.values(data.entries).forEach(e => {
+        if (e?.uid == null) return;
+        const prev = st.entries[String(e.uid)];
+        if (!prev) return;
+        if (!!e.disable !== !!prev.disable || !!e.constant !== !!prev.constant) {
+          e.disable = !!prev.disable;
+          e.constant = !!prev.constant;
+          changed += 1;
+        }
+      });
+      if (changed > 0) {
+        await saveWorldInfo(st.bookName, data, true);
+        try { await onWorldInfoChange(st.bookName); } catch (_) {}
+      }
+    }
+  } else if (st.kind === 'preset-local-scheme' && st.prompts) {
+    await Host.batchTogglePresetStates(st.prompts, {});
+  } else if (st.kind === 'quick-snapshot') {
+    if (st.prompts && Object.keys(st.prompts).length) {
+      await Host.batchTogglePresetStates(st.prompts, {});
+    }
+    if (st.worldbooks && typeof st.worldbooks === 'object') {
+      for (const [bn, entries] of Object.entries(st.worldbooks)) {
+        const data = await Host.fetchWorldInfoUncached(bn);
+        if (!data?.entries) continue;
+        let changed = 0;
+        Object.values(data.entries).forEach(e => {
+          if (e?.uid == null) return;
+          const prev = entries[String(e.uid)];
+          if (!prev) return;
+          if (!!e.disable !== !!prev.disable || !!e.constant !== !!prev.constant) {
+            e.disable = !!prev.disable;
+            e.constant = !!prev.constant;
+            changed += 1;
+          }
+        });
+        if (changed > 0) {
+          await saveWorldInfo(bn, data, true);
+          try { await onWorldInfoChange(bn); } catch (_) {}
+        }
+      }
+    }
+  }
+  store.historyStack = rest;
+  persistStore(store);
+  return { ok: true, label: top.label || '上一步', kind: st.kind || '' };
+}

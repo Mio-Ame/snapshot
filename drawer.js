@@ -533,7 +533,16 @@ export function createDrawerShell({
         onHandleMoved({ handleSide: finished.side, handleY: finished.ratio });
       }
     } else if (typeof onToggleOpen === 'function') {
-      onToggleOpen(!drawerOpen);
+      onToggleOpen(!drawerOpen, {
+        source: handleCfg.launcherMode === 'ball' ? 'ball' : 'edge',
+        anchorRect: {
+          left: finished.origLeft,
+          top: finished.origTop,
+          width: finished.width,
+          height: finished.height,
+        },
+        handleSide: handleCfg.handleSide,
+      });
     }
   }
   elEar.addEventListener('pointerup', finishEarDrag, { signal });

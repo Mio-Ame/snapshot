@@ -78,6 +78,7 @@ export function extractLightSettings(store) {
       autoApplyBindings: st.autoApplyBindings !== false,
       showHandle: st.showHandle !== false,
       launcherMode: st.launcherMode || 'edge',
+      defaultOpenMode: st.defaultOpenMode === 'full' ? 'full' : 'mini',
       handleSide: st.handleSide === 'right' ? 'right' : 'left',
       handleY: Number.isFinite(Number(st.handleY)) ? Number(st.handleY) : 0.38,
       showNativeCharBar: st.showNativeCharBar !== false,

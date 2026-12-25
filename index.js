@@ -46,7 +46,9 @@ import {
   Host,
   MAX_BOOK_CACHE,
   applyGreetingLoreSchemeLive,
+  applyPresetLocalSchemeLive,
   applySnapshotLive,
+  applyWorldbookLocalSchemeLive,
   autoBackupPersonaBeforeOverwrite,
   buildCombinedCharNameMap,
   captureLiveSnapshot,
@@ -66,9 +68,11 @@ import {
   listInstalledThemes,
   loadStore,
   persistStore,
+  pushSnapshotHistoryBackup,
   readCurrentCharInfo,
   readCurrentChatGreetingState,
   readCurrentChatId,
+  restoreLastHistoryEntryLive,
   startSnapshotGreetingChat,
   setApplyConfirmHooks,
   setAvatarOverlayHook,
@@ -134,6 +138,8 @@ import { listAvailableReasoningTemplates } from './reasoning-format.js';
 import { buildGreetingLoreIndex, computeGreetingLorePatch } from './greeting-lore-scheme.js';
 import { openBackgroundPickerModal, pickDefaultNonEmptyScope } from './background-picker.js';
 import { openPresetSchemesModal, openSavePresetAsModal, openWorldbookSchemesModal } from './local-entry-schemes-modal.js';
+import { createQuickSwitcherController } from './quick-switcher.js';
+import { normalizeDefaultOpenMode } from './quick-switcher-model.js';
 
 import {
   buildSnapshotTokenParts,
@@ -286,11 +292,59 @@ function initExtension() {
     });
   }
 
+  let lastEarTapAt = 0;
+  let earTapTimer = null;
+  let quickSwitcher = null;
+
+  function handleLauncherTrigger({ source = 'edge', anchorRect = null, handleSide, doubleTap = false } = {}) {
+    if (state.open) {
+      closeDrawer();
+      return;
+    }
+    if (doubleTap) {
+      quickSwitcher?.close();
+      void openDrawer();
+      return;
+    }
+    if (quickSwitcher?.isOpen()) {
+      quickSwitcher.close();
+      return;
+    }
+    const openMode = normalizeDefaultOpenMode(state.store.settings.defaultOpenMode);
+    if (openMode === 'full') {
+      void openDrawer();
+    } else {
+      void quickSwitcher?.open({ source, anchorRect, handleSide });
+    }
+  }
+
   shell = createDrawerShell({
     signal: ac.signal,
-    onToggleOpen: nextOpen => {
-      if (nextOpen) openDrawer();
-      else closeDrawer();
+    onToggleOpen: (nextOpen, meta = {}) => {
+      if (!nextOpen) {
+        closeDrawer();
+        return;
+      }
+      const source = meta.source || (state.store.settings.launcherMode === 'ball' ? 'ball' : 'edge');
+      const anchorRect = meta.anchorRect || null;
+      const handleSide = meta.handleSide || state.store.settings.handleSide || 'left';
+      const now = Date.now();
+      if (now - lastEarTapAt < 280) {
+        lastEarTapAt = 0;
+        if (earTapTimer) { window.clearTimeout(earTapTimer); earTapTimer = null; }
+        handleLauncherTrigger({ source, anchorRect, handleSide, doubleTap: true });
+        return;
+      }
+      lastEarTapAt = now;
+      if (normalizeDefaultOpenMode(state.store.settings.defaultOpenMode) === 'full') {
+        handleLauncherTrigger({ source, anchorRect, handleSide, doubleTap: false });
+        return;
+      }
+      if (earTapTimer) window.clearTimeout(earTapTimer);
+      earTapTimer = window.setTimeout(() => {
+        earTapTimer = null;
+        handleLauncherTrigger({ source, anchorRect, handleSide, doubleTap: false });
+      }, 240);
     },
     onHandleMoved: ({ handleSide, handleY }) => {
       state.store.settings.handleSide = handleSide;
@@ -333,6 +387,77 @@ function initExtension() {
 
   const glassSelector = createGlassSelector(shell, { signal: ac.signal });
   const navStack = createNavStack();
+
+  quickSwitcher = createQuickSwitcherController(shell, state, {
+    signal: ac.signal,
+    refreshContext: async () => {
+      try { await refreshAll(false, { isCurrent: () => true }); } catch (_) {}
+    },
+    onOpenFull: async () => {
+      await openDrawer();
+    },
+    onOpenSave: async () => {
+      await openDrawer();
+      openSaveSnapshotSubpage();
+    },
+    onUndo: async () => {
+      const res = await restoreLastHistoryEntryLive(state.store);
+      if (res?.ok && state.open) await refreshAll(true);
+      return res;
+    },
+    onApplySnapshot: async (snapId, name) => {
+      const snap = state.store.snapshots.find(s => s.id === snapId);
+      if (!snap) return;
+      await pushSnapshotHistoryBackup(state.store, `切换至「${snap.name || name}」前`);
+      await applySnapshotLive(snap, state.store, `已切换至：${snap.name || name}`, { interactive: false });
+      if (state.open) await refreshAll(true);
+    },
+    onApplyTimeline: async (tlId, baseId, name) => {
+      const charId = state.charInfo?.id || '';
+      const tl = (state.store.timelines?.[charId] || []).find(t => t.id === tlId);
+      const baseSnap = state.store.snapshots.find(s => s.id === (tl?.baseSchemeId || baseId));
+      if (!baseSnap || !tl) return;
+      const merged = structuredClone(baseSnap);
+      if (tl.overrides?.presetEntries && merged.preset?.prompts) {
+        merged.preset.prompts = { ...merged.preset.prompts, ...tl.overrides.presetEntries };
+      }
+      if (tl.overrides?.worldbookEntries && merged.worldbooks?.entries) {
+        for (const [bk, map] of Object.entries(tl.overrides.worldbookEntries)) {
+          merged.worldbooks.entries[bk] = { ...(merged.worldbooks.entries[bk] || {}), ...map };
+        }
+      }
+      await pushSnapshotHistoryBackup(state.store, `切换时间线「${tl.name || name}」前`);
+      await applySnapshotLive(merged, state.store, `已切换至：${tl.name || name}`, { interactive: false });
+      if (state.open) await refreshAll(true);
+    },
+    onApplyGreetingLore: async (swipeIdx, name) => {
+      const primaryBook = state.charWorldbooks?.primary || '';
+      if (!primaryBook || !state.greetingLoreIndex?.hasAnyScheme) return;
+      const entries = await ensureBookEntries(primaryBook, true);
+      const patch = computeGreetingLorePatch(state.greetingLoreIndex, swipeIdx, entries);
+      if (!patch) { shell.toast('该开场白未包含作者世界书标记', 'warning'); return; }
+      if (!patch.diffCount) { shell.toast(`已与「${patch.target.label}」一致`, 'info'); return; }
+      await applyGreetingLoreSchemeLive(primaryBook, patch, state.store);
+      state.greetingLoreDrift = null;
+      await ensureBookEntries(primaryBook, true);
+      shell.toast(`已切换至：${patch.target.label || name}`, 'success');
+    },
+    onApplyWbScheme: async (bookName, schemeId, name) => {
+      const sc = (state.store.worldbookSchemes?.[bookName] || []).find(x => x.id === schemeId);
+      if (!sc) return;
+      await applyWorldbookLocalSchemeLive(bookName, sc, state.store);
+      await ensureBookEntries(bookName, true);
+      shell.toast(`已切换至：${sc.name || name}`, 'success');
+    },
+    onApplyPrScheme: async (presetName, schemeId, name) => {
+      const sc = (state.store.presetSchemes?.[presetName] || []).find(x => x.id === schemeId);
+      if (!sc) return;
+      const res = await applyPresetLocalSchemeLive(presetName, sc, state.store);
+      if (res?.changed > 0) state.presetDirtyCount = (Number(state.presetDirtyCount) || 0) + res.changed;
+      syncPresetViewData();
+      shell.toast(`已切换至：${sc.name || name}`, 'success');
+    },
+  });
   const avatarOverlay = createAvatarOverlayController({
     getHostContext: () => ({
       charId: readCurrentCharInfo().id || '',
@@ -1332,6 +1457,7 @@ function initExtension() {
   }
 
   async function openDrawer(initialSubpage = null) {
+    quickSwitcher?.close();
     const session = liveSync.open();
     state.open = true;
     shell.setOpen(true);
@@ -1541,6 +1667,21 @@ function initExtension() {
       return;
     }
     if (t.closest('#snap-close-btn')) { closeDrawer(); return; }
+    if (t.closest('#snap-open-history-btn')) {
+      const res = await restoreLastHistoryEntryLive(state.store);
+      if (res?.ok) {
+        await refreshAll(true);
+        shell.toast(`已撤销：${res.label || '上一步'}`, 'success');
+      }
+      return;
+    }
+    if (t.closest('#snap-switch-to-mini-btn')) {
+      const side = state.store.settings.handleSide === 'right' ? 'right' : 'left';
+      const source = state.store.settings.launcherMode === 'ball' ? 'ball' : (state.store.settings.launcherMode === 'hidden' ? 'menu' : 'edge');
+      closeDrawer();
+      void quickSwitcher?.open({ source, handleSide: side });
+      return;
+    }
     if (t.closest('#snap-open-skin-btn')) {
       const skin = sanitizeSkinSettings(state.store.settings.skin);
       shell.openSubpage({
@@ -3914,6 +4055,15 @@ function initExtension() {
       }
     }
 
+    // Default open mode switch (Settings: mini vs full)
+    const openModeBtn = t.closest('[data-default-open-mode]');
+    if (openModeBtn && d.type === 'settings') {
+      state.store.settings.defaultOpenMode = normalizeDefaultOpenMode(openModeBtn.dataset.defaultOpenMode);
+      persistStore(state.store);
+      renderSubpage();
+      return;
+    }
+
     // Launcher mode switch (Settings)
     const launcherModeBtn = t.closest('[data-launcher-mode]');
     if (launcherModeBtn && d.type === 'settings') {
@@ -4073,6 +4223,7 @@ function initExtension() {
     if (ev.altKey && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey && String(ev.key || '').toLowerCase() === 's') {
       ev.preventDefault();
       if (state.open) closeDrawer();
+      else if (quickSwitcher?.isOpen()) quickSwitcher.close();
       else void openDrawer();
       return;
     }
@@ -4199,8 +4350,12 @@ function initExtension() {
     item.innerHTML = `<div class="fa-solid fa-hourglass-half fa-fw extensionsMenuExtensionButton"></div><span>时匣 · Chrono</span>`;
     const toggle = ev => {
       ev.preventDefault();
-      if (state.open) closeDrawer();
-      else void openDrawer();
+      const rect = item.getBoundingClientRect ? item.getBoundingClientRect() : null;
+      handleLauncherTrigger({
+        source: 'menu',
+        anchorRect: rect,
+        handleSide: state.store.settings.handleSide === 'right' ? 'right' : 'left',
+      });
     };
     item.addEventListener('click', toggle, { signal: ac.signal });
     item.addEventListener('keydown', ev => {

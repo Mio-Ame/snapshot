@@ -50,6 +50,7 @@ export function createEmptyStore() {
       autoApplyBindings: true,
       showHandle: true,
       launcherMode: 'edge',
+      defaultOpenMode: 'mini',
       handleSide: 'left',
       handleY: 0.38,
       showNativeCharBar: true,
@@ -153,6 +154,7 @@ export function sanitizeStore(raw) {
   const st = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
   base.settings.autoApplyBindings = st.autoApplyBindings !== false;
   base.settings.launcherMode = normalizeLauncherMode(st.launcherMode, st.showHandle !== false);
+  base.settings.defaultOpenMode = st.defaultOpenMode === 'full' ? 'full' : 'mini';
   base.settings.showHandle = base.settings.launcherMode !== 'hidden';
   base.settings.handleSide = st.handleSide === 'right' ? 'right' : 'left';
   base.settings.handleY = clampHandleY(st.handleY, 0.38);

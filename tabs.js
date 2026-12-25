@@ -95,6 +95,7 @@ export function renderHeader(shell, state) {
       ${onHome ? `<button type="button" class="snap-icon-btn" id="snap-open-migration-btn" data-open-migration="" title="版本升级迁移" aria-label="版本升级迁移">${ICONS.migrate}</button>` : ''}
       <button type="button" class="snap-icon-btn" id="snap-open-skin-btn" title="外观 / DIY 皮肤">${ICONS.palette}</button>
       <button type="button" class="snap-icon-btn" id="snap-open-settings-btn" title="设置与备份">${ICONS.settings}</button>
+      <button type="button" class="snap-icon-btn" id="snap-switch-to-mini-btn" title="收起到速切小面板" aria-label="收起到速切小面板">${ICONS.spark}</button>
       <button type="button" class="snap-icon-btn" id="snap-close-btn" title="收起面板">${ICONS.close}</button>
     </div>
   `;
