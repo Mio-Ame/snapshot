@@ -1289,9 +1289,12 @@ input[type="checkbox"] {
 @media (max-width: 680px), (pointer: coarse) {
   .snap-input,
   .snap-select,
-  .snap-textarea,
   .snap-input-wrap input {
-    font-size: 16px;
+    font-size: 13px;
+  }
+  .snap-textarea {
+    font-size: 13.5px;
+    line-height: 1.55;
   }
   .snap-btn,
   .snap-icon-btn {
