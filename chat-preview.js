@@ -43,8 +43,40 @@ export function cleanChatSnippetText(rawText, maxLen = 140) {
   return `${text.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`;
 }
 
+export function parseChatMessagesPayload(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (raw && typeof raw === 'object') {
+    if (Array.isArray(raw.chat)) return raw.chat;
+    if (Array.isArray(raw.messages)) return raw.messages;
+    return [];
+  }
+  if (typeof raw === 'string') {
+    const text = raw.trim();
+    if (!text) return [];
+    // Try whole JSON first (array or wrapped object)
+    if (text.startsWith('[') || (text.startsWith('{') && !text.includes('\n'))) {
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && typeof parsed === 'object') return parseChatMessagesPayload(parsed);
+      } catch (_) {}
+    }
+    // Fallback to JSONL line-by-line parsing
+    const out = [];
+    for (const line of text.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      try {
+        const obj = JSON.parse(trimmed);
+        if (obj && typeof obj === 'object') out.push(obj);
+      } catch (_) {}
+    }
+    return out;
+  }
+  return [];
+}
+
 export function extractChatPreviewData(rawMessages, { charName = '角色', userName = 'User' } = {}) {
-  const list = Array.isArray(rawMessages) ? rawMessages : [];
+  const list = parseChatMessagesPayload(rawMessages);
   const realMessages = list.filter(item =>
     item
     && typeof item === 'object'

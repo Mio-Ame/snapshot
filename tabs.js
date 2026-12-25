@@ -189,12 +189,16 @@ function renderSnapshotsBodyInner(shell, state) {
     <button type="button" class="snap-strip is-warn snap-migration-notice" ${migrationLink(firstBroken)}>
       <span>${ICONS.warn} ${broken.size} 份方案的预设或角色卡已失效</span><span>去迁移 ${ICONS.chevron}</span>
     </button>` : '';
-  if (state.store.settings?.showGreetingLoreHint !== false && state.greetingLoreDrift && !state.chatIdBound) {
+  const curDriftKey = `${state.charInfo?.id || ''}::${state.greetingLoreSwipeId ?? 0}`;
+  if (state.store.settings?.showGreetingLoreHint !== false && state.greetingLoreDrift && !state.chatIdBound && state.dismissedGreetingLoreKey !== curDriftKey) {
     const dr = state.greetingLoreDrift;
     html += `
       <div class="snap-strip snap-gl-drift-strip">
-        <span>检测到当前档对应「<strong>${escapeHtml(dr.target.label)}</strong>」世界书配置有变动</span>
-        <button type="button" class="snap-btn compact soft" data-gl-restore-drift="1">一键恢复</button>
+        <span>「<strong>${escapeHtml(dr.target.label)}</strong>」世界书开关与作者推荐不同${dr.diffCount ? `（差 ${dr.diffCount} 条）` : ''}</span>
+        <div class="snap-row-nowrap">
+          <button type="button" class="snap-btn compact soft" data-gl-restore-drift="1">同步开关</button>
+          <button type="button" class="snap-btn compact" data-gl-dismiss-drift="1">忽略</button>
+        </div>
       </div>`;
   }
   if (state.snapBatchMode) {
@@ -243,16 +247,16 @@ function renderSnapshotsBodyInner(shell, state) {
             ${state.snapBatchMode ? `<input type="checkbox" data-snap-check="${sid}" ${checked ? 'checked' : ''} style="accent-color:var(--snap-accent);cursor:pointer;" />` : ''}
             <span class="snap-card-title">${escapeHtml(s.name)}</span>
           </div>
-          <div class="snap-plan-head-right">
-            <button type="button" class="snap-star-btn ${s.starred ? 'is-starred' : ''}" data-snap-star="${sid}" aria-pressed="${!!s.starred}" title="${s.starred ? '取消收藏' : '收藏此方案'}" aria-label="${s.starred ? '取消收藏' : '收藏此方案'}">${s.starred ? ICONS.starFill : ICONS.star}</button>
-            <time class="snap-plan-time">${formatTimeShort(s.updatedAt)}</time>
-          </div>
+          <button type="button" class="snap-star-btn ${s.starred ? 'is-starred' : ''}" data-snap-star="${sid}" aria-pressed="${!!s.starred}" title="${s.starred ? '取消收藏' : '收藏此方案'}" aria-label="${s.starred ? '取消收藏' : '收藏此方案'}">${s.starred ? ICONS.starFill : ICONS.star}</button>
         </div>
         ${summaryText ? `<div class="snap-plan-summary" title="${summaryText}">${summaryText}</div>` : ''}
         ${(broken.get(s.id) || []).map(ref => `<button type="button" class="snap-migration-reference" ${migrationLink(ref)}>${ICONS.warn}<span>${ref.label} · 去迁移</span></button>`).join('')}
         ${s.note ? `<div class="snap-note">${escapeHtml(s.note)}</div>` : ''}
         <div class="snap-plan-foot">
-          ${s.group ? `<span class="snap-plan-group" title="${escapeHtml(s.group)}">${escapeHtml(s.group)}</span>` : '<span class="snap-plan-group-spacer"></span>'}
+          <div class="snap-plan-meta">
+            ${s.group ? `<span class="snap-plan-group" title="${escapeHtml(s.group)}">${escapeHtml(s.group)}</span>` : ''}
+            <time class="snap-plan-time">${formatTimeShort(s.updatedAt)}</time>
+          </div>
           ${state.snapBatchMode ? '' : `
             <div class="snap-card-actions">
               <button type="button" class="snap-btn compact" data-snap-view="${sid}">详情</button>

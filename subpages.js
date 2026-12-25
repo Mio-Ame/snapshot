@@ -1136,12 +1136,19 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
 // 3. Edit Snapshot Metadata (editSnapshotMeta)
 // =========================
 
-export function renderEditSnapshotMetaSubpage(shell, d) {
+export function renderEditSnapshotMetaSubpage(shell, state, d) {
+  const quickGroups = collectQuickSnapshotGroups(state?.store?.snapshots || [], state?.charInfo?.name || '');
+  const curGroup = String(d.group || '').trim();
   shell.elSubHead.innerHTML = subHeadHtml('编辑方案信息');
   shell.elSubBody.innerHTML = `
     <div class="snap-card">
       <label class="snap-field"><span>方案名称</span><input type="text" class="snap-input" id="snap-em-name" spellcheck="false" value="${escapeHtml(d.name || '')}" /></label>
-      <label class="snap-field"><span>分组</span><input type="text" class="snap-input" id="snap-em-group" spellcheck="false" value="${escapeHtml(d.group || '')}" /></label>
+      <label class="snap-field"><span>分组</span><input type="text" class="snap-input" id="snap-em-group" spellcheck="false" placeholder="输入或选择分组" value="${escapeHtml(d.group || '')}" /></label>
+      ${quickGroups.length ? `
+        <div class="snap-chip-strip snap-micro-strip snap-ss-group-picks" role="group" aria-label="已有分组">
+          ${quickGroups.map(g => `<button type="button" class="snap-chip snap-micro-chip ${curGroup === g ? 'active' : ''}" data-em-pick-group="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('')}
+        </div>
+      ` : ''}
       <label class="snap-field"><span>备注</span><input type="text" class="snap-input" id="snap-em-note" spellcheck="false" value="${escapeHtml(d.note || '')}" /></label>
     </div>
     <div class="snap-card">
@@ -1210,7 +1217,7 @@ function buildBindSnapshotCharListHtml(state, d) {
           ${c.subtitle ? `<small title="${escapeHtml(c.subtitle)}">${escapeHtml(c.subtitle)}</small>` : ''}
           ${tagBadges ? `<span class="snap-selector-tags">${tagBadges}</span>` : ''}
         </div>
-        <button type="button" class="snap-btn compact ${isMine ? 'soft' : ''}" data-bind-char="${escapeHtml(c.id)}">${isMine ? '已绑定' : '绑定'}</button>
+        <button type="button" class="snap-btn compact snap-bind-action-btn ${isMine ? 'soft' : ''}" data-bind-char="${escapeHtml(c.id)}">${isMine ? '已绑定' : '绑定'}</button>
       </div>
     `;
   }).join('') + renderPaginationBar({
@@ -1237,6 +1244,9 @@ function buildBindSnapshotChatListHtml(state, d) {
     const pv = previews[ch.chatId];
     const timeText = formatChatTimestampShort(ch.lastMes);
     const metaRight = [ch.count ? `${ch.count} 条` : '', timeText].filter(Boolean).join(' · ');
+    const emptyMsg = (ch.count > 0 || ch.preview)
+      ? '未能读取完整对话记录，点击右上刷新重试'
+      : '该聊天档暂无对话记录';
 
     let previewBody = '';
     if (isOpen) {
@@ -1257,24 +1267,24 @@ function buildBindSnapshotChatListHtml(state, d) {
             <p>${escapeHtml(msg.text)}</p>
           </div>
         `).join('');
-        previewBody = `<div class="snap-chat-preview-box">${openingHtml}${recentHtml || (!openingHtml ? '<div class="snap-note">暂无可预览的文本消息</div>' : '')}</div>`;
+        previewBody = `<div class="snap-chat-preview-box">${openingHtml}${recentHtml || (!openingHtml ? `<div class="snap-note">${emptyMsg}</div>` : '')}</div>`;
       }
     }
 
     return `
       <div class="snap-chat-card ${isOpen ? 'is-expanded' : ''} ${isMine ? 'is-bound' : ''}">
         <div class="snap-chat-card-head">
-          <button type="button" class="snap-chat-toggle" data-bind-chat-preview="${cidEsc}" aria-expanded="${isOpen}">
-            <span class="snap-entry-chev" aria-hidden="true">${ICONS.chevron}</span>
-            <span class="snap-chat-copy">
-              <span class="snap-chat-title-row">
-                <strong title="${cidEsc}">${cidEsc}</strong>
-              </span>
-              ${metaRight ? `<span class="snap-chat-meta">${escapeHtml(metaRight)}</span>` : ''}
-              <span class="snap-chat-snippet">${escapeHtml(ch.preview || '暂无可显示的纯文本摘要')}</span>
-            </span>
+          <div class="snap-chat-top-row">
+            <button type="button" class="snap-chat-toggle" data-bind-chat-preview="${cidEsc}" aria-expanded="${isOpen}">
+              <span class="snap-entry-chev" aria-hidden="true">${ICONS.chevron}</span>
+              <strong class="snap-chat-title" title="${cidEsc}">${cidEsc}</strong>
+            </button>
+            <button type="button" class="snap-btn compact snap-bind-action-btn ${isMine ? 'soft' : ''}" data-bind-chat="${cidEsc}">${isMine ? '已绑定' : '绑定'}</button>
+          </div>
+          <button type="button" class="snap-chat-summary-btn" data-bind-chat-preview="${cidEsc}" aria-expanded="${isOpen}">
+            ${metaRight ? `<span class="snap-chat-meta">${escapeHtml(metaRight)}</span>` : ''}
+            <span class="snap-chat-snippet">${escapeHtml(ch.preview || '暂无可显示的纯文本摘要')}</span>
           </button>
-          <button type="button" class="snap-btn compact snap-bind-action-btn ${isMine ? 'soft' : ''}" data-bind-chat="${cidEsc}">${isMine ? '已绑定' : '绑定'}</button>
         </div>
         ${previewBody}
       </div>

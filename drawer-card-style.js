@@ -851,11 +851,17 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
 }
 .snap-chat-card-head {
   display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 9px 10px;
+}
+.snap-chat-top-row {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
-  padding: 8px 9px;
 }
 .snap-chat-toggle {
   appearance: none;
@@ -863,7 +869,7 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   min-width: 0;
   overflow: hidden;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 6px;
   border: 0;
   background: transparent;
@@ -873,12 +879,53 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   text-align: left;
   cursor: pointer;
 }
-.snap-bind-action-btn {
+.snap-chat-title {
+  font-size: var(--chrono-fs-item, 13px);
+  font-weight: 500;
+  color: var(--snap-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+.snap-chat-summary-btn {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 0 0 18px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.snap-bind-action-btn,
+.snap-bind-char-row > [data-bind-char] {
   flex-shrink: 0;
   white-space: nowrap;
+  border-radius: 999px;
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--snap-btn-bg, var(--snap-card));
+  border-color: var(--snap-btn-border, var(--snap-line));
+  box-shadow: none;
+}
+.snap-bind-action-btn.soft,
+.snap-bind-char-row > [data-bind-char].soft {
+  background: var(--snap-accent-soft);
+  border-color: color-mix(in srgb, var(--snap-accent) 32%, transparent);
+  color: var(--snap-accent);
 }
 .snap-chat-toggle .snap-entry-chev {
-  margin-top: 3px;
+  flex-shrink: 0;
 }
 .snap-chat-card.is-expanded .snap-entry-chev {
   transform: rotate(0deg);

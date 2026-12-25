@@ -54,7 +54,7 @@ import { getActiveReasoningTemplate, restoreReasoningTemplate } from './reasonin
 import { getGreetingSwipe, hasGreetingIndex, readGreetingIndex, restoreHostTheme } from './host-snapshot-options.js';
 import { applyEntryState, captureEntryState } from './worldbook-snapshot-state.js';
 import { applyTavernBackground, captureTavernBackground } from './tavern-background.js';
-import { cleanChatDisplayName, cleanChatSnippetText, extractChatPreviewData } from './chat-preview.js';
+import { cleanChatDisplayName, cleanChatSnippetText, extractChatPreviewData, parseChatMessagesPayload } from './chat-preview.js';
 import { formatGreetingPreviewSync, applyRegexScriptFallback } from './greeting-preview.js';
 import { pushHistoryEntry } from './timelines.js';
 import { pickCharVersionFields } from './char-versions.js';
@@ -1253,24 +1253,35 @@ export const Host = {
       })
       .sort((a, b) => b.fileName.localeCompare(a.fileName, 'zh-CN'));
   },
-  async fetchChatPreview(avatarUrl, chatId, charName = '') {
-    const cleanFile = cleanChatDisplayName(chatId);
+  async fetchChatPreview(avatarUrl, chatId, charName = '', fileName = '') {
+    const rawFile = String(fileName || '').trim();
+    const cleanFile = cleanChatDisplayName(rawFile || chatId);
     if (!avatarUrl || !cleanFile) return { totalMessages: 0, opening: null, recent: [] };
-    const resp = await fetch('/api/chats/get', {
-      method: 'POST',
-      headers: getRequestHeaders(),
-      cache: 'no-cache',
-      body: JSON.stringify({
-        ch_name: String(charName || ''),
-        file_name: cleanFile,
-        avatar_url: String(avatarUrl),
-      }),
-    });
-    if (!resp.ok) throw new Error(`读取聊天内容失败 (${resp.status})`);
-    const raw = await safeReadJson(resp);
-    if (!raw) return { totalMessages: 0, opening: null, recent: [] };
+    const fetchOnce = async name => {
+      const resp = await fetch('/api/chats/get', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        cache: 'no-cache',
+        body: JSON.stringify({
+          ch_name: String(charName || ''),
+          file_name: name,
+          avatar_url: String(avatarUrl),
+        }),
+      });
+      if (!resp.ok) throw new Error(`读取聊天内容失败 (${resp.status})`);
+      const text = await resp.text();
+      return parseChatMessagesPayload(text);
+    };
+    let list = await fetchOnce(cleanFile);
+    if (!list.length && rawFile && rawFile !== cleanFile) {
+      try {
+        const retryList = await fetchOnce(rawFile);
+        if (retryList.length) list = retryList;
+      } catch (_) {}
+    }
+    if (!list.length) return { totalMessages: 0, opening: null, recent: [] };
     const curPersonaName = Host.getCurrentPersona()?.name || 'User';
-    return extractChatPreviewData(raw, { charName: charName || '角色', userName: curPersonaName });
+    return extractChatPreviewData(list, { charName: charName || '角色', userName: curPersonaName });
   },
 
   // --- Worldbooks ---

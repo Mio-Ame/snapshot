@@ -38,8 +38,8 @@ test('formatChatTimestampShort converts ISO dates and Bind Chat enforces anti-co
   assert.equal(formatChatTimestampShort('12-24 16:24'), '12-24 16:24');
   assert.equal(formatChatTimestampShort(''), '');
 
-  assert.match(DRAWER_CARD_STYLE, /\.snap-chat-card-head\s*\{[^}]*align-items:\s*center;[^}]*justify-content:\s*space-between;/);
-  assert.match(DRAWER_CARD_STYLE, /\.snap-bind-action-btn\s*\{[^}]*flex-shrink:\s*0;[^}]*white-space:\s*nowrap;/);
+  assert.match(DRAWER_CARD_STYLE, /\.snap-chat-top-row\s*\{[^}]*align-items:\s*center;[^}]*justify-content:\s*space-between;/);
+  assert.match(DRAWER_CARD_STYLE, /\.snap-bind-action-btn[\s\S]*?\{[^}]*flex-shrink:\s*0;[^}]*white-space:\s*nowrap;[^}]*border-radius:\s*999px;/);
   assert.match(DRAWER_CARD_STYLE, /\.snap-chat-preview-box\s*\{[^}]*max-height:\s*220px;[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;/);
 
   const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');

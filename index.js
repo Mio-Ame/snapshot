@@ -1848,7 +1848,7 @@ function initExtension() {
         else if (d.type === 'editPersona') renderPersonaEditorSubpage(shell, state, d);
         else if (d.type === 'createPersona') renderPersonaCreateSubpage(shell, state, d);
         else if (d.type === 'saveSnapshot') renderSaveSnapshotSubpage(shell, state, d);
-        else if (d.type === 'editSnapshotMeta') renderEditSnapshotMetaSubpage(shell, d);
+        else if (d.type === 'editSnapshotMeta') renderEditSnapshotMetaSubpage(shell, state, d);
         else if (d.type === 'bindSnapshot') renderBindSnapshotSubpage(shell, state, d);
         else if (d.type === 'versionMigration') renderVersionMigration(shell, state, d);
         else if (d.type === 'missingAudit') renderMissingAuditSubpage(shell, state, d);
@@ -2519,26 +2519,7 @@ function initExtension() {
     // Worldbook author greeting lore scheme actions
     const glApplyBtn = t.closest('[data-gl-apply], [data-gl-apply-selected], [data-gl-restore-drift]');
     if (glApplyBtn) {
-      const primaryBook = state.charWorldbooks?.primary || '';
-      const glIdxObj = state.greetingLoreIndex;
-      if (!primaryBook || !glIdxObj?.hasAnyScheme) return;
-      let targetSwipe = Number(state.greetingLoreSwipeId) || 0;
-      if (glApplyBtn.hasAttribute('data-gl-apply')) {
-        targetSwipe = Number(glApplyBtn.getAttribute('data-gl-apply')) || 0;
-      } else if (glApplyBtn.hasAttribute('data-gl-apply-selected')) {
-        const sel = shell.elToolbar?.querySelector?.('[data-gl-select]');
-        targetSwipe = sel ? (Number(sel.value) || 0) : targetSwipe;
-      }
-      const entries = await ensureBookEntries(primaryBook, true);
-      const patch = computeGreetingLorePatch(glIdxObj, targetSwipe, entries);
-      if (!patch) { shell.toast('该开场白未包含作者世界书标记', 'warning'); return; }
-      if (!patch.diffCount) { shell.toast(`已与「${patch.target.label}」配置完全一致`, 'info'); return; }
-      const res = await applyGreetingLoreSchemeLive(primaryBook, patch, state.store);
-      await ensureBookEntries(primaryBook, true);
-      state.greetingLoreDrift = null;
-      if (state.tab === 'worldbook') renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
-      else if (state.tab === 'snapshots') renderSnapshotsTab(shell, state);
-      shell.toast(`已切换「${patch.target.label}」：开启 ${res.enabledCount} 条 · 关闭 ${res.disabledCount} 条`, 'success');
+      await handleGreetingLoreAction(glApplyBtn);
       return;
     }
 
@@ -2964,9 +2945,52 @@ function initExtension() {
     }
   }, { signal: ac.signal });
 
+  async function handleGreetingLoreAction(glApplyBtn) {
+    try {
+      const primaryBook = state.charWorldbooks?.primary || '';
+      const glIdxObj = state.greetingLoreIndex;
+      if (!primaryBook || !glIdxObj?.hasAnyScheme) return;
+      let targetSwipe = Number(state.greetingLoreSwipeId) || 0;
+      if (glApplyBtn.hasAttribute('data-gl-apply')) {
+        targetSwipe = Number(glApplyBtn.getAttribute('data-gl-apply')) || 0;
+      } else if (glApplyBtn.hasAttribute('data-gl-apply-selected')) {
+        const sel = shell.elToolbar?.querySelector?.('[data-gl-select]')
+          || shell.elBody?.querySelector?.('[data-gl-select]');
+        targetSwipe = sel ? (Number(sel.value) || 0) : targetSwipe;
+      }
+      const entries = await ensureBookEntries(primaryBook, true);
+      const patch = computeGreetingLorePatch(glIdxObj, targetSwipe, entries);
+      if (!patch) { shell.toast('该开场白未包含作者世界书标记', 'warning'); return; }
+      if (!patch.diffCount) { shell.toast(`已与「${patch.target.label}」配置完全一致`, 'info'); return; }
+      const res = await applyGreetingLoreSchemeLive(primaryBook, patch, state.store);
+      await ensureBookEntries(primaryBook, true);
+      state.greetingLoreDrift = null;
+      state.dismissedGreetingLoreKey = '';
+      if (state.tab === 'worldbook') renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
+      else if (state.tab === 'snapshots') renderSnapshotsTab(shell, state);
+      shell.toast(`已同步「${patch.target.label}」：开启 ${res.enabledCount} 条 · 关闭 ${res.disabledCount} 条`, 'success');
+    } catch (err) {
+      console.error('[Chrono]', err);
+      shell.toast(`同步世界书开关失败：${formatUserError(err, '请稍后重试')}`, 'error');
+    }
+  }
+
   shell.elBody.addEventListener('click', async ev => {
     try {
     const t = ev.target;
+
+    // Worldbook author greeting lore scheme actions (home drift banner & inline controls)
+    const glDismissBtn = t.closest('[data-gl-dismiss-drift]');
+    if (glDismissBtn) {
+      state.dismissedGreetingLoreKey = `${state.charInfo?.id || ''}::${state.greetingLoreSwipeId ?? 0}`;
+      renderSnapshotsBody(shell, state);
+      return;
+    }
+    const glApplyBtn = t.closest('[data-gl-apply], [data-gl-apply-selected], [data-gl-restore-drift]');
+    if (glApplyBtn) {
+      await handleGreetingLoreAction(glApplyBtn);
+      return;
+    }
 
     // --- Snapshots tab actions ---
     if (t.closest('[data-open-save-snap]')) { openSaveSnapshotSubpage(); return; }
@@ -3874,6 +3898,16 @@ function initExtension() {
         });
       }
       else if (el.id === 'snap-ss-note') d.note = el.value;
+    } else if (d.type === 'editSnapshotMeta') {
+      if (el.id === 'snap-em-name') d.name = el.value;
+      else if (el.id === 'snap-em-group') {
+        d.group = el.value;
+        const cleanGrp = d.group.trim();
+        shell.elSubBody.querySelectorAll('[data-em-pick-group]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.emPickGroup === cleanGrp);
+        });
+      }
+      else if (el.id === 'snap-em-note') d.note = el.value;
     } else if (d.type === 'viewSnapshot' && d.draft) {
       if (el.id === 'snap-vs-cv-name' || el.id === 'snap-vs-cv-desc' || el.id === 'snap-vs-cv-pers' || el.id === 'snap-vs-cv-scen') {
         if (!d.draft.charVersion) d.draft.charVersion = { id: '', name: '自定义设定', description: '', personality: '', scenario: '' };
@@ -4444,6 +4478,20 @@ function initExtension() {
     }
 
     // Edit snapshot metadata
+    if (d.type === 'editSnapshotMeta') {
+      const emGrpBtn = t.closest('[data-em-pick-group]');
+      if (emGrpBtn) {
+        const picked = emGrpBtn.dataset.emPickGroup || '';
+        const nextGrp = String(d.group || '').trim() === picked ? '' : picked;
+        d.group = nextGrp;
+        const grpInp = shell.shadow.getElementById('snap-em-group');
+        if (grpInp) grpInp.value = nextGrp;
+        shell.elSubBody.querySelectorAll('[data-em-pick-group]').forEach(btn => {
+          btn.classList.toggle('active', !!nextGrp && btn.dataset.emPickGroup === nextGrp);
+        });
+        return;
+      }
+    }
     if (d.type === 'editSnapshotMeta' && t.closest('#snap-em-save-btn')) {
       const target = state.store.snapshots.find(s => s.id === d.snapshot.id);
       if (target) {
@@ -5651,11 +5699,21 @@ function initExtension() {
         if (!d.chatPreviews) d.chatPreviews = {};
         if (!d.chatPreviews[chatId]) {
           const targetAvatar = d.selectedCharAvatar;
-          const charObj = Host.listAllCharacters().find(c => c.avatar === targetAvatar);
+          const targetStem = String(targetAvatar || '').replace(/\.[^.]+$/, '');
+          const chatObj = (Array.isArray(d.chats) ? d.chats : []).find(ch => ch && ch.chatId === chatId) || null;
+          const charObj = Host.listAllCharacters().find(c =>
+            c && (
+              c.avatar === targetAvatar
+              || c.id === targetAvatar
+              || (targetStem && String(c.avatar || '').replace(/\.[^.]+$/, '') === targetStem)
+              || (targetStem && String(c.name || '') === targetStem)
+            ),
+          );
+          const resolvedCharName = String(charObj?.name || state.charInfo?.name || targetStem || '').trim();
           d.chatPreviews[chatId] = { loading: true };
           renderBindSnapshotChatList(shell, state, d);
           try {
-            const data = await Host.fetchChatPreview(targetAvatar, chatId, charObj?.name || '');
+            const data = await Host.fetchChatPreview(targetAvatar, chatId, resolvedCharName, chatObj?.fileName || '');
             d.chatPreviews[chatId] = { loading: false, ...data };
           } catch (err) {
             d.chatPreviews[chatId] = { loading: false, error: `预览读取失败：${formatUserError(err, '请稍后重试')}` };

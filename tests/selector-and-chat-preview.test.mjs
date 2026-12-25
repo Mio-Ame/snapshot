@@ -6,6 +6,7 @@ import {
   cleanChatDisplayName,
   cleanChatSnippetText,
   extractChatPreviewData,
+  parseChatMessagesPayload,
 } from '../chat-preview.js';
 import {
   buildCharacterSelectorItems,
@@ -56,6 +57,25 @@ test('chat-preview cleans .jsonl suffix, strips hidden/thinking/status blocks, a
       ['Alice', true, '坐吧，我们聊聊今天的计划。'],
     ],
   );
+
+  // Multi-format payload parsing: { chat }, { messages }, JSONL string, and invalid input
+  const sampleMsgs = [
+    { user_name: 'Alice', character_name: '江敛之' },
+    { is_user: false, name: '江敛之', mes: '你好，欢迎回来。' },
+    { is_user: true, name: 'Alice', mes: '我回来了。' },
+  ];
+  assert.equal(parseChatMessagesPayload({ chat: sampleMsgs }).length, 3);
+  assert.equal(parseChatMessagesPayload({ messages: sampleMsgs }).length, 3);
+  assert.equal(extractChatPreviewData({ chat: sampleMsgs }).totalMessages, 2);
+  assert.equal(extractChatPreviewData({ messages: sampleMsgs }).totalMessages, 2);
+  const jsonl = sampleMsgs.map(m => JSON.stringify(m)).join('\n');
+  const fromJsonl = extractChatPreviewData(jsonl, { charName: '江敛之', userName: 'Alice' });
+  assert.equal(fromJsonl.totalMessages, 2);
+  assert.equal(fromJsonl.opening.text, '你好，欢迎回来。');
+  assert.equal(fromJsonl.recent[0].text, '我回来了。');
+  assert.equal(extractChatPreviewData(JSON.stringify({ chat: sampleMsgs })).totalMessages, 2);
+  assert.deepEqual(parseChatMessagesPayload(''), []);
+  assert.deepEqual(parseChatMessagesPayload(null), []);
 });
 
 test('selector-model disambiguates duplicate character names and filters by synced tags and query', () => {
