@@ -270,3 +270,25 @@ test('migration nodes.map fix, toast sanitization, WBO 2-row diff modal, seg pil
   assert.match(CHRONO_POLISH_STYLE, /\.snap-switch\.is-compact\s*\{[^}]*width:\s*32px;[^}]*height:\s*18px;/);
 });
 
+test('symmetric 角色设定/User 人设 card headers and unified 2-level secondary button system', () => {
+  const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
+  const skinSrc = readFileSync(new URL('../skin.js', import.meta.url), 'utf8');
+  const ctrlCss = readFileSync(new URL('../drawer-control-style.js', import.meta.url), 'utf8');
+
+  assert.match(subSrc, /角色设定\$\{snap\.charName \? ` · \$\{escapeHtml\(snap\.charName\)\}` : ''\}/);
+  assert.match(subSrc, /User 人设\$\{pDisplayName \? ` · \$\{escapeHtml\(pDisplayName\)\}` : ''\}/);
+  assert.match(subSrc, /const cvBadgeLabel = .*'当前设定'/);
+  assert.match(subSrc, /const pBadgeLabel = .*'当前人设'/);
+  assert.doesNotMatch(subSrc, /id="snap-vs-save-as-btn"[^>]*soft/);
+  assert.doesNotMatch(subSrc, /class="snap-btn soft" id="snap-vs-save-as-btn"/);
+
+  assert.match(skinSrc, /'--snap-btn-bg':/);
+  assert.match(skinSrc, /'--snap-btn-bg-hover':/);
+  assert.match(skinSrc, /'--snap-btn-border':/);
+
+  assert.match(ctrlCss, /\.snap-btn\.soft\s*\{[^}]*background:\s*var\(--snap-btn-bg[^}]*border-color:\s*var\(--snap-btn-border/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-vs-card-title\s*\{[^}]*min-width:\s*0;[^}]*text-overflow:\s*ellipsis;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-vs-card-actions\s*\{[^}]*flex-shrink:\s*0;/);
+});
+
+

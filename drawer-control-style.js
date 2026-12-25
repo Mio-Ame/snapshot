@@ -11,27 +11,27 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   font-size: 12px;
   font-weight: 550;
   color: var(--snap-ink);
-  background: var(--snap-card);
-  border: 1px solid var(--snap-line);
+  background: var(--snap-btn-bg, var(--snap-card));
+  border: 1px solid var(--snap-btn-border, var(--snap-line));
   border-radius: 9px;
   padding: 0 9px;
   height: 29px;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  box-shadow: inset 0 1px 0 var(--snap-specular);
+  box-shadow: none;
   transition: background-color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease, color 0.14s ease;
 }
 .snap-btn:hover:not(:disabled):not(.primary):not(.active):not(.armed),
 .snap-chip:hover:not(:disabled):not(.active),
 .snap-icon-btn:hover:not(:disabled):not(.active) {
-  background: var(--snap-card-strong);
-  border-color: color-mix(in srgb, var(--snap-accent) 42%, var(--snap-line));
+  background: var(--snap-btn-bg-hover, var(--snap-card-strong));
+  border-color: color-mix(in srgb, var(--snap-accent) 36%, var(--snap-btn-border, var(--snap-line)));
 }
 .snap-btn:disabled,
 .snap-chip:disabled,
 .snap-icon-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.46;
   cursor: not-allowed;
 }
 .snap-icon-btn {
@@ -43,6 +43,8 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   padding: 0 9px;
   border-radius: 999px;
   font-size: 12px;
+  background: var(--snap-card);
+  border-color: var(--snap-line);
 }
 .snap-chip.active,
 .snap-btn.active {
@@ -72,9 +74,9 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   outline-offset: 2px;
 }
 .snap-btn.soft {
-  background: var(--snap-accent-soft);
-  color: var(--snap-accent);
-  border-color: color-mix(in srgb, var(--snap-accent) 28%, transparent);
+  background: var(--snap-btn-bg, var(--snap-card));
+  color: var(--snap-ink);
+  border-color: var(--snap-btn-border, var(--snap-line));
 }
 .snap-btn.danger,
 .snap-chip.danger {
