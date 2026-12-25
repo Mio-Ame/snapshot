@@ -802,13 +802,6 @@ function initExtension() {
     }
   }
 
-  // Stop pointerdown on funnel trigger so shadowRoot click-outside handler never closes it in the same tick.
-  shell.elToolbar.addEventListener('pointerdown', ev => {
-    if (ev.target?.closest?.('[data-action="toggle-group-popover"]')) {
-      ev.stopPropagation();
-    }
-  }, { signal: ac.signal });
-
   // Toggle .is-stuck on Home sticky toolbar only when scrolled past 8px (transparent at rest).
   const syncHomeStickyStuck = () => {
     const tools = shell.elToolbar?.querySelector?.('.snap-home-sticky-tools');
@@ -863,10 +856,7 @@ function initExtension() {
   function syncHomeGroupOverflow() {
     if (state.tab !== 'snapshots') return;
     const btn = shell.elToolbar?.querySelector?.('#snap-group-expand-btn');
-    const strip = shell.elToolbar?.querySelector?.('.snap-group-bar-wrap > .snap-chip-strip');
-    if (!btn || !strip) return;
-    const overflowing = strip.scrollWidth > strip.clientWidth + 2;
-    btn.hidden = !overflowing && !state.groupPopoverOpen;
+    if (btn) btn.hidden = false;
   }
 
   if (typeof ResizeObserver !== 'undefined' && shell.elDrawer) {
@@ -1743,7 +1733,8 @@ function initExtension() {
         }
       }
       if (shell.elContentScroll) shell.elContentScroll.scrollTop = 0;
-      else shell.elBody.scrollTop = 0;
+      if (shell.elBody) shell.elBody.scrollTop = 0;
+      syncHomeStickyStuck();
       return;
     }
 

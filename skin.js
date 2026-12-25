@@ -632,6 +632,7 @@ export function applySkinToShadow(rootEl, customStyleEl, skinSettings, bgObjectU
   const resolved = buildSkinCssVars(skin, sample);
 
   rootEl.setAttribute('data-snap-theme', resolved.theme);
+  rootEl.classList.toggle('is-dark', resolved.theme === 'dark');
   Object.entries(resolved.vars).forEach(([k, v]) => {
     rootEl.style.setProperty(k, v);
   });

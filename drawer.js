@@ -564,6 +564,7 @@ export function createDrawerShell({
     elSubFoot,
     elEar,
     elDrawer,
+    elDrawerMain,
     elOverlayRoot,
     setOpen,
     isOpen: () => drawerOpen,

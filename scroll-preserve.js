@@ -135,6 +135,9 @@ export function withPreservedScroll(root, renderFn, { reset = false, selectors =
   }
   if (savedH.size) {
     restoreHorizontalScrollPositions(root, savedH, HORIZONTAL_STRIP_SELECTORS);
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => restoreHorizontalScrollPositions(root, savedH, HORIZONTAL_STRIP_SELECTORS));
+    }
   }
   return result;
 }

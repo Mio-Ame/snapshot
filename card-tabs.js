@@ -13,7 +13,7 @@ import {
 } from './core.js';
 import { ICONS } from './drawer.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
-import { withPreservedScroll } from './scroll-preserve.js';
+import { withPreservedHorizontalScroll, withPreservedScroll } from './scroll-preserve.js';
 import { DEFAULT_PAGE_SIZE, normalizePageSize, paginateList, renderPaginationBar } from './pagination.js';
 import { formatGreetingPreviewSync } from './greeting-preview.js';
 
@@ -456,7 +456,40 @@ function renderCharDetailSectionsHtml(shell, state, c) {
   `;
 }
 
-function renderCharCardHtml(shell, state, c, { inlineExpand = true } = {}) {
+export function renderSingleCharCardById(shell, state, charId) {
+  const activeCharId = state.charInfo?.id || '';
+  const view = groupCharactersForView(
+    state.characters || [],
+    state.store?.charMeta || {},
+    state.store?.bindings || {},
+    state.store?.snapshots || [],
+    { activeCharId, filterTag: '', search: '', charTags: state.store?.charTags || [] },
+  );
+  const cObj = view.items.find(item => item.id === charId);
+  if (!cObj) return null;
+  if (typeof state.getCharacterDetails === 'function') {
+    cObj.details = state.getCharacterDetails(cObj.id);
+  }
+  return renderCharCardHtml(shell, state, cObj, { inlineExpand: true });
+}
+
+export function renderSinglePersonaCardById(shell, state, avatarId) {
+  const items = filterAndSortPersonas(
+    state.personas || [],
+    state.store?.personaMeta || {},
+    {
+      activeAvatarId: state.currentPersona?.avatar_id || '',
+      tagFilter: '',
+      search: '',
+      personaVersions: state.store?.personaVersions || {},
+    },
+  );
+  const pObj = items.find(item => item.avatar_id === avatarId);
+  if (!pObj) return null;
+  return renderPersonaCardHtml(shell, state, pObj);
+}
+
+export function renderCharCardHtml(shell, state, c, { inlineExpand = true } = {}) {
   const cid = escapeHtml(c.id);
   const batchMode = !!state.charBatchMode;
   const checked = batchMode && !!state.charSelectedIds?.has(c.id);
@@ -618,7 +651,8 @@ export function renderCharTab(shell, state) {
       charTags: state.store.charTags,
     },
   );
-  shell.elToolbar.innerHTML = `
+  withPreservedHorizontalScroll(shell.elToolbar, () => {
+    shell.elToolbar.innerHTML = `
     <div class="snap-tb-row snap-char-tb-row">
       <div class="snap-input-wrap">
         ${ICONS.search}
@@ -644,6 +678,7 @@ export function renderCharTab(shell, state) {
       ${view.allFilterTags.map(tg => `<button type="button" class="snap-chip ${state.charTagFilter === tg ? 'active' : ''}" data-char-filter="${escapeHtml(tg)}">${escapeHtml(tg)}</button>`).join('')}
     </div>
   `;
+  });
 
   renderCharBody(shell, state);
 }
@@ -692,7 +727,7 @@ export function renderPersonaMergeCandidateList(shell, state) {
   }).join('');
 }
 
-function renderPersonaCardHtml(shell, state, p) {
+export function renderPersonaCardHtml(shell, state, p) {
   const aid = escapeHtml(p.avatar_id);
   const batchMode = !!state.userBatchMode;
   const checked = batchMode && !!state.userSelectedIds?.has(p.avatar_id);
@@ -1011,7 +1046,8 @@ export function renderUserTab(shell, state) {
   const selectedCardVisible = !state.userBatchMode && state.userView === 'main' && items.some(p => p.avatar_id === state.selectedPersonaId);
 
   if (shell.elFooter) renderCardBatchFooter(shell, state, 'user');
-  shell.elToolbar.innerHTML = state.userView === 'main' ? `
+  withPreservedHorizontalScroll(shell.elToolbar, () => {
+    shell.elToolbar.innerHTML = state.userView === 'main' ? `
     <div class="snap-tb-row">
       <div class="snap-input-wrap">
         ${ICONS.search}
@@ -1048,6 +1084,7 @@ export function renderUserTab(shell, state) {
       ${state.userView === 'trash' && trash.length ? `<button type="button" class="snap-btn compact danger ${trashEmptyArmed ? 'armed' : ''}" id="snap-trash-empty-btn">${trashEmptyArmed ? '确认清空回收站' : '清空回收站'}</button>` : ''}
     </div>
   `;
+  });
 
   renderUserBody(shell, state);
 }

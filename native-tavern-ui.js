@@ -13,11 +13,28 @@ export const NATIVE_USER_FILTER_LIST_ID = 'chrono-native-user-filter-list';
 export const NATIVE_CHAR_TAGS_ID = 'chrono-native-char-tags';
 export const NATIVE_CHAR_FILTER_LIST_ID = 'chrono-native-char-filter-list';
 
+export const NATIVE_CHAR_FILTER_PAGE_SIZE = 50;
+
 export function filterCharactersForNativeBar(chars = [], charMeta = {}, activeTag = '') {
   if (!Array.isArray(chars)) return [];
   const tag = String(activeTag || '');
   if (!tag) return chars;
   return chars.filter(ch => ch && matchesNativeCharTag(ch.id, charMeta, tag));
+}
+
+export function paginateNativeCharList(items = [], page = 1, pageSize = NATIVE_CHAR_FILTER_PAGE_SIZE) {
+  const arr = Array.isArray(items) ? items : [];
+  const size = Math.max(1, Math.round(Number(pageSize) || NATIVE_CHAR_FILTER_PAGE_SIZE));
+  const totalItems = arr.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / size));
+  const clampedPage = Math.min(totalPages, Math.max(1, Math.round(Number(page) || 1)));
+  const start = (clampedPage - 1) * size;
+  return {
+    items: arr.slice(start, start + size),
+    page: clampedPage,
+    totalPages,
+    totalItems,
+  };
 }
 
 export function filterPersonasForNativeBar(personas = [], personaMeta = {}, activeTag = '') {
@@ -87,6 +104,7 @@ export function createNativeTavernUiController({
 } = {}) {
   let activeUserTag = '';
   let activeCharTag = '';
+  let activeCharPage = 1;
   let userObs = null;
   let userObsRoot = null;
   let charObs = null;
@@ -203,12 +221,22 @@ export function createNativeTavernUiController({
       filterList.className = 'chrono-native-char-filter-list';
       filterList.setAttribute('aria-label', 'Chrono 分类筛选结果');
       filterList.addEventListener('click', ev => {
-        const card = ev.target?.closest?.('[data-chrono-char-id]');
+        const pageBtn = ev.target?.closest?.('[data-chrono-cpage]');
+        if (pageBtn) {
+          ev.stopPropagation();
+          if (pageBtn.disabled) return;
+          activeCharPage = Math.max(1, Number(pageBtn.getAttribute('data-chrono-cpage')) || 1);
+          applyCharFilter();
+          filterList.scrollIntoView?.({ block: 'nearest' });
+          return;
+        }
+        const card = ev.target?.closest?.('[data-chrono-char-avatar],[data-chrono-char-id]');
         if (!card) return;
         ev.stopPropagation();
+        const avatar = card.getAttribute('data-chrono-char-avatar') || '';
         const cid = card.getAttribute('data-chrono-char-id') || '';
-        if (cid && typeof onSelectCharacter === 'function') {
-          onSelectCharacter(cid);
+        if ((avatar || cid) && typeof onSelectCharacter === 'function') {
+          onSelectCharacter(avatar || cid, cid);
         }
       }, { signal });
       nativeList.insertAdjacentElement('afterend', filterList);
@@ -219,25 +247,44 @@ export function createNativeTavernUiController({
       return;
     }
 
-    // Reuse SillyTavern native .character_select card structure so third-party themes apply 100%.
-    filterList.innerHTML = matched.map(ch => {
+    const paged = paginateNativeCharList(matched, activeCharPage, NATIVE_CHAR_FILTER_PAGE_SIZE);
+    activeCharPage = paged.page;
+
+    const rowsHtml = paged.items.map(ch => {
       const avFile = String(ch.avatar || '');
       const src = avFile ? `/thumbnail?type=avatar&file=${encodeURIComponent(avFile)}` : '';
       const nameEsc = escapeHtml(ch.name || avFile);
       const cidEsc = escapeHtml(ch.id);
+      const avEsc = escapeHtml(avFile);
+      const m = meta[ch.id] || {};
+      const subParts = [];
+      if (m.series) subParts.push(m.series);
+      if (m.versionLabel) subParts.push(m.versionLabel);
+      if (Array.isArray(m.tags) && m.tags.length) subParts.push(m.tags.slice(0, 2).join(' · '));
+      else if (ch.primaryWorldbook) subParts.push(ch.primaryWorldbook);
+      const subText = subParts.join(' · ');
       return `
-        <div class="character_select" chid="${escapeHtml(String(ch.chid ?? ''))}" data-chrono-char-id="${cidEsc}" title="${nameEsc}">
-          <div class="avatar">
-            ${src ? `<img src="${src}" alt="${nameEsc}" loading="lazy" decoding="sync" />` : ''}
+        <div class="chrono-native-char-row" role="button" tabindex="0" data-chrono-char-avatar="${avEsc}" data-chrono-char-id="${cidEsc}" title="${nameEsc}">
+          <div class="chrono-native-char-avatar">
+            ${src ? `<img src="${src}" alt="${nameEsc}" loading="lazy" decoding="sync" />` : `<span>${escapeHtml((ch.name || '?').slice(0, 1))}</span>`}
           </div>
-          <div class="character_name_block">
-            <div class="character_name_block_sub_line">
-              <div class="ch_name">${nameEsc}</div>
-            </div>
+          <div class="chrono-native-char-info">
+            <div class="chrono-native-char-name">${nameEsc}</div>
+            ${subText ? `<div class="chrono-native-char-sub">${escapeHtml(subText)}</div>` : ''}
           </div>
         </div>
       `;
     }).join('');
+
+    const pagerHtml = paged.totalPages > 1 ? `
+      <div class="chrono-native-pager" aria-label="Chrono 分类结果分页">
+        <button type="button" class="menu_button chrono-native-pager-btn" data-chrono-cpage="${paged.page - 1}" ${paged.page <= 1 ? 'disabled' : ''}>上一页</button>
+        <span class="chrono-native-pager-info">${paged.page} / ${paged.totalPages}</span>
+        <button type="button" class="menu_button chrono-native-pager-btn" data-chrono-cpage="${paged.page + 1}" ${paged.page >= paged.totalPages ? 'disabled' : ''}>下一页</button>
+      </div>
+    ` : '';
+
+    filterList.innerHTML = rowsHtml + pagerHtml;
   }
 
   function clearAllHiddenClasses() {
@@ -416,6 +463,7 @@ export function createNativeTavernUiController({
         const btn = ev.target.closest?.('[data-chrono-ctag]');
         if (!btn) return;
         activeCharTag = btn.dataset.chronoCtag || '';
+        activeCharPage = 1;
         bar.querySelectorAll('[data-chrono-ctag]').forEach(el => {
           el.classList.toggle('is-active', (el.dataset.chronoCtag || '') === activeCharTag);
         });

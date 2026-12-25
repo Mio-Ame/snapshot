@@ -26,6 +26,7 @@ import {
   filterPersonasForNativeBar,
   matchesNativeCharTag,
   matchesNativePersonaTag,
+  paginateNativeCharList,
 } from '../native-tavern-ui.js';
 import { buildSkinCssVars, createDefaultSkinSettings, SKIN_PRESETS } from '../skin.js';
 import { CHRONO_POLISH_STYLE } from '../chrono-polish-style.js';
@@ -216,9 +217,32 @@ test('native-tavern-ui pure tag/category filtering helpers never touch native ta
   assert.doesNotMatch(ctSrc, /snap-current-char-heading/);
 
   const nativeSrc = readFileSync(new URL('../native-tavern-ui.js', import.meta.url), 'utf8');
-  assert.match(nativeSrc, /class="character_select"/);
+  assert.match(nativeSrc, /class="chrono-native-char-row"/);
+  assert.match(nativeSrc, /data-chrono-char-avatar=/);
   assert.match(nativeSrc, /class="avatar-container/);
   assert.match(nativeSrc, /class="tag menu_button chrono-native-pill/);
+
+  const bigCharList = Array.from({ length: 120 }, (_, i) => ({ id: `c${i}.png`, name: `Role ${i}` }));
+  const page1 = paginateNativeCharList(bigCharList, 1, 50);
+  assert.equal(page1.items.length, 50);
+  assert.equal(page1.totalPages, 3);
+  const page3 = paginateNativeCharList(bigCharList, 99, 50);
+  assert.equal(page3.page, 3);
+  assert.equal(page3.items.length, 20);
+
+  const pmSrc = readFileSync(new URL('../popover-manager.js', import.meta.url), 'utf8');
+  assert.match(pmSrc, /snap-batch-tag-pop, \.snap-group-popover/);
+  assert.match(pmSrc, /snap-group-popover, \[data-action="toggle-group-popover"\], #snap-group-expand-btn/);
+
+  const drawerSrc = readFileSync(new URL('../drawer.js', import.meta.url), 'utf8');
+  assert.match(drawerSrc, /return\s*\{[\s\S]*elDrawerMain,/);
+
+  const skinSrc = readFileSync(new URL('../skin.js', import.meta.url), 'utf8');
+  assert.match(skinSrc, /classList\.toggle\('is-dark', resolved\.theme === 'dark'\)/);
+
+  const dbSrc = readFileSync(new URL('../chrono-db.js', import.meta.url), 'utf8');
+  assert.match(dbSrc, /snapshotSort:/);
+  assert.match(dbSrc, /snapshotPinnedFirst:/);
 });
 
 test('UI & CSS guards: Liquid Glass popovers, no Home footer, picker 14px/11.5px, clean native bar', () => {

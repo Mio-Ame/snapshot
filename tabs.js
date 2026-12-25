@@ -335,7 +335,8 @@ export function renderSnapshotsTab(shell, state) {
   const showFilterBtn = shouldRenderHomeFilterBtn(snaps.length, groups.length);
   const popOpen = !!state.groupPopoverOpen && showFilterBtn;
 
-  shell.elToolbar.innerHTML = `
+  withPreservedHorizontalScroll(shell.elToolbar, () => {
+    shell.elToolbar.innerHTML = `
     <div class="snap-home-dash-collapsible" id="snap-home-dash-collapsible">
       ${renderDashboard(state)}
     </div>
@@ -368,8 +369,10 @@ export function renderSnapshotsTab(shell, state) {
           <button type="button" class="snap-icon-btn snap-group-expand-btn ${popOpen ? 'active' : ''}" id="snap-group-expand-btn" data-action="toggle-group-popover" aria-expanded="${popOpen}" aria-label="筛选维度与全部分组" title="筛选维度与全部分组">${ICONS.filter}</button>
         ` : ''}
       </div>
+      ${popOpen ? buildHomeGroupPopoverHtml(state) : ''}
     </div>
   `;
+  });
 
   renderSnapshotsBody(shell, state);
 }

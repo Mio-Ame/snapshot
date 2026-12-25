@@ -16,6 +16,8 @@ import {
   renderCharPreviewZoneHtml,
   renderCharTab,
   renderPersonaMergeCandidateList,
+  renderSingleCharCardById,
+  renderSinglePersonaCardById,
   renderUserBody,
   renderUserTab,
 } from './card-tabs.js';
@@ -753,8 +755,29 @@ export function bindCardTabEvents(shell, state, services, signal) {
           }
           return;
         }
-        state.selectedCharId = (!state.charWideSplit && state.selectedCharId === cid) ? '' : cid;
+        const prevCid = state.selectedCharId || '';
+        const nextCid = (!state.charWideSplit && prevCid === cid) ? '' : cid;
+        state.selectedCharId = nextCid;
         state.charSwitchApplySnap = false;
+        if (!state.charWideSplit && typeof shell.elBody?.querySelector === 'function') {
+          const replaceCharCardInPlace = targetId => {
+            if (!targetId) return true;
+            const esc = CSS.escape ? CSS.escape(targetId) : targetId;
+            const trig = shell.elBody.querySelector(`[data-char-select="${esc}"]`);
+            const cardEl = trig?.closest?.('.snap-item-card');
+            if (!cardEl) return false;
+            const nextHtml = renderSingleCharCardById(shell, state, targetId);
+            if (!nextHtml) return false;
+            cardEl.outerHTML = nextHtml;
+            return true;
+          };
+          const okPrev = prevCid && prevCid !== cid ? replaceCharCardInPlace(prevCid) : true;
+          const okNext = replaceCharCardInPlace(cid);
+          if (okPrev && okNext) {
+            if (state.selectedCharId) maybeFetchCharDetails(state.selectedCharId);
+            return;
+          }
+        }
         renderCharTab(shell, state);
         if (state.selectedCharId) maybeFetchCharDetails(state.selectedCharId);
         return;
@@ -1257,10 +1280,27 @@ export function bindCardTabEvents(shell, state, services, signal) {
           return;
         }
         // WHY: clicking the already-open card must collapse its preview without changing the active host persona.
-        state.selectedPersonaId = togglePersonaCardSelection(state.selectedPersonaId, aid);
+        const prevAid = state.selectedPersonaId || '';
+        state.selectedPersonaId = togglePersonaCardSelection(prevAid, aid);
         state.userView = 'main';
         state.userInlineEditor = '';
         state.userConfirmDeleteId = '';
+        if (typeof shell.elBody?.querySelector === 'function') {
+          const replacePersonaCardInPlace = targetId => {
+            if (!targetId) return true;
+            const esc = CSS.escape ? CSS.escape(targetId) : targetId;
+            const trig = shell.elBody.querySelector(`[data-p-select="${esc}"]`);
+            const cardEl = trig?.closest?.('.snap-item-card');
+            if (!cardEl) return false;
+            const nextHtml = renderSinglePersonaCardById(shell, state, targetId);
+            if (!nextHtml) return false;
+            cardEl.outerHTML = nextHtml;
+            return true;
+          };
+          const okPrev = prevAid && prevAid !== aid ? replacePersonaCardInPlace(prevAid) : true;
+          const okNext = replacePersonaCardInPlace(aid);
+          if (okPrev && okNext) return;
+        }
         renderUserTab(shell, state);
         return;
       }

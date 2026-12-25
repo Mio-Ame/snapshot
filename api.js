@@ -1053,7 +1053,8 @@ export const Host = {
   async selectCharacterById(charIdOrAvatar) {
     const target = String(charIdOrAvatar || '').trim();
     if (!target || !Array.isArray(characters)) return false;
-    const chid = characters.findIndex(ch => ch && (String(ch.avatar || ch.name) === target || String(ch.avatar) === target));
+    let chid = characters.findIndex(ch => ch && ch.avatar && String(ch.avatar) === target);
+    if (chid < 0) chid = characters.findIndex(ch => ch && String(ch.avatar || ch.name) === target);
     if (chid < 0) throw new Error('未找到目标角色卡');
     if (this_chid === chid) return true;
     const ctx = getContext();
