@@ -4416,7 +4416,6 @@ function initExtension() {
           selectedName: d.theme || getCurrentHostTheme(),
           currentHostTheme: getCurrentHostTheme(),
           title: '选择酒馆主题',
-          emptyLabel: '不切换主题',
           themeAdapter: getEffectiveThemeAdapter(state.store?.settings?.ecosystem),
           onSelect: name => {
             d.theme = name || '';
@@ -4441,6 +4440,7 @@ function initExtension() {
           title: '选择酒馆背景',
           onSelect: bg => {
             d.background = bg || null;
+            if (bg) d.scope.background = true;
             renderSubpage();
           },
         });

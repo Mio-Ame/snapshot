@@ -351,12 +351,11 @@ test('anti-bounce drag state machine, header cat mascot & Quick Switcher scheme 
 
   const dup = items.find(i => i.id === 's-dup');
   assert.equal(dup.badge, '午龛');
-  assert.equal(dup.subtitle, '2 本书 · 2 正则');
-  assert.doesNotMatch(dup.subtitle, /夜航船/);
+  assert.equal(dup.subtitle, '预设 · 夜航船 v2 · 2 本书 · 2 正则');
 
   const withNote = items.find(i => i.id === 's-note');
   assert.equal(withNote.badge, '熊谷狩');
-  assert.equal(withNote.subtitle, '偏日常慢热');
+  assert.equal(withNote.subtitle, '预设 · 通用预设');
 });
 
 test('translucent funnel popover, QS contextual filters, entry section headers & popover-manager guard', () => {

@@ -568,6 +568,8 @@ export function createDrawerShell({
       pointerId: ev.pointerId,
       startX: ev.clientX,
       startY: ev.clientY,
+      lastDx: 0,
+      lastDy: 0,
       origLeft: rect.left,
       origTop: rect.top,
       width: rect.width || 44,
@@ -583,48 +585,57 @@ export function createDrawerShell({
     if (!earDrag || ev.pointerId !== earDrag.pointerId) return;
     const dx = ev.clientX - earDrag.startX;
     const dy = ev.clientY - earDrag.startY;
+    earDrag.lastDx = dx;
+    earDrag.lastDy = dy;
     if (!earDrag.moved && Math.hypot(dx, dy) < 6) return;
+    ev.preventDefault();
     earDrag.moved = true;
     elEar.classList.add('is-dragging');
     const m = getViewportMetrics();
-    const isBall = handleCfg.launcherMode === 'ball';
     const nextTop = Math.min(m.offsetTop + m.height - earDrag.height - 10, Math.max(m.offsetTop + 10, earDrag.origTop + dy));
-    const nextSide = ev.clientX > m.width / 2 ? 'right' : 'left';
-    earDrag.side = nextSide;
+    const clampedDy = nextTop - earDrag.origTop;
+    const minLeft = 4;
+    const maxLeft = Math.max(minLeft, m.width - earDrag.width - 4);
+    const clampedLeft = Math.min(maxLeft, Math.max(minLeft, earDrag.origLeft + dx));
+    const clampedDx = clampedLeft - earDrag.origLeft;
+    const baseOffsetX = handleCfg.launcherMode === 'ball'
+      ? (earDrag.side === 'right' ? Math.round(earDrag.width * 0.42) : -Math.round(earDrag.width * 0.42))
+      : 0;
+    earDrag.nextSide = (clampedLeft + earDrag.width / 2) > m.width / 2 ? 'right' : 'left';
     earDrag.ratio = clampHandleY((nextTop - m.offsetTop + earDrag.height / 2) / Math.max(1, m.height), 0.38);
-    elEar.classList.toggle('is-right', nextSide === 'right');
-    elEar.style.top = `${Math.round(nextTop)}px`;
-    if (isBall) {
-      const nextLeft = Math.min(m.width - earDrag.width - 4, Math.max(4, earDrag.origLeft + dx));
-      elEar.style.left = `${Math.round(nextLeft)}px`;
-      elEar.style.right = 'auto';
-    }
+    // Pure GPU transform during drag — never mutate left/top or toggle .is-right
+    elEar.style.transform = `translate3d(${Math.round(baseOffsetX + clampedDx)}px, ${Math.round(clampedDy)}px, 0)`;
   }, { signal });
 
   function finishEarDrag(ev) {
     if (!earDrag || ev.pointerId !== earDrag.pointerId) return;
     const finished = earDrag;
     earDrag = null;
-    elEar.classList.remove('is-dragging');
     try { elEar.releasePointerCapture(ev.pointerId); } catch (_) {}
     if (finished.moved) {
-      handleCfg.handleSide = finished.side;
+      handleCfg.handleSide = finished.nextSide || finished.side;
       handleCfg.handleY = finished.ratio;
+      elEar.classList.remove('is-dragging');
+      elEar.style.transform = '';
       syncEarPosition();
       if (typeof onHandleMoved === 'function') {
-        onHandleMoved({ handleSide: finished.side, handleY: finished.ratio });
+        onHandleMoved({ handleSide: handleCfg.handleSide, handleY: handleCfg.handleY });
       }
-    } else if (typeof onToggleOpen === 'function') {
-      onToggleOpen(!drawerOpen, {
-        source: handleCfg.launcherMode === 'ball' ? 'ball' : 'edge',
-        anchorRect: {
-          left: finished.origLeft,
-          top: finished.origTop,
-          width: finished.width,
-          height: finished.height,
-        },
-        handleSide: handleCfg.handleSide,
-      });
+    } else {
+      elEar.classList.remove('is-dragging');
+      elEar.style.transform = '';
+      if (typeof onToggleOpen === 'function') {
+        onToggleOpen(!drawerOpen, {
+          source: handleCfg.launcherMode === 'ball' ? 'ball' : 'edge',
+          anchorRect: {
+            left: finished.origLeft,
+            top: finished.origTop,
+            width: finished.width,
+            height: finished.height,
+          },
+          handleSide: handleCfg.handleSide,
+        });
+      }
     }
   }
   elEar.addEventListener('pointerup', finishEarDrag, { signal });

@@ -113,7 +113,7 @@ test('version migration view, save scheme upgrades, unclipped green dot, mobile 
   const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
   assert.match(subSrc, /subHeadHtml\('保存新方案'\)/);
   assert.doesNotMatch(subSrc, /subHeadHtml\('保存新快照'\)/);
-  assert.match(subSrc, /专属临时头像（不覆盖原卡面）/);
+  assert.match(subSrc, /\['avatars', '专属头像', 'camera'\]/);
   assert.doesNotMatch(subSrc, /绑定当前开场白/);
   assert.match(subSrc, /data-ss-wb-expand=/);
   // Preset & Reasoning must be adjacent in 4x2 grid

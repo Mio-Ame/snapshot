@@ -95,17 +95,18 @@ test('save scheme worldbook list, sticky headers, 5x2 scope grid, quick groups &
   assert.match(subSrc, /key:\s*`ss-wb-grp::\$\{sec\.id\}`/);
   assert.match(subSrc, /snap-ss-wb-entry-wrap \$\{isBookExp \? 'is-expanded' : ''\}/);
 
-  // 5x2 paired Chinese SCOPE_ITEMS order (预设 / 推理格式 / API 配置 adjacent)
+  // 6x2 paired Chinese SCOPE_ITEMS order (世界书紧跟角色与人设)
   const scopeBlock = subSrc.match(/const SCOPE_ITEMS = \[[\s\S]*?\];/)?.[0] || '';
   const keys = Array.from(scopeBlock.matchAll(/\['([a-zA-Z]+)',/g)).map(m => m[1]);
   assert.deepEqual(keys, [
     'charVersion', 'persona',
+    'charWorldbooks', 'globalWorldbooks',
     'preset', 'reasoning',
     'api', 'regex',
-    'charWorldbooks', 'globalWorldbooks',
     'theme', 'background',
   ]);
   assert.match(subSrc, /\['helperScripts', '酒馆助手脚本', 'code'\]/);
+  assert.match(subSrc, /\['avatars', '专属头像', 'camera'\]/);
 
   // Quick groups & custom scene tag controls
   assert.match(subSrc, /data-ss-pick-group=/);

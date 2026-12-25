@@ -178,9 +178,10 @@ details > summary::marker {
   pointer-events: auto;
   touch-action: none;
   user-select: none;
+  will-change: transform;
   z-index: 2;
   opacity: 0.88;
-  transition: opacity 0.2s ease, background-color 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), width 0.18s ease, border-radius 0.18s ease;
+  transition: opacity 0.2s ease, background-color 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), left 0.24s cubic-bezier(0.22, 1, 0.36, 1), right 0.24s cubic-bezier(0.22, 1, 0.36, 1), width 0.18s ease, border-radius 0.18s ease;
 }
 .snap-ear:hover,
 .snap-ear:focus-visible {

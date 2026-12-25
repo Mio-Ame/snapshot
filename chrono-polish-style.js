@@ -4497,23 +4497,27 @@ export const CHRONO_POLISH_STYLE = `
   font-variant-numeric: tabular-nums;
   pointer-events: auto;
   opacity: 0;
-  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: top right;
 }
 .snap-qs-panel[hidden] {
   display: none !important;
 }
 .snap-qs-panel.from-left {
-  transform: translate3d(-10px, 0, 0) scale(0.97);
+  transform-origin: top left;
+  transform: scale(0.92);
 }
 .snap-qs-panel.from-right {
-  transform: translate3d(10px, 0, 0) scale(0.97);
+  transform-origin: top right;
+  transform: scale(0.92);
 }
 .snap-qs-panel.from-top {
-  transform: translate3d(0, -8px, 0) scale(0.97);
+  transform-origin: top center;
+  transform: scale(0.92);
 }
 .snap-qs-panel.is-open {
   opacity: 1;
-  transform: translate3d(0, 0, 0) scale(1);
+  transform: scale(1);
 }
 .snap-qs-panel.is-dragging {
   transition: none !important;
@@ -5499,5 +5503,33 @@ export const CHRONO_POLISH_STYLE = `
     transform: translate(-50%, -50%);
     pointer-events: auto;
   }
+}
+
+.snap-qs-save-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+  padding: 0 8px 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--snap-btn-border);
+  background: var(--snap-btn-bg);
+  color: var(--snap-ink);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.snap-qs-save-btn svg {
+  width: 12px;
+  height: 12px;
+}
+.snap-qs-save-btn:hover,
+.snap-qs-save-btn:active {
+  background: var(--snap-btn-bg-hover);
 }
 `;

@@ -1,6 +1,8 @@
 // Pure helpers for「迷你速切小面板（Quick Switcher）」.
 // Zero DOM / SillyTavern host dependencies — unit-testable in Node ESM.
 
+import { buildHomeSnapshotManifestItems } from './core.js';
+
 export const DEFAULT_OPEN_MODES = Object.freeze(['remember', 'full', 'mini']);
 export const OPEN_MODE_LABELS = Object.freeze({
   remember: '记住上次',
@@ -189,50 +191,35 @@ function normalizeSimple(str) {
 }
 
 function buildSchemeBadgeAndSubtitle(snap, { isActive = false, tag = '' } = {}) {
-  const nameStr = String(snap?.name || '').trim();
   const groupStr = String(snap?.group || '').trim();
   const charStr = String(snap?.charName || '').trim();
   const validGroup = groupStr && groupStr !== '未分组' && groupStr !== '无' ? groupStr : '';
   const badge = validGroup || charStr || (tag && tag !== '当前角色绑定' && tag !== '收藏' ? tag : '');
 
   const noteStr = String(snap?.note || '').trim();
-  const sc = snap?.scope && typeof snap.scope === 'object' ? snap.scope : {};
-
-  let wbCount = 0;
-  if (sc.worldbooks !== false && snap?.worldbooks?.entries && typeof snap.worldbooks.entries === 'object') {
-    wbCount = Object.keys(snap.worldbooks.entries).length;
-  }
-
-  let rgOnCount = 0;
-  if (sc.regex !== false && snap?.regex && typeof snap.regex === 'object') {
-    for (const k of ['global', 'character', 'preset']) {
-      const map = snap.regex[k];
-      if (map && typeof map === 'object') {
-        rgOnCount += Object.values(map).filter(Boolean).length;
-      }
+  const { items: manifestItems } = buildHomeSnapshotManifestItems(snap);
+  const manifestTexts = manifestItems.map(it => {
+    if (it.value) {
+      const shortVal = it.value.length > 14 ? `${it.value.slice(0, 14)}…` : it.value;
+      return `${it.label} · ${shortVal}`;
     }
-  }
-
-  const presetName = String(snap?.preset?.name || '').trim();
-  const presetAlreadyInName = presetName && normalizeSimple(nameStr).includes(normalizeSimple(presetName));
+    return it.warn ? `${it.label} (${it.warn})` : it.label;
+  });
 
   const parts = [];
   if (isActive || tag === '当前角色绑定') parts.push('当前绑定');
-  if (noteStr) {
+  if (manifestTexts.length) {
+    parts.push(...manifestTexts);
+  } else if (noteStr) {
     parts.push(noteStr);
-  } else {
-    if (charStr && charStr !== badge) parts.push(charStr);
-    if (wbCount > 0) parts.push(`${wbCount} 本书`);
-    if (rgOnCount > 0) parts.push(`${rgOnCount} 正则`);
-    if (!wbCount && !rgOnCount && presetName && !presetAlreadyInName) {
-      parts.push(presetName);
-    }
-    if (!parts.length && tag === '收藏') parts.push('收藏');
+  } else if (tag === '收藏') {
+    parts.push('收藏');
   }
 
   return {
     badge,
     subtitle: parts.join(' · '),
+    manifestItems,
   };
 }
 
@@ -306,7 +293,7 @@ export function buildQuickSwitcherItems({
     const key = `snap:${snap.id}`;
     if (seenKeys.has(key)) return;
     seenKeys.add(key);
-    const { badge, subtitle } = buildSchemeBadgeAndSubtitle(snap, { isActive, tag });
+    const { badge, subtitle, manifestItems } = buildSchemeBadgeAndSubtitle(snap, { isActive, tag });
     const grp = getValidGroup(snap);
     const isCharMatch = matchesChar(snap);
     const isPresetMatch = matchesPreset(snap);
@@ -319,6 +306,7 @@ export function buildQuickSwitcherItems({
       name: String(snap.name || '未命名方案'),
       badge,
       subtitle,
+      manifestItems,
       group: grp,
       isCharMatch,
       isPresetMatch,

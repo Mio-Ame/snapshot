@@ -74,6 +74,7 @@ export function createQuickSwitcherController(shell, state, {
   let lastActiveByKind = {};
   let undoBanner = null; // { label: string }
   let undoBannerTimer = null;
+  let closeTimer = null;
   let busy = false;
   let openedAt = 0;
   let qsDrag = null;
@@ -455,6 +456,7 @@ export function createQuickSwitcherController(shell, state, {
         <span class="snap-qs-title ${charName ? '' : 'is-brand'}" title="${escapeHtml(title)}">${titleHtml}</span>
         <div class="snap-qs-head-actions">
           ${hasHistory ? `<button type="button" class="snap-qs-undo-pill" data-qs-action="undo" title="撤销上一步" aria-label="撤销上一步">${ICONS.undo}<span>撤销</span></button>` : ''}
+          <button type="button" class="snap-qs-save-btn" data-qs-action="save" title="保存当前配置为新方案" aria-label="保存新方案">${ICONS.plus}<span>保存</span></button>
           <button type="button" class="snap-qs-full-btn" data-qs-action="full" title="展开完整时匣面板" aria-label="展开完整时匣面板"><span>完整面板</span><svg class="snap-qs-full-chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
         </div>
       `;
@@ -671,6 +673,10 @@ export function createQuickSwitcherController(shell, state, {
     };
     const el = ensurePanel();
     if (!el) return;
+    if (closeTimer) {
+      window.clearTimeout(closeTimer);
+      closeTimer = null;
+    }
     try { await refreshContext?.(); } catch (_) {}
     isOpen = true;
     openedAt = Date.now();
@@ -696,9 +702,17 @@ export function createQuickSwitcherController(shell, state, {
     expandedPreviewKey = '';
     clearUndoBanner();
     if (recordMode) onModeChange?.('mini');
+    if (closeTimer) {
+      window.clearTimeout(closeTimer);
+      closeTimer = null;
+    }
     if (panelEl) {
       panelEl.classList.remove('is-open');
-      panelEl.hidden = true;
+      const targetEl = panelEl;
+      closeTimer = window.setTimeout(() => {
+        closeTimer = null;
+        if (!isOpen && targetEl) targetEl.hidden = true;
+      }, 160);
     }
   }
 

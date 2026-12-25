@@ -525,6 +525,22 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px;
 }
+.snap-scope-tile:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.snap-ss-live-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--snap-line);
+}
+.snap-ss-live-preview-label {
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--snap-muted);
+}
 .snap-scope-tile {
   position: relative;
   display: flex;
