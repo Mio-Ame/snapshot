@@ -1465,9 +1465,9 @@ test('User and Char cards separate plugin selection from host-current state', ()
   assert.match(shell.elBody.innerHTML, /aria-label="Preview User 更多操作"><svg/);
   assert.doesNotMatch(shell.elBody.innerHTML, /···/);
   assert.equal((shell.elBody.innerHTML.match(/class="snap-more"/g) || []).length, 1);
-  assert.equal((shell.elToolbar.innerHTML.match(/class="snap-more"/g) || []).length, 0);
-  assert.equal(shell.elFooter.hidden, false);
-  assert.match(shell.elFooter.innerHTML, /snap-pagination is-pinned/);
+  assert.equal((shell.elToolbar.innerHTML.match(/class="snap-more"/g) || []).length, 1);
+  // Fewer than 10 personas -> pagination bar stays hidden cleanly
+  assert.equal(shell.elFooter.hidden, true);
 
   state.userView = 'trash';
   renderUserTab(shell, state);

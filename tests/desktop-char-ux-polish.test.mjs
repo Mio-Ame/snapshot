@@ -76,29 +76,35 @@ test('buildSnapshotSelectorItems deduplicates identical group and charName with 
   assert.match(diff.subtitle, /^沈清 · PresetB/);
 });
 
-test('pageSize persists in store and pinned pagination renders 12/24/50 controls', () => {
-  assert.equal(createEmptyStore().settings.pageSize, 24);
+test('pageSize persists in store and pinned pagination renders 10/15/25/50 controls', () => {
+  assert.equal(createEmptyStore().settings.pageSize, 25);
   assert.equal(sanitizeStore({ settings: { pageSize: 50 } }).settings.pageSize, 50);
-  assert.equal(sanitizeStore({ settings: { pageSize: 99 } }).settings.pageSize, 24);
-  assert.equal(normalizePageSize(12), 12);
+  assert.equal(sanitizeStore({ settings: { pageSize: 12 } }).settings.pageSize, 15);
+  assert.equal(sanitizeStore({ settings: { pageSize: 24 } }).settings.pageSize, 25);
+  assert.equal(sanitizeStore({ settings: { pageSize: 99 } }).settings.pageSize, 25);
+  assert.equal(normalizePageSize(12), 15);
+  assert.equal(normalizePageSize(24), 25);
+  assert.equal(normalizePageSize(10), 10);
 
-  const paged = paginateList(Array.from({ length: 30 }, (_, i) => i), 1, 12);
-  assert.equal(paged.totalPages, 3);
+  const paged = paginateList(Array.from({ length: 30 }, (_, i) => i), 1, 15);
+  assert.equal(paged.totalPages, 2);
 
   const barHtml = renderPaginationBar({
     key: 'char',
     page: 1,
     totalPages: 3,
     totalItems: 30,
-    pageSize: 12,
+    pageSize: 10,
     showPageSize: true,
     pinned: true,
   });
   assert.match(barHtml, /snap-pagination is-pinned/);
+  assert.match(barHtml, /snap-page-pill/);
   assert.match(barHtml, /data-page-size-select="char"/);
-  assert.match(barHtml, /12 条\/页/);
-  assert.match(barHtml, /24 条\/页/);
-  assert.match(barHtml, /50 条\/页/);
+  assert.match(barHtml, /10\/页/);
+  assert.match(barHtml, /15\/页/);
+  assert.match(barHtml, /25\/页/);
+  assert.match(barHtml, /50\/页/);
 });
 
 test('character description fallback and lazy fetch detection handle stub host entries', () => {
@@ -182,8 +188,8 @@ test('Char/User render pinned pagination, collapsible active card, vertical gree
   assert.match(shell.elBody.innerHTML, /卡片备注（失焦自动保存）/);
   assert.doesNotMatch(shell.elBody.innerHTML, /版本分组、备注与标签|版本如 v2\/AU/);
   assert.doesNotMatch(shell.elBody.innerHTML, /snap-pagination/);
-  assert.match(shell.elFooter.innerHTML, /snap-pagination is-pinned/);
-  assert.match(shell.elFooter.innerHTML, /data-page-size-select="char"/);
+  // <= 10 items hides pagination footer cleanly
+  assert.equal(shell.elFooter.hidden, true);
 
   // Wide split >=680px mode
   state.charWideSplit = true;
@@ -195,7 +201,7 @@ test('Char/User render pinned pagination, collapsible active card, vertical gree
   state.tab = 'user';
   renderUserTab(shell, state);
   assert.doesNotMatch(shell.elBody.innerHTML, /snap-pagination/);
-  assert.match(shell.elFooter.innerHTML, /snap-pagination is-pinned/);
+  assert.equal(shell.elFooter.hidden, true);
 
   // Token unit & CSS rules
   const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');

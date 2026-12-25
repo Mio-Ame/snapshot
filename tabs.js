@@ -129,9 +129,15 @@ function renderSnapshotsBodyInner(shell, state) {
   const broken = findBrokenSnapshotReferences(state.store, state.presets, state.characters);
   const firstBroken = broken.values().next().value?.[0];
   const q = normalizeText(state.snapSearch);
+  const dim = state.snapFilterDim || 'group';
   const filteredRaw = snaps.filter(s => {
     if (state.snapGroup === '__starred__' && !s.starred) return false;
-    else if (state.snapGroup && state.snapGroup !== '__starred__' && s.group !== state.snapGroup) return false;
+    else if (state.snapGroup && state.snapGroup !== '__starred__') {
+      if (dim === 'preset' && (s.preset?.name || '') !== state.snapGroup) return false;
+      else if (dim === 'char' && (s.charName || '') !== state.snapGroup) return false;
+      else if (dim === 'user' && (s.persona?.name || '') !== state.snapGroup) return false;
+      else if (dim === 'group' && s.group !== state.snapGroup) return false;
+    }
     if (q && !normalizeText(`${s.name} ${s.group} ${s.note}`).includes(q)) return false;
     return true;
   });
@@ -250,20 +256,42 @@ function sortHomeGroups(snaps, activeCharName = '') {
 
 function buildHomeGroupPopoverGridHtml(state) {
   const snaps = state.store.snapshots || [];
-  const { groups, counts } = sortHomeGroups(snaps, state.charInfo?.name || '');
+  const dim = state.snapFilterDim || 'group';
+  const counts = new Map();
+  for (const s of snaps) {
+    const val = dim === 'preset'
+      ? (s.preset?.name || '')
+      : dim === 'char'
+        ? (s.charName || '')
+        : dim === 'user'
+          ? (s.persona?.name || '')
+          : (s.group || '');
+    if (!val) continue;
+    counts.set(val, (counts.get(val) || 0) + 1);
+  }
+  const activeKey = normalizeText(state.charInfo?.name || '');
+  const values = Array.from(counts.keys()).sort((a, b) => {
+    if (dim === 'group' || dim === 'char') {
+      const aMatch = activeKey && normalizeText(a) === activeKey ? 0 : 1;
+      const bMatch = activeKey && normalizeText(b) === activeKey ? 0 : 1;
+      if (aMatch !== bMatch) return aMatch - bMatch;
+    }
+    return a.localeCompare(b, 'zh-CN');
+  });
   const q = normalizeText(state.groupPopoverQuery || '');
-  const filtered = q ? groups.filter(g => normalizeText(g).includes(q)) : groups;
+  const filtered = q ? values.filter(g => normalizeText(g).includes(q)) : values;
   const allBtn = (!q || '全部'.includes(q))
     ? `<button type="button" class="snap-chip ${state.snapGroup === '' ? 'active' : ''}" data-snap-group="" data-from-group-pop="1">全部 ${snaps.length}</button>`
     : '';
   const itemsHtml = filtered.map(g =>
     `<button type="button" class="snap-chip ${state.snapGroup === g ? 'active' : ''}" data-snap-group="${escapeHtml(g)}" data-from-group-pop="1" title="${escapeHtml(g)}">${escapeHtml(g)} · ${counts.get(g) || 0}</button>`,
   ).join('');
-  return allBtn + itemsHtml || '<span class="snap-note">无匹配分组</span>';
+  return allBtn + itemsHtml || '<span class="snap-note">无匹配项</span>';
 }
 
 export function renderHomeGroupPopoverGrid(shell, state) {
-  const grid = shell.shadow?.getElementById?.('snap-group-pop-grid');
+  const root = shell.elOverlayRoot || shell.shadow;
+  const grid = root?.querySelector?.('#snap-group-pop-grid');
   if (grid) grid.innerHTML = buildHomeGroupPopoverGridHtml(state);
 }
 
@@ -272,11 +300,21 @@ export function shouldRenderHomeFilterBtn(snapsCount, groupCount) {
 }
 
 export function buildHomeGroupPopoverHtml(state) {
+  const dim = state.snapFilterDim || 'group';
+  const dims = [
+    ['group', '按分组'],
+    ['preset', '按预设'],
+    ['char', '按角色'],
+    ['user', '按 User'],
+  ];
   return `
-    <div class="snap-group-popover" id="snap-group-popover" role="dialog" aria-label="全部分组与筛选">
+    <div class="snap-group-popover is-overlay" id="snap-group-popover" role="dialog" aria-label="全部分组与筛选">
+      <div class="snap-group-pop-dims" role="tablist" aria-label="筛选维度">
+        ${dims.map(([id, label]) => `<button type="button" class="snap-chip ${dim === id ? 'active' : ''}" data-snap-filter-dim="${id}">${label}</button>`).join('')}
+      </div>
       <div class="snap-input-wrap">
         ${ICONS.search}
-        <input type="text" id="snap-group-pop-search" spellcheck="false" placeholder="搜索分组…" value="${escapeHtml(state.groupPopoverQuery || '')}" />
+        <input type="text" id="snap-group-pop-search" spellcheck="false" placeholder="搜索分组、预设或角色…" value="${escapeHtml(state.groupPopoverQuery || '')}" />
       </div>
       <div class="snap-group-pop-grid" id="snap-group-pop-grid">
         ${buildHomeGroupPopoverGridHtml(state)}
@@ -327,7 +365,7 @@ export function renderSnapshotsTab(shell, state) {
           ${groups.map(g => `<button type="button" class="snap-chip ${state.snapGroup === g ? 'active' : ''}" data-snap-group="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('')}
         </div>
         ${showFilterBtn ? `
-          <button type="button" class="snap-icon-btn snap-group-expand-btn ${popOpen ? 'active' : ''}" id="snap-group-expand-btn" aria-expanded="${popOpen}" aria-label="筛选维度与全部分组" title="筛选维度与全部分组">${ICONS.filter}</button>
+          <button type="button" class="snap-icon-btn snap-group-expand-btn ${popOpen ? 'active' : ''}" id="snap-group-expand-btn" data-action="toggle-group-popover" aria-expanded="${popOpen}" aria-label="筛选维度与全部分组" title="筛选维度与全部分组">${ICONS.filter}</button>
         ` : ''}
       </div>
     </div>

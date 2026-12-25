@@ -1,11 +1,13 @@
 // Pure pagination helpers and minimal glass pagination bar for 时匣 · Chrono.
 // Used across all long lists & selectors exceeding 24 items.
 
-export const DEFAULT_PAGE_SIZE = 24;
-export const PAGE_SIZE_OPTIONS = Object.freeze([12, 24, 50]);
+export const DEFAULT_PAGE_SIZE = 25;
+export const PAGE_SIZE_OPTIONS = Object.freeze([10, 15, 25, 50]);
 
 export function normalizePageSize(val, fallback = DEFAULT_PAGE_SIZE) {
   const n = Math.round(Number(val));
+  if (n === 12) return 15;
+  if (n === 24) return 25;
   return PAGE_SIZE_OPTIONS.includes(n) ? n : fallback;
 }
 
@@ -39,26 +41,30 @@ export function renderPaginationBar({
   pinned = false,
 } = {}) {
   const total = Math.max(1, Math.round(Number(totalPages) || 1));
+  const itemsCount = Number(totalItems) || 0;
+  // Hide pagination completely when total items <= 10 (always 1 page regardless of size)
+  if (itemsCount > 0 && itemsCount <= 10) return '';
   if (!showPageSize && total <= 1) return '';
-  if (showPageSize && Number(totalItems) <= 0) return '';
+  if (showPageSize && itemsCount <= 0) return '';
   const cur = Math.min(total, Math.max(1, Math.round(Number(page) || 1)));
   const curSize = normalizePageSize(pageSize);
   const safeKey = String(key || '').replace(/"/g, '&quot;');
   const sizeHtml = showPageSize ? `
+    <span class="snap-page-pill-sep" aria-hidden="true"></span>
     <label class="snap-page-size-select-wrap" aria-label="每页显示条数">
       <select class="snap-select snap-page-size-select" data-page-size-select="${safeKey}">
-        ${PAGE_SIZE_OPTIONS.map(n => `<option value="${n}" ${curSize === n ? 'selected' : ''}>${n} 条/页</option>`).join('')}
+        ${PAGE_SIZE_OPTIONS.map(n => `<option value="${n}" ${curSize === n ? 'selected' : ''}>${n}/页</option>`).join('')}
       </select>
     </label>
   ` : '';
   return `
     <nav class="snap-pagination ${pinned ? 'is-pinned' : ''}" aria-label="分页导航" data-page-bar="${safeKey}">
-      <div class="snap-pagination-nav">
+      <div class="snap-page-pill">
         <button type="button" class="snap-page-btn is-round" data-page-nav="${safeKey}" data-page-to="${cur - 1}" ${cur <= 1 ? 'disabled' : ''} aria-label="上一页">‹</button>
         <button type="button" class="snap-page-indicator" data-page-jump="${safeKey}" data-page-cur="${cur}" data-page-total="${total}" title="点击输入页码跳转（共 ${totalItems} 项）">${cur} / ${total}</button>
         <button type="button" class="snap-page-btn is-round" data-page-nav="${safeKey}" data-page-to="${cur + 1}" ${cur >= total ? 'disabled' : ''} aria-label="下一页">›</button>
+        ${sizeHtml}
       </div>
-      ${sizeHtml}
     </nav>
   `;
 }

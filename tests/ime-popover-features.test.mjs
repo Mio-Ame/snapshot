@@ -231,8 +231,7 @@ test('Char and User batch tagging renders checkboxes, action bar, and hides bare
   state.tab = 'user';
   renderUserTab(shell, state);
   assert.match(shell.elToolbar.innerHTML, /id="snap-user-batch-btn"/);
-  assert.equal(shell.elFooter.hidden, false);
-  assert.match(shell.elFooter.innerHTML, /snap-pagination is-pinned/);
+  assert.equal(shell.elFooter.hidden, true);
   assert.doesNotMatch(shell.elFooter.innerHTML, /snap-batch-bar-row/);
   assert.match(shell.elBody.innerHTML, /data-p-full-edit="p2"/);
   assert.match(shell.elBody.innerHTML, /data-p-trash-prompt="p2"/);

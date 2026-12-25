@@ -9,25 +9,26 @@ import { DRAWER_BASE_STYLE } from '../drawer-base-style.js';
 import { DRAWER_DESKTOP_STYLE } from '../drawer-desktop-style.js';
 import { CHRONO_POLISH_STYLE } from '../chrono-polish-style.js';
 
-test('pagination slices lists cleanly above 24 items and renders minimal glass pagination bar', () => {
-  assert.equal(DEFAULT_PAGE_SIZE, 24);
+test('pagination slices lists cleanly above 25 items and renders minimal glass pagination bar', () => {
+  assert.equal(DEFAULT_PAGE_SIZE, 25);
   const small = paginateList(Array.from({ length: 10 }, (_, i) => i), 1);
   assert.equal(small.hasPagination, false);
   assert.equal(small.totalPages, 1);
   assert.equal(renderPaginationBar({ key: 'k', page: 1, totalPages: 1, totalItems: 10 }), '');
 
-  const big = paginateList(Array.from({ length: 50 }, (_, i) => i + 1), 2);
+  const big = paginateList(Array.from({ length: 55 }, (_, i) => i + 1), 2);
   assert.equal(big.hasPagination, true);
   assert.equal(big.totalPages, 3);
   assert.equal(big.page, 2);
-  assert.deepEqual(big.items.slice(0, 3), [25, 26, 27]);
-  assert.equal(big.items.length, 24);
+  assert.deepEqual(big.items.slice(0, 3), [26, 27, 28]);
+  assert.equal(big.items.length, 25);
 
-  const clamped = paginateList(Array.from({ length: 50 }, (_, i) => i), 99);
+  const clamped = paginateList(Array.from({ length: 55 }, (_, i) => i), 99);
   assert.equal(clamped.page, 3);
-  assert.equal(clamped.items.length, 2);
+  assert.equal(clamped.items.length, 5);
 
-  const html = renderPaginationBar({ key: 'char', page: 2, totalPages: 3, totalItems: 50 });
+  const html = renderPaginationBar({ key: 'char', page: 2, totalPages: 3, totalItems: 55 });
+  assert.match(html, /snap-page-pill/);
   assert.match(html, /aria-label="上一页"/);
   assert.match(html, /2 \/ 3/);
   assert.match(html, /aria-label="下一页"/);

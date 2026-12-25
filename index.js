@@ -763,17 +763,90 @@ function initExtension() {
   function setHomeGroupPopoverOpen(open) {
     state.groupPopoverOpen = !!open;
     if (!state.groupPopoverOpen) state.groupPopoverQuery = '';
-    const expBtn = shell.elToolbar?.querySelector?.('#snap-group-expand-btn');
+    const expBtn = shell.elToolbar?.querySelector?.('[data-action="toggle-group-popover"]') || shell.elToolbar?.querySelector?.('#snap-group-expand-btn');
     if (expBtn) {
       expBtn.classList.toggle('active', state.groupPopoverOpen);
       expBtn.setAttribute('aria-expanded', String(state.groupPopoverOpen));
     }
+    const overlayRoot = shell.elOverlayRoot || shell.shadow;
+    overlayRoot?.querySelector?.('#snap-group-popover')?.remove();
     shell.elToolbar?.querySelector?.('.snap-group-popover')?.remove();
-    if (state.groupPopoverOpen) {
-      const host = shell.elToolbar?.querySelector?.('.snap-home-sticky-tools') || shell.elToolbar;
-      host?.insertAdjacentHTML?.('beforeend', buildHomeGroupPopoverHtml(state));
-      shell.shadow.getElementById('snap-group-pop-search')?.focus();
+    if (state.groupPopoverOpen && overlayRoot) {
+      overlayRoot.insertAdjacentHTML('beforeend', buildHomeGroupPopoverHtml(state));
+      const pop = overlayRoot.querySelector('#snap-group-popover');
+      if (pop && expBtn && typeof expBtn.getBoundingClientRect === 'function') {
+        const rect = expBtn.getBoundingClientRect();
+        const drawerRect = shell.elDrawer?.getBoundingClientRect?.() || { left: 8, right: window.innerWidth - 8, width: window.innerWidth - 16 };
+        const vw = window.innerWidth || 390;
+        const vh = window.innerHeight || 844;
+        const popW = Math.min(Math.max(260, drawerRect.width - 24), vw - 16, 420);
+        let left = Math.max(8, Math.min(drawerRect.left + 12, vw - popW - 8));
+        if (rect.right - popW >= 8) left = Math.max(8, Math.min(rect.right - popW, vw - popW - 8));
+        const maxH = Math.min(340, Math.max(180, vh - rect.bottom - 18));
+        const top = Math.min(Math.max(8, rect.bottom + 6), Math.max(8, vh - maxH - 12));
+        pop.style.width = `${Math.round(popW)}px`;
+        pop.style.left = `${Math.round(left)}px`;
+        pop.style.top = `${Math.round(top)}px`;
+        pop.style.maxHeight = `${Math.round(maxH)}px`;
+      }
+      overlayRoot.querySelector('#snap-group-pop-search')?.focus({ preventScroll: true });
     }
+  }
+
+  // Stop pointerdown on funnel trigger so shadowRoot click-outside handler never closes it in the same tick.
+  shell.elToolbar.addEventListener('pointerdown', ev => {
+    if (ev.target?.closest?.('[data-action="toggle-group-popover"]')) {
+      ev.stopPropagation();
+    }
+  }, { signal: ac.signal });
+
+  // Toggle .is-stuck on Home sticky toolbar only when scrolled past 8px (transparent at rest).
+  const syncHomeStickyStuck = () => {
+    const tools = shell.elToolbar?.querySelector?.('.snap-home-sticky-tools');
+    if (!tools) return;
+    tools.classList.toggle('is-stuck', (shell.elBody?.scrollTop || 0) > 8);
+  };
+  shell.elBody.addEventListener('scroll', syncHomeStickyStuck, { passive: true, signal: ac.signal });
+
+  // Handle interactions inside the top-level #chrono-overlay-root (group/filter popover).
+  if (shell.elOverlayRoot) {
+    shell.elOverlayRoot.addEventListener('click', ev => {
+      const t = ev.target;
+      const dimBtn = t.closest('[data-snap-filter-dim]');
+      if (dimBtn) {
+        ev.stopPropagation();
+        state.snapFilterDim = dimBtn.dataset.snapFilterDim || 'group';
+        state.snapGroup = '';
+        state.snapPage = 1;
+        shell.elOverlayRoot.querySelectorAll('[data-snap-filter-dim]').forEach(el => {
+          el.classList.toggle('active', el.dataset.snapFilterDim === state.snapFilterDim);
+        });
+        renderHomeGroupPopoverGrid(shell, state);
+        renderSnapshotsBody(shell, state);
+        return;
+      }
+      const grpBtn = t.closest('[data-snap-group]');
+      if (grpBtn) {
+        ev.stopPropagation();
+        state.snapGroup = grpBtn.dataset.snapGroup || '';
+        state.snapPage = 1;
+        setHomeGroupPopoverOpen(false);
+        shell.elToolbar.querySelectorAll('[data-snap-group]').forEach(btn => {
+          btn.classList.toggle('active', (btn.dataset.snapGroup || '') === state.snapGroup);
+        });
+        renderSnapshotsBody(shell, state);
+        shell.elBody.scrollTop = 0;
+      }
+    }, { signal: ac.signal });
+    bindImeSearchRoot(shell.elOverlayRoot, {
+      debounceMs: 120,
+      signal: ac.signal,
+      matchInput: el => el?.id === 'snap-group-pop-search',
+      onFilter: (_el, val) => {
+        state.groupPopoverQuery = val;
+        renderHomeGroupPopoverGrid(shell, state);
+      },
+    });
   }
 
   function syncHomeGroupOverflow() {
@@ -1621,7 +1694,7 @@ function initExtension() {
       renderSnapshotsBody(shell, state);
       return;
     }
-    if (t.closest('#snap-group-expand-btn')) {
+    if (t.closest('[data-action="toggle-group-popover"]') || t.closest('#snap-group-expand-btn')) {
       ev.stopPropagation();
       setHomeGroupPopoverOpen(!state.groupPopoverOpen);
       return;

@@ -965,7 +965,7 @@ function buildBindSnapshotCharListHtml(state, d) {
       <div class="snap-bind-char-row ${isMine ? 'is-bound' : ''}">
         <span class="snap-selector-avatar" aria-hidden="true">
           ${escapeHtml(c.initial)}
-          ${c.avatarUrl ? `<img class="snap-thumb-img" src="${escapeHtml(c.avatarUrl)}" alt="" loading="lazy" decoding="async" />` : ''}
+          ${c.avatarUrl ? `<img class="snap-thumb-img" src="${escapeHtml(c.avatarUrl)}" alt="" loading="lazy" decoding="sync" />` : ''}
         </span>
         <div class="snap-bind-char-copy">
           <div class="snap-bind-char-title">

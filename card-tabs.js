@@ -25,7 +25,7 @@ function avatarInitial(name) {
 function renderThumbHtml(src, name) {
   const letter = escapeHtml(avatarInitial(name));
   if (!src) return `<div class="snap-thumb-box" aria-hidden="true">${letter}</div>`;
-  return `<div class="snap-thumb-box" aria-hidden="true">${letter}<img class="snap-thumb-img" src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async" /></div>`;
+  return `<div class="snap-thumb-box" aria-hidden="true">${letter}<img class="snap-thumb-img" src="${escapeHtml(src)}" alt="" loading="lazy" decoding="sync" /></div>`;
 }
 
 function userAvatarUrl(state, avatarId) {
@@ -1028,13 +1028,13 @@ export function renderUserTab(shell, state) {
           </div>
         ` : ''}
       </div>
-      ${selectedCardVisible ? '' : `<details class="snap-more">
+      <details class="snap-more">
         <summary aria-label="User 更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
           <button type="button" data-user-view="merge"><span class="snap-menu-ico" aria-hidden="true">${ICONS.merge}</span><span>整理分身${dupGroups.length ? ` · ${dupGroups.length}` : ''}</span></button>
           <button type="button" data-user-view="trash"><span class="snap-menu-ico" aria-hidden="true">${ICONS.archive}</span><span>回收站 · ${trash.length}</span></button>
         </div>
-      </details>`}
+      </details>
     </div>
     <div class="snap-chip-strip">
       <button type="button" class="snap-chip ${state.userView === 'main' && state.userTagFilter === '' ? 'active' : ''}" data-user-tag="">全部 ${state.personas.length}</button>

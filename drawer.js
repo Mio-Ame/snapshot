@@ -118,6 +118,7 @@ export function createDrawerShell({
       <div class="snap-resize-handle is-bl" data-resize-edge="bottom-left" aria-hidden="true"></div>
       <div class="snap-resize-handle is-br" data-resize-edge="bottom-right" aria-hidden="true"></div>
     </aside>
+    <div class="chrono-overlay-root" id="chrono-overlay-root"></div>
     <div class="snap-toast-stack" id="snap-toast-stack" aria-live="polite"></div>
   `;
 
@@ -138,12 +139,13 @@ export function createDrawerShell({
   const elSubBody = shadow.getElementById('snap-sub-body');
   const elSubFoot = shadow.getElementById('snap-sub-foot');
   const elToastStack = shadow.getElementById('snap-toast-stack');
+  const elOverlayRoot = shadow.getElementById('chrono-overlay-root');
 
   // Stop panel interactions from bubbling to document so SillyTavern native drawers stay open.
   ['pointerdown', 'mousedown', 'touchstart', 'click'].forEach(evtName => {
     root.addEventListener(evtName, ev => {
       const t = ev.target;
-      if (t && (elDrawer.contains(t) || elEar.contains(t))) {
+      if (t && (elDrawer.contains(t) || elEar.contains(t) || elOverlayRoot?.contains(t))) {
         ev.stopPropagation();
       }
     }, { signal });
@@ -558,6 +560,7 @@ export function createDrawerShell({
     elSubFoot,
     elEar,
     elDrawer,
+    elOverlayRoot,
     setOpen,
     isOpen: () => drawerOpen,
     setHandleConfig,

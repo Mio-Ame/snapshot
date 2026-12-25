@@ -68,7 +68,7 @@ export function createEmptyStore() {
       // 应用快照时角色主书/附加书/聊天书这些“挂载关系”怎么处理：ask=每次问，restore=按快照恢复，keep=不动
       bindingRestoreMode: 'ask',
       pinnedWorldbooks: [],
-      pageSize: 24,
+      pageSize: 25,
       tempAvatars: { char: {}, user: {} },
       skin: null,
     },
@@ -175,7 +175,10 @@ export function sanitizeStore(raw) {
   base.settings.pinnedWorldbooks = Array.isArray(st.pinnedWorldbooks)
     ? Array.from(new Set(st.pinnedWorldbooks.map(x => String(x || '').trim()).filter(Boolean)))
     : [];
-  base.settings.pageSize = [12, 24, 50].includes(Number(st.pageSize)) ? Number(st.pageSize) : 24;
+  const rawPageSize = Number(st.pageSize);
+  base.settings.pageSize = rawPageSize === 12 ? 15
+    : rawPageSize === 24 ? 25
+    : ([10, 15, 25, 50].includes(rawPageSize) ? rawPageSize : 25);
   base.settings.snapshotSort = ['lastUsed', 'updatedAt', 'createdAt', 'name', 'tokens'].includes(st.snapshotSort)
     ? st.snapshotSort
     : 'lastUsed';
