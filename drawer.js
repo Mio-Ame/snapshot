@@ -103,8 +103,10 @@ export function createDrawerShell({
       <div class="snap-drawer-main" id="snap-drawer-main">
         <header class="snap-header" id="snap-header"></header>
         <nav class="snap-tabs" id="snap-tabs" aria-label="主功能导航"></nav>
-        <div class="snap-toolbar" id="snap-toolbar"></div>
-        <main class="snap-body" id="snap-body"></main>
+        <div class="snap-content-scroll" id="snap-content-scroll">
+          <div class="snap-toolbar" id="snap-toolbar"></div>
+          <main class="snap-body" id="snap-body"></main>
+        </div>
         <footer class="snap-footer" id="snap-footer"></footer>
       </div>
       <section class="snap-subpage" id="snap-subpage" aria-hidden="true">
@@ -131,6 +133,7 @@ export function createDrawerShell({
   const elDrawerMain = shadow.getElementById('snap-drawer-main');
   const elHeader = shadow.getElementById('snap-header');
   const elTabs = shadow.getElementById('snap-tabs');
+  const elContentScroll = shadow.getElementById('snap-content-scroll');
   const elToolbar = shadow.getElementById('snap-toolbar');
   const elBody = shadow.getElementById('snap-body');
   const elFooter = shadow.getElementById('snap-footer');
@@ -551,6 +554,7 @@ export function createDrawerShell({
     customStyle,
     elHeader,
     elTabs,
+    elContentScroll,
     elToolbar,
     elBody,
     elFooter,

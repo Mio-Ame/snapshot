@@ -761,35 +761,23 @@ function initExtension() {
   });
 
   function setHomeGroupPopoverOpen(open) {
-    state.groupPopoverOpen = !!open;
-    if (!state.groupPopoverOpen) state.groupPopoverQuery = '';
-    const expBtn = shell.elToolbar?.querySelector?.('[data-action="toggle-group-popover"]') || shell.elToolbar?.querySelector?.('#snap-group-expand-btn');
-    if (expBtn) {
-      expBtn.classList.toggle('active', state.groupPopoverOpen);
-      expBtn.setAttribute('aria-expanded', String(state.groupPopoverOpen));
-    }
-    const overlayRoot = shell.elOverlayRoot || shell.shadow;
-    overlayRoot?.querySelector?.('#snap-group-popover')?.remove();
-    shell.elToolbar?.querySelector?.('.snap-group-popover')?.remove();
-    if (state.groupPopoverOpen && overlayRoot) {
-      overlayRoot.insertAdjacentHTML('beforeend', buildHomeGroupPopoverHtml(state));
-      const pop = overlayRoot.querySelector('#snap-group-popover');
-      if (pop && expBtn && typeof expBtn.getBoundingClientRect === 'function') {
-        const rect = expBtn.getBoundingClientRect();
-        const drawerRect = shell.elDrawer?.getBoundingClientRect?.() || { left: 8, right: window.innerWidth - 8, width: window.innerWidth - 16 };
-        const vw = window.innerWidth || 390;
-        const vh = window.innerHeight || 844;
-        const popW = Math.min(Math.max(260, drawerRect.width - 24), vw - 16, 420);
-        let left = Math.max(8, Math.min(drawerRect.left + 12, vw - popW - 8));
-        if (rect.right - popW >= 8) left = Math.max(8, Math.min(rect.right - popW, vw - popW - 8));
-        const maxH = Math.min(340, Math.max(180, vh - rect.bottom - 18));
-        const top = Math.min(Math.max(8, rect.bottom + 6), Math.max(8, vh - maxH - 12));
-        pop.style.width = `${Math.round(popW)}px`;
-        pop.style.left = `${Math.round(left)}px`;
-        pop.style.top = `${Math.round(top)}px`;
-        pop.style.maxHeight = `${Math.round(maxH)}px`;
+    try {
+      state.groupPopoverOpen = !!open;
+      if (!state.groupPopoverOpen) state.groupPopoverQuery = '';
+      const expBtn = shell.elToolbar?.querySelector?.('[data-action="toggle-group-popover"]') || shell.elToolbar?.querySelector?.('#snap-group-expand-btn');
+      if (expBtn) {
+        expBtn.classList.toggle('active', state.groupPopoverOpen);
+        expBtn.setAttribute('aria-expanded', String(state.groupPopoverOpen));
       }
-      overlayRoot.querySelector('#snap-group-pop-search')?.focus({ preventScroll: true });
+      shell.elOverlayRoot?.querySelector?.('#snap-group-popover')?.remove();
+      shell.elToolbar?.querySelector?.('#snap-group-popover')?.remove();
+      if (state.groupPopoverOpen) {
+        const host = shell.elToolbar?.querySelector?.('.snap-home-sticky-tools') || shell.elToolbar;
+        host?.insertAdjacentHTML?.('beforeend', buildHomeGroupPopoverHtml(state));
+        shell.elToolbar?.querySelector?.('#snap-group-pop-search')?.focus({ preventScroll: true });
+      }
+    } catch (err) {
+      console.warn('[Chrono] toggle group popover failed:', err);
     }
   }
 
@@ -804,8 +792,10 @@ function initExtension() {
   const syncHomeStickyStuck = () => {
     const tools = shell.elToolbar?.querySelector?.('.snap-home-sticky-tools');
     if (!tools) return;
-    tools.classList.toggle('is-stuck', (shell.elBody?.scrollTop || 0) > 8);
+    const scrollTop = Math.max(shell.elContentScroll?.scrollTop || 0, shell.elBody?.scrollTop || 0);
+    tools.classList.toggle('is-stuck', scrollTop > 8);
   };
+  shell.elContentScroll?.addEventListener?.('scroll', syncHomeStickyStuck, { passive: true, signal: ac.signal });
   shell.elBody.addEventListener('scroll', syncHomeStickyStuck, { passive: true, signal: ac.signal });
 
   // Handle interactions inside the top-level #chrono-overlay-root (group/filter popover).
@@ -1699,8 +1689,23 @@ function initExtension() {
       setHomeGroupPopoverOpen(!state.groupPopoverOpen);
       return;
     }
+    const dimBtn = t.closest('[data-snap-filter-dim]');
+    if (dimBtn) {
+      ev.stopPropagation();
+      state.snapFilterDim = dimBtn.dataset.snapFilterDim || 'group';
+      state.snapGroup = '';
+      state.snapPage = 1;
+      shell.elToolbar.querySelectorAll('[data-snap-filter-dim]').forEach(el => {
+        el.classList.toggle('active', el.dataset.snapFilterDim === state.snapFilterDim);
+      });
+      renderHomeGroupPopoverGrid(shell, state);
+      renderSnapshotsBody(shell, state);
+      return;
+    }
     const grpBtn = t.closest('[data-snap-group]');
     if (grpBtn) {
+      const strip = shell.elToolbar?.querySelector?.('.snap-group-bar-wrap > .snap-chip-strip');
+      const prevLeft = strip ? strip.scrollLeft : 0;
       state.snapGroup = grpBtn.dataset.snapGroup || '';
       state.snapPage = 1;
       if (grpBtn.dataset.fromGroupPop || state.groupPopoverOpen) {
@@ -1710,7 +1715,14 @@ function initExtension() {
         btn.classList.toggle('active', (btn.dataset.snapGroup || '') === state.snapGroup);
       });
       renderSnapshotsBody(shell, state);
-      shell.elBody.scrollTop = 0;
+      if (strip) {
+        strip.scrollLeft = prevLeft;
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => { strip.scrollLeft = prevLeft; });
+        }
+      }
+      if (shell.elContentScroll) shell.elContentScroll.scrollTop = 0;
+      else shell.elBody.scrollTop = 0;
       return;
     }
 

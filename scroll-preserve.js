@@ -3,6 +3,7 @@
 // and resets top-level body/subpage containers only on actual route transitions.
 
 export const SCROLL_CONTAINER_SELECTORS = Object.freeze([
+  '.snap-content-scroll',
   '.snap-body',
   '.snap-sub-body',
   '.snap-bp-list',

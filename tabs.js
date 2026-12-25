@@ -77,6 +77,7 @@ export function presetNodeCollapsed(state, node) {
 
 export function renderHeader(shell, state) {
   const onHome = state.tab === 'snapshots';
+  shell.elDrawerMain?.setAttribute?.('data-tab', state.tab || 'snapshots');
   shell.elHeader.innerHTML = `
     ${onHome ? '' : `<button type="button" class="snap-dashboard-back" data-dashboard-back title="返回首页">${ICONS.back}<span>返回</span></button>`}
     <div class="snap-brand ${onHome ? 'snap-brand-home' : ''}">
@@ -290,8 +291,7 @@ function buildHomeGroupPopoverGridHtml(state) {
 }
 
 export function renderHomeGroupPopoverGrid(shell, state) {
-  const root = shell.elOverlayRoot || shell.shadow;
-  const grid = root?.querySelector?.('#snap-group-pop-grid');
+  const grid = shell.elToolbar?.querySelector?.('#snap-group-pop-grid') || shell.shadow?.getElementById?.('snap-group-pop-grid');
   if (grid) grid.innerHTML = buildHomeGroupPopoverGridHtml(state);
 }
 
@@ -308,7 +308,7 @@ export function buildHomeGroupPopoverHtml(state) {
     ['user', '按 User'],
   ];
   return `
-    <div class="snap-group-popover is-overlay" id="snap-group-popover" role="dialog" aria-label="全部分组与筛选">
+    <div class="snap-group-popover is-inline" id="snap-group-popover" role="dialog" aria-label="全部分组与筛选">
       <div class="snap-group-pop-dims" role="tablist" aria-label="筛选维度">
         ${dims.map(([id, label]) => `<button type="button" class="snap-chip ${dim === id ? 'active' : ''}" data-snap-filter-dim="${id}">${label}</button>`).join('')}
       </div>

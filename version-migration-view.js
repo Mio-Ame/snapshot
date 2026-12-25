@@ -18,7 +18,7 @@ import {
   undoMigration,
 } from './version-migration.js';
 
-const CHAR_MIGRATION_HINT = '适用于导入独立新版角色卡（或删旧导新）。若在酒馆原地覆盖了同名原文件，方案会自动读取新卡无需迁移；仅当卡内世界书/正则有增删时，可选同一张卡同步清理旧条目。';
+const CHAR_MIGRATION_HINT = '用于把旧卡方案一键换绑到新导入的角色卡（酒馆直接原地替换同名卡通常无需迁移）。';
 
 function resetSelection(state, page, mode, source = '') {
   const sources = migrationSources(state.store, mode, state.characters);

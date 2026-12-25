@@ -1734,6 +1734,55 @@ export const CHRONO_POLISH_STYLE = `
 .snap-vm-row-badge.is-added { background: var(--snap-ok-soft); color: var(--snap-ok); }
 .snap-vm-row-badge.is-removed { background: var(--snap-warn-soft); color: var(--snap-warn); }
 
+/* Unified content scroll wrapper: normal tabs keep toolbar fixed; Home merges into ONE scroll flow */
+.snap-content-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.snap-drawer-main[data-tab="snapshots"] .snap-content-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding-bottom: 12px;
+}
+.snap-drawer-main[data-tab="snapshots"] .snap-toolbar {
+  display: contents;
+}
+.snap-drawer-main[data-tab="snapshots"] .snap-home-dash-collapsible {
+  padding: 6px 14px 4px;
+}
+.snap-drawer-main[data-tab="snapshots"] .snap-body {
+  flex: 0 0 auto;
+  min-height: auto;
+  overflow: visible;
+}
+.snap-group-bar-wrap > .snap-chip-strip {
+  flex: 1;
+  min-width: 0;
+  padding-right: 4px;
+  background: transparent;
+  box-shadow: none;
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+.snap-group-popover.is-inline {
+  position: static;
+  width: 100%;
+  max-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: 2px;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+}
+@media (max-height: 480px) {
+  .snap-drawer-main[data-tab="snapshots"] .snap-home-sticky-tools {
+    position: static;
+  }
+}
 /* Home group bar with pinned expand button & Liquid Glass all-groups popover */
 .snap-group-bar-wrap {
   position: relative;
@@ -1741,13 +1790,8 @@ export const CHRONO_POLISH_STYLE = `
   align-items: center;
   gap: 5px;
   min-width: 0;
-}
-.snap-group-bar-wrap > .snap-chip-strip {
-  flex: 1;
-  min-width: 0;
-  padding-right: 4px;
-  mask-image: linear-gradient(to right, #000 0%, #000 90%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 90%, transparent 100%);
+  background: transparent;
+  box-shadow: none;
 }
 .snap-group-expand-btn {
   width: 26px;
@@ -2047,9 +2091,9 @@ export const CHRONO_POLISH_STYLE = `
   display: flex;
   flex-direction: column;
   gap: 7px;
-  padding-top: 2px;
-  padding-bottom: 4px;
+  padding: 6px 14px 4px;
   background: transparent;
+  border: 0;
   border-bottom: 1px solid transparent;
   box-shadow: none;
   backdrop-filter: none;
