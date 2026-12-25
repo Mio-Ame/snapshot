@@ -4,7 +4,7 @@
 import { presetGroupLayout } from './group-compat.js';
 import { normalizeLauncherMode } from './floating-panel.js';
 import { sanitizeSnapshotAvatars, sanitizeWardrobeList } from './avatar-wardrobe.js';
-import { sanitizeActiveCharVersionsMap, sanitizeCharVersionsMap } from './char-versions.js';
+import { pickCharVersionFields, sanitizeActiveCharVersionsMap, sanitizeCharVersionsMap } from './char-versions.js';
 import { sanitizeHelperScriptsPayload } from './tavern-helper-scripts.js';
 
 export const APP_VERSION = '1.0.0';
@@ -53,6 +53,7 @@ export function createEmptyStore() {
       showNativePersonaBar: true,
       presetGroupsDefaultCollapsed: true,
       defaultSnapshotScope: {
+        charVersion: true,
         persona: true,
         worldbooks: true,
         preset: true,
@@ -60,6 +61,7 @@ export function createEmptyStore() {
         api: true,
         reasoning: true,
       },
+      customSceneTags: [],
       // 应用快照时自由挂在身上的全局世界书怎么处理：ask=每次问，merge=保留，replace=按快照覆盖
       globalBooksMode: 'ask',
       // 应用快照时角色主书/附加书/聊天书这些“挂载关系”怎么处理：ask=每次问，restore=按快照恢复，keep=不动
@@ -146,6 +148,7 @@ export function sanitizeStore(raw) {
   base.settings.presetGroupsDefaultCollapsed = st.presetGroupsDefaultCollapsed !== false;
   const ds = st.defaultSnapshotScope && typeof st.defaultSnapshotScope === 'object' ? st.defaultSnapshotScope : {};
   base.settings.defaultSnapshotScope = {
+    charVersion: ds.charVersion !== false,
     persona: ds.persona !== false,
     worldbooks: ds.worldbooks !== false,
     preset: ds.preset !== false,
@@ -158,6 +161,8 @@ export function sanitizeStore(raw) {
     ...(ds.worldbookBindings === true ? { worldbookBindings: true } : {}),
     ...(ds.worldbookStrategies === true ? { worldbookStrategies: true } : {}),
   };
+  base.settings.customSceneTags = sanitizeTagList(st.customSceneTags, 30, 16)
+    .filter(t => !SNAPSHOT_ROUTES.includes(t));
   base.settings.defaultApply = Object.fromEntries(['switchCharacter', 'worldbookBindings', 'worldbookStrategies']
     .filter(key => typeof st.defaultApply?.[key] === 'boolean').map(key => [key, st.defaultApply[key]]));
   base.settings.globalBooksMode = ['ask', 'merge', 'replace'].includes(st.globalBooksMode) ? st.globalBooksMode : 'ask';
@@ -278,8 +283,14 @@ export function sanitizeStore(raw) {
           ? { kind: bg.kind, name: bg.name.slice(0, 250), ...(bg.kind === 'chat' && typeof bg.path === 'string' ? { path: bg.path.slice(0, 700) } : {}) }
           : null;
         const avatars = sanitizeSnapshotAvatars(s.avatars);
-        const charVersion = s.charVersion && typeof s.charVersion === 'object' && s.charVersion.id
-          ? { id: String(s.charVersion.id).slice(0, 64), name: String(s.charVersion.name || '').slice(0, 48) }
+        const cvRaw = s.charVersion && typeof s.charVersion === 'object' ? s.charVersion : null;
+        const cvFields = cvRaw?.fields && typeof cvRaw.fields === 'object' ? pickCharVersionFields(cvRaw.fields) : null;
+        const charVersion = cvRaw && (cvRaw.id || cvFields)
+          ? {
+              id: cvRaw.id ? String(cvRaw.id).slice(0, 64) : '',
+              name: String(cvRaw.name || (cvFields ? '当前设定' : '')).slice(0, 48),
+              ...(cvFields ? { fields: cvFields } : {}),
+            }
           : null;
         const helperScripts = sanitizeHelperScriptsPayload(s.helperScripts);
         const greeting = Number.isInteger(s.greeting) && s.greeting >= 0 ? s.greeting : null;
@@ -298,6 +309,7 @@ export function sanitizeStore(raw) {
             preset: sc.preset !== false && !!prRaw,
             regex: sc.regex !== false && !!rgRaw,
             api: sc.api !== false && !!apiRaw,
+            ...(charVersion ? { charVersion: sc.charVersion !== false } : {}),
             ...(reasoning ? { reasoning: sc.reasoning !== false } : {}),
             ...(theme ? { theme: sc.theme !== false } : {}),
             ...(background ? { background: sc.background !== false } : {}),
@@ -1479,17 +1491,43 @@ export function suggestSnapshotNames(ctx = {}) {
 }
 
 export const SNAPSHOT_ROUTES = Object.freeze([
-  '现代版', '古代版', '骨科线', '穿越线', '高中线', 'if线', '结婚线', '分手线', '爱豆线', '网恋线',
+  '日常向', '剧情向', '酸涩向', '番外/if线', 'NSFW',
+  '现代版', '古代版', '校园线', '职场线', '破镜重圆', '骨科线', '包养线',
 ]);
 
-export function splitSnapshotRoute(name) {
+export function splitSnapshotRoute(name, extraRoutes = []) {
   const title = String(name ?? '').trim();
-  const route = SNAPSHOT_ROUTES.find(item => (
-    title.toLowerCase() === item || title.toLowerCase().endsWith(`·${item}`)
-    || title.toLowerCase().endsWith(`· ${item}`)
-  )) || '';
+  const titleLower = title.toLowerCase();
+  const pool = Array.from(new Set([
+    ...SNAPSHOT_ROUTES,
+    ...(Array.isArray(extraRoutes) ? extraRoutes : []).map(x => String(x || '').trim()).filter(Boolean),
+  ])).sort((a, b) => b.length - a.length);
+  const route = pool.find(item => {
+    const low = item.toLowerCase();
+    return titleLower === low
+      || titleLower.endsWith(`·${low}`)
+      || titleLower.endsWith(`· ${low}`);
+  }) || '';
   const base = route ? title.slice(0, -route.length).replace(/\s*·\s*$/, '').trimEnd() : title;
   return { base, route };
+}
+
+export function collectQuickSnapshotGroups(snapshots, activeCharName = '') {
+  const set = new Set();
+  (Array.isArray(snapshots) ? snapshots : []).forEach(s => {
+    const g = String(s?.group || '').trim();
+    if (g) set.add(g);
+  });
+  const list = Array.from(set).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  const active = String(activeCharName || '').trim();
+  if (active) {
+    const idx = list.indexOf(active);
+    if (idx > 0) {
+      list.splice(idx, 1);
+      list.unshift(active);
+    }
+  }
+  return list;
 }
 
 export function nameWithSnapshotRoute(base, route) {
@@ -2410,6 +2448,13 @@ export function buildSchemeManifestRows(snap) {
 
   return [
     {
+      id: 'charVersion',
+      label: '角色设定',
+      value: sc.charVersion && snap.charVersion ? (snap.charVersion.name || '已包含') : '未包含',
+      included: !!(sc.charVersion && snap.charVersion),
+      tab: '',
+    },
+    {
       id: 'persona',
       label: 'User 人设',
       value: pOn ? (formatSnapshotPersonaSummary(snap.persona) || '已包含') : '未包含',
@@ -2521,7 +2566,7 @@ export function toggleDraftDimensionOff(draft, dim) {
     draft.scope.worldbookBindings = false;
     draft.scope.worldbookStrategies = false;
     draft.worldbooks = null;
-  } else if (['reasoning', 'theme', 'background', 'greeting', 'avatars'].includes(dim)) {
+  } else if (['charVersion', 'reasoning', 'theme', 'background', 'greeting', 'avatars'].includes(dim)) {
     delete draft[dim];
     delete draft.scope[dim];
   } else if (dim === 'helperScripts') {

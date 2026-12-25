@@ -97,6 +97,7 @@ test('createEmptyStore & map sanitizers prevent prototype pollution', () => {
   assert.equal(empty.settings.handleSide, 'left');
   assert.equal(empty.settings.handleY, 0.38);
   assert.deepEqual(empty.settings.defaultSnapshotScope, {
+    charVersion: true,
     persona: true,
     worldbooks: true,
     preset: true,

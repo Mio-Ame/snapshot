@@ -836,14 +836,29 @@ export const CHRONO_POLISH_STYLE = `
 }
 
 /* Sticky group headers in worldbook picker & save-scheme worldbook list */
+.snap-ss-wb-list .snap-group-box {
+  overflow: visible;
+}
 .snap-ss-wb-list .snap-group-head,
 .snap-bp-list .snap-bp-section-title {
   position: sticky;
   top: 0;
+  z-index: 6;
+  border-radius: 11px;
+  background: var(--snap-menu-bg);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+.snap-ss-wb-entry-wrap.is-expanded > .snap-ss-wb-row {
+  position: sticky;
+  top: 36px;
   z-index: 5;
   background: var(--snap-menu-bg);
   backdrop-filter: blur(18px) saturate(160%);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-radius: 10px;
+  padding: 2px 4px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
 }
 .snap-bp-section-title {
   width: 100%;
@@ -862,10 +877,115 @@ export const CHRONO_POLISH_STYLE = `
   align-items: center;
   gap: 6px;
   min-width: 0;
+  padding: 3px 2px;
 }
-.snap-ss-wb-row > .snap-ss-wb-item {
+.snap-ss-wb-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.snap-ss-wb-copy {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 3px 4px;
+  text-align: left;
+  font: inherit;
+  display: flex;
   flex: 1;
   min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.snap-ss-wb-copy:hover {
+  background: var(--snap-inset);
+}
+.snap-ss-wb-copy strong {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--snap-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-ss-wb-copy small {
+  font-size: 11px;
+  color: var(--snap-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-ss-group-picks {
+  margin-top: -2px;
+}
+.snap-micro-chip-wrap {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--snap-chip-bg);
+  border: 1px solid var(--snap-line);
+  padding-right: 4px;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.snap-micro-chip-wrap.active {
+  background: var(--snap-cta-bg);
+  border-color: transparent;
+}
+.snap-micro-chip-wrap > .snap-micro-chip {
+  border: 0;
+  background: transparent;
+  padding-right: 4px;
+}
+.snap-micro-chip-del {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--snap-muted);
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.snap-micro-chip-del:hover {
+  color: var(--snap-ink);
+  background: rgba(15, 23, 42, 0.08);
+}
+.snap-micro-chip-wrap.active > .snap-micro-chip-del {
+  color: rgba(255, 255, 255, 0.85);
+}
+.snap-micro-chip-wrap.active > .snap-micro-chip-del:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.18);
+}
+.snap-micro-add {
+  min-width: 24px;
+  padding: 0 7px;
+  font-weight: 600;
+}
+.snap-ss-scene-add-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.snap-ss-scene-input {
+  width: 112px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+  border-radius: 999px;
 }
 .snap-ss-wb-expand {
   appearance: none;

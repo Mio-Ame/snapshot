@@ -6,6 +6,7 @@ import {
   SNAPSHOT_ROUTES,
   buildSchemeManifestRows,
   buildSnapshotPresetInspectModel,
+  collectQuickSnapshotGroups,
   escapeHtml,
   formatApiSourceLabel,
   formatSnapshotPersonaSummary,
@@ -43,6 +44,7 @@ import { renderGlassSelectTrigger } from './glass-selector.js';
 import { buildCharacterSelectorItems, filterSelectorItems } from './selector-model.js';
 import { renderTokenBreakdownRows } from './dashboard.js';
 import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
+import { withPreservedScroll } from './scroll-preserve.js';
 import { diffCharVersionFields } from './char-versions.js';
 import { resolveHelperScriptDisplayList } from './tavern-helper-scripts.js';
 import {
@@ -596,7 +598,8 @@ function computeSaveSnapshotWbModel(state, d) {
 function buildSaveSnapshotBookListHtml(state, d) {
   const model = computeSaveSnapshotWbModel(state, d);
   const selected = new Set(d.selectedBooks || []);
-  const openMap = d.bookGroupOpen || { __mounted__: true };
+  const openMap = d.bookGroupOpen && typeof d.bookGroupOpen === 'object' ? d.bookGroupOpen : (d.bookGroupOpen = { __mounted__: true });
+  const groupPages = d.bookGroupPages && typeof d.bookGroupPages === 'object' ? d.bookGroupPages : (d.bookGroupPages = {});
   const expandedBooks = d.expandedWbBooks instanceof Set ? d.expandedWbBooks : new Set();
   const autoExpandAll = !!(d.bookQuery && d.bookQuery.trim()) || !!d.bookFilter;
 
@@ -604,39 +607,18 @@ function buildSaveSnapshotBookListHtml(state, d) {
     return '<div class="snap-note" style="padding:8px 4px;">没有匹配的世界书</div>';
   }
 
-  const flatRows = [];
-  for (const sec of model.sections) {
-    const isExpanded = autoExpandAll || !!openMap[sec.id];
-    if (!isExpanded) {
-      flatRows.push({ type: 'collapsed-head', sec });
-    } else {
-      for (const item of sec.items) flatRows.push({ type: 'item', sec, item });
-    }
-  }
-  const paged = paginateList(flatRows, d.bookPage || 1, DEFAULT_PAGE_SIZE);
-  d.bookPage = paged.page;
-
-  const groupedPage = [];
-  for (const row of paged.items) {
-    if (row.type === 'collapsed-head') {
-      groupedPage.push({ sec: row.sec, isExpanded: false, items: [] });
-      continue;
-    }
-    let last = groupedPage[groupedPage.length - 1];
-    if (!last || last.sec.id !== row.sec.id || !last.isExpanded) {
-      last = { sec: row.sec, isExpanded: true, items: [] };
-      groupedPage.push(last);
-    }
-    last.items.push(row.item);
-  }
-
   const cache = state?.bookEntriesCache;
-  const sectionsHtml = groupedPage.map(grp => {
-    const sec = grp.sec;
+  return model.sections.map(sec => {
     const gid = escapeHtml(sec.id);
-    const itemsHtml = grp.isExpanded ? `
+    const hasExplicit = Object.prototype.hasOwnProperty.call(openMap, sec.id);
+    const isExpanded = hasExplicit ? !!openMap[sec.id] : (autoExpandAll || sec.id === '__mounted__');
+    let itemsHtml = '';
+    if (isExpanded) {
+      const paged = paginateList(sec.items, groupPages[sec.id] || 1, DEFAULT_PAGE_SIZE);
+      groupPages[sec.id] = paged.page;
+      itemsHtml = `
       <div class="snap-group-items">
-        ${grp.items.map(item => {
+        ${paged.items.map(item => {
           const bkEsc = escapeHtml(item.name);
           const entries = cache?.get?.(item.name);
           const hasEntries = Array.isArray(entries);
@@ -645,17 +627,17 @@ function buildSaveSnapshotBookListHtml(state, d) {
           const isBookExp = expandedBooks.has(item.name);
           const countLabel = hasEntries ? `${onCount}/${totalCount}` : '明细';
           return `
-            <div class="snap-ss-wb-entry-wrap">
+            <div class="snap-ss-wb-entry-wrap ${isBookExp ? 'is-expanded' : ''}" data-ss-wb-book-wrap="${bkEsc}">
               <div class="snap-ss-wb-row">
-                <label class="snap-ss-wb-item">
+                <label class="snap-ss-wb-check" title="勾选收录此世界书">
                   <input type="checkbox" data-ss-book="${bkEsc}" ${selected.has(item.name) ? 'checked' : ''} />
-                  <span class="snap-ss-wb-copy">
-                    <strong title="${escapeHtml(item.display.primary)}">${escapeHtml(item.display.primary)}</strong>
-                    ${item.display.subtitle ? `<small title="${escapeHtml(item.display.subtitle)}">${escapeHtml(item.display.subtitle)}</small>` : ''}
-                  </span>
                 </label>
+                <button type="button" class="snap-ss-wb-copy" data-ss-wb-expand="${bkEsc}" aria-expanded="${isBookExp}" title="点击展开或收起此书条目">
+                  <strong title="${escapeHtml(item.display.primary)}">${escapeHtml(item.display.primary)}</strong>
+                  ${item.display.subtitle ? `<small title="${escapeHtml(item.display.subtitle)}">${escapeHtml(item.display.subtitle)}</small>` : ''}
+                </button>
                 <button type="button" class="snap-ss-wb-expand ${isBookExp ? 'is-open' : ''}" data-ss-wb-expand="${bkEsc}" aria-expanded="${isBookExp}" title="展开预览或微调此书条目开关">
-                  <span>${countLabel}</span>
+                  <span class="snap-ss-wb-count">${countLabel}</span>
                   <span class="snap-ss-wb-expand-chev" aria-hidden="true">${ICONS.chevron}</span>
                 </button>
               </div>
@@ -675,12 +657,19 @@ function buildSaveSnapshotBookListHtml(state, d) {
             </div>
           `;
         }).join('')}
+        ${paged.totalPages > 1 ? renderPaginationBar({
+          key: `ss-wb-grp::${sec.id}`,
+          page: paged.page,
+          totalPages: paged.totalPages,
+          totalItems: paged.totalItems,
+        }) : ''}
       </div>
-    ` : '';
+      `;
+    }
     return `
-      <div class="snap-group-box snap-preset-group-box ${grp.isExpanded ? '' : 'is-collapsed'}">
+      <div class="snap-group-box snap-preset-group-box ${isExpanded ? '' : 'is-collapsed'}" data-ss-wb-group="${gid}">
         <div class="snap-group-head">
-          <button type="button" class="snap-group-toggle" data-ss-wb-group-fold="${gid}" aria-expanded="${grp.isExpanded}">
+          <button type="button" class="snap-group-toggle" data-ss-wb-group-fold="${gid}" aria-expanded="${isExpanded}">
             <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
             <span class="snap-group-name">${escapeHtml(sec.name)}</span>
           </button>
@@ -690,39 +679,66 @@ function buildSaveSnapshotBookListHtml(state, d) {
       </div>
     `;
   }).join('');
-
-  return sectionsHtml + renderPaginationBar({
-    key: 'ss-wb',
-    page: paged.page,
-    totalPages: paged.totalPages,
-    totalItems: paged.totalItems,
-  });
 }
 
 export function renderSaveSnapshotBookList(shell, state, d) {
   const listEl = shell.shadow?.getElementById?.('snap-ss-book-list');
   if (!listEl) return;
-  listEl.innerHTML = buildSaveSnapshotBookListHtml(state, d);
   if (d._scrollBookTop) {
     d._scrollBookTop = false;
+    listEl.innerHTML = buildSaveSnapshotBookListHtml(state, d);
     listEl.scrollTop = 0;
+    return;
   }
+  withPreservedScroll(shell.elSubpage, () => {
+    listEl.innerHTML = buildSaveSnapshotBookListHtml(state, d);
+  });
+}
+
+function buildSceneTagStripHtml(state, d) {
+  const customTags = Array.isArray(state.store?.settings?.customSceneTags) ? state.store.settings.customSceneTags : [];
+  const routeSplit = splitSnapshotRoute(d.name || '', customTags);
+  const defaultChips = SNAPSHOT_ROUTES.map(rt => (
+    `<button type="button" class="snap-micro-chip ${routeSplit.route === rt ? 'active' : ''}" data-ss-route="${escapeHtml(rt)}">${escapeHtml(rt)}</button>`
+  ));
+  const customChips = customTags.map(rt => (
+    `<span class="snap-micro-chip-wrap ${routeSplit.route === rt ? 'active' : ''}">`
+    + `<button type="button" class="snap-micro-chip ${routeSplit.route === rt ? 'active' : ''}" data-ss-route="${escapeHtml(rt)}">${escapeHtml(rt)}</button>`
+    + `<button type="button" class="snap-micro-chip-del" data-ss-del-scene-tag="${escapeHtml(rt)}" aria-label="删除标签 ${escapeHtml(rt)}" title="删除自定义标签">×</button>`
+    + `</span>`
+  ));
+  const addHtml = d.addingSceneTag
+    ? `<span class="snap-ss-scene-add-box">`
+      + `<input type="text" class="snap-input snap-ss-scene-input" id="snap-ss-new-scene-input" maxlength="16" spellcheck="false" placeholder="新标签名…" />`
+      + `<button type="button" class="snap-micro-chip active" id="snap-ss-new-scene-ok">添加</button>`
+      + `<button type="button" class="snap-micro-chip" id="snap-ss-new-scene-cancel">取消</button>`
+      + `</span>`
+    : `<button type="button" class="snap-micro-chip snap-micro-add" id="snap-ss-add-scene-btn" title="添加自定义快捷场景标签" aria-label="添加自定义场景标签">+</button>`;
+  return [...defaultChips, ...customChips, addHtml].join('');
+}
+
+export function renderSaveSnapshotSceneTags(shell, state, d) {
+  const stripEl = shell.shadow?.getElementById?.('snap-ss-scene-strip');
+  if (!stripEl) return;
+  stripEl.innerHTML = buildSceneTagStripHtml(state, d);
 }
 
 const SCOPE_ITEMS = [
-  ['persona', 'User 人设', 'user'],
-  ['worldbooks', '世界书开关', 'book'],
+  ['charVersion', '角色设定', 'edit'],
+  ['persona', '用户人设', 'user'],
   ['preset', '预设开关', 'layers'],
   ['reasoning', '推理格式', 'spark'],
+  ['worldbooks', '世界书开关', 'book'],
   ['regex', '正则开关', 'code'],
-  ['api', 'API 配置', 'cpu'],
   ['theme', '酒馆主题', 'globe'],
   ['background', '酒馆背景', 'camera'],
+  ['api', 'API 配置', 'cpu'],
 ];
 
 export function renderSaveSnapshotSubpage(shell, state, d) {
   shell.elSubHead.innerHTML = subHeadHtml('保存新方案');
-  const routeSplit = splitSnapshotRoute(d.name || '');
+  const customTags = Array.isArray(state.store?.settings?.customSceneTags) ? state.store.settings.customSceneTags : [];
+  const routeSplit = splitSnapshotRoute(d.name || '', customTags);
   const suggested = suggestSnapshotNames({
     charName: state.charInfo?.name,
     personaName: state.currentPersona?.name,
@@ -731,6 +747,7 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
     existingNames: state.store.snapshots.map(s => s.name),
   });
   const names = suggested.suggestions.filter(name => normalizeText(name) !== normalizeText(routeSplit.base));
+  const quickGroups = collectQuickSnapshotGroups(state.store.snapshots, state.charInfo?.name || '');
   const selected = new Set(d.selectedBooks || []);
   const greeting = getCurrentGreetingIndex();
   const greetingCount = getCurrentCharacterGreetingCount();
@@ -746,6 +763,7 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
     ['__character__', `角色 ${wbModel.counts.__character__}`],
     ['__global__', `全局 ${wbModel.counts.__global__}`],
     ['__favorites__', `收藏 ${wbModel.counts.__favorites__}`],
+    ['__other__', `其他 ${wbModel.counts.__other__}`],
   ].filter(([id], idx) => idx === 0 || wbModel.counts[id] > 0) : [];
 
   const body = `
@@ -764,20 +782,23 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
       ` : ''}
       <div class="snap-ss-section">
         <span class="snap-ss-caption">快捷场景标签</span>
-        <div class="snap-chip-strip snap-micro-strip">
-          ${SNAPSHOT_ROUTES.map(rt => `<button type="button" class="snap-micro-chip ${routeSplit.route === rt ? 'active' : ''}" data-ss-route="${escapeHtml(rt)}">${escapeHtml(rt)}</button>`).join('')}
+        <div class="snap-chip-strip snap-micro-strip" id="snap-ss-scene-strip">
+          ${buildSceneTagStripHtml(state, d)}
         </div>
       </div>
-      <div class="snap-row">
-        <label class="snap-field" style="flex:1;">
-          <span>分组</span>
-          <input type="text" class="snap-input" id="snap-ss-group" spellcheck="false" value="${escapeHtml(d.group || '')}" placeholder="可选分组" />
-        </label>
-        <label class="snap-field" style="flex:1.2;">
-          <span>备注</span>
-          <input type="text" class="snap-input" id="snap-ss-note" spellcheck="false" value="${escapeHtml(d.note || '')}" placeholder="可选说明" />
-        </label>
-      </div>
+      <label class="snap-field">
+        <span>分组</span>
+        <input type="text" class="snap-input" id="snap-ss-group" spellcheck="false" value="${escapeHtml(d.group || '')}" placeholder="可选分组（可直接输入新分组名）" />
+      </label>
+      ${quickGroups.length ? `
+        <div class="snap-chip-strip snap-micro-strip snap-ss-group-picks" id="snap-ss-group-picks">
+          ${quickGroups.map(g => `<button type="button" class="snap-micro-chip ${d.group === g ? 'active' : ''}" data-ss-pick-group="${escapeHtml(g)}" title="填入分组：${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('')}
+        </div>
+      ` : ''}
+      <label class="snap-field">
+        <span>备注</span>
+        <input type="text" class="snap-input" id="snap-ss-note" spellcheck="false" value="${escapeHtml(d.note || '')}" placeholder="可选说明" />
+      </label>
     </div>
 
     <div class="snap-card">

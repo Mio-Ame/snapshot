@@ -1827,10 +1827,19 @@ export async function captureLiveSnapshot(opts, store) {
       snap.greeting = greeting;
     }
   }
-  if (curChar.id && store?.activeCharVersions?.[curChar.id]) {
-    const verId = store.activeCharVersions[curChar.id];
-    const ver = (store.charVersions?.[curChar.id] || []).find(v => v.id === verId);
-    if (ver) snap.charVersion = { id: ver.id, name: ver.name };
+  if (opts.scope.charVersion && curChar.id) {
+    const verId = store?.activeCharVersions?.[curChar.id];
+    const ver = verId ? (store.charVersions?.[curChar.id] || []).find(v => v.id === verId) : null;
+    if (ver) {
+      snap.scope.charVersion = true;
+      snap.charVersion = { id: ver.id, name: ver.name, fields: pickCharVersionFields(ver) };
+    } else {
+      const details = Host.getCharacterDetails(curChar.id);
+      if (details) {
+        snap.scope.charVersion = true;
+        snap.charVersion = { id: '', name: '当前设定', fields: pickCharVersionFields(details) };
+      }
+    }
   }
   if (opts.scope.helperScripts && Host.isTavernHelperAvailable()) {
     snap.scope.helperScripts = true;
@@ -2195,15 +2204,23 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
     }
     if (snap.scope.greeting && opts.interactive) await restoreSnapshotGreeting(snap);
 
-    if (snap.charVersion?.id) {
+    if (snap.scope?.charVersion !== false && snap.charVersion) {
       const targetCharId = readCurrentCharInfo().id || '';
-      const ver = targetCharId ? (store.charVersions?.[targetCharId] || []).find(v => v.id === snap.charVersion.id) : null;
+      const ver = targetCharId && snap.charVersion.id
+        ? (store.charVersions?.[targetCharId] || []).find(v => v.id === snap.charVersion.id)
+        : null;
       if (ver) {
         try {
           await Host.updateCharacterTextFieldsInPlace(targetCharId, ver);
           if (!store.activeCharVersions) store.activeCharVersions = {};
           store.activeCharVersions[targetCharId] = ver.id;
           persistStore(store);
+        } catch (_) {
+          totalSkipped++;
+        }
+      } else if (targetCharId && snap.charVersion.fields && typeof snap.charVersion.fields === 'object') {
+        try {
+          await Host.updateCharacterTextFieldsInPlace(targetCharId, snap.charVersion.fields);
         } catch (_) {
           totalSkipped++;
         }
@@ -2253,6 +2270,7 @@ export async function captureSingleDimension(dim, store) {
   const fresh = await captureLiveSnapshot({ name: '__dim__', scope }, store);
   if (!fresh.scope?.[dim]) {
     const reasons = {
+      charVersion: '当前未选择角色，无法收录角色设定',
       persona: '当前未检测到可用 User 人设',
       preset: '当前未检测到已加载的预设',
       regex: '酒馆内置正则模块未启用或不可读',

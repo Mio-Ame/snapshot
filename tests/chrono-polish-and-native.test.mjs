@@ -250,7 +250,8 @@ test('scheme detail helpers, full-dimension toggles, API readability, scroll fix
     greeting: 0,
   };
   const rows = buildSchemeManifestRows(draft);
-  assert.equal(rows.length, 10);
+  assert.equal(rows.length, 11);
+  assert.equal(rows.find(r => r.id === 'charVersion').label, '角色设定');
   assert.equal(rows.find(r => r.id === 'persona').value, '池清涟');
   assert.equal(rows.find(r => r.id === 'worldbooks').value, '1 本 · 1 条已开');
   assert.equal(rows.find(r => r.id === 'preset').value, '预设A · 1/2');

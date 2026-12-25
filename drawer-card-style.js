@@ -556,9 +556,6 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   display: flex;
   flex-direction: column;
   gap: 7px;
-  max-height: 290px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 .snap-ss-wb-item {
   display: flex;

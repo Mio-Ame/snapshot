@@ -134,6 +134,7 @@ import {
   renderGlobalBooksConfirmSubpage,
   renderMissingAuditSubpage,
   renderSaveSnapshotBookList,
+  renderSaveSnapshotSceneTags,
   renderSaveSnapshotSubpage,
   renderSettingsSubpage,
   renderViewSnapshotPresetList,
@@ -439,7 +440,7 @@ function initExtension() {
       if (!d) return;
       if (d.type === 'saveSnapshot' && el.id === 'snap-ss-book-search') {
         d.bookQuery = val;
-        d.bookPage = 1;
+        d.bookGroupPages = {};
         d._scrollBookTop = true;
         renderSaveSnapshotBookList(shell, state, d);
       } else if (d.type === 'bookPicker' && el.id === 'snap-bp-search') {
@@ -486,10 +487,19 @@ function initExtension() {
         d.page = nextPage;
         d._scrollPickerTop = true;
         renderWorldbookPickerList(shell, state, d);
-      } else if (key === 'ss-wb' && d.type === 'saveSnapshot') {
-        d.bookPage = nextPage;
-        d._scrollBookTop = true;
+      } else if (key.startsWith('ss-wb-grp::') && d.type === 'saveSnapshot') {
+        const gid = key.slice('ss-wb-grp::'.length);
+        if (!d.bookGroupPages || typeof d.bookGroupPages !== 'object') d.bookGroupPages = {};
+        d.bookGroupPages[gid] = nextPage;
         renderSaveSnapshotBookList(shell, state, d);
+        const grpEl = shell.elSubBody.querySelector(`[data-ss-wb-group="${CSS.escape ? CSS.escape(gid) : gid}"]`);
+        if (grpEl && shell.elSubBody) {
+          const bodyRect = shell.elSubBody.getBoundingClientRect();
+          const grpRect = grpEl.getBoundingClientRect();
+          if (grpRect.top < bodyRect.top) {
+            shell.elSubBody.scrollTop += (grpRect.top - bodyRect.top) - 6;
+          }
+        }
       } else if (key === 'bind-char' && d.type === 'bindSnapshot') {
         d.charPage = nextPage;
         renderBindSnapshotCharList(shell, state, d);
@@ -891,6 +901,9 @@ function initExtension() {
       bookQuery: '',
       bookFilter: '',
       bookGroupOpen: { __mounted__: true },
+      bookGroupPages: {},
+      expandedWbBooks: new Set(),
+      addingSceneTag: false,
     });
   }
 
@@ -1972,10 +1985,48 @@ function initExtension() {
     if (!d) return;
     if (d.type === 'saveSnapshot') {
       if (el.id === 'snap-ss-name') d.name = el.value;
-      else if (el.id === 'snap-ss-group') d.group = el.value;
+      else if (el.id === 'snap-ss-group') {
+        d.group = el.value;
+        shell.elSubBody.querySelectorAll('[data-ss-pick-group]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.ssPickGroup === d.group.trim());
+        });
+      }
       else if (el.id === 'snap-ss-note') d.note = el.value;
     }
   }
+
+  function addCustomSceneTagFromInput(d) {
+    const inp = shell.shadow.getElementById('snap-ss-new-scene-input');
+    const raw = String(inp?.value || '').trim().slice(0, 16);
+    if (!raw) {
+      d.addingSceneTag = false;
+      renderSaveSnapshotSceneTags(shell, state, d);
+      return;
+    }
+    const existing = Array.isArray(state.store.settings.customSceneTags) ? state.store.settings.customSceneTags : [];
+    const customTags = existing.includes(raw) ? existing : [...existing, raw].slice(0, 30);
+    state.store.settings.customSceneTags = customTags;
+    d.addingSceneTag = false;
+    persistStore(state.store);
+    renderSaveSnapshotSceneTags(shell, state, d);
+    shell.toast(`已添加场景标签「${raw}」`, 'success');
+  }
+
+  shell.elSubpage.addEventListener('keydown', ev => {
+    const d = shell.getSubpage();
+    if (!d || d.type !== 'saveSnapshot') return;
+    if (ev.target?.id === 'snap-ss-new-scene-input' && !isEventComposing(ev, subpageComposing)) {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        addCustomSceneTagFromInput(d);
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        d.addingSceneTag = false;
+        renderSaveSnapshotSceneTags(shell, state, d);
+      }
+    }
+  }, { signal: ac.signal });
 
   shell.elSubpage.addEventListener('compositionstart', ev => {
     if (ev.target) subpageComposing.add(ev.target);
@@ -2194,20 +2245,68 @@ function initExtension() {
     // Save snapshot subpage
     if (d.type === 'saveSnapshot') {
       const fillBtn = t.closest('[data-ss-fill-name]');
-      if (fillBtn) { d.name = fillBtn.dataset.ssFillName; renderSubpage(); return; }
+      if (fillBtn) {
+        d.name = fillBtn.dataset.ssFillName;
+        const nameInp = shell.shadow.getElementById('snap-ss-name');
+        if (nameInp) nameInp.value = d.name;
+        renderSaveSnapshotSceneTags(shell, state, d);
+        return;
+      }
+      const pickGroupBtn = t.closest('[data-ss-pick-group]');
+      if (pickGroupBtn) {
+        const picked = pickGroupBtn.dataset.ssPickGroup || '';
+        d.group = picked;
+        const grpInp = shell.shadow.getElementById('snap-ss-group');
+        if (grpInp) grpInp.value = picked;
+        shell.elSubBody.querySelectorAll('[data-ss-pick-group]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.ssPickGroup === picked);
+        });
+        return;
+      }
       const rtBtn = t.closest('[data-ss-route]');
       if (rtBtn) {
-        const cur = splitSnapshotRoute(d.name || '');
+        const customTags = Array.isArray(state.store.settings.customSceneTags) ? state.store.settings.customSceneTags : [];
+        const cur = splitSnapshotRoute(d.name || '', customTags);
         const nextRt = rtBtn.dataset.ssRoute;
         d.name = nameWithSnapshotRoute(cur.base, cur.route === nextRt ? '' : nextRt);
-        renderSubpage();
+        const nameInp = shell.shadow.getElementById('snap-ss-name');
+        if (nameInp) nameInp.value = d.name;
+        renderSaveSnapshotSceneTags(shell, state, d);
+        return;
+      }
+      if (t.closest('#snap-ss-add-scene-btn')) {
+        d.addingSceneTag = true;
+        renderSaveSnapshotSceneTags(shell, state, d);
+        shell.shadow.getElementById('snap-ss-new-scene-input')?.focus();
+        return;
+      }
+      if (t.closest('#snap-ss-new-scene-cancel')) {
+        d.addingSceneTag = false;
+        renderSaveSnapshotSceneTags(shell, state, d);
+        return;
+      }
+      if (t.closest('#snap-ss-new-scene-ok')) {
+        addCustomSceneTagFromInput(d);
+        return;
+      }
+      const delSceneBtn = t.closest('[data-ss-del-scene-tag]');
+      if (delSceneBtn) {
+        const targetTag = delSceneBtn.dataset.ssDelSceneTag;
+        const curTags = Array.isArray(state.store.settings.customSceneTags) ? state.store.settings.customSceneTags : [];
+        state.store.settings.customSceneTags = curTags.filter(x => x !== targetTag);
+        persistStore(state.store);
+        renderSaveSnapshotSceneTags(shell, state, d);
+        shell.toast(`已移除标签「${targetTag}」`, 'success');
         return;
       }
       const wbFilterBtn = t.closest('[data-ss-book-filter]');
       if (wbFilterBtn) {
         d.bookFilter = wbFilterBtn.dataset.ssBookFilter || '';
-        d.bookPage = 1;
-        d._scrollBookTop = true;
+        d.bookGroupPages = {};
+        if (d.bookFilter) {
+          if (!d.bookGroupOpen || typeof d.bookGroupOpen !== 'object') d.bookGroupOpen = {};
+          d.bookGroupOpen[d.bookFilter] = true;
+        }
         shell.elSubBody.querySelectorAll('[data-ss-book-filter]').forEach(b => {
           b.classList.toggle('active', b.dataset.ssBookFilter === d.bookFilter);
         });
@@ -2235,12 +2334,32 @@ function initExtension() {
       if (wbEntrySw) {
         const bk = wbEntrySw.dataset.ssWbEntryBook;
         const entryUid = wbEntrySw.dataset.ssWbEntryUid;
-        const nextOn = wbEntrySw.getAttribute('aria-checked') !== 'true';
+        const prevOn = wbEntrySw.getAttribute('aria-checked') === 'true';
+        const nextOn = !prevOn;
+        const applyLocalEntryState = (isOn) => {
+          shell.elSubBody.querySelectorAll('[data-ss-wb-entry-uid]').forEach(sw => {
+            if (sw.dataset.ssWbEntryBook === bk && sw.dataset.ssWbEntryUid === entryUid) {
+              sw.setAttribute('aria-checked', String(isOn));
+            }
+          });
+          const cached = state.bookEntriesCache.get(bk);
+          if (Array.isArray(cached)) {
+            const targetEntry = cached.find(e => String(e.uid) === String(entryUid));
+            if (targetEntry) targetEntry.enabled = isOn;
+            const onCnt = cached.filter(e => e.enabled !== false).length;
+            const label = `${onCnt}/${cached.length}`;
+            shell.elSubBody.querySelectorAll('[data-ss-wb-book-wrap]').forEach(wrap => {
+              if (wrap.dataset.ssWbBookWrap !== bk) return;
+              const cntSpan = wrap.querySelector('.snap-ss-wb-count');
+              if (cntSpan) cntSpan.textContent = label;
+            });
+          }
+        };
+        applyLocalEntryState(nextOn);
         try {
           await Host.toggleWorldbookEntry(bk, entryUid, nextOn);
-          await ensureBookEntries(bk, true);
-          if (shell.getSubpage() === d) renderSaveSnapshotBookList(shell, state, d);
         } catch (err) {
+          applyLocalEntryState(prevOn);
           shell.toast(`切换条目失败：${err?.message || err}`, 'error');
         }
         return;
@@ -2249,14 +2368,11 @@ function initExtension() {
       if (wbGroupFold) {
         const gid = wbGroupFold.dataset.ssWbGroupFold;
         if (!d.bookGroupOpen || typeof d.bookGroupOpen !== 'object') d.bookGroupOpen = { __mounted__: true };
-        d.bookGroupOpen[gid] = !d.bookGroupOpen[gid];
-        const box = wbGroupFold.closest('.snap-group-box');
-        if (box) {
-          box.classList.toggle('is-collapsed', !d.bookGroupOpen[gid]);
-          wbGroupFold.setAttribute('aria-expanded', String(!!d.bookGroupOpen[gid]));
-        } else {
-          renderSaveSnapshotBookList(shell, state, d);
-        }
+        const autoExpandAll = !!(d.bookQuery && d.bookQuery.trim()) || !!d.bookFilter;
+        const hasExplicit = Object.prototype.hasOwnProperty.call(d.bookGroupOpen, gid);
+        const curOpen = hasExplicit ? !!d.bookGroupOpen[gid] : (autoExpandAll || gid === '__mounted__');
+        d.bookGroupOpen[gid] = !curOpen;
+        renderSaveSnapshotBookList(shell, state, d);
         return;
       }
       if (t.closest('#snap-ss-avatar-char-btn')) {
@@ -2309,7 +2425,7 @@ function initExtension() {
         target.name = (shell.shadow.getElementById('snap-em-name')?.value || target.name).trim().slice(0, 60) || target.name;
         target.group = (shell.shadow.getElementById('snap-em-group')?.value || '').trim().slice(0, 30);
         target.note = (shell.shadow.getElementById('snap-em-note')?.value || '').trim().slice(0, 120);
-        ['persona', 'worldbooks', 'preset', 'regex', 'api', 'reasoning', 'theme', 'background', 'avatars', 'greeting'].forEach(k => {
+        ['charVersion', 'persona', 'worldbooks', 'preset', 'regex', 'helperScripts', 'api', 'reasoning', 'theme', 'background', 'avatars', 'greeting'].forEach(k => {
           const exists = k === 'greeting' ? Number.isInteger(target.greeting) : target[k] != null;
           target.scope[k] = !!d.scope[k] && exists;
           if (!target.scope[k]) target[k] = null;
