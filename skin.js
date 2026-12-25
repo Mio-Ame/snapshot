@@ -189,12 +189,12 @@ export function getRadiusStyle(id) {
 export function deriveAmbientPalette(ambientHex, { isDark = false, texture = 'liquid' } = {}) {
   const cleanHex = normalizeHexColor(ambientHex, '#4e6e81');
   const { h, s } = hexToHsl(cleanHex);
-  const isNeutral = s < 8;
+  const isNeutral = s <= 12;
   const tex = getTexturePreset(texture);
 
   // Tame any user-picked hue (even neon) into a refined glass shell & clearly distinguishable accent.
-  const shellS = isNeutral ? 4 : (isDark ? Math.min(10, Math.max(5, Math.round(s * 0.2))) : Math.min(15, Math.max(10, Math.round(s * 0.42))));
-  const shellL = isDark ? 8 : (tex.id === 'minimal' ? 97.5 : 96);
+  const shellS = isNeutral ? 0 : (isDark ? Math.min(14, Math.max(6, Math.round(s * 0.26))) : Math.min(16, Math.max(11, Math.round(s * 0.45))));
+  const shellL = isDark ? 8 : (tex.id === 'minimal' ? 97.5 : (isNeutral ? 96.5 : 95.5));
   const panelHex = hslToHex(h, shellS, shellL);
 
   // Preserve distinct hue/lightness personality across swatches (e.g. sakura pink vs deep rose-bean vs sea-salt vs mist-blue)
@@ -602,7 +602,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
   const effectiveAlpha = isDark ? Math.max(0.82, rawAlpha >= 0.82 ? rawAlpha : 0.86) : rawAlpha;
   const alpha = effectiveAlpha.toFixed(2);
   // Blend pure obsidian (16, 18, 24) with a subtle ambient tint in dark mode.
-  const darkTintMix = isAmbient ? 0.06 : 0.04;
+  const darkTintMix = isAmbient ? 0.10 : 0.04;
   const shellRgb = isDark
     ? {
         r: Math.round(16 * (1 - darkTintMix) + glowRgb.r * darkTintMix),

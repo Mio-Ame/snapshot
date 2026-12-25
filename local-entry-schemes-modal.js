@@ -182,7 +182,7 @@ export function openWorldbookSchemesModal(shell, state, {
                   ` : `
                     <div class="snap-ls-item-main">
                       <div class="snap-ls-item-name"><span>${escapeHtml(sc.name)}</span></div>
-                      <div class="snap-ls-item-meta">已开 ${detail.enabledCount}/${detail.totalCount}${detail.constantCount ? ` · 蓝灯 ${detail.constantCount}` : ''}${detail.diffCount ? ` · 差异 ${detail.diffCount}` : ''} · ${escapeHtml(formatTimeShort(sc.updatedAt))}</div>
+                      <div class="snap-ls-item-meta">已开 ${detail.enabledCount}/${detail.totalCount}${detail.constantCount ? ` · 常驻 ${detail.constantCount}` : ''}${detail.diffCount ? ` · 差异 ${detail.diffCount}` : ''} · ${escapeHtml(formatTimeShort(sc.updatedAt))}</div>
                     </div>
                     <div class="snap-ls-item-actions">
                       <button type="button" class="snap-btn compact" data-ls-expand="${sid}" aria-expanded="${isExpanded}">${isExpanded ? '收起' : '查看'}</button>

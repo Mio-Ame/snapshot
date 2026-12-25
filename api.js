@@ -2094,7 +2094,7 @@ export async function captureLiveSnapshot(opts, store) {
   const curChar = readCurrentCharInfo();
   const snap = {
     id: opts.id || uid('snap'),
-    name: String(opts.name || '未命名快照').trim().slice(0, 60),
+    name: String(opts.name || '未命名方案').trim().slice(0, 60),
     group: String(opts.group || '').trim().slice(0, 30),
     note: String(opts.note || '').trim().slice(0, 120),
     charId: curChar.id || '',
@@ -2559,7 +2559,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       }
     }
 
-    const prefix = silentPrefix || '已应用快照';
+    const prefix = silentPrefix || '已应用方案';
     notify(totalSkipped > 0
       ? `${prefix}「${snap.name}」（跳过 ${totalSkipped} 项缺失引用）`
       : `${prefix}「${snap.name}」`, 'success');

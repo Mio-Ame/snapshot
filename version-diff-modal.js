@@ -168,7 +168,7 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
       : '';
 
     const styleSplit = isNarrow()
-      ? `style="grid-template-rows: ${splitPct}fr 16px ${100 - splitPct}fr;"`
+      ? `style="grid-template-rows: ${splitPct}fr 22px ${100 - splitPct}fr;"`
       : '';
 
     const oldLen = String(item.oldText ?? '').length;
@@ -245,7 +245,7 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
         me.preventDefault();
         const pct = ((me.clientY - rect.top) / rect.height) * 100;
         splitPct = Math.min(85, Math.max(15, Math.round(pct * 10) / 10));
-        splitEl.style.gridTemplateRows = `${splitPct}fr 16px ${100 - splitPct}fr`;
+        splitEl.style.gridTemplateRows = `${splitPct}fr 22px ${100 - splitPct}fr`;
       };
       const onUp = () => {
         handle.classList.remove('is-dragging');

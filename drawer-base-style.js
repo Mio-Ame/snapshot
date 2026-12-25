@@ -511,7 +511,7 @@ details > summary::marker {
 /* Main Tabs (6 tabs: 快照 | Char | User | 世界书 | 预设 | 正则) */
 .snap-tabs {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 3px;
   padding: 7px 8px;
   border-bottom: 1px solid var(--snap-line);
@@ -519,6 +519,9 @@ details > summary::marker {
 }
 .snap-tab {
   appearance: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border: 1px solid transparent;
   background: transparent;
   color: var(--snap-muted);

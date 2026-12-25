@@ -3965,7 +3965,7 @@ function initExtension() {
           updateHandleConfig();
           syncNativePersonaBar();
           renderAll();
-          shell.toast(`已导入 ${imported.snapshots.length} 份快照备份`, 'success');
+          shell.toast(`已导入 ${imported.snapshots.length} 份方案备份`, 'success');
         } catch (err) {
           shell.toast(`导入失败：${err?.message || err}`, 'error');
         }
@@ -4271,7 +4271,7 @@ function initExtension() {
         if (target.worldbooks && !target.scope.worldbookStrategies) delete target.worldbooks.strategies;
         target.updatedAt = Date.now();
         persistStore(state.store);
-        shell.toast('已更新快照信息', 'success');
+        shell.toast('已更新方案信息', 'success');
       }
       shell.closeSubpage();
       renderAll();
@@ -4286,7 +4286,7 @@ function initExtension() {
         newGreeting.disabled = true;
         try {
           const ok = await startSnapshotGreetingChat(d.draft);
-          shell.toast(ok ? '已用快照开场白新建对话' : '未能选择快照开场白', ok ? 'success' : 'warning');
+          shell.toast(ok ? '已用方案开场白新建对话' : '未能选择方案开场白', ok ? 'success' : 'warning');
         } catch (err) {
           shell.toast(`新建对话失败：${err?.message || err}`, 'error');
         } finally {
@@ -5756,7 +5756,7 @@ function initExtension() {
       }
       if (t.closest('#snap-export-store-btn')) {
         downloadJsonFile('snapshot-backup.json', exportStoreJson(state.store));
-        shell.toast('已导出全部快照备份', 'success');
+        shell.toast('已导出全部方案备份', 'success');
         return;
       }
       if (t.closest('#snap-import-store-btn')) {
@@ -5878,7 +5878,7 @@ function initExtension() {
     names.forEach(n => state.bookEntriesCache.delete(n));
     if (names.includes(state.activeBook)) state.activeBook = '';
     if (res.affectedSnapshots > 0) {
-      shell.toast(`世界书删除已同步至 ${res.affectedSnapshots} 份快照`, 'warning');
+      shell.toast(`世界书删除已同步至 ${res.affectedSnapshots} 份方案`, 'warning');
     }
     if (state.open) void refreshAll(false);
   }, { signal: ac.signal });

@@ -98,10 +98,10 @@ export function createDrawerShell({
   const root = document.createElement('div');
   root.className = 'snap-root';
   root.innerHTML = `
-    <button type="button" class="snap-ear is-mode-edge" id="snap-ear" title="打开快照管家（可拖动）" aria-label="打开快照管家">
+    <button type="button" class="snap-ear is-mode-edge" id="snap-ear" title="打开时匣 · Chrono（可拖动）" aria-label="打开时匣 · Chrono">
       ${ICONS.earGrip}
     </button>
-    <aside class="snap-drawer" id="snap-drawer" role="dialog" aria-modal="false" aria-label="快照管家">
+    <aside class="snap-drawer" id="snap-drawer" role="dialog" aria-modal="false" aria-label="时匣 · Chrono">
       <div class="snap-drawer-main" id="snap-drawer-main">
         <header class="snap-header" id="snap-header"></header>
         <nav class="snap-tabs" id="snap-tabs" aria-label="主功能导航"></nav>
@@ -284,7 +284,7 @@ export function createDrawerShell({
     elEar.classList.toggle('is-mode-ball', isBall);
     elDrawer.classList.toggle('is-right', side === 'right');
 
-    const expectedIcon = isBall ? ICONS.camera : ICONS.earGrip;
+    const expectedIcon = isBall ? ICONS.brand : ICONS.earGrip;
     if (elEar.dataset.iconMode !== mode) {
       elEar.innerHTML = expectedIcon;
       elEar.dataset.iconMode = mode;

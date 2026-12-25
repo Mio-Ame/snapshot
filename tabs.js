@@ -36,7 +36,7 @@ import { WB_SORT_MODES, sortWorldbookEntries } from './local-entry-schemes.js';
 import { buildEntryGuideBarHtml } from './quick-switcher-model.js';
 
 export const MAIN_TABS = Object.freeze([
-  { id: 'snapshots', label: '快照' },
+  { id: 'snapshots', label: '方案' },
   { id: 'char', label: 'Char' },
   { id: 'user', label: 'User' },
   { id: 'worldbook', label: '世界书' },
@@ -468,8 +468,8 @@ export function buildWorldbookInlinePanelHtml(e, warnList, uidKey, { draft = nul
       <div class="snap-row">
         <input type="text" class="snap-input" style="flex:1;min-width:120px;" spellcheck="false" data-wb-name="${k}" value="${escapeHtml(cur.name || '')}" placeholder="条目名称" />
         <select class="snap-select" data-wb-strategy="${k}">
-          <option value="constant" ${cur.strategyType === 'constant' ? 'selected' : ''}>蓝灯常驻</option>
-          <option value="selective" ${cur.strategyType === 'selective' ? 'selected' : ''}>绿灯触发</option>
+          <option value="constant" ${cur.strategyType === 'constant' ? 'selected' : ''}>常驻生效</option>
+          <option value="selective" ${cur.strategyType === 'selective' ? 'selected' : ''}>按词触发</option>
           <option value="vectorized" ${cur.strategyType === 'vectorized' ? 'selected' : ''}>向量</option>
         </select>
       </div>
@@ -555,7 +555,7 @@ function renderWorldbookBodyInner(shell, state, entries = []) {
             <span class="snap-dot ${e.strategyType}"></span>
             <div class="snap-entry-text">
               <div class="snap-entry-name">${escapeHtml(e.name)}</div>
-              <div class="snap-entry-preview">${escapeHtml(snippet || '空正文')}</div>
+              <div class="snap-entry-preview">${escapeHtml(snippet || '暂无内容')}</div>
             </div>
             ${warnList.length ? `<span class="snap-badge warn" title="${escapeHtml(warnList.join('；'))}">${ICONS.warn}</span>` : ''}
           </button>
@@ -728,7 +728,7 @@ function renderPresetPromptRowHtml(state, p) {
           <span class="snap-role-tag ${isPh ? 'placeholder' : ''}">${roleShort}</span>
           <div class="snap-entry-text">
             <div class="snap-entry-name">${escapeHtml(p.name || p.id)}</div>
-            <div class="snap-entry-preview">${escapeHtml(snippet || '空正文')}</div>
+            <div class="snap-entry-preview">${escapeHtml(snippet || '暂无内容')}</div>
           </div>
         </button>
         <button type="button" class="snap-switch" role="switch" aria-checked="${!!p.enabled}" data-pr-toggle="${pid}" ${foreign ? 'disabled' : ''}></button>

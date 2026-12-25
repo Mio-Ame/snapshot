@@ -260,22 +260,6 @@
   z-index: 1;
   box-sizing: border-box;
 }
-@media (max-width: 480px) {
-  .chrono-inline-trigger.menu_button,
-  .chrono-inline-trigger {
-    padding: 0 5px !important;
-    margin: 0 0 0 4px !important;
-    gap: 3px;
-    font-size: 11px;
-  }
-  .chrono-inline-trigger.is-user-group {
-    margin: 0 0 0 4px !important;
-  }
-  .chrono-inline-trigger.is-char-group {
-    margin: 0 0 0 4px !important;
-  }
-}
-
 .chrono-native-pager {
   display: flex;
   align-items: center;
@@ -314,5 +298,20 @@
     height: 26px;
     min-height: 26px;
     padding: 0 8px !important;
+  }
+}
+@media (max-width: 480px) {
+  .chrono-inline-trigger.menu_button,
+  .chrono-inline-trigger {
+    padding: 0 5px !important;
+    margin: 0 0 0 4px !important;
+    gap: 3px;
+    font-size: 11px;
+  }
+  .chrono-inline-trigger.is-user-group {
+    margin: 0 0 0 4px !important;
+  }
+  .chrono-inline-trigger.is-char-group {
+    margin: 0 0 0 4px !important;
   }
 }

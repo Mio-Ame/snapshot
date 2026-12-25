@@ -241,7 +241,7 @@ test('migration nodes.map fix, toast sanitization, WBO 2-row diff modal, seg pil
   assert.match(vdmSrc, /系统占位符（无静态正文）/);
   assert.match(vdmSrc, /data-vd-filter=/);
   assert.match(vdmSrc, /--vd-head-h/);
-  assert.match(vdmSrc, /16px/);
+  assert.match(vdmSrc, /22px/);
   assert.doesNotMatch(vdmSrc, /snap-vd-item-badges/);
   const sideFnSlice = vdmSrc.slice(vdmSrc.indexOf('const renderSideBody'), vdmSrc.indexOf('const renderUnifiedBody'));
   assert.doesNotMatch(sideFnSlice, /snap-vd-ln/);

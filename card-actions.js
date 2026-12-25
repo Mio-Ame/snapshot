@@ -1359,7 +1359,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
           : null;
         const applyDefaultSnapshot = !!(state.charSwitchApplySnap && snapshot);
         if (applyDefaultSnapshot) {
-          await applySnapshotLive(snapshot, state.store, '已进入角色并应用默认快照', {
+          await applySnapshotLive(snapshot, state.store, '已进入角色并应用默认方案', {
             interactive: true,
             switchCharacterId: charId,
           });
@@ -1369,7 +1369,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         }
         state.charSwitchApplySnap = false;
         await refreshAll(true);
-        shell.toast(applyDefaultSnapshot ? '已进入角色并应用默认快照' : '已切换酒馆当前角色', 'success');
+        shell.toast(applyDefaultSnapshot ? '已进入角色并应用默认方案' : '已切换酒馆当前角色', 'success');
         return;
       }
 

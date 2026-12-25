@@ -126,7 +126,7 @@ function healthIssueList(health) {
 
 export function buildViewSnapshotPresetInlinePanelHtml(it) {
   const contentText = String(it?.content || '').trim()
-    || (it?.marker ? '（系统占位符，无静态提示词正文）' : '（此条目无正文内容）');
+    || (it?.marker ? '系统占位槽位（无静态正文）' : '暂无内容');
   return `
     <div class="snap-inline-panel">
       <pre class="snap-pre snap-vs-pr-content">${escapeHtml(contentText)}</pre>
@@ -137,7 +137,7 @@ export function buildViewSnapshotPresetInlinePanelHtml(it) {
 export function buildViewSnapshotWbInlinePanelHtml(e) {
   const isConst = e?.constant === true || e?.strategyType === 'constant';
   const metaLine = [
-    isConst ? '蓝灯常驻' : '绿灯按词',
+    isConst ? '常驻生效' : '按词触发',
     Array.isArray(e?.keys) && e.keys.length ? `触发词：${e.keys.join(', ')}` : '',
     Number.isFinite(Number(e?.depth)) ? `深度 ${e.depth}` : '',
     Number.isFinite(Number(e?.order)) ? `顺序 ${e.order}` : '',
@@ -145,7 +145,7 @@ export function buildViewSnapshotWbInlinePanelHtml(e) {
   return `
     <div class="snap-inline-panel">
       <div class="snap-note">${escapeHtml(metaLine)}</div>
-      <pre class="snap-pre snap-vs-pr-content">${escapeHtml(String(e?.content || '').trim() || '（空正文）')}</pre>
+      <pre class="snap-pre snap-vs-pr-content">${escapeHtml(String(e?.content || '').trim() || '暂无内容')}</pre>
     </div>
   `;
 }
@@ -413,7 +413,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
               </label>
             ` : (hasCv ? `
               <div class="snap-row" style="gap:6px;"><span class="snap-badge accent">${escapeHtml(cvBadgeLabel)}</span></div>
-              <pre class="snap-pre" style="max-height:140px;">${escapeHtml(cvPreview || '空正文')}</pre>
+              <pre class="snap-pre" style="max-height:140px;">${escapeHtml(cvPreview || '暂无内容')}</pre>
             ` : '<div class="snap-note">当前未收录角色设定，点「编辑」可载入并修改</div>')}
           </div>
         `;
@@ -458,7 +458,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
               </label>
             ` : (p ? `
               <div class="snap-row" style="gap:6px;"><span class="snap-badge accent">${escapeHtml(pBadgeLabel)}</span></div>
-              <pre class="snap-pre" style="max-height:140px;">${escapeHtml(p.description || '空正文')}</pre>
+              <pre class="snap-pre" style="max-height:140px;">${escapeHtml(p.description || '暂无内容')}</pre>
             ` : '<div class="snap-note">当前未启用用户人设，点「更换 User」或「编辑」可设置</div>')}
           </div>
         `;
@@ -1107,10 +1107,10 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
 // =========================
 
 export function renderEditSnapshotMetaSubpage(shell, d) {
-  shell.elSubHead.innerHTML = subHeadHtml('编辑快照信息');
+  shell.elSubHead.innerHTML = subHeadHtml('编辑方案信息');
   shell.elSubBody.innerHTML = `
     <div class="snap-card">
-      <label class="snap-field"><span>快照名称</span><input type="text" class="snap-input" id="snap-em-name" spellcheck="false" value="${escapeHtml(d.name || '')}" /></label>
+      <label class="snap-field"><span>方案名称</span><input type="text" class="snap-input" id="snap-em-name" spellcheck="false" value="${escapeHtml(d.name || '')}" /></label>
       <label class="snap-field"><span>分组</span><input type="text" class="snap-input" id="snap-em-group" spellcheck="false" value="${escapeHtml(d.group || '')}" /></label>
       <label class="snap-field"><span>备注</span><input type="text" class="snap-input" id="snap-em-note" spellcheck="false" value="${escapeHtml(d.note || '')}" /></label>
     </div>
@@ -1398,7 +1398,7 @@ export function renderGlobalBooksConfirmSubpage(shell, d) {
   const diff = d.diff;
   shell.elSubBody.innerHTML = `
     <div class="snap-card">
-      <div class="snap-note">应用「<strong>${escapeHtml(d.snapshot.name)}</strong>」时，发现当前已开启了快照中未记录的全局世界书：</div>
+      <div class="snap-note">应用「<strong>${escapeHtml(d.snapshot.name)}</strong>」时，发现当前已开启了方案中未记录的全局世界书：</div>
       <div class="snap-card-meta">${(diff.stray || []).map(b => `<span class="snap-badge warn">${escapeHtml(b)}</span>`).join('')}</div>
       <label class="snap-check-item">
         <input type="checkbox" id="snap-gbc-remember" />
@@ -1409,7 +1409,7 @@ export function renderGlobalBooksConfirmSubpage(shell, d) {
   shell.elSubFoot.innerHTML = `
     <button type="button" class="snap-btn" id="snap-gbc-cancel">取消</button>
     <button type="button" class="snap-btn soft" id="snap-gbc-merge">保留自挂</button>
-    <button type="button" class="snap-btn primary" id="snap-gbc-replace">按快照覆盖</button>
+    <button type="button" class="snap-btn primary" id="snap-gbc-replace">按方案覆盖</button>
   `;
 }
 
@@ -1418,7 +1418,7 @@ export function renderBindingsConfirmSubpage(shell, d) {
   const diff = d.diff;
   shell.elSubBody.innerHTML = `
     <div class="snap-card">
-      <div class="snap-note">快照「<strong>${escapeHtml(d.snapshot.name)}</strong>」记录的绑定与当前不同：</div>
+      <div class="snap-note">方案「<strong>${escapeHtml(d.snapshot.name)}</strong>」记录的绑定与当前不同：</div>
       ${diff.changedPrimary ? `<div class="snap-note">• 角色主书：${escapeHtml(diff.curPrimary || '无')} → <strong>${escapeHtml(diff.snapPrimary || '无')}</strong></div>` : ''}
       ${diff.changedAdditional ? `<div class="snap-note">• 角色附加书 → <strong>${escapeHtml((diff.snapAdditional || []).join('、') || '无')}</strong></div>` : ''}
       ${diff.changedChat ? `<div class="snap-note">• 聊天书：${escapeHtml(diff.curChat || '无')} → <strong>${escapeHtml(diff.snapChat || '无')}</strong></div>` : ''}
@@ -1432,7 +1432,7 @@ export function renderBindingsConfirmSubpage(shell, d) {
   shell.elSubFoot.innerHTML = `
     <button type="button" class="snap-btn" id="snap-bc-cancel">取消</button>
     <button type="button" class="snap-btn soft" id="snap-bc-keep">保持不变</button>
-    <button type="button" class="snap-btn primary" id="snap-bc-restore">按快照恢复</button>
+    <button type="button" class="snap-btn primary" id="snap-bc-restore">按方案恢复</button>
   `;
 }
 
@@ -1745,7 +1745,7 @@ export function renderSettingsSubpage(shell, state) {
 
     <div class="snap-card">
       <div class="snap-section-title">默认应用行为</div>
-      ${[['switchCharacter','应用方案时自动切换角色'], ['worldbookBindings','同步恢复世界书挂载'], ['worldbookStrategies','同时记录蓝/绿灯触发模式']].map(([key, label]) =>
+      ${[['switchCharacter','应用方案时自动切换角色'], ['worldbookBindings','同步恢复世界书挂载'], ['worldbookStrategies','同时记录常驻/按词触发模式']].map(([key, label]) =>
         `<div class="snap-option-line"><span>${label}</span><button type="button" class="snap-switch" role="switch" data-apply-default="${key}" aria-label="${label}" aria-checked="${st.defaultApply?.[key] === true}"></button></div>`).join('')}
       <div class="snap-row" style="justify-content:space-between;">
         <span>切聊天/角色自动应用绑定方案</span>
@@ -1756,14 +1756,14 @@ export function renderSettingsSubpage(shell, state) {
         <select class="snap-select" id="snap-set-global-mode">
           <option value="ask" ${st.globalBooksMode === 'ask' ? 'selected' : ''}>每次询问</option>
           <option value="merge" ${st.globalBooksMode === 'merge' ? 'selected' : ''}>保留自挂世界书</option>
-          <option value="replace" ${st.globalBooksMode === 'replace' ? 'selected' : ''}>按快照覆盖</option>
+          <option value="replace" ${st.globalBooksMode === 'replace' ? 'selected' : ''}>按方案覆盖</option>
         </select>
       </label>
       <label class="snap-field">
         <span>应用时若角色/聊天书绑定不同</span>
         <select class="snap-select" id="snap-set-binding-mode">
           <option value="ask" ${st.bindingRestoreMode === 'ask' ? 'selected' : ''}>每次询问</option>
-          <option value="restore" ${st.bindingRestoreMode === 'restore' ? 'selected' : ''}>自动恢复快照绑定</option>
+          <option value="restore" ${st.bindingRestoreMode === 'restore' ? 'selected' : ''}>自动恢复方案绑定</option>
           <option value="keep" ${st.bindingRestoreMode === 'keep' ? 'selected' : ''}>保持当前绑定不变</option>
         </select>
       </label>

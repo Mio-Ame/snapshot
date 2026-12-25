@@ -1052,7 +1052,7 @@ input[type="checkbox"] {
 .snap-selector-overlay {
   position: absolute;
   inset: 0;
-  z-index: 60;
+  z-index: 100;
   display: flex;
   flex-direction: column;
   background: transparent;
@@ -1217,7 +1217,7 @@ input[type="checkbox"] {
   width: 14px;
   height: 14px;
   flex: 0 0 14px;
-  color: #8A929E;
+  color: var(--snap-fine);
   transform: rotate(-90deg);
   transition: transform 0.16s ease;
 }
@@ -1247,6 +1247,8 @@ input[type="checkbox"] {
   z-index: 2147483647;
   pointer-events: none;
   max-width: min(360px, 92vw);
+  max-height: 36vh;
+  overflow: hidden;
 }
 .snap-toast {
   max-width: min(92%, 380px);
@@ -1261,9 +1263,9 @@ input[type="checkbox"] {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--snap-ink);
-  background: var(--snap-solid);
-  border: 1px solid var(--snap-line);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+  background: var(--snap-menu-bg, var(--snap-solid));
+  border: 1px solid var(--snap-menu-border, var(--snap-line));
+  box-shadow: var(--snap-menu-shadow, 0 8px 28px rgba(0, 0, 0, 0.28));
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   text-align: center;
@@ -1289,6 +1291,9 @@ input[type="checkbox"] {
   .snap-btn,
   .snap-icon-btn {
     height: 32px;
+  }
+  .snap-btn.compact {
+    height: 28px;
   }
   .snap-icon-btn {
     width: 32px;
