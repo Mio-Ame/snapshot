@@ -1215,6 +1215,23 @@ export const CHRONO_POLISH_STYLE = `
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.snap-tok-book-meta {
+  font-size: 10.5px;
+  color: var(--snap-muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+.snap-tok-num.is-status {
+  font-size: 10.5px;
+  color: var(--snap-muted);
+  font-weight: 500;
+}
+.snap-tok-num.is-status.is-warn {
+  color: #b45309;
+}
+.snap-root.is-dark .snap-tok-num.is-status.is-warn {
+  color: #fbbf24;
+}
 .snap-tok-empty,
 .snap-tok-empty-sub {
   font-size: 11.5px;

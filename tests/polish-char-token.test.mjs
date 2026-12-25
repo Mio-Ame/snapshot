@@ -148,6 +148,33 @@ test('token-stats formats exact commas & 万 (zero k), caches host counts, build
   const staticHtml = renderTokenCardContent(asyncStats, { mode: 'static', wbExpanded: false });
   assert.match(staticHtml, /已收录 2 本世界书 · 启用 4 条/);
 
+  // Raw SillyTavern entries using `disable` flag + pure green-light book + empty entry exclusion
+  const rawWb = collectWorldbookTokensSplit([
+    { uid: 1, disable: false, constant: false, content: '触发条目A' },
+    { uid: 2, disable: false, constant: false, content: '触发条目B' },
+    { uid: 3, disable: true, constant: true, content: '已禁用' },
+    { uid: 4, disable: false, constant: false, content: '   ' },
+  ]);
+  assert.equal(rawWb.constantEntryCount, 0);
+  assert.equal(rawWb.greenEntryCount, 2);
+  assert.match(rawWb.greenText, /触发条目A/);
+  assert.match(rawWb.greenText, /触发条目B/);
+  assert.doesNotMatch(rawWb.greenText, /已禁用/);
+
+  const statusStats = computeTokenBreakdown({
+    worldbooks: [
+      { name: 'PendingBook', displayName: '加载书', role: 'primary', constantText: '', greenText: '', constantCount: 0, greenCount: 0, totalEntries: 0, status: 'loading' },
+      { name: 'BrokenBook', displayName: '缺失书', role: 'additional', constantText: '', greenText: '', constantCount: 0, greenCount: 0, totalEntries: 0, status: 'unreadable' },
+      { name: 'GreenOnly', displayName: '方祁洛', role: 'primary', constantText: '', greenText: rawWb.greenText, constantCount: 0, greenCount: rawWb.greenEntryCount, totalEntries: 2, status: 'ready' },
+    ],
+    mountedBookCount: 3,
+    includeChat: false,
+  });
+  const statusHtml = renderTokenMicroBar(statusStats, true, { viewMode: 'estimate', wbExpanded: true });
+  assert.match(statusHtml, /统计中…/);
+  assert.match(statusHtml, /无法读取/);
+  assert.match(statusHtml, /常驻 0 \/ 按词 2/);
+
   // Guard P0 viewingPresetName fix & elToolbar try/catch
   const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
   assert.match(idxSrc, /import\s*\{[\s\S]*?viewingPresetName[\s\S]*?\}\s*from\s*'\.\/tabs\.js'/);

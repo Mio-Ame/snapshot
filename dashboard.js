@@ -92,17 +92,28 @@ function renderWorldbookDrilldownHtml(wb) {
         <div class="snap-tok-wb-books">
           ${books.map(b => {
             const relW = maxBookTok > 0 && b.tokens > 0 ? Math.max(2, Math.round((b.tokens / maxBookTok) * 100)) : 0;
+            const status = b.status || 'ready';
+            let rightHtml = `<span class="snap-tok-num">${formatTokenCount(b.tokens)} <em>${escapeHtml(b.pctLabel)}</em></span>`;
+            let subMetaHtml = `<div class="snap-tok-book-meta">常驻 ${b.constantCount || 0} / 按词 ${b.greenCount || 0}</div>`;
+            if (status === 'loading') {
+              rightHtml = '<span class="snap-tok-num is-status">统计中…</span>';
+              subMetaHtml = '';
+            } else if (status === 'unreadable') {
+              rightHtml = '<span class="snap-tok-num is-status is-warn">无法读取</span>';
+              subMetaHtml = '';
+            }
             return `
-              <div class="snap-tok-book-row">
+              <div class="snap-tok-book-row ${status !== 'ready' ? `is-${status}` : ''}">
                 <div class="snap-tok-book-head">
                   <span class="snap-tok-book-name" title="${escapeHtml(b.name)}">
                     <span class="snap-tok-role-tag">${escapeHtml(b.roleTag || '附加')}</span>
                     <span class="snap-tok-book-title">${escapeHtml(b.displayName || b.name)}</span>
                   </span>
-                  <span class="snap-tok-num">${formatTokenCount(b.tokens)} <em>${escapeHtml(b.pctLabel)}</em></span>
+                  ${rightHtml}
                 </div>
+                ${subMetaHtml}
                 <div class="snap-tok-mini-track" aria-hidden="true">
-                  <div class="snap-tok-mini-fill is-wb" style="width:${relW}%;"></div>
+                  <div class="snap-tok-mini-fill is-wb" style="width:${status === 'ready' ? relW : 0}%;"></div>
                 </div>
               </div>
             `;

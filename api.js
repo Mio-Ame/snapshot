@@ -1342,15 +1342,19 @@ export const Host = {
       return null;
     }
   },
-  async getWorldbookEntries(bookName) {
+  async fetchWorldbookEntriesResult(bookName) {
+    if (!bookName) return { ok: false, entries: [] };
     const data = await this.fetchWorldInfoUncached(bookName);
-    if (!data || !data.entries) return [];
-    return Object.values(data.entries).map(e => ({
+    if (!data || !data.entries || typeof data.entries !== 'object') {
+      return { ok: false, entries: [] };
+    }
+    const entries = Object.values(data.entries).map(e => ({
       uid: e.uid,
       name: String(e.comment || (Array.isArray(e.key) ? e.key.filter(Boolean).join(', ') : '') || `条目 #${e.uid}`),
-      enabled: !e.disable,
+      enabled: typeof e.enabled === 'boolean' ? e.enabled : !e.disable,
       content: String(e.content || ''),
       strategyType: e.vectorized ? 'vectorized' : (e.constant ? 'constant' : 'selective'),
+      constant: e.constant === true,
       order: Number(e.order ?? 100),
       displayIndex: e.displayIndex != null && e.displayIndex !== '' && Number.isFinite(Number(e.displayIndex))
         ? Number(e.displayIndex)
@@ -1359,6 +1363,11 @@ export const Host = {
       position: Number(e.position ?? 1),
       depth: Number(e.depth ?? 4),
     })).sort((a, b) => a.displayIndex - b.displayIndex || Number(a.uid) - Number(b.uid));
+    return { ok: true, entries };
+  },
+  async getWorldbookEntries(bookName) {
+    const res = await this.fetchWorldbookEntriesResult(bookName);
+    return res.entries;
   },
   async getWorldbookToggleStates(bookName) {
     const data = await this.fetchWorldInfoUncached(bookName);

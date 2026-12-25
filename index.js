@@ -2,6 +2,7 @@
 // Modular architecture: core.js | api.js | skin.js | drawer.js | tabs.js | subpages.js | index.js
 
 import {
+  applyBatchTagsToMeta,
   applyPersonaMergeToVersions,
   assignCharacterBinding,
   assignChatBinding,
@@ -27,6 +28,7 @@ import {
   resolveMergeGroupForKeeper,
   resolveSnapshotTargetCharId,
   restorePersonaMergeVersions,
+  sanitizeTagList,
   splitSnapshotRoute,
   suggestSnapshotNames,
   toggleDraftDimensionOff,
@@ -810,6 +812,7 @@ function initExtension() {
     isPersonaBarEnabled: () => isNativePersonaBarEnabled(),
     getStore: () => state.store,
     getCurrentPersona: () => Host.getCurrentPersona(),
+    getCurrentCharacter: () => readCurrentCharInfo(),
     getPersonas: () => Host.listPersonas(),
     getCharacters: () => Host.listAllCharacters(),
     signal: ac.signal,
@@ -828,6 +831,58 @@ function initExtension() {
       } catch (err) {
         shell.toast(`切换角色失败：${err?.message || err}`, 'error');
       }
+    },
+    onCreatePersonaTag: (tagName, { assignAvatarId = '' } = {}) => {
+      const clean = String(tagName || '').trim().slice(0, 24);
+      if (!clean) return;
+      state.store.personaTags = sanitizeTagList([...(state.store.personaTags || []), clean], 40, 24);
+      if (assignAvatarId) {
+        const res = applyBatchTagsToMeta(state.store.personaMeta, state.store.personaTags, [assignAvatarId], { addTags: [clean], mode: 'persona' });
+        state.store.personaTags = res.globalTags;
+      }
+      persistStore(state.store);
+      if (state.open && state.tab === 'user') renderAll();
+      shell.toast(`已新建分组「${clean}」`, 'success');
+    },
+    onTogglePersonaTag: (avatarId, tagName, checked) => {
+      if (!avatarId || !tagName) return;
+      const res = applyBatchTagsToMeta(
+        state.store.personaMeta,
+        state.store.personaTags,
+        [avatarId],
+        checked ? { addTags: [tagName], mode: 'persona' } : { removeTags: [tagName], mode: 'persona' },
+      );
+      state.store.personaTags = res.globalTags;
+      persistStore(state.store);
+      if (state.open && state.tab === 'user') renderAll();
+    },
+    onCreateCharTag: (tagName, { assignCharId = '' } = {}) => {
+      const clean = String(tagName || '').trim().slice(0, 24);
+      if (!clean) return;
+      state.store.charTags = sanitizeTagList([...(state.store.charTags || []), clean], 40, 24);
+      if (assignCharId) {
+        const res = applyBatchTagsToMeta(state.store.charMeta, state.store.charTags, [assignCharId], { addTags: [clean], mode: 'char' });
+        state.store.charTags = res.globalTags;
+      }
+      persistStore(state.store);
+      if (state.open && state.tab === 'char') renderAll();
+      shell.toast(`已新建分组「${clean}」`, 'success');
+    },
+    onToggleCharTag: (charId, tagName, checked) => {
+      if (!charId || !tagName) return;
+      const meta = state.store.charMeta?.[charId];
+      if (!checked && meta && String(meta.series || '').trim() === tagName) {
+        delete meta.series;
+      }
+      const res = applyBatchTagsToMeta(
+        state.store.charMeta,
+        state.store.charTags,
+        [charId],
+        checked ? { addTags: [tagName], mode: 'char' } : { removeTags: [tagName], mode: 'char' },
+      );
+      state.store.charTags = res.globalTags;
+      persistStore(state.store);
+      if (state.open && state.tab === 'char') renderAll();
     },
     onSwitchVersion: async vid => {
       const p = Host.getCurrentPersona();
@@ -848,6 +903,13 @@ function initExtension() {
       state.userView = 'main';
       const curP = Host.getCurrentPersona();
       if (curP) state.selectedPersonaId = curP.avatar_id;
+      if (!state.open) await openDrawer();
+      else renderAll();
+    },
+    onOpenCharTab: async () => {
+      state.tab = 'char';
+      const curC = readCurrentCharInfo();
+      if (curC?.id) state.selectedCharId = curC.id;
       if (!state.open) await openDrawer();
       else renderAll();
     },
@@ -1377,14 +1439,31 @@ function initExtension() {
     else renderLiveStatus();
   }
 
-  function buildLiveTokenParts() {
+  const liveBookStatusMap = new Map();
+  const embeddedBookFallbackMap = new Map();
+
+  function normalizeEmbeddedCharacterBookEntries(characterBook) {
+    const rawEntries = characterBook?.entries;
+    if (!rawEntries) return [];
+    const arr = Array.isArray(rawEntries) ? rawEntries : Object.values(rawEntries);
+    return arr
+      .filter(e => e && typeof e === 'object')
+      .map((e, idx) => ({
+        uid: e.uid ?? e.id ?? idx,
+        name: String(e.comment || e.name || `条目 #${e.uid ?? idx}`),
+        enabled: typeof e.enabled === 'boolean' ? e.enabled : !e.disable,
+        content: String(e.content || ''),
+        constant: e.constant === true,
+        strategyType: e.vectorized ? 'vectorized' : (e.constant ? 'constant' : 'selective'),
+      }));
+  }
+
+  function getLiveMountedWorldbooksList() {
     const primaryBook = state.charWorldbooks?.primary || '';
     const addSet = new Set(Array.isArray(state.charWorldbooks?.additional) ? state.charWorldbooks.additional : []);
     const globalSet = new Set(Array.isArray(state.globalWorldbooks) ? state.globalWorldbooks : []);
     const chatBook = state.chatWorldbook || '';
     const personaBook = state.currentPersona?.lorebook || '';
-    const org = getOrganizerSettings();
-    const charNameMap = buildCombinedCharNameMap(org);
     const mounted = Array.from(new Set([
       primaryBook,
       ...addSet,
@@ -1392,6 +1471,13 @@ function initExtension() {
       chatBook,
       personaBook,
     ].filter(Boolean)));
+    return { primaryBook, addSet, globalSet, chatBook, personaBook, mounted };
+  }
+
+  function buildLiveTokenParts({ statusOverrides = null, fallbackEntriesMap = null } = {}) {
+    const { primaryBook, addSet, globalSet, chatBook, personaBook, mounted } = getLiveMountedWorldbooksList();
+    const org = getOrganizerSettings();
+    const charNameMap = buildCombinedCharNameMap(org);
     const worldbooks = [];
     for (const bk of mounted) {
       const role = bk === primaryBook
@@ -1405,11 +1491,14 @@ function initExtension() {
               : 'persona';
       const displayName = resolveWorldbookDisplayLabel(bk, charNameMap, 'role', org).primary || bk;
       const cached = getCachedBookEntries(bk);
-      if (!Array.isArray(cached) || !cached.length) {
-        worldbooks.push({ name: bk, displayName, role, constantText: '', greenText: '', constantCount: 0, greenCount: 0, totalEntries: 0 });
+      const fallbackEntries = fallbackEntriesMap?.get?.(bk) || embeddedBookFallbackMap.get(bk) || null;
+      const entries = Array.isArray(cached) ? cached : (Array.isArray(fallbackEntries) ? fallbackEntries : null);
+      if (!entries) {
+        const st = statusOverrides?.get?.(bk) || liveBookStatusMap.get(bk) || 'loading';
+        worldbooks.push({ name: bk, displayName, role, constantText: '', greenText: '', constantCount: 0, greenCount: 0, totalEntries: 0, status: st === 'unreadable' ? 'unreadable' : 'loading' });
         continue;
       }
-      const split = collectWorldbookTokensSplit(cached);
+      const split = collectWorldbookTokensSplit(entries);
       worldbooks.push({
         name: bk,
         displayName,
@@ -1418,7 +1507,8 @@ function initExtension() {
         greenText: split.greenText,
         constantCount: split.constantEntryCount,
         greenCount: split.greenEntryCount,
-        totalEntries: cached.length,
+        totalEntries: entries.length,
+        status: 'ready',
       });
     }
     const presetText = collectPresetTokensText((state.currentPresetNorm || state.livePresetNorm)?.prompts || []);
@@ -1452,18 +1542,86 @@ function initExtension() {
     if (nextEl) existing.replaceWith(nextEl);
   }
 
+  async function loadMissingWorldbooksForTokenStats(bookNames, { primaryBook = '', charId = '', isStillValid = () => true, statusMap = liveBookStatusMap } = {}) {
+    const missing = bookNames.filter(bk => bk && !Array.isArray(getCachedBookEntries(bk)));
+    if (!missing.length) return false;
+    missing.forEach(bk => {
+      if (statusMap.get(bk) !== 'unreadable') statusMap.set(bk, 'loading');
+    });
+    let changed = false;
+    await Promise.all(missing.map(async bk => {
+      if (!isStillValid()) return;
+      try {
+        const res = typeof Host.fetchWorldbookEntriesResult === 'function'
+          ? await Host.fetchWorldbookEntriesResult(bk)
+          : { ok: true, entries: await Host.getWorldbookEntries(bk) };
+        if (!isStillValid()) return;
+        if (res?.ok && Array.isArray(res.entries)) {
+          setCachedBookEntries(bk, res.entries);
+          statusMap.set(bk, 'ready');
+          embeddedBookFallbackMap.delete(bk);
+          changed = true;
+          return;
+        }
+      } catch (_) {
+        // Fall through to embedded fallback / unreadable status.
+      }
+      if (!isStillValid()) return;
+      if (bk === primaryBook && charId && typeof Host.fetchRawCharacterCard === 'function') {
+        try {
+          const rawCard = await Host.fetchRawCharacterCard(charId);
+          if (!isStillValid()) return;
+          const embedded = normalizeEmbeddedCharacterBookEntries(rawCard?.character_book);
+          if (embedded.length) {
+            embeddedBookFallbackMap.set(bk, embedded);
+            statusMap.set(bk, 'ready');
+            changed = true;
+            return;
+          }
+        } catch (_) {
+          // Ignore card fallback errors.
+        }
+      }
+      statusMap.set(bk, 'unreadable');
+      changed = true;
+    }));
+    return changed;
+  }
+
   function scheduleLiveTokenStats(isCurrent = () => true) {
-    const parts = buildLiveTokenParts();
-    state.liveTokenStats = computeTokenBreakdown(parts);
+    const { mounted, primaryBook } = getLiveMountedWorldbooksList();
+    const statusOverrides = new Map();
+    const missing = [];
+    for (const bk of mounted) {
+      if (!Array.isArray(getCachedBookEntries(bk)) && !embeddedBookFallbackMap.has(bk)) {
+        statusOverrides.set(bk, 'loading');
+        missing.push(bk);
+      }
+    }
+    const initialParts = buildLiveTokenParts({ statusOverrides });
+    state.liveTokenStats = computeTokenBreakdown(initialParts);
     const seq = ++tokenSeq;
+    const isStillValid = () => seq === tokenSeq && !ac.signal.aborted && isCurrent();
     if (tokenTimer) { window.clearTimeout(tokenTimer); tokenTimer = null; }
     tokenTimer = window.setTimeout(async () => {
       tokenTimer = null;
-      const stats = await computeTokenBreakdownAsync(parts, tokenCounter);
-      if (seq !== tokenSeq || ac.signal.aborted || !isCurrent()) return;
+      if (!isStillValid()) return;
+      if (missing.length) {
+        if (state.tab === 'snapshots') patchLiveTokenBarInPlace();
+        await loadMissingWorldbooksForTokenStats(missing, {
+          primaryBook,
+          charId: state.charInfo?.id || '',
+          isStillValid,
+          statusMap: liveBookStatusMap,
+        });
+        if (!isStillValid()) return;
+      }
+      const readyParts = buildLiveTokenParts();
+      const stats = await computeTokenBreakdownAsync(readyParts, tokenCounter);
+      if (!isStillValid()) return;
       state.liveTokenStats = stats;
       if (state.tab === 'snapshots') patchLiveTokenBarInPlace();
-    }, 250);
+    }, 180);
   }
 
   function patchSnapshotTokenCardInPlace(d) {
@@ -1484,14 +1642,40 @@ function initExtension() {
     if (!d || d.type !== 'viewSnapshot') return;
     const snap = d.draft || d.snapshot;
     if (!snap) return;
+    const entryKeys = snap.scope?.worldbooks && snap.worldbooks?.entries
+      ? Object.keys(snap.worldbooks.entries).filter(Boolean)
+      : [];
+    const snapStatusMap = state.snapshotBookStatusMap instanceof Map
+      ? state.snapshotBookStatusMap
+      : (state.snapshotBookStatusMap = new Map());
+    const missing = entryKeys.filter(bk => !Array.isArray(getCachedBookEntries(bk)));
+    missing.forEach(bk => {
+      if (snapStatusMap.get(bk) !== 'unreadable') snapStatusMap.set(bk, 'loading');
+    });
+
     const parts = buildSnapshotTokenParts(snap, state);
     d.tokenStats = computeTokenBreakdown(parts);
     const seq = ++tokenSeq;
-    void computeTokenBreakdownAsync(parts, tokenCounter).then(stats => {
-      if (seq !== tokenSeq || ac.signal.aborted || shell.getSubpage() !== d) return;
+    const isStillValid = () => seq === tokenSeq && !ac.signal.aborted && shell.getSubpage() === d;
+    void (async () => {
+      if (missing.length) {
+        patchSnapshotTokenCardInPlace(d);
+        const primaryBook = snap.worldbooks?.char?.primary || '';
+        const targetCharId = resolveSnapshotTargetCharId(snap, state?.store?.bindings) || '';
+        await loadMissingWorldbooksForTokenStats(missing, {
+          primaryBook,
+          charId: targetCharId,
+          isStillValid,
+          statusMap: snapStatusMap,
+        });
+        if (!isStillValid()) return;
+      }
+      const nextParts = buildSnapshotTokenParts(snap, state);
+      const stats = await computeTokenBreakdownAsync(nextParts, tokenCounter);
+      if (!isStillValid()) return;
       d.tokenStats = stats;
       patchSnapshotTokenCardInPlace(d);
-    });
+    })();
   }
 
   function renderLiveStatus() {

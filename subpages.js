@@ -1462,6 +1462,7 @@ export function buildSnapshotTokenParts(snap, state) {
 
   if (snap.scope?.worldbooks && snap.worldbooks?.entries) {
     const cache = state?.bookEntriesCache;
+    const statusMap = state?.snapshotBookStatusMap || null;
     const org = getEffectiveOrganizerSettings(state.store?.settings?.ecosystem);
     const charNameMap = buildCombinedCharNameMap(org);
     const entryKeys = Object.keys(snap.worldbooks.entries);
@@ -1469,6 +1470,7 @@ export function buildSnapshotTokenParts(snap, state) {
     for (const bookName of entryKeys) {
       const states = snap.worldbooks.entries[bookName];
       const liveEntries = cache?.get?.(bookName);
+      const mappedStatus = statusMap?.get?.(bookName) || statusMap?.[bookName] || '';
       const role = bookName === primaryBook
         ? 'primary'
         : addSet.has(bookName)
@@ -1481,8 +1483,14 @@ export function buildSnapshotTokenParts(snap, state) {
                 ? 'persona'
                 : (charNameMap.has(bookName) ? 'additional' : 'global');
       const displayName = resolveWorldbookDisplayLabel(bookName, charNameMap, 'role', org).primary || bookName;
-      if (!Array.isArray(liveEntries) || !liveEntries.length) {
-        worldbooks.push({ name: bookName, displayName, role, constantText: '', greenText: '', constantCount: 0, greenCount: 0, totalEntries: 0 });
+      if (!Array.isArray(liveEntries)) {
+        const status = mappedStatus === 'unreadable' ? 'unreadable' : (mappedStatus === 'loading' ? 'loading' : 'loading');
+        worldbooks.push({ name: bookName, displayName, role, constantText: '', greenText: '', constantCount: 0, greenCount: 0, totalEntries: 0, status });
+        continue;
+      }
+      if (!liveEntries.length) {
+        const status = mappedStatus === 'unreadable' ? 'unreadable' : 'ready';
+        worldbooks.push({ name: bookName, displayName, role, constantText: '', greenText: '', constantCount: 0, greenCount: 0, totalEntries: 0, status });
         continue;
       }
       const activeEntries = [];
@@ -1506,6 +1514,7 @@ export function buildSnapshotTokenParts(snap, state) {
         constantCount: split.constantEntryCount,
         greenCount: split.greenEntryCount,
         totalEntries: liveEntries.length,
+        status: 'ready',
       });
     }
   }

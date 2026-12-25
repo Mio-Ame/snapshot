@@ -138,15 +138,18 @@ export function collectWorldbookTokensSplit(entries) {
   let constantEntryCount = 0;
   let greenEntryCount = 0;
   for (const e of entries) {
-    if (!e || e.enabled === false) continue;
-    const isConstant = e.constant === true || e.strategyType === 'constant';
+    if (!e) continue;
+    const isEnabled = typeof e.enabled === 'boolean' ? e.enabled : !e.disable;
+    if (!isEnabled) continue;
     const text = String(e.content || '').trim();
+    if (!text) continue;
+    const isConstant = e.constant === true || e.strategyType === 'constant';
     if (isConstant) {
       constantEntryCount += 1;
-      if (text) constantParts.push(text);
+      constantParts.push(text);
     } else {
       greenEntryCount += 1;
-      if (text) greenParts.push(text);
+      greenParts.push(text);
     }
   }
   return {
@@ -185,6 +188,7 @@ function normalizeParts(parts = {}) {
         constantCount: Math.max(0, Number(b.constantCount) || 0),
         greenCount: Math.max(0, Number(b.greenCount) || 0),
         totalEntries: Math.max(0, Number(b.totalEntries) || 0),
+        status: b.status === 'loading' || b.status === 'unreadable' ? b.status : 'ready',
       }))
     : [];
 
@@ -343,6 +347,7 @@ export function computeTokenBreakdown(parts = {}) {
     constantCount: b.constantCount,
     greenCount: b.greenCount,
     totalEntries: b.totalEntries,
+    status: b.status || 'ready',
     constantTokens: estimateTokensFallback(b.constantText),
     greenTokens: estimateTokensFallback(b.greenText),
   }));
@@ -387,6 +392,7 @@ export async function computeTokenBreakdownAsync(parts = {}, cachedCounter = nul
       constantCount: b.constantCount,
       greenCount: b.greenCount,
       totalEntries: b.totalEntries,
+      status: b.status || 'ready',
       constantTokens,
       greenTokens,
     };

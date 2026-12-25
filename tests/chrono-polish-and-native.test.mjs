@@ -23,11 +23,15 @@ import {
   NATIVE_CHAR_FILTER_LIST_ID,
   NATIVE_USER_FILTER_LIST_ID,
   collectNativeCharCategories,
+  countNativeGroupItems,
   filterCharactersForNativeBar,
   filterPersonasForNativeBar,
+  formatNativePaginationRange,
   matchesNativeCharTag,
   matchesNativePersonaTag,
   paginateNativeCharList,
+  readPaginationPageSize,
+  sliceForNativePage,
   sortCharactersForNativeBar,
 } from '../native-tavern-ui.js';
 import { buildSkinCssVars, createDefaultSkinSettings, SKIN_PRESETS } from '../skin.js';
@@ -278,7 +282,10 @@ test('UI & CSS guards: Liquid Glass popovers, no Home footer, picker 14px/11.5px
   assert.doesNotMatch(nativeCode, /Chrono 版本|Chrono 分类|Chrono 标签/);
   assert.match(nativeSrc, /chrono-inline-trigger/);
   assert.match(nativeSrc, /chrono-native-popover/);
-  assert.match(nativeSrc, /版本 ▾/);
+  assert.match(nativeSrc, /setTriggerContent\(btn, '版本', \{ withIcon: false \}\)/);
+  assert.match(nativeSrc, /NATIVE_CHEVRON_DOWN_SVG/);
+  assert.doesNotMatch(nativeSrc, /[▾▴▼▲]/);
+  assert.doesNotMatch(nativeSrc, /style\.display\s*=/);
   assert.match(nativeSrc, /分组/);
   assert.match(nativeSrc, /版本管理/);
   assert.match(nativeSrc, /normalizePersonaVersionName/);
@@ -494,3 +501,64 @@ test('enlarged avatars, guide strip height, legacy backup rename, user tag nativ
   assert.match(idxSrc, /state\.tab === 'user' && state\.userView && state\.userView !== 'main'/);
 });
 
+test('native group popover inline create/assign, 0-tag visibility, pagination slicing, and in-place grid layout safety', () => {
+  // Pagination helpers
+  const items = Array.from({ length: 18 }, (_, i) => ({ id: i + 1 }));
+  const p1 = sliceForNativePage(items, 1, 5);
+  assert.equal(p1.items.length, 5);
+  assert.equal(p1.totalPages, 4);
+  assert.equal(p1.start, 1);
+  assert.equal(p1.end, 5);
+  const p4 = sliceForNativePage(items, 99, 5);
+  assert.equal(p4.page, 4);
+  assert.equal(p4.items.length, 3);
+  assert.equal(p4.start, 16);
+  assert.equal(p4.end, 18);
+
+  assert.equal(formatNativePaginationRange(18, 1, 5), '1-5 .. 18');
+  assert.equal(formatNativePaginationRange(18, 4, 5, 'of'), '16-18 of 18');
+  assert.equal(formatNativePaginationRange(0, 1, 5), '0-0 .. 0');
+
+  assert.equal(readPaginationPageSize({ querySelector: () => ({ value: '10 / 页' }) }, 5), 10);
+  assert.equal(readPaginationPageSize({ querySelector: () => ({ value: '50' }) }, 5), 50);
+  assert.equal(readPaginationPageSize({ querySelector: () => null }, 5), 5);
+
+  // Group counts
+  const uCounts = countNativeGroupItems(
+    [{ avatar_id: 'a' }, { avatar_id: 'b' }, { avatar_id: 'c' }],
+    { a: { tags: ['现代'] }, c: { tags: ['现代', '古代'] } },
+    'user',
+    ['现代', '古代'],
+  );
+  assert.equal(uCounts.total, 3);
+  assert.equal(uCounts.ungrouped, 1);
+  assert.equal(uCounts.byGroup['现代'], 2);
+  assert.equal(uCounts.byGroup['古代'], 1);
+
+  const cCounts = countNativeGroupItems(
+    [{ id: '1' }, { id: '2' }, { id: '3' }],
+    { '1': { tags: ['甜宠'], series: '宁家' }, '2': { tags: [], series: '' } },
+    'char',
+    ['甜宠', '宁家'],
+  );
+  assert.equal(cCounts.total, 3);
+  assert.equal(cCounts.ungrouped, 2);
+  assert.equal(cCounts.byGroup['甜宠'], 1);
+  assert.equal(cCounts.byGroup['宁家'], 1);
+
+  // Source guards: 0-tag always visible, Lucide chevron rotation, inline create/assign, no sibling wrapper creation, class mutation observer
+  const nativeSrc = readFileSync(new URL('../native-tavern-ui.js', import.meta.url), 'utf8');
+  const styleCss = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  assert.match(nativeSrc, /还没有分组，可在下方直接新建/);
+  assert.match(nativeSrc, /\+ 新建分组/);
+  assert.match(nativeSrc, /批量整理…/);
+  assert.match(nativeSrc, /data-chrono-create-input/);
+  assert.match(nativeSrc, /data-chrono-assign-tag/);
+  assert.match(nativeSrc, /attributes:\s*true,\s*attributeFilter:\s*\['class'\]/);
+  assert.doesNotMatch(nativeSrc, /if \(!listEl \|\| !anchor\?\.container \|\| !tags\.length\)/);
+  assert.doesNotMatch(nativeSrc, /if \(!listEl \|\| !anchor\?\.container \|\| !categories\.length\)/);
+  assert.doesNotMatch(nativeSrc, /insertAdjacentElement\('afterend', filterList\)/);
+  assert.doesNotMatch(nativeSrc, /[▾▴▼▲]/);
+  assert.doesNotMatch(nativeSrc, /style\.display\s*=/);
+  assert.match(styleCss, /\.chrono-inline-trigger\.is-open \.chrono-inline-caret\s*\{[^}]*rotate\(180deg\)/);
+});

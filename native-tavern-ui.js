@@ -1,9 +1,9 @@
 // Zero-extra-row inline native SillyTavern controls (button + floating popover):
-// 1. Native User version inline button (`版本 ▾`) in current persona action row
-// 2. Native User tag filter inline button (`分组 ▾`) in view-toggle row
-// 3. Isolated native Char category inline button (`分组 ▾`) in filter icon row (NEVER writes ST native tags / tag_map)
+// 1. Native User version inline button (`版本`) in current persona header row
+// 2. Native User tag filter inline button (`分组`) in view-toggle row
+// 3. Isolated native Char category inline button (`分组`) in filter icon row (NEVER writes ST native tags / tag_map)
 //
-// Pure filtering helpers are DOM- & host-free for Node ESM unit testing.
+// Pure filtering & pagination helpers are DOM- & host-free for Node ESM unit testing.
 
 import { escapeHtml, normalizePersonaVersionName } from './core.js';
 
@@ -15,8 +15,10 @@ export const NATIVE_CHAR_FILTER_LIST_ID = 'chrono-native-char-filter-list';
 export const NATIVE_POPOVER_ID = 'chrono-native-inline-popover';
 
 export const NATIVE_CHAR_FILTER_PAGE_SIZE = 50;
+export const NATIVE_USER_FILTER_PAGE_SIZE = 5;
 
 const NATIVE_GROUP_ICON_SVG = '<svg class="chrono-inline-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>';
+const NATIVE_CHEVRON_DOWN_SVG = '<svg class="chrono-inline-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
 
 export function sortCharactersForNativeBar(chars = [], { field = 'name', order = 'asc' } = {}) {
   if (!Array.isArray(chars)) return [];
@@ -73,6 +75,71 @@ export function paginateNativeCharList(items = [], page = 1, pageSize = NATIVE_C
     totalPages,
     totalItems,
   };
+}
+
+export function sliceForNativePage(items = [], page = 1, pageSize = NATIVE_USER_FILTER_PAGE_SIZE) {
+  const arr = Array.isArray(items) ? items : [];
+  const size = Math.max(1, Math.round(Number(pageSize) || NATIVE_USER_FILTER_PAGE_SIZE));
+  const totalItems = arr.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / size));
+  const clampedPage = Math.min(totalPages, Math.max(1, Math.round(Number(page) || 1)));
+  const startIdx = (clampedPage - 1) * size;
+  const pageItems = arr.slice(startIdx, startIdx + size);
+  return {
+    items: pageItems,
+    page: clampedPage,
+    pageSize: size,
+    totalPages,
+    totalItems,
+    start: totalItems > 0 ? startIdx + 1 : 0,
+    end: totalItems > 0 ? Math.min(totalItems, startIdx + pageItems.length) : 0,
+  };
+}
+
+export function formatNativePaginationRange(total, page = 1, pageSize = NATIVE_USER_FILTER_PAGE_SIZE, sep = '..') {
+  const totalItems = Math.max(0, Math.round(Number(total) || 0));
+  if (totalItems <= 0) return `0-0 ${sep} 0`;
+  const size = Math.max(1, Math.round(Number(pageSize) || NATIVE_USER_FILTER_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(totalItems / size));
+  const clampedPage = Math.min(totalPages, Math.max(1, Math.round(Number(page) || 1)));
+  const start = (clampedPage - 1) * size + 1;
+  const end = Math.min(totalItems, clampedPage * size);
+  return `${start}-${end} ${sep} ${totalItems}`;
+}
+
+export function readPaginationPageSize(containerEl, fallback = NATIVE_USER_FILTER_PAGE_SIZE) {
+  const fb = Math.max(1, Math.round(Number(fallback) || 1));
+  if (!containerEl || typeof containerEl.querySelector !== 'function') return fb;
+  const sel = containerEl.querySelector('.J-paginationjs-size-select, select.paginationjs-size-select, select');
+  if (!sel) return fb;
+  const raw = String(sel.value ?? '').trim();
+  const match = raw.match(/\d+/);
+  const parsed = match ? Number(match[0]) : NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : fb;
+}
+
+export function countNativeGroupItems(items = [], metaMap = {}, kind = 'user', groups = []) {
+  const arr = Array.isArray(items) ? items : [];
+  const meta = metaMap && typeof metaMap === 'object' ? metaMap : {};
+  const isChar = kind === 'char';
+  const ungroupedKey = isChar ? '__ungrouped__' : '__uncategorized__';
+  const matchFn = isChar ? matchesNativeCharTag : matchesNativePersonaTag;
+  const idFn = isChar ? item => item?.id : item => item?.avatar_id;
+  const byGroup = {};
+  (Array.isArray(groups) ? groups : []).forEach(g => {
+    const clean = String(g || '').trim();
+    if (clean) byGroup[clean] = 0;
+  });
+  let ungrouped = 0;
+  for (const item of arr) {
+    if (!item) continue;
+    const id = idFn(item);
+    if (matchFn(id, meta, ungroupedKey)) ungrouped += 1;
+    for (const g of Object.keys(byGroup)) {
+      if (matchFn(id, meta, g)) byGroup[g] += 1;
+    }
+  }
+  return { total: arr.length, ungrouped, byGroup };
 }
 
 export function filterPersonasForNativeBar(personas = [], personaMeta = {}, activeTag = '') {
@@ -268,10 +335,54 @@ function findPersonaVersionAnchor() {
 function setTriggerContent(btn, label, { withIcon = false } = {}) {
   const safeLabel = escapeHtml(label);
   if (withIcon) {
-    btn.innerHTML = `${NATIVE_GROUP_ICON_SVG}<span>${safeLabel}</span><span class="chrono-inline-caret" aria-hidden="true">▾</span>`;
+    btn.innerHTML = `${NATIVE_GROUP_ICON_SVG}<span>${safeLabel}</span>${NATIVE_CHEVRON_DOWN_SVG}`;
   } else {
-    btn.innerHTML = `<span>${safeLabel}</span><span class="chrono-inline-caret" aria-hidden="true">▾</span>`;
+    btn.innerHTML = `<span>${safeLabel}</span>${NATIVE_CHEVRON_DOWN_SVG}`;
   }
+}
+
+function findUserPaginationContainer() {
+  if (typeof document === 'undefined') return null;
+  const scope = document.getElementById('persona_management')
+    || document.getElementById('persona_management_block')
+    || document.getElementById('personas_block')
+    || document;
+  return document.getElementById('persona_pagination_container')
+    || scope.querySelector('.paginationjs')
+    || null;
+}
+
+function findCharPaginationContainer() {
+  if (typeof document === 'undefined') return null;
+  const scope = document.getElementById('rm_characters_block')
+    || document.getElementById('right-nav-panel')
+    || document;
+  return document.getElementById('char_pagination_container')
+    || document.getElementById('character_pagination')
+    || scope.querySelector('#rm_print_characters_block ~ .paginationjs, .paginationjs')
+    || null;
+}
+
+function readSearchInputValue(kind) {
+  if (typeof document === 'undefined') return '';
+  const ids = kind === 'char'
+    ? ['character_search_bar']
+    : ['persona_search_bar', 'personas_search'];
+  for (const id of ids) {
+    const el = document.getElementById(id);
+    if (el && typeof el.value === 'string') return el.value.trim().toLowerCase();
+  }
+  return '';
+}
+
+function filterBySearchQuery(items, query, kind) {
+  if (!query) return items;
+  return items.filter(it => {
+    if (!it) return false;
+    const name = String(it.name || '').toLowerCase();
+    const desc = String(kind === 'char' ? (it.descSnippet || '') : (it.description || '')).toLowerCase();
+    return name.includes(query) || desc.includes(query);
+  });
 }
 
 function readNativeCharSortSpec() {
@@ -324,19 +435,29 @@ export function createNativeTavernUiController({
   isPersonaBarEnabled,
   getStore,
   getCurrentPersona,
+  getCurrentCharacter,
   getPersonas,
   getCharacters,
   onSwitchVersion,
   onOpenUserTab,
+  onOpenCharTab,
   onSelectPersona,
   onSelectCharacter,
+  onCreatePersonaTag,
+  onTogglePersonaTag,
+  onCreateCharTag,
+  onToggleCharTag,
   signal,
 } = {}) {
   let activeUserTag = '';
   let activeCharTag = '';
+  let activeUserPage = 1;
   let activeCharPage = 1;
+  let activeUserTotalPages = 1;
+  let activeCharTotalPages = 1;
   let openPopoverKind = ''; // '' | 'char' | 'user' | 'version'
   let openPopoverAnchor = null;
+  let popoverCreateOpen = false;
   let userObs = null;
   let userObsRoot = null;
   let charObs = null;
@@ -345,12 +466,18 @@ export function createNativeTavernUiController({
   let charPanelObsRoot = null;
   let userPanelObs = null;
   let userPanelObsRoot = null;
+  let userListClickBoundRoot = null;
   let charListClickBoundRoot = null;
+  let isMutatingUserList = false;
   let isMutatingCharList = false;
   let userFilterTimer = null;
   let charFilterTimer = null;
   let charPanelTimer = null;
   let userPanelTimer = null;
+  const boundPagContainers = new WeakSet();
+  const savedPagState = new WeakMap();
+  const boundViewToggles = new WeakSet();
+  const boundSearchInputs = new WeakSet();
 
   const isCharOn = () => typeof isCharBarEnabled === 'function'
     ? !!isCharBarEnabled()
@@ -365,6 +492,7 @@ export function createNativeTavernUiController({
   function closePopover() {
     openPopoverKind = '';
     openPopoverAnchor = null;
+    popoverCreateOpen = false;
     if (typeof document === 'undefined') return;
     document.getElementById(NATIVE_POPOVER_ID)?.remove();
     document.querySelectorAll('.chrono-inline-trigger.is-open').forEach(el => {
@@ -378,8 +506,8 @@ export function createNativeTavernUiController({
     const rect = anchor.getBoundingClientRect();
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
-    const popW = pop.offsetWidth || 168;
-    const popH = pop.offsetHeight || 200;
+    const popW = pop.offsetWidth || 210;
+    const popH = pop.offsetHeight || 240;
     let left = rect.right - popW;
     if (left < 8) left = Math.max(8, rect.left);
     if (left + popW > vw - 8) left = Math.max(8, vw - popW - 8);
@@ -391,13 +519,14 @@ export function createNativeTavernUiController({
     pop.style.top = `${Math.round(top)}px`;
   }
 
-  function openInlinePopover(kind, anchor, itemsHtml, onItemClick) {
+  function openInlinePopover(kind, anchor, itemsHtml, onItemClick, onKeyDown) {
     if (typeof document === 'undefined' || !anchor) return;
     if (openPopoverKind === kind && openPopoverAnchor === anchor && document.getElementById(NATIVE_POPOVER_ID)) {
       closePopover();
       return;
     }
     closePopover();
+    popoverCreateOpen = false;
     openPopoverKind = kind;
     openPopoverAnchor = anchor;
     anchor.classList.add('is-open');
@@ -413,9 +542,13 @@ export function createNativeTavernUiController({
     pop.addEventListener('pointerdown', stop, { signal });
     pop.addEventListener('mousedown', stop, { signal });
     pop.addEventListener('touchstart', stop, { signal, passive: true });
+    pop.addEventListener('keydown', ev => {
+      ev.stopPropagation();
+      onKeyDown?.(ev, pop);
+    }, { signal });
     pop.addEventListener('click', ev => {
       ev.stopPropagation();
-      onItemClick?.(ev);
+      onItemClick?.(ev, pop);
     }, { signal });
 
     document.body.appendChild(pop);
@@ -436,8 +569,268 @@ export function createNativeTavernUiController({
     }, { capture: true, signal });
   }
 
+  function restoreNativePaginationState(container) {
+    if (!container) return;
+    const saved = savedPagState.get(container);
+    if (!saved) {
+      container.removeAttribute('data-chrono-paging');
+      return;
+    }
+    const navEl = container.querySelector('.paginationjs-nav, .J-paginationjs-nav');
+    if (navEl && saved.navText != null) navEl.textContent = saved.navText;
+    for (const entry of saved.btnStates || []) {
+      if (!entry.el || !entry.el.isConnected) continue;
+      entry.el.classList.toggle('disabled', entry.hadDisabledClass);
+      if ('disabled' in entry.el) entry.el.disabled = entry.hadDisabledProp;
+      if (entry.origAriaDisabled == null) entry.el.removeAttribute('aria-disabled');
+      else entry.el.setAttribute('aria-disabled', entry.origAriaDisabled);
+    }
+    const pagesEl = container.querySelector('.paginationjs-pages');
+    if (pagesEl && saved.origActivePageNum != null) {
+      pagesEl.querySelectorAll('.paginationjs-page').forEach(el => {
+        el.classList.toggle('active', el.getAttribute('data-num') === saved.origActivePageNum);
+      });
+    }
+    savedPagState.delete(container);
+    container.removeAttribute('data-chrono-paging');
+  }
+
+  function updateNativePaginationState(container, paged) {
+    if (!container || !paged) return;
+    if (!savedPagState.has(container)) {
+      const navEl = container.querySelector('.paginationjs-nav, .J-paginationjs-nav');
+      const btnNodes = Array.from(container.querySelectorAll('.paginationjs-first, .paginationjs-prev, .paginationjs-next, .paginationjs-last'));
+      const activeEl = container.querySelector('.paginationjs-page.active');
+      savedPagState.set(container, {
+        navText: navEl ? navEl.textContent : null,
+        btnStates: btnNodes.map(el => ({
+          el,
+          hadDisabledClass: el.classList.contains('disabled'),
+          hadDisabledProp: 'disabled' in el ? !!el.disabled : false,
+          origAriaDisabled: el.getAttribute('aria-disabled'),
+        })),
+        origActivePageNum: activeEl ? activeEl.getAttribute('data-num') : null,
+      });
+    }
+    container.setAttribute('data-chrono-paging', '1');
+    const navEl = container.querySelector('.paginationjs-nav, .J-paginationjs-nav');
+    if (navEl) {
+      const sep = /\bof\b/i.test(String(savedPagState.get(container)?.navText || '')) ? 'of' : '..';
+      navEl.textContent = formatNativePaginationRange(paged.totalItems, paged.page, paged.pageSize, sep);
+    }
+    const atFirst = paged.page <= 1;
+    const atLast = paged.page >= paged.totalPages;
+    const applyDisabled = (sel, disabled) => {
+      container.querySelectorAll(sel).forEach(el => {
+        el.classList.toggle('disabled', disabled);
+        el.setAttribute('aria-disabled', disabled ? 'true' : 'false');
+        if ('disabled' in el) el.disabled = disabled;
+        const innerBtn = el.querySelector?.('a, button');
+        if (innerBtn) {
+          if ('disabled' in innerBtn) innerBtn.disabled = disabled;
+          innerBtn.setAttribute('aria-disabled', disabled ? 'true' : 'false');
+        }
+      });
+    };
+    applyDisabled('.paginationjs-first, .paginationjs-prev', atFirst);
+    applyDisabled('.paginationjs-next, .paginationjs-last', atLast);
+    container.querySelectorAll('.paginationjs-page[data-num]').forEach(el => {
+      const num = Number(el.getAttribute('data-num'));
+      el.classList.toggle('active', num === paged.page);
+    });
+  }
+
+  function bindNativePagination(kind, container) {
+    if (!container || boundPagContainers.has(container)) return;
+    boundPagContainers.add(container);
+
+    container.addEventListener('change', ev => {
+      const sel = ev.target?.closest?.('.J-paginationjs-size-select, select.paginationjs-size-select, select');
+      if (!sel) return;
+      const isUser = kind === 'user';
+      if (isUser && !activeUserTag) return;
+      if (!isUser && !activeCharTag) return;
+      if (isUser) activeUserPage = 1;
+      else activeCharPage = 1;
+      setTimeout(() => {
+        if (isUser && activeUserTag) applyUserFilter();
+        if (!isUser && activeCharTag) applyCharFilter();
+      }, 60);
+    }, { capture: true, signal });
+
+    container.addEventListener('click', ev => {
+      const isUser = kind === 'user';
+      if (isUser && !activeUserTag) return;
+      if (!isUser && !activeCharTag) return;
+      const ctrl = ev.target?.closest?.(
+        '.paginationjs-first, .paginationjs-prev, .paginationjs-next, .paginationjs-last, .paginationjs-page[data-num]',
+      );
+      if (!ctrl) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation?.();
+      if (ctrl.classList.contains('disabled') || ctrl.disabled) return;
+
+      const curPage = isUser ? activeUserPage : activeCharPage;
+      const totalPages = isUser ? activeUserTotalPages : activeCharTotalPages;
+      let nextPage = curPage;
+      if (ctrl.classList.contains('paginationjs-first')) nextPage = 1;
+      else if (ctrl.classList.contains('paginationjs-prev')) nextPage = Math.max(1, curPage - 1);
+      else if (ctrl.classList.contains('paginationjs-next')) nextPage = Math.min(totalPages, curPage + 1);
+      else if (ctrl.classList.contains('paginationjs-last')) nextPage = totalPages;
+      else if (ctrl.hasAttribute('data-num')) {
+        const n = Number(ctrl.getAttribute('data-num'));
+        if (Number.isFinite(n) && n >= 1) nextPage = Math.min(totalPages, Math.round(n));
+      }
+      if (nextPage === curPage) return;
+
+      if (isUser) {
+        activeUserPage = nextPage;
+        applyUserFilter();
+        const listEl = document.getElementById('user_avatar_block');
+        if (listEl) listEl.scrollTop = 0;
+      } else {
+        activeCharPage = nextPage;
+        applyCharFilter();
+        const listEl = document.getElementById('rm_print_characters_block');
+        if (listEl) listEl.scrollTop = 0;
+      }
+    }, { capture: true, signal });
+  }
+
+  function bindViewToggleAndSearch(kind) {
+    if (typeof document === 'undefined') return;
+    const toggleSelectors = kind === 'user'
+      ? ['#persona_view_toggle', '.persona_view_toggle', '#persona_grid_toggle']
+      : ['#character_view_toggle', '.character_view_toggle', '#character_grid_toggle'];
+    for (const sel of toggleSelectors) {
+      document.querySelectorAll(sel).forEach(el => {
+        if (boundViewToggles.has(el) || el.closest?.('#snapshot-ext-root')) return;
+        boundViewToggles.add(el);
+        el.addEventListener('click', () => {
+          setTimeout(() => {
+            if (kind === 'user' && activeUserTag) applyUserFilter();
+            if (kind === 'char' && activeCharTag) applyCharFilter();
+          }, 40);
+        }, { signal });
+      });
+    }
+    const searchIds = kind === 'user'
+      ? ['persona_search_bar', 'personas_search']
+      : ['character_search_bar'];
+    for (const id of searchIds) {
+      const input = document.getElementById(id);
+      if (!input || boundSearchInputs.has(input)) continue;
+      boundSearchInputs.add(input);
+      input.addEventListener('input', () => {
+        if (kind === 'user' && activeUserTag) {
+          activeUserPage = 1;
+          if (userFilterTimer) clearTimeout(userFilterTimer);
+          userFilterTimer = setTimeout(() => { userFilterTimer = null; applyUserFilter(); }, 80);
+        }
+        if (kind === 'char' && activeCharTag) {
+          activeCharPage = 1;
+          if (charFilterTimer) clearTimeout(charFilterTimer);
+          charFilterTimer = setTimeout(() => { charFilterTimer = null; applyCharFilter(); }, 80);
+        }
+      }, { signal });
+    }
+  }
+
+  function resolveCurrentCharInfo() {
+    if (typeof getCurrentCharacter === 'function') {
+      const c = getCurrentCharacter();
+      if (c && (c.id || c.avatar)) return c;
+    }
+    if (typeof document === 'undefined') return null;
+    const sel = document.querySelector('#rm_print_characters_block .character_select.selected');
+    if (!sel) return null;
+    const av = extractNativeCharCardAvatar(sel);
+    const nm = sel.querySelector('.ch_name')?.textContent?.trim() || av;
+    return av ? { id: av, avatar: av, name: nm } : null;
+  }
+
+  function buildGroupPopoverHtml(kind) {
+    const isChar = kind === 'char';
+    const store = getStore?.() || {};
+    const items = isChar
+      ? (typeof getCharacters === 'function' ? (getCharacters() || []) : [])
+      : (typeof getPersonas === 'function' ? (getPersonas() || []) : []);
+    const meta = isChar ? (store.charMeta || {}) : (store.personaMeta || {});
+    const groups = isChar
+      ? collectNativeCharCategories(store.charTags, store.charMeta)
+      : (Array.isArray(store.personaTags) ? store.personaTags : []);
+    const activeTag = isChar ? activeCharTag : activeUserTag;
+    const ungroupedKey = isChar ? '__ungrouped__' : '__uncategorized__';
+    const ungroupedLabel = isChar ? '未分组' : '未分类';
+    const dataAttr = isChar ? 'data-chrono-ctag' : 'data-chrono-utag';
+    const counts = countNativeGroupItems(items, meta, kind, groups);
+
+    const curItem = isChar ? resolveCurrentCharInfo() : (getCurrentPersona?.() || null);
+    const curId = isChar ? String(curItem?.id || curItem?.avatar || '') : String(curItem?.avatar_id || '');
+    const curName = String(curItem?.name || curId || '').trim();
+    const curMeta = curId ? (meta[curId] || {}) : null;
+    const curTags = new Set(Array.isArray(curMeta?.tags) ? curMeta.tags : []);
+    if (isChar && curMeta?.series) curTags.add(String(curMeta.series).trim());
+
+    const filterRows = `
+      <div class="chrono-native-pop-sec">筛选</div>
+      <button type="button" class="chrono-native-pop-item ${activeTag === '' ? 'is-active' : ''}" ${dataAttr}="">
+        <span class="chrono-native-pop-label">全部</span>
+        <span class="chrono-native-pop-count">${counts.total}</span>
+      </button>
+      <button type="button" class="chrono-native-pop-item ${activeTag === ungroupedKey ? 'is-active' : ''}" ${dataAttr}="${ungroupedKey}">
+        <span class="chrono-native-pop-label">${ungroupedLabel}</span>
+        <span class="chrono-native-pop-count">${counts.ungrouped}</span>
+      </button>
+      ${groups.length
+        ? groups.map(tg => `
+          <button type="button" class="chrono-native-pop-item ${activeTag === tg ? 'is-active' : ''}" ${dataAttr}="${escapeHtml(tg)}">
+            <span class="chrono-native-pop-label">${escapeHtml(tg)}</span>
+            <span class="chrono-native-pop-count">${counts.byGroup[tg] ?? 0}</span>
+          </button>`).join('')
+        : '<div class="chrono-native-pop-hint">还没有分组，可在下方直接新建</div>'}
+    `;
+
+    const assignSection = curId && groups.length ? `
+      <div class="chrono-native-pop-sec is-assign" title="给当前「${escapeHtml(curName)}」分组">给当前「${escapeHtml(truncateLabel(curName, 10))}」分组</div>
+      <div class="chrono-native-pop-assign-list">
+        ${groups.map(tg => `
+          <label class="chrono-native-pop-check">
+            <input type="checkbox" data-chrono-assign-tag="${escapeHtml(tg)}" data-chrono-target-id="${escapeHtml(curId)}" ${curTags.has(tg) ? 'checked' : ''} />
+            <span class="chrono-native-pop-label">${escapeHtml(tg)}</span>
+          </label>`).join('')}
+      </div>
+    ` : '';
+
+    const createBlock = popoverCreateOpen
+      ? `
+        <div class="chrono-native-pop-create">
+          <input type="text" class="chrono-native-pop-input" data-chrono-create-input="1" maxlength="24" placeholder="输入分组名…" />
+          ${curId ? `<label class="chrono-native-pop-check is-compact"><input type="checkbox" data-chrono-create-assign="1" checked /><span>同时加入当前「${escapeHtml(truncateLabel(curName, 8))}」</span></label>` : ''}
+          <div class="chrono-native-pop-create-actions">
+            <button type="button" class="chrono-native-pop-btn" data-chrono-create-cancel="1">取消</button>
+            <button type="button" class="chrono-native-pop-btn is-primary" data-chrono-create-confirm="1">确定</button>
+          </div>
+        </div>`
+      : `<button type="button" class="chrono-native-pop-item is-action" data-chrono-create-open="1">+ 新建分组</button>`;
+
+    const footerBlock = `
+      <div class="chrono-native-pop-sep" role="separator"></div>
+      <button type="button" class="chrono-native-pop-item is-action is-footer" data-chrono-batch-open="1">批量整理…</button>
+    `;
+
+    return `${filterRows}<div class="chrono-native-pop-sep" role="separator"></div>${assignSection}${createBlock}${footerBlock}`;
+  }
+
+  function cleanupClonedUserNodes(nativeList) {
+    if (!nativeList) return;
+    nativeList.querySelectorAll('[data-chrono-cloned="1"]').forEach(el => el.remove());
+  }
+
   function clearUserInPlaceFilter(nativeList) {
     if (!nativeList) return;
+    cleanupClonedUserNodes(nativeList);
     nativeList.querySelectorAll('.avatar-container.chrono-native-hidden').forEach(el => {
       el.classList.remove('chrono-native-hidden');
     });
@@ -448,9 +841,40 @@ export function createNativeTavernUiController({
     document.getElementById(NATIVE_USER_FILTER_LIST_ID)?.remove();
     const nativeList = document.getElementById('user_avatar_block');
     if (nativeList) {
-      nativeList.classList?.remove('chrono-native-hidden');
-      clearUserInPlaceFilter(nativeList);
+      isMutatingUserList = true;
+      try {
+        nativeList.classList?.remove('chrono-native-hidden');
+        clearUserInPlaceFilter(nativeList);
+      } finally {
+        isMutatingUserList = false;
+      }
     }
+    const pagContainer = findUserPaginationContainer();
+    if (pagContainer) restoreNativePaginationState(pagContainer);
+  }
+
+  function bindNativeUserListClick(nativeList) {
+    if (!nativeList || userListClickBoundRoot === nativeList) return;
+    userListClickBoundRoot = nativeList;
+    nativeList.addEventListener('click', ev => {
+      const pageBtn = ev.target?.closest?.('[data-chrono-upage]');
+      if (pageBtn) {
+        ev.stopPropagation();
+        if (pageBtn.disabled) return;
+        activeUserPage = Math.max(1, Number(pageBtn.getAttribute('data-chrono-upage')) || 1);
+        applyUserFilter();
+        nativeList.scrollTop = 0;
+        return;
+      }
+      const clonedCard = ev.target?.closest?.('[data-chrono-cloned="1"].avatar-container');
+      if (clonedCard) {
+        ev.stopPropagation();
+        const aid = clonedCard.getAttribute('data-chrono-avatar-id') || '';
+        if (aid && typeof onSelectPersona === 'function') {
+          onSelectPersona(aid);
+        }
+      }
+    }, { signal });
   }
 
   function buildClonedNativePersonaCard(templateCard, persona, curAvatarId) {
@@ -464,7 +888,9 @@ export function createNativeTavernUiController({
     if (templateCard && typeof templateCard.cloneNode === 'function') {
       const card = templateCard.cloneNode(true);
       card.classList.remove('chrono-native-hidden', 'selected', 'default_persona', 'locked');
+      card.style?.removeProperty?.('display');
       if (isSelected) card.classList.add('selected');
+      card.setAttribute('data-chrono-cloned', '1');
       card.setAttribute('data-avatar-id', aid);
       card.setAttribute('data-chrono-avatar-id', aid);
       card.setAttribute('title', nameText);
@@ -490,6 +916,7 @@ export function createNativeTavernUiController({
 
     const fallback = document.createElement('div');
     fallback.className = `avatar-container ${isSelected ? 'selected' : ''}`;
+    fallback.setAttribute('data-chrono-cloned', '1');
     fallback.setAttribute('data-avatar-id', aid);
     fallback.setAttribute('data-chrono-avatar-id', aid);
     fallback.setAttribute('title', nameText);
@@ -507,84 +934,112 @@ export function createNativeTavernUiController({
 
   function applyUserFilter() {
     if (typeof document === 'undefined') return;
+    // Remove legacy sibling wrapper container if ever present
+    document.getElementById(NATIVE_USER_FILTER_LIST_ID)?.remove();
     const nativeList = document.getElementById('user_avatar_block');
     if (!nativeList) return;
+    nativeList.classList?.remove('chrono-native-hidden');
     if (!activeUserTag) {
       removeUserFilterList();
       return;
     }
+
+    bindNativeUserListClick(nativeList);
+    bindViewToggleAndSearch('user');
+    const pagContainer = findUserPaginationContainer();
+    if (pagContainer) bindNativePagination('user', pagContainer);
+    const pageSize = readPaginationPageSize(pagContainer, NATIVE_USER_FILTER_PAGE_SIZE);
+
     const store = getStore?.();
     const meta = store?.personaMeta || {};
     const allPersonas = typeof getPersonas === 'function' ? (getPersonas() || []) : [];
     const curAvatarId = getCurrentPersona?.()?.avatar_id || '';
-    const matched = filterPersonasForNativeBar(allPersonas, meta, activeUserTag);
-    const matchedIds = new Set(matched.map(p => String(p.avatar_id || '')).filter(Boolean));
+    const query = readSearchInputValue('user');
+    const matchedRaw = filterPersonasForNativeBar(allPersonas, meta, activeUserTag);
+    const matched = filterBySearchQuery(matchedRaw, query, 'user');
+    const paged = sliceForNativePage(matched, activeUserPage, pageSize);
+    activeUserPage = paged.page;
+    activeUserTotalPages = paged.totalPages;
 
-    const nativeCards = Array.from(nativeList.querySelectorAll('.avatar-container'));
-    const domIds = new Set();
-    nativeCards.forEach(card => {
-      const id = String(card.getAttribute('data-avatar-id') || card.dataset?.avatarId || '');
-      if (id) domIds.add(id);
-    });
+    isMutatingUserList = true;
+    try {
+      cleanupClonedUserNodes(nativeList);
+      const nativeCards = Array.from(nativeList.querySelectorAll('.avatar-container'))
+        .filter(el => el.getAttribute('data-chrono-cloned') !== '1');
 
-    const canFilterInPlace = nativeCards.length > 0
-      && (!matched.length || matched.every(p => domIds.has(String(p.avatar_id || ''))));
+      if (!matched.length) {
+        nativeCards.forEach(c => c.classList.add('chrono-native-hidden'));
+        const emptyEl = document.createElement('div');
+        emptyEl.className = 'chrono-native-char-empty';
+        emptyEl.setAttribute('data-chrono-cloned', '1');
+        emptyEl.textContent = '该分组下暂无 User 人设';
+        nativeList.appendChild(emptyEl);
+        if (pagContainer) updateNativePaginationState(pagContainer, paged);
+        return;
+      }
 
-    // Layer 1: Filter native DOM nodes directly in-place (100% native CSS/classes/events)
-    if (canFilterInPlace) {
-      document.getElementById(NATIVE_USER_FILTER_LIST_ID)?.remove();
-      nativeList.classList.remove('chrono-native-hidden');
+      const nativeById = new Map();
       nativeCards.forEach(card => {
         const id = String(card.getAttribute('data-avatar-id') || card.dataset?.avatarId || '');
-        const visible = !!id && matchedIds.has(id);
-        card.classList.toggle('chrono-native-hidden', !visible);
+        if (id) nativeById.set(id, card);
       });
-      return;
-    }
 
-    // Layer 2: Cross-page results — clone a real native `.avatar-container` to preserve all native classes/font sizes
-    clearUserInPlaceFilter(nativeList);
-    nativeList.classList.add('chrono-native-hidden');
+      const canFilterInPlace = nativeCards.length > 0
+        && matched.length <= pageSize
+        && paged.items.every(p => nativeById.has(String(p.avatar_id || '')));
 
-    let filterList = document.getElementById(NATIVE_USER_FILTER_LIST_ID);
-    const inheritedClasses = Array.from(nativeList.classList || [])
-      .filter(cls => cls && cls !== 'chrono-native-hidden');
-    const desiredClassName = [...inheritedClasses, 'chrono-native-user-filter-list'].join(' ');
-    if (!filterList || filterList.previousElementSibling !== nativeList) {
-      filterList?.remove();
-      filterList = document.createElement('div');
-      filterList.id = NATIVE_USER_FILTER_LIST_ID;
-      filterList.className = desiredClassName;
-      filterList.setAttribute('aria-label', 'User 分组筛选结果');
-      filterList.addEventListener('click', ev => {
-        const card = ev.target?.closest?.('[data-chrono-avatar-id]');
-        if (!card) return;
-        ev.stopPropagation();
-        const aid = card.getAttribute('data-chrono-avatar-id') || '';
-        if (aid && typeof onSelectPersona === 'function') {
-          onSelectPersona(aid);
+      // Layer 1: Pure in-place show/hide of original native `.avatar-container` nodes (100% native grid/list & listeners)
+      if (canFilterInPlace) {
+        const showSet = new Set(paged.items.map(p => nativeById.get(String(p.avatar_id || ''))).filter(Boolean));
+        nativeCards.forEach(card => {
+          const visible = showSet.has(card);
+          card.classList.toggle('chrono-native-hidden', !visible);
+          if (visible) card.style?.removeProperty?.('display');
+        });
+        if (pagContainer) updateNativePaginationState(pagContainer, paged);
+        return;
+      }
+
+      // Layer 2: Cross-page results — hide originals via class and mount cloned native `.avatar-container` nodes directly inside `#user_avatar_block`
+      nativeCards.forEach(card => card.classList.add('chrono-native-hidden'));
+      const templateCard = nativeCards.find(c => !c.classList.contains('selected') && !c.classList.contains('default_persona'))
+        || nativeCards[0]
+        || null;
+
+      const frag = document.createDocumentFragment();
+      paged.items.forEach(p => {
+        const existingNode = nativeById.get(String(p.avatar_id || ''));
+        if (existingNode) {
+          const cloned = existingNode.cloneNode(true);
+          cloned.classList.remove('chrono-native-hidden');
+          cloned.style?.removeProperty?.('display');
+          cloned.setAttribute('data-chrono-cloned', '1');
+          cloned.setAttribute('data-chrono-avatar-id', String(p.avatar_id || ''));
+          frag.appendChild(cloned);
+        } else {
+          frag.appendChild(buildClonedNativePersonaCard(templateCard, p, curAvatarId));
         }
-      }, { signal });
-      nativeList.insertAdjacentElement('afterend', filterList);
-    } else if (filterList.className !== desiredClassName) {
-      filterList.className = desiredClassName;
+      });
+
+      if (pagContainer) {
+        updateNativePaginationState(pagContainer, paged);
+      } else if (paged.totalPages > 1) {
+        const pager = document.createElement('div');
+        pager.className = 'chrono-native-pager';
+        pager.setAttribute('data-chrono-cloned', '1');
+        pager.setAttribute('aria-label', '分组结果分页');
+        pager.innerHTML = `
+          <button type="button" class="menu_button chrono-native-pager-btn" data-chrono-upage="${paged.page - 1}" ${paged.page <= 1 ? 'disabled' : ''}>上一页</button>
+          <span class="chrono-native-pager-info">${paged.page} / ${paged.totalPages}</span>
+          <button type="button" class="menu_button chrono-native-pager-btn" data-chrono-upage="${paged.page + 1}" ${paged.page >= paged.totalPages ? 'disabled' : ''}>下一页</button>
+        `;
+        frag.appendChild(pager);
+      }
+
+      nativeList.appendChild(frag);
+    } finally {
+      isMutatingUserList = false;
     }
-
-    if (!matched.length) {
-      filterList.innerHTML = '<div class="chrono-native-char-empty">该分组下暂无 User 人设</div>';
-      return;
-    }
-
-    const templateCard = nativeCards.find(c => !c.classList.contains('selected') && !c.classList.contains('default_persona'))
-      || nativeCards[0]
-      || null;
-
-    filterList.innerHTML = '';
-    const frag = document.createDocumentFragment();
-    matched.forEach(p => {
-      frag.appendChild(buildClonedNativePersonaCard(templateCard, p, curAvatarId));
-    });
-    filterList.appendChild(frag);
   }
 
   function cleanupClonedCharNodes(nativeList) {
@@ -596,17 +1051,20 @@ export function createNativeTavernUiController({
     if (typeof document === 'undefined') return;
     document.getElementById(NATIVE_CHAR_FILTER_LIST_ID)?.remove();
     const nativeList = document.getElementById('rm_print_characters_block');
-    if (!nativeList) return;
-    isMutatingCharList = true;
-    try {
-      cleanupClonedCharNodes(nativeList);
-      nativeList.classList?.remove('chrono-native-hidden');
-      nativeList.querySelectorAll('.character_select.chrono-native-hidden, .group_select.chrono-native-hidden').forEach(el => {
-        el.classList.remove('chrono-native-hidden');
-      });
-    } finally {
-      isMutatingCharList = false;
+    if (nativeList) {
+      isMutatingCharList = true;
+      try {
+        cleanupClonedCharNodes(nativeList);
+        nativeList.classList?.remove('chrono-native-hidden');
+        nativeList.querySelectorAll('.character_select.chrono-native-hidden, .group_select.chrono-native-hidden').forEach(el => {
+          el.classList.remove('chrono-native-hidden');
+        });
+      } finally {
+        isMutatingCharList = false;
+      }
     }
+    const pagContainer = findCharPaginationContainer();
+    if (pagContainer) restoreNativePaginationState(pagContainer);
   }
 
   function bindNativeCharListClick(nativeList) {
@@ -643,6 +1101,7 @@ export function createNativeTavernUiController({
     if (templateCard && typeof templateCard.cloneNode === 'function') {
       const card = templateCard.cloneNode(true);
       card.classList.remove('chrono-native-hidden', 'selected', 'active', 'is_fav', 'group_select');
+      card.style?.removeProperty?.('display');
       card.classList.add('character_select');
       card.setAttribute('data-chrono-cloned', '1');
       card.setAttribute('data-chrono-char-avatar', avFile);
@@ -653,8 +1112,8 @@ export function createNativeTavernUiController({
       const favIcon = card.querySelector('.fav_icon, .fa-star.fav_icon');
       if (favIcon) {
         favIcon.classList.toggle('is_fav', !!ch?.fav);
-        if (!ch?.fav) favIcon.style.display = 'none';
-        else favIcon.style.display = '';
+        favIcon.classList.toggle('chrono-native-hidden', !ch?.fav);
+        if (ch?.fav) favIcon.style?.removeProperty?.('display');
       }
 
       const img = card.querySelector('img');
@@ -674,12 +1133,16 @@ export function createNativeTavernUiController({
       if (verEl) {
         const ver = String(ch?.characterVersion || '');
         verEl.textContent = ver;
-        verEl.style.display = ver ? '' : 'none';
+        verEl.classList.toggle('chrono-native-hidden', !ver);
+        if (ver) verEl.style?.removeProperty?.('display');
       }
 
       // Clear stale chat size / date counters if present on cloned template
       const favBadge = card.querySelector('.ch_fav');
-      if (favBadge) favBadge.style.display = ch?.fav ? '' : 'none';
+      if (favBadge) {
+        favBadge.classList.toggle('chrono-native-hidden', !ch?.fav);
+        if (ch?.fav) favBadge.style?.removeProperty?.('display');
+      }
       return card;
     }
 
@@ -717,12 +1180,21 @@ export function createNativeTavernUiController({
     }
 
     bindNativeCharListClick(nativeList);
+    bindViewToggleAndSearch('char');
+    const pagContainer = findCharPaginationContainer();
+    if (pagContainer) bindNativePagination('char', pagContainer);
+    const pageSize = readPaginationPageSize(pagContainer, NATIVE_CHAR_FILTER_PAGE_SIZE);
+
     const store = getStore?.();
     const meta = store?.charMeta || {};
     const allChars = typeof getCharacters === 'function' ? (getCharacters() || []) : [];
-    const matchedRaw = filterCharactersForNativeBar(allChars, meta, activeCharTag);
+    const query = readSearchInputValue('char');
+    const matchedRaw = filterBySearchQuery(filterCharactersForNativeBar(allChars, meta, activeCharTag), query, 'char');
     const sortSpec = readNativeCharSortSpec();
     const matched = sortCharactersForNativeBar(matchedRaw, sortSpec);
+    const paged = sliceForNativePage(matched, activeCharPage, pageSize);
+    activeCharPage = paged.page;
+    activeCharTotalPages = paged.totalPages;
 
     isMutatingCharList = true;
     try {
@@ -738,6 +1210,7 @@ export function createNativeTavernUiController({
         emptyEl.setAttribute('data-chrono-cloned', '1');
         emptyEl.textContent = '该分组下暂无角色卡';
         nativeList.appendChild(emptyEl);
+        if (pagContainer) updateNativePaginationState(pagContainer, paged);
         return;
       }
 
@@ -751,25 +1224,27 @@ export function createNativeTavernUiController({
       });
 
       const canFilterInPlace = nativeCharCards.length > 0
-        && matched.length <= NATIVE_CHAR_FILTER_PAGE_SIZE
-        && matched.every(ch => nativeByChid.has(String(ch.chid)) || nativeByAvatar.has(ch.avatar) || nativeByAvatar.has(ch.id));
+        && matched.length <= pageSize
+        && paged.items.every(ch => nativeByChid.has(String(ch.chid)) || nativeByAvatar.has(ch.avatar) || nativeByAvatar.has(ch.id));
 
       // Case A: All matches exist in the current native page — pure in-place show/hide (100% original DOM & listeners)
       if (canFilterInPlace) {
         const showSet = new Set();
-        matched.forEach(ch => {
+        paged.items.forEach(ch => {
           const hit = nativeByChid.get(String(ch.chid)) || nativeByAvatar.get(ch.avatar) || nativeByAvatar.get(ch.id);
           if (hit) showSet.add(hit);
         });
-        nativeCards.forEach(card => card.classList.toggle('chrono-native-hidden', !showSet.has(card)));
+        nativeCards.forEach(card => {
+          const visible = showSet.has(card);
+          card.classList.toggle('chrono-native-hidden', !visible);
+          if (visible) card.style?.removeProperty?.('display');
+        });
+        if (pagContainer) updateNativePaginationState(pagContainer, paged);
         return;
       }
 
-      // Case B: Cross-page or > 50 results — hide original nodes and mount cloned native `.character_select` cards directly inside `#rm_print_characters_block`
+      // Case B: Cross-page or > pageSize results — hide original nodes and mount cloned native `.character_select` cards directly inside `#rm_print_characters_block`
       nativeCards.forEach(card => card.classList.add('chrono-native-hidden'));
-
-      const paged = paginateNativeCharList(matched, activeCharPage, NATIVE_CHAR_FILTER_PAGE_SIZE);
-      activeCharPage = paged.page;
 
       const templateCard = nativeCharCards.find(c => !c.classList.contains('is_fav') && !c.classList.contains('selected'))
         || nativeCharCards[0]
@@ -782,6 +1257,7 @@ export function createNativeTavernUiController({
           ? (() => {
               const cloned = existingNode.cloneNode(true);
               cloned.classList.remove('chrono-native-hidden');
+              cloned.style?.removeProperty?.('display');
               cloned.setAttribute('data-chrono-cloned', '1');
               cloned.setAttribute('data-chrono-char-avatar', String(ch.avatar || ''));
               cloned.setAttribute('data-chrono-char-id', String(ch.id || ch.avatar || ''));
@@ -791,7 +1267,9 @@ export function createNativeTavernUiController({
         frag.appendChild(node);
       });
 
-      if (paged.totalPages > 1) {
+      if (pagContainer) {
+        updateNativePaginationState(pagContainer, paged);
+      } else if (paged.totalPages > 1) {
         const pager = document.createElement('div');
         pager.className = 'chrono-native-pager';
         pager.setAttribute('data-chrono-cloned', '1');
@@ -819,18 +1297,21 @@ export function createNativeTavernUiController({
 
   function ensureUserObserver() {
     if (typeof MutationObserver !== 'function') return;
+    bindViewToggleAndSearch('user');
+    const pagContainer = findUserPaginationContainer();
+    if (pagContainer) bindNativePagination('user', pagContainer);
     const root = document.getElementById('user_avatar_block');
     if (root && !(userObs && userObsRoot === root)) {
       if (userObs) userObs.disconnect();
       userObs = new MutationObserver(() => {
-        if (!activeUserTag) return;
+        if (isMutatingUserList || !activeUserTag) return;
         if (userFilterTimer) clearTimeout(userFilterTimer);
         userFilterTimer = setTimeout(() => {
           userFilterTimer = null;
           applyUserFilter();
         }, 60);
       });
-      userObs.observe(root, { childList: true });
+      userObs.observe(root, { childList: true, attributes: true, attributeFilter: ['class'] });
       userObsRoot = root;
     }
     const panelRoot = document.getElementById('persona_management')
@@ -857,6 +1338,9 @@ export function createNativeTavernUiController({
 
   function ensureCharObserver() {
     if (typeof MutationObserver !== 'function') return;
+    bindViewToggleAndSearch('char');
+    const pagContainer = findCharPaginationContainer();
+    if (pagContainer) bindNativePagination('char', pagContainer);
     const root = document.getElementById('rm_print_characters_block');
     if (root && !(charObs && charObsRoot === root)) {
       if (charObs) charObs.disconnect();
@@ -868,7 +1352,7 @@ export function createNativeTavernUiController({
           applyCharFilter();
         }, 60);
       });
-      charObs.observe(root, { childList: true });
+      charObs.observe(root, { childList: true, attributes: true, attributeFilter: ['class'] });
       charObsRoot = root;
     }
     const panelRoot = document.getElementById('rm_characters_block')
@@ -888,6 +1372,130 @@ export function createNativeTavernUiController({
       charPanelObs.observe(panelRoot, { childList: true, subtree: true });
       charPanelObsRoot = panelRoot;
     }
+  }
+
+  function refreshOpenGroupPopover(kind, anchor) {
+    const pop = document.getElementById(NATIVE_POPOVER_ID);
+    if (!pop || openPopoverKind !== kind) return;
+    pop.innerHTML = buildGroupPopoverHtml(kind);
+    positionPopover(pop, anchor);
+    if (popoverCreateOpen) {
+      const inp = pop.querySelector('[data-chrono-create-input]');
+      if (inp) {
+        try { inp.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+      }
+    }
+  }
+
+  function handleGroupPopoverCreateSubmit(kind, pop, anchor) {
+    const isChar = kind === 'char';
+    const inp = pop.querySelector('[data-chrono-create-input]');
+    const name = String(inp?.value || '').trim();
+    if (!name) {
+      inp?.focus?.({ preventScroll: true });
+      return;
+    }
+    const assignCheck = pop.querySelector('[data-chrono-create-assign]');
+    const shouldAssign = !!assignCheck?.checked;
+    const curItem = isChar ? resolveCurrentCharInfo() : (getCurrentPersona?.() || null);
+    const curId = isChar ? String(curItem?.id || curItem?.avatar || '') : String(curItem?.avatar_id || '');
+    if (isChar) {
+      onCreateCharTag?.(name, { assignCharId: shouldAssign ? curId : '' });
+    } else {
+      onCreatePersonaTag?.(name, { assignAvatarId: shouldAssign ? curId : '' });
+    }
+    popoverCreateOpen = false;
+    refreshOpenGroupPopover(kind, anchor);
+    if (isChar) {
+      updateCharBtnLabel(anchor);
+      if (activeCharTag) applyCharFilter();
+    } else {
+      updateUserBtnLabel(anchor);
+      if (activeUserTag) applyUserFilter();
+    }
+  }
+
+  function openGroupPopover(kind, btn) {
+    const isChar = kind === 'char';
+    const dataAttr = isChar ? 'data-chrono-ctag' : 'data-chrono-utag';
+    openInlinePopover(
+      kind,
+      btn,
+      buildGroupPopoverHtml(kind),
+      (clickEv, pop) => {
+        // 1. Toggle assign checkbox
+        const assignBox = clickEv.target?.closest?.('[data-chrono-assign-tag]');
+        if (assignBox) {
+          const tg = assignBox.getAttribute('data-chrono-assign-tag') || '';
+          const tid = assignBox.getAttribute('data-chrono-target-id') || '';
+          if (tg && tid) {
+            if (isChar) onToggleCharTag?.(tid, tg, !!assignBox.checked);
+            else onTogglePersonaTag?.(tid, tg, !!assignBox.checked);
+            refreshOpenGroupPopover(kind, btn);
+            if (isChar && activeCharTag) applyCharFilter();
+            if (!isChar && activeUserTag) applyUserFilter();
+          }
+          return;
+        }
+        // Ignore click on the "assign on create" checkbox/label itself
+        if (clickEv.target?.closest?.('[data-chrono-create-assign]') || clickEv.target?.closest?.('[data-chrono-create-input]')) {
+          return;
+        }
+        // 2. Open inline create input
+        if (clickEv.target?.closest?.('[data-chrono-create-open]')) {
+          popoverCreateOpen = true;
+          refreshOpenGroupPopover(kind, btn);
+          return;
+        }
+        // 3. Cancel inline create
+        if (clickEv.target?.closest?.('[data-chrono-create-cancel]')) {
+          popoverCreateOpen = false;
+          refreshOpenGroupPopover(kind, btn);
+          return;
+        }
+        // 4. Confirm inline create
+        if (clickEv.target?.closest?.('[data-chrono-create-confirm]')) {
+          handleGroupPopoverCreateSubmit(kind, pop, btn);
+          return;
+        }
+        // 5. Batch manage entry
+        if (clickEv.target?.closest?.('[data-chrono-batch-open]')) {
+          closePopover();
+          if (isChar) (onOpenCharTab || onOpenUserTab)?.();
+          else onOpenUserTab?.();
+          return;
+        }
+        // 6. Filter selection
+        const item = clickEv.target?.closest?.(`[${dataAttr}]`);
+        if (item) {
+          const val = item.getAttribute(dataAttr) || '';
+          if (isChar) {
+            activeCharTag = val;
+            activeCharPage = 1;
+            closePopover();
+            updateCharBtnLabel(btn);
+            applyCharFilter();
+          } else {
+            activeUserTag = val;
+            activeUserPage = 1;
+            closePopover();
+            updateUserBtnLabel(btn);
+            applyUserFilter();
+          }
+        }
+      },
+      (keyEv, pop) => {
+        if (!keyEv.target?.closest?.('[data-chrono-create-input]')) return;
+        if (keyEv.key === 'Enter') {
+          keyEv.preventDefault();
+          handleGroupPopoverCreateSubmit(kind, pop, btn);
+        } else if (keyEv.key === 'Escape') {
+          keyEv.preventDefault();
+          popoverCreateOpen = false;
+          refreshOpenGroupPopover(kind, btn);
+        }
+      },
+    );
   }
 
   function syncVersionButton() {
@@ -962,7 +1570,7 @@ export function createNativeTavernUiController({
     );
     const activeLabel = matched ? normalizePersonaVersionName(matched.name) : '';
     btn.classList.toggle('is-filtered', !!activeLabel && activeLabel !== '默认原版');
-    btn.textContent = '版本 ▾';
+    setTriggerContent(btn, '版本', { withIcon: false });
     btn.title = activeLabel ? `当前版本：${activeLabel}` : '切换版本';
     ensureUserObserver();
   }
@@ -973,7 +1581,7 @@ export function createNativeTavernUiController({
     const anchor = findUserTagInlineAnchor();
     const store = getStore?.();
     const tags = Array.isArray(store?.personaTags) ? store.personaTags : [];
-    if (!listEl || !anchor?.container || !tags.length) {
+    if (!listEl || !anchor?.container) {
       existing?.remove();
       if (openPopoverKind === 'user') closePopover();
       activeUserTag = '';
@@ -982,6 +1590,7 @@ export function createNativeTavernUiController({
     }
     if (activeUserTag && activeUserTag !== '__uncategorized__' && !tags.includes(activeUserTag)) {
       activeUserTag = '';
+      activeUserPage = 1;
     }
 
     let btn = existing;
@@ -999,21 +1608,7 @@ export function createNativeTavernUiController({
       btn.addEventListener('touchstart', stop, { signal, passive: true });
       btn.addEventListener('click', ev => {
         ev.stopPropagation();
-        const latestTags = Array.isArray(getStore?.()?.personaTags) ? getStore().personaTags : [];
-        const itemsHtml = `
-          <button type="button" class="chrono-native-pop-item ${activeUserTag === '' ? 'is-active' : ''}" data-chrono-utag="">全部</button>
-          <button type="button" class="chrono-native-pop-item ${activeUserTag === '__uncategorized__' ? 'is-active' : ''}" data-chrono-utag="__uncategorized__">未分类</button>
-          ${latestTags.length ? '<div class="chrono-native-pop-sep" role="separator"></div>' : ''}
-          ${latestTags.map(tg => `<button type="button" class="chrono-native-pop-item ${activeUserTag === tg ? 'is-active' : ''}" data-chrono-utag="${escapeHtml(tg)}">${escapeHtml(tg)}</button>`).join('')}
-        `;
-        openInlinePopover('user', btn, itemsHtml, clickEv => {
-          const item = clickEv.target?.closest?.('[data-chrono-utag]');
-          if (!item) return;
-          activeUserTag = item.getAttribute('data-chrono-utag') || '';
-          closePopover();
-          updateUserBtnLabel(btn);
-          applyUserFilter();
-        });
+        openGroupPopover('user', btn);
       }, { signal });
     }
 
@@ -1030,7 +1625,7 @@ export function createNativeTavernUiController({
       : (activeUserTag ? truncateLabel(activeUserTag, 6) : '分组');
     setTriggerContent(btn, label, { withIcon: true });
     btn.classList.toggle('is-filtered', !!activeUserTag);
-    btn.title = activeUserTag ? `当前筛选：${activeUserTag === '__uncategorized__' ? '未分类' : activeUserTag}` : '按分组筛选';
+    btn.title = activeUserTag ? `当前筛选：${activeUserTag === '__uncategorized__' ? '未分类' : activeUserTag}` : '按分组筛选 / 新建与归组';
   }
 
   function syncCharTagButton() {
@@ -1039,16 +1634,17 @@ export function createNativeTavernUiController({
     const anchor = findCharInlineAnchor();
     const store = getStore?.();
     const categories = collectNativeCharCategories(store?.charTags, store?.charMeta);
-    if (!listEl || !anchor?.container || !categories.length) {
+    if (!listEl || !anchor?.container) {
       existing?.remove();
       if (openPopoverKind === 'char') closePopover();
       activeCharTag = '';
       applyCharFilter();
-      if (listEl && categories.length) ensureCharObserver();
+      if (listEl) ensureCharObserver();
       return;
     }
     if (activeCharTag && activeCharTag !== '__ungrouped__' && !categories.includes(activeCharTag)) {
       activeCharTag = '';
+      activeCharPage = 1;
     }
 
     let btn = existing;
@@ -1066,23 +1662,7 @@ export function createNativeTavernUiController({
       btn.addEventListener('touchstart', stop, { signal, passive: true });
       btn.addEventListener('click', ev => {
         ev.stopPropagation();
-        const latestStore = getStore?.();
-        const latestCats = collectNativeCharCategories(latestStore?.charTags, latestStore?.charMeta);
-        const itemsHtml = `
-          <button type="button" class="chrono-native-pop-item ${activeCharTag === '' ? 'is-active' : ''}" data-chrono-ctag="">全部</button>
-          <button type="button" class="chrono-native-pop-item ${activeCharTag === '__ungrouped__' ? 'is-active' : ''}" data-chrono-ctag="__ungrouped__">未分组</button>
-          ${latestCats.length ? '<div class="chrono-native-pop-sep" role="separator"></div>' : ''}
-          ${latestCats.map(tg => `<button type="button" class="chrono-native-pop-item ${activeCharTag === tg ? 'is-active' : ''}" data-chrono-ctag="${escapeHtml(tg)}">${escapeHtml(tg)}</button>`).join('')}
-        `;
-        openInlinePopover('char', btn, itemsHtml, clickEv => {
-          const item = clickEv.target?.closest?.('[data-chrono-ctag]');
-          if (!item) return;
-          activeCharTag = item.getAttribute('data-chrono-ctag') || '';
-          activeCharPage = 1;
-          closePopover();
-          updateCharBtnLabel(btn);
-          applyCharFilter();
-        });
+        openGroupPopover('char', btn);
       }, { signal });
     }
 
@@ -1099,7 +1679,7 @@ export function createNativeTavernUiController({
       : (activeCharTag ? truncateLabel(activeCharTag, 6) : '分组');
     setTriggerContent(btn, label, { withIcon: true });
     btn.classList.toggle('is-filtered', !!activeCharTag);
-    btn.title = activeCharTag ? `当前筛选：${activeCharTag === '__ungrouped__' ? '未分组' : activeCharTag}` : '按分组筛选';
+    btn.title = activeCharTag ? `当前筛选：${activeCharTag === '__ungrouped__' ? '未分组' : activeCharTag}` : '按分组筛选 / 新建与归组';
   }
 
   function teardownUserTagUi() {
