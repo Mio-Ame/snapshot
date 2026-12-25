@@ -5,9 +5,12 @@
 import { escapeHtml } from './core.js';
 import { ICONS } from './drawer.js';
 import {
+  OPEN_MODE_LABELS,
+  buildEntryGuideBarHtml,
   buildQuickSwitcherItems,
   clampQuickSwitcherPos,
   computeQuickSwitcherPosition,
+  normalizeDefaultOpenMode,
   normalizeQuickSwitcherPos,
 } from './quick-switcher-model.js';
 import { applyTintedCatToElements, getCachedTintedChronoCatSrc, normalizeTintHex } from './chrono-cat-tint.js';
@@ -39,6 +42,8 @@ export function createQuickSwitcherController(shell, state, {
   onOpenFull,
   onOpenSave,
   onPositionChange,
+  onEntryPrefChange,
+  onModeChange,
   refreshContext,
   signal,
 } = {}) {
@@ -316,6 +321,7 @@ export function createQuickSwitcherController(shell, state, {
         </div>
       </div>
       <div class="snap-qs-main">
+        ${buildEntryGuideBarHtml(state.store?.settings, { compact: true })}
         ${hasEntryTab ? `
           <div class="snap-qs-seg" role="tablist" aria-label="速切分类">
             <button type="button" role="tab" aria-selected="${activeTab === 'schemes'}" class="${activeTab === 'schemes' ? 'active' : ''}" data-qs-tab="schemes">方案</button>
@@ -331,10 +337,46 @@ export function createQuickSwitcherController(shell, state, {
     if (showCat) applyTintedCatToElements(el, accentHex);
   }
 
+  function collapseGuideAndPersist(mode = null) {
+    const guideEl = panelEl?.querySelector?.('[data-entry-guide]');
+    const nextMode = mode ? normalizeDefaultOpenMode(mode) : null;
+    if (state?.store?.settings) {
+      if (nextMode) state.store.settings.defaultOpenMode = nextMode;
+      state.store.settings.entryPrefGuided = true;
+    }
+    onEntryPrefChange?.(nextMode);
+    if (nextMode) {
+      shell.toast?.(`已设为「${OPEN_MODE_LABELS[nextMode]}」（随时可在设置中调整）`, 'success');
+    }
+    if (guideEl) {
+      guideEl.classList.add('is-collapsing');
+      window.setTimeout(() => {
+        if (isOpen) {
+          render();
+          applyPosition();
+        } else {
+          guideEl.remove();
+        }
+      }, 190);
+    } else if (isOpen) {
+      render();
+      applyPosition();
+    }
+  }
+
   async function handlePanelClick(ev) {
     const rawTarget = ev.target;
     const t = rawTarget?.closest ? rawTarget : rawTarget?.parentElement;
     if (!t) return;
+    const guideModeBtn = t.closest('[data-entry-guide-mode]');
+    if (guideModeBtn) {
+      collapseGuideAndPersist(guideModeBtn.dataset.entryGuideMode);
+      return;
+    }
+    if (t.closest('[data-entry-guide-dismiss]')) {
+      collapseGuideAndPersist(null);
+      return;
+    }
     const tabBtn = t.closest('[data-qs-tab]');
     if (tabBtn) {
       activeTab = tabBtn.dataset.qsTab === 'entries' ? 'entries' : 'schemes';
@@ -353,12 +395,12 @@ export function createQuickSwitcherController(shell, state, {
     if (actionBtn) {
       const act = actionBtn.dataset.qsAction;
       if (act === 'full') {
-        close();
+        close({ recordMode: false });
         await onOpenFull?.();
         return;
       }
       if (act === 'save') {
-        close();
+        close({ recordMode: false });
         await onOpenSave?.();
         return;
       }
@@ -431,6 +473,7 @@ export function createQuickSwitcherController(shell, state, {
     try { await refreshContext?.(); } catch (_) {}
     isOpen = true;
     openedAt = Date.now();
+    onModeChange?.('mini');
     render();
     el.hidden = false;
     applyPosition();
@@ -445,9 +488,10 @@ export function createQuickSwitcherController(shell, state, {
     }
   }
 
-  function close() {
+  function close({ recordMode = true } = {}) {
     if (!isOpen && (!panelEl || panelEl.hidden)) return;
     isOpen = false;
+    if (recordMode) onModeChange?.('mini');
     if (panelEl) {
       panelEl.classList.remove('is-open');
       panelEl.hidden = true;

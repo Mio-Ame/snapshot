@@ -3311,4 +3311,148 @@ export const CHRONO_POLISH_STYLE = `
 .snap-root.is-dark .snap-qs-empty-text {
   color: #CBD5E1;
 }
+
+/* Non-modal inline entry preference guidance strip (Home & Quick Switcher) */
+.snap-entry-guide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin: 0 14px 6px;
+  padding: 7px 9px 7px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.56);
+  backdrop-filter: blur(16px) saturate(155%);
+  -webkit-backdrop-filter: blur(16px) saturate(155%);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  overflow: hidden;
+  max-height: 92px;
+  opacity: 1;
+  transition: opacity 0.18s ease, max-height 0.2s ease, margin 0.2s ease, padding 0.2s ease, transform 0.18s ease;
+}
+.snap-entry-guide.is-compact {
+  margin: 0;
+  padding: 6px 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.snap-entry-guide.is-collapsing {
+  opacity: 0;
+  max-height: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-width: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+}
+.snap-entry-guide-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.snap-entry-guide:not(.is-compact) .snap-entry-guide-top {
+  display: contents;
+}
+.snap-entry-guide:not(.is-compact) .snap-entry-guide-label {
+  order: 1;
+  margin-right: auto;
+}
+.snap-entry-guide:not(.is-compact) .snap-entry-guide-pills {
+  order: 2;
+}
+.snap-entry-guide:not(.is-compact) .snap-entry-guide-close {
+  order: 3;
+  margin-left: 2px;
+}
+.snap-entry-guide-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--snap-muted);
+  white-space: nowrap;
+}
+.snap-entry-guide-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+.snap-entry-guide.is-compact .snap-entry-guide-pills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.snap-entry-guide-pill {
+  appearance: none;
+  height: 23px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.58);
+  color: var(--snap-ink);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.snap-entry-guide-pill:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.85);
+}
+.snap-entry-guide-pill.active {
+  background: rgba(var(--chrono-accent-rgb), 0.14);
+  border-color: rgba(var(--chrono-accent-rgb), 0.36);
+  color: var(--snap-accent);
+}
+.snap-entry-guide-close {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--snap-muted);
+  font-size: 14px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.snap-entry-guide-close:hover {
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--snap-ink);
+}
+.snap-root.is-dark .snap-entry-guide {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: none;
+}
+.snap-root.is-dark .snap-entry-guide-pill {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #E2E8F0;
+}
+.snap-root.is-dark .snap-entry-guide-pill.active {
+  background: rgba(var(--chrono-accent-rgb), 0.24);
+  border-color: rgba(var(--chrono-accent-rgb), 0.48);
+  color: #F8FAFC;
+}
+.snap-root.is-dark .snap-entry-guide-close:hover {
+  background: rgba(255, 255, 255, 0.10);
+  color: #F8FAFC;
+}
 `;

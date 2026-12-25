@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import {
+  buildEntryGuideBarHtml,
   buildQuickSwitcherItems,
   clampQuickSwitcherPos,
   computeQuickSwitcherPosition,
   normalizeDefaultOpenMode,
+  normalizeLastPanelMode,
   normalizeQuickSwitcherPos,
+  resolveLauncherTargetMode,
 } from '../quick-switcher-model.js';
 import { createEmptyStore, sanitizeStore } from '../core.js';
 import { extractLightSettings } from '../chrono-db.js';
@@ -19,18 +22,42 @@ import {
   recolorHourglassPixel,
 } from '../chrono-cat-tint.js';
 
-test('defaultOpenMode defaults to mini and persists cleanly in extractLightSettings', () => {
-  assert.equal(normalizeDefaultOpenMode(undefined), 'mini');
-  assert.equal(normalizeDefaultOpenMode('invalid'), 'mini');
+test('defaultOpenMode defaults to remember, tracks lastPanelMode & entryPrefGuided in extractLightSettings', () => {
+  assert.equal(normalizeDefaultOpenMode(undefined), 'remember');
+  assert.equal(normalizeDefaultOpenMode('invalid'), 'remember');
+  assert.equal(normalizeDefaultOpenMode('remember'), 'remember');
+  assert.equal(normalizeDefaultOpenMode('mini'), 'mini');
   assert.equal(normalizeDefaultOpenMode('full'), 'full');
+  assert.equal(normalizeLastPanelMode('mini'), 'mini');
+  assert.equal(normalizeLastPanelMode('full'), 'full');
+  assert.equal(normalizeLastPanelMode('bogus'), '');
 
   const empty = createEmptyStore();
-  assert.equal(empty.settings.defaultOpenMode, 'mini');
+  assert.equal(empty.settings.defaultOpenMode, 'remember');
+  assert.equal(empty.settings.lastPanelMode, '');
+  assert.equal(empty.settings.entryPrefGuided, false);
 
-  const store = sanitizeStore({ settings: { defaultOpenMode: 'full' } });
-  assert.equal(store.settings.defaultOpenMode, 'full');
-  assert.equal(extractLightSettings(store).settings.defaultOpenMode, 'full');
-  assert.equal(extractLightSettings(createEmptyStore()).settings.defaultOpenMode, 'mini');
+  const store = sanitizeStore({
+    settings: { defaultOpenMode: 'mini', lastPanelMode: 'mini', entryPrefGuided: true },
+  });
+  assert.equal(store.settings.defaultOpenMode, 'mini');
+  assert.equal(store.settings.lastPanelMode, 'mini');
+  assert.equal(store.settings.entryPrefGuided, true);
+  assert.equal(extractLightSettings(store).settings.defaultOpenMode, 'mini');
+  assert.equal(extractLightSettings(store).settings.lastPanelMode, 'mini');
+  assert.equal(extractLightSettings(store).settings.entryPrefGuided, true);
+  assert.equal(extractLightSettings(empty).settings.defaultOpenMode, 'remember');
+  assert.equal(extractLightSettings(empty).settings.lastPanelMode, '');
+  assert.equal(extractLightSettings(empty).settings.entryPrefGuided, false);
+
+  // Per-entry routing: menu ALWAYS opens full; orb/edge obey 3-way pref
+  assert.equal(resolveLauncherTargetMode({ source: 'menu', defaultOpenMode: 'mini', lastPanelMode: 'mini' }), 'full');
+  assert.equal(resolveLauncherTargetMode({ source: 'edge', defaultOpenMode: 'remember', lastPanelMode: '' }), 'full');
+  assert.equal(resolveLauncherTargetMode({ source: 'ball', defaultOpenMode: 'remember', lastPanelMode: 'mini' }), 'mini');
+  assert.equal(resolveLauncherTargetMode({ source: 'edge', defaultOpenMode: 'remember', lastPanelMode: 'full' }), 'full');
+  assert.equal(resolveLauncherTargetMode({ source: 'edge', defaultOpenMode: 'full', lastPanelMode: 'mini' }), 'full');
+  assert.equal(resolveLauncherTargetMode({ source: 'ball', defaultOpenMode: 'mini', lastPanelMode: 'full' }), 'mini');
+  assert.equal(resolveLauncherTargetMode({ source: 'edge', defaultOpenMode: 'mini', doubleTap: true }), 'full');
 });
 
 test('computeQuickSwitcherPosition docks cleanly for edge, ball, and menu on desktop & mobile', () => {
@@ -143,9 +170,19 @@ test('buildQuickSwitcherItems orders char timelines/bindings -> starred -> recen
 
 test('Quick Switcher UI wiring across settings, header, launcher, and styles', () => {
   const spSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
-  assert.match(spSrc, /默认打开形态/);
+  assert.match(spSrc, /悬浮球\/侧边栏默认打开/);
+  assert.match(spSrc, /data-default-open-mode="remember"/);
   assert.match(spSrc, /data-default-open-mode="mini"/);
   assert.match(spSrc, /data-default-open-mode="full"/);
+
+  // Inline non-modal guidance strip renders when unguided and hides when guided
+  const shownHtml = buildEntryGuideBarHtml({ defaultOpenMode: 'remember', entryPrefGuided: false });
+  assert.match(shownHtml, /入口默认打开/);
+  assert.match(shownHtml, /data-entry-guide-mode="remember"[^>]*aria-pressed="true"/);
+  assert.match(shownHtml, /data-entry-guide-mode="full"/);
+  assert.match(shownHtml, /data-entry-guide-mode="mini"/);
+  assert.match(shownHtml, /data-entry-guide-dismiss="1"/);
+  assert.equal(buildEntryGuideBarHtml({ defaultOpenMode: 'mini', entryPrefGuided: true }), '');
 
   const drawerSrc = readFileSync(new URL('../drawer.js', import.meta.url), 'utf8');
   assert.match(drawerSrc, /minimize:/);
@@ -154,21 +191,28 @@ test('Quick Switcher UI wiring across settings, header, launcher, and styles', (
   const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
   assert.match(tabsSrc, /id="snap-switch-to-mini-btn"/);
   assert.match(tabsSrc, /ICONS\.minimize/);
+  assert.match(tabsSrc, /buildEntryGuideBarHtml/);
 
   const qsSrc = readFileSync(new URL('../quick-switcher.js', import.meta.url), 'utf8');
   assert.match(qsSrc, /ICONS\.maximize/);
   assert.match(qsSrc, /完整面板/);
   assert.match(qsSrc, /\+ 保存当前方案/);
   assert.match(qsSrc, /pointerdown.*mousedown.*touchstart.*click/);
+  assert.match(qsSrc, /buildEntryGuideBarHtml/);
+  assert.match(qsSrc, /data-entry-guide-mode/);
+  assert.match(qsSrc, /已设为「/);
 
   const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
   assert.match(idxSrc, /handleLauncherTrigger/);
+  assert.match(idxSrc, /resolveLauncherTargetMode/);
+  assert.match(idxSrc, /recordLastPanelMode/);
   assert.match(idxSrc, /restoreLastHistoryEntryLive/);
   assert.match(idxSrc, /pushSnapshotHistoryBackup/);
 
   const styleSrc = readFileSync(new URL('../chrono-polish-style.js', import.meta.url), 'utf8');
   assert.match(styleSrc, /\.snap-qs-panel/);
   assert.match(styleSrc, /\.snap-root\.is-dark \.snap-qs-panel/);
+  assert.match(styleSrc, /\.snap-entry-guide/);
 });
 
 test('Quick Switcher drag position normalization, clamping, and light-config persistence', () => {

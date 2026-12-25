@@ -1434,16 +1434,17 @@ export function renderAppearanceSubpage(shell, state) {
 export function renderSettingsSubpage(shell, state) {
   const st = state.store.settings;
   const launcherMode = normalizeLauncherMode(st.launcherMode, st.showHandle !== false);
-  const defaultOpenMode = st.defaultOpenMode === 'full' ? 'full' : 'mini';
+  const defaultOpenMode = ['remember', 'full', 'mini'].includes(st.defaultOpenMode) ? st.defaultOpenMode : 'remember';
   shell.elSubHead.innerHTML = subHeadHtml('设置与备份');
   shell.elSubBody.innerHTML = `
     <div class="snap-card">
       <div class="snap-section-title">悬浮面板与收起入口</div>
       <div class="snap-field">
-        <span>默认打开形态</span>
+        <span>悬浮球/侧边栏默认打开</span>
         <div class="snap-seg">
-          <button type="button" data-default-open-mode="mini" class="${defaultOpenMode === 'mini' ? 'active' : ''}">迷你速切面板</button>
-          <button type="button" data-default-open-mode="full" class="${defaultOpenMode === 'full' ? 'active' : ''}">完整大面板</button>
+          <button type="button" data-default-open-mode="remember" class="${defaultOpenMode === 'remember' ? 'active' : ''}">记住上次</button>
+          <button type="button" data-default-open-mode="full" class="${defaultOpenMode === 'full' ? 'active' : ''}">完整面板</button>
+          <button type="button" data-default-open-mode="mini" class="${defaultOpenMode === 'mini' ? 'active' : ''}">速切小面板</button>
         </div>
       </div>
       <div class="snap-field">

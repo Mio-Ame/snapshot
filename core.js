@@ -8,7 +8,7 @@ import { pickCharVersionFields, sanitizeActiveCharVersionsMap, sanitizeCharVersi
 import { sanitizeHistoryStack, sanitizeTimelinesMap } from './timelines.js';
 import { sanitizeHelperScriptsPayload } from './tavern-helper-scripts.js';
 import { sanitizePresetSchemesMap, sanitizeWorldbookSchemesMap } from './local-entry-schemes.js';
-import { normalizeQuickSwitcherPos } from './quick-switcher-model.js';
+import { normalizeDefaultOpenMode, normalizeLastPanelMode, normalizeQuickSwitcherPos } from './quick-switcher-model.js';
 
 export const APP_VERSION = '1.0.0';
 
@@ -51,7 +51,9 @@ export function createEmptyStore() {
       autoApplyBindings: true,
       showHandle: true,
       launcherMode: 'edge',
-      defaultOpenMode: 'mini',
+      defaultOpenMode: 'remember',
+      lastPanelMode: '',
+      entryPrefGuided: false,
       quickSwitcherPos: null,
       handleSide: 'left',
       handleY: 0.38,
@@ -157,7 +159,9 @@ export function sanitizeStore(raw) {
   const st = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
   base.settings.autoApplyBindings = st.autoApplyBindings !== false;
   base.settings.launcherMode = normalizeLauncherMode(st.launcherMode, st.showHandle !== false);
-  base.settings.defaultOpenMode = st.defaultOpenMode === 'full' ? 'full' : 'mini';
+  base.settings.defaultOpenMode = normalizeDefaultOpenMode(st.defaultOpenMode);
+  base.settings.lastPanelMode = normalizeLastPanelMode(st.lastPanelMode);
+  base.settings.entryPrefGuided = st.entryPrefGuided === true;
   base.settings.quickSwitcherPos = normalizeQuickSwitcherPos(st.quickSwitcherPos);
   base.settings.showHandle = base.settings.launcherMode !== 'hidden';
   base.settings.handleSide = st.handleSide === 'right' ? 'right' : 'left';

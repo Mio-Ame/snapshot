@@ -140,7 +140,7 @@ import { openBackgroundPickerModal, pickDefaultNonEmptyScope } from './backgroun
 import { openPresetSchemesModal, openSavePresetAsModal, openWorldbookSchemesModal } from './local-entry-schemes-modal.js';
 import { createQuickSwitcherController } from './quick-switcher.js';
 import { applyTintedCatToElements } from './chrono-cat-tint.js';
-import { normalizeDefaultOpenMode } from './quick-switcher-model.js';
+import { OPEN_MODE_LABELS, normalizeDefaultOpenMode, resolveLauncherTargetMode } from './quick-switcher-model.js';
 
 import {
   buildSnapshotTokenParts,
@@ -300,22 +300,39 @@ function initExtension() {
   let earTapTimer = null;
   let quickSwitcher = null;
 
+  function recordLastPanelMode(mode) {
+    if (mode !== 'full' && mode !== 'mini') return;
+    if (state.store.settings.lastPanelMode === mode) return;
+    state.store.settings.lastPanelMode = mode;
+    persistStore(state.store);
+  }
+
   function handleLauncherTrigger({ source = 'edge', anchorRect = null, handleSide, doubleTap = false } = {}) {
     if (state.open) {
       closeDrawer();
       return;
     }
     if (doubleTap) {
-      quickSwitcher?.close();
+      quickSwitcher?.close({ recordMode: false });
       void openDrawer();
       return;
     }
     if (quickSwitcher?.isOpen()) {
+      if (source === 'menu') {
+        quickSwitcher.close({ recordMode: false });
+        void openDrawer();
+        return;
+      }
       quickSwitcher.close();
       return;
     }
-    const openMode = normalizeDefaultOpenMode(state.store.settings.defaultOpenMode);
-    if (openMode === 'full') {
+    const targetMode = resolveLauncherTargetMode({
+      source,
+      defaultOpenMode: state.store.settings.defaultOpenMode,
+      lastPanelMode: state.store.settings.lastPanelMode,
+      doubleTap,
+    });
+    if (targetMode === 'full') {
       void openDrawer();
     } else {
       void quickSwitcher?.open({ source, anchorRect, handleSide });
@@ -340,7 +357,12 @@ function initExtension() {
         return;
       }
       lastEarTapAt = now;
-      if (normalizeDefaultOpenMode(state.store.settings.defaultOpenMode) === 'full') {
+      const resolvedMode = resolveLauncherTargetMode({
+        source,
+        defaultOpenMode: state.store.settings.defaultOpenMode,
+        lastPanelMode: state.store.settings.lastPanelMode,
+      });
+      if (resolvedMode === 'full') {
         handleLauncherTrigger({ source, anchorRect, handleSide, doubleTap: false });
         return;
       }
@@ -407,6 +429,15 @@ function initExtension() {
     onPositionChange: pos => {
       state.store.settings.quickSwitcherPos = pos;
       persistStore(state.store);
+    },
+    onEntryPrefChange: nextMode => {
+      if (nextMode) state.store.settings.defaultOpenMode = normalizeDefaultOpenMode(nextMode);
+      state.store.settings.entryPrefGuided = true;
+      persistStore(state.store);
+      if (state.open) renderSubpage();
+    },
+    onModeChange: mode => {
+      recordLastPanelMode(mode);
     },
     onUndo: async () => {
       const res = await restoreLastHistoryEntryLive(state.store);
@@ -1472,7 +1503,8 @@ function initExtension() {
   }
 
   async function openDrawer(initialSubpage = null) {
-    quickSwitcher?.close();
+    quickSwitcher?.close({ recordMode: false });
+    recordLastPanelMode('full');
     const session = liveSync.open();
     state.open = true;
     shell.setOpen(true);
@@ -1482,7 +1514,8 @@ function initExtension() {
     }
   }
 
-  function closeDrawer() {
+  function closeDrawer({ recordMode = true } = {}) {
+    if (recordMode) recordLastPanelMode('full');
     state.open = false;
     glassSelector.close();
     popoverManager.closeAll();
@@ -1693,7 +1726,8 @@ function initExtension() {
     if (t.closest('#snap-switch-to-mini-btn')) {
       const side = state.store.settings.handleSide === 'right' ? 'right' : 'left';
       const source = state.store.settings.launcherMode === 'ball' ? 'ball' : (state.store.settings.launcherMode === 'hidden' ? 'menu' : 'edge');
-      closeDrawer();
+      closeDrawer({ recordMode: false });
+      recordLastPanelMode('mini');
       void quickSwitcher?.open({ source, handleSide: side });
       return;
     }
@@ -1923,6 +1957,30 @@ function initExtension() {
       shell.clearConfirm('snap-batch-del');
       t.closest('details')?.removeAttribute?.('open');
       renderSnapshotsBody(shell, state);
+      return;
+    }
+    const guideModeBtn = t.closest('[data-entry-guide-mode]');
+    if (guideModeBtn) {
+      const mode = normalizeDefaultOpenMode(guideModeBtn.dataset.entryGuideMode);
+      state.store.settings.defaultOpenMode = mode;
+      state.store.settings.entryPrefGuided = true;
+      persistStore(state.store);
+      shell.toast(`已设为「${OPEN_MODE_LABELS[mode]}」（随时可在设置中调整）`, 'success');
+      const guideEl = shell.elToolbar?.querySelector?.('[data-entry-guide]');
+      if (guideEl) {
+        guideEl.classList.add('is-collapsing');
+        window.setTimeout(() => guideEl.remove(), 190);
+      }
+      return;
+    }
+    if (t.closest('[data-entry-guide-dismiss]')) {
+      state.store.settings.entryPrefGuided = true;
+      persistStore(state.store);
+      const guideEl = shell.elToolbar?.querySelector?.('[data-entry-guide]');
+      if (guideEl) {
+        guideEl.classList.add('is-collapsing');
+        window.setTimeout(() => guideEl.remove(), 190);
+      }
       return;
     }
     if (t.closest('[data-action="toggle-group-popover"]') || t.closest('#snap-group-expand-btn')) {

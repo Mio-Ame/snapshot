@@ -78,7 +78,9 @@ export function extractLightSettings(store) {
       autoApplyBindings: st.autoApplyBindings !== false,
       showHandle: st.showHandle !== false,
       launcherMode: st.launcherMode || 'edge',
-      defaultOpenMode: st.defaultOpenMode === 'full' ? 'full' : 'mini',
+      defaultOpenMode: ['remember', 'full', 'mini'].includes(st.defaultOpenMode) ? st.defaultOpenMode : 'remember',
+      lastPanelMode: st.lastPanelMode === 'mini' ? 'mini' : (st.lastPanelMode === 'full' ? 'full' : ''),
+      entryPrefGuided: st.entryPrefGuided === true,
       quickSwitcherPos: st.quickSwitcherPos && typeof st.quickSwitcherPos === 'object'
         && Number.isFinite(Number(st.quickSwitcherPos.x)) && Number.isFinite(Number(st.quickSwitcherPos.y))
         ? { x: Math.round(Number(st.quickSwitcherPos.x)), y: Math.round(Number(st.quickSwitcherPos.y)) }

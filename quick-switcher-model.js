@@ -1,12 +1,53 @@
 // Pure helpers for「迷你速切小面板（Quick Switcher）」.
 // Zero DOM / SillyTavern host dependencies — unit-testable in Node ESM.
 
-export const DEFAULT_OPEN_MODES = Object.freeze(['mini', 'full']);
+export const DEFAULT_OPEN_MODES = Object.freeze(['remember', 'full', 'mini']);
+export const OPEN_MODE_LABELS = Object.freeze({
+  remember: '记住上次',
+  full: '完整面板',
+  mini: '速切面板',
+});
 export const QS_WIDTH = 258;
 export const QS_MAX_HEIGHT = 360;
 
 export function normalizeDefaultOpenMode(raw) {
-  return raw === 'full' ? 'full' : 'mini';
+  if (raw === 'full' || raw === 'mini' || raw === 'remember') return raw;
+  return 'remember';
+}
+
+export function normalizeLastPanelMode(raw) {
+  return raw === 'mini' ? 'mini' : (raw === 'full' ? 'full' : '');
+}
+
+export function resolveLauncherTargetMode({
+  source = 'edge',
+  defaultOpenMode = 'remember',
+  lastPanelMode = '',
+  doubleTap = false,
+} = {}) {
+  if (doubleTap || source === 'menu') return 'full';
+  const pref = normalizeDefaultOpenMode(defaultOpenMode);
+  if (pref === 'full') return 'full';
+  if (pref === 'mini') return 'mini';
+  return normalizeLastPanelMode(lastPanelMode) || 'full';
+}
+
+export function buildEntryGuideBarHtml(settings, { compact = false } = {}) {
+  if (settings?.entryPrefGuided === true) return '';
+  const cur = normalizeDefaultOpenMode(settings?.defaultOpenMode);
+  const pills = DEFAULT_OPEN_MODES.map(mode => {
+    const active = cur === mode;
+    return `<button type="button" class="snap-entry-guide-pill ${active ? 'active' : ''}" data-entry-guide-mode="${mode}" aria-pressed="${active}">${OPEN_MODE_LABELS[mode]}</button>`;
+  }).join('');
+  return `
+    <div class="snap-entry-guide ${compact ? 'is-compact' : ''}" data-entry-guide="1" role="region" aria-label="入口默认打开引导">
+      <div class="snap-entry-guide-top">
+        <span class="snap-entry-guide-label">入口默认打开</span>
+        <button type="button" class="snap-entry-guide-close" data-entry-guide-dismiss="1" title="不再提示" aria-label="关闭引导">×</button>
+      </div>
+      <div class="snap-entry-guide-pills">${pills}</div>
+    </div>
+  `;
 }
 
 export function normalizeQuickSwitcherPos(raw) {

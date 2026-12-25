@@ -33,6 +33,7 @@ import { withPreservedHorizontalScroll, withPreservedScroll } from './scroll-pre
 import { computeGreetingLorePatch } from './greeting-lore-scheme.js';
 import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
 import { WB_SORT_MODES, sortWorldbookEntries } from './local-entry-schemes.js';
+import { buildEntryGuideBarHtml } from './quick-switcher-model.js';
 
 export const MAIN_TABS = Object.freeze([
   { id: 'snapshots', label: '快照' },
@@ -361,6 +362,7 @@ export function renderSnapshotsTab(shell, state) {
     <div class="snap-home-dash-collapsible" id="snap-home-dash-collapsible">
       ${renderDashboard(state)}
     </div>
+    ${buildEntryGuideBarHtml(state.store?.settings)}
     <div class="snap-home-sticky-tools">
       <div class="snap-tb-row snap-home-search-row">
         <div class="snap-input-wrap">
