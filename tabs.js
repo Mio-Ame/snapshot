@@ -563,13 +563,10 @@ export function renderWorldbookTab(shell, state, entries = []) {
         <span class="snap-wb-active-label"><strong>${escapeHtml(label)}</strong>${fmt?.subtitle ? `<small>${escapeHtml(fmt.subtitle)}</small>` : ''}</span>
         ${ICONS.chevron}
       </button>
-      ${isCharBook
-        ? '<span class="snap-badge accent snap-wb-role-badge" title="此世界书已绑定角色，无需全局挂载">角色绑定</span>'
-        : `<button type="button" class="snap-chip snap-wb-mount-chip ${isGlobal ? 'active' : ''}" id="snap-wb-global-btn" aria-pressed="${!!isGlobal}" title="切换当前世界书是否全局挂载" ${activeBook ? '' : 'disabled'}>${isGlobal ? '已挂载' : '未挂载'}</button>`}
       <details class="snap-more">
         <summary aria-label="世界书更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
-          ${isCharBook && isGlobal ? `<button type="button" id="snap-wb-global-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.globe}</span><span>取消全局挂载</span></button>` : ''}
+          ${activeBook ? `<button type="button" id="snap-wb-global-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.globe}</span><span>${isGlobal ? '取消全局挂载' : '挂载为全局世界书'}</span></button>` : ''}
           <button type="button" id="snap-pin-book-btn" ${activeBook ? '' : 'disabled'}><span class="snap-menu-ico" aria-hidden="true">${isPinned ? ICONS.starFill : ICONS.star}</span><span>${isPinned ? '取消置顶' : '置顶常用'}</span></button>
           ${hasOrg ? `<button type="button" id="snap-open-wbo-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.layers}</span><span>整理分组</span></button>` : ''}
           <button type="button" id="snap-wb-new-btn" ${activeBook ? '' : 'disabled'}><span class="snap-menu-ico" aria-hidden="true">${ICONS.plus}</span><span>新建条目</span></button>

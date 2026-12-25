@@ -1313,7 +1313,7 @@ test('skin.js presets, sanitization, CSS vars & profile JSON round-trip', () => 
   const varsDark = buildSkinCssVars(dark);
   assert.equal(varsDark.theme, 'dark');
   assert.equal(varsDark.vars['--snap-blur'], '30px');
-  assert.equal(varsDark.vars['--snap-glass'], 'rgba(19, 22, 25, 0.62)');
+  assert.equal(varsDark.vars['--snap-glass'], 'rgba(19, 22, 25, 0.80)');
   assert.match(varsDark.vars['--snap-glass-filter'], /saturate\(165%\) brightness\(0\.92\)/);
   assert.equal(varsDark.vars['--snap-cta-bg'], 'rgba(92, 122, 134, 0.84)');
   assert.equal(varsDark.vars['--snap-cta-ink'], '#ffffff');

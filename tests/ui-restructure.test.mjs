@@ -125,8 +125,10 @@ test('home header removes duplicate subtitle, worldbook cleans duplicate footer 
   assert.doesNotMatch(footerFn, /范围:/);
 
   const wbFn = tabsSrc.match(/export function renderWorldbookTab[\s\S]*?\n\}/)?.[0] || '';
-  assert.match(wbFn, /角色绑定/);
-  assert.match(wbFn, /id="snap-wb-global-btn"[^>]*>\$\{isGlobal \? '已挂载' : '未挂载'\}/);
+  assert.doesNotMatch(wbFn, /snap-wb-role-badge|snap-wb-mount-chip/);
+  assert.match(wbFn, /挂载为全局世界书/);
+  assert.match(wbFn, /取消全局挂载/);
+  assert.match(wbFn, /id="snap-wb-global-btn"/);
   assert.match(wbFn, /id="snap-wb-onlyon-btn"[^>]*>\$\{state\.wbOnlyOn \? `已开 \$\{onCount\}` : '只看已开'\}/);
   const wbToolbar = wbFn.match(/shell\.elToolbar\.innerHTML = `[\s\S]*?`;/)?.[0] || '';
   assert.doesNotMatch(wbToolbar, /class="snap-switch"/);

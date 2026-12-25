@@ -46,17 +46,25 @@
 }
 
 /* Transparent Chrono tag/category strips inheriting current SillyTavern theme */
-.chrono-native-tag-bar {
+.chrono-native-tag-bar,
+#chrono-native-char-tags,
+#chrono-native-user-tags {
   display: flex;
   align-items: center;
+  flex: 0 0 auto;
+  flex-shrink: 0;
   gap: 4px;
   width: 100%;
+  height: auto;
+  min-height: 32px;
   margin: 4px 0 6px;
-  padding: 2px 0;
+  padding: 4px 0 6px;
   overflow-x: auto;
-  overflow-y: hidden;
+  overflow-y: visible;
   scrollbar-width: none;
   box-sizing: border-box;
+  position: relative;
+  z-index: 2;
   background: transparent;
   border: 0;
   box-shadow: none;
@@ -105,13 +113,20 @@
   border-color: color-mix(in srgb, var(--SmartThemeBodyColor, currentColor) 42%, transparent);
 }
 
+#rm_print_characters_block,
 .chrono-native-char-filter-list,
 .chrono-native-user-filter-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
   width: 100%;
+  margin-top: 0;
+  position: relative;
+  z-index: 1;
   box-sizing: border-box;
+}
+#rm_print_characters_block {
+  display: revert;
 }
 
 .chrono-native-char-row {

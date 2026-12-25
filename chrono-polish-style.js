@@ -998,6 +998,25 @@ export const CHRONO_POLISH_STYLE = `
   background: linear-gradient(135deg, #ffffff 0%, color-mix(in srgb, var(--snap-accent) 8%, #ffffff) 100%);
   border-color: var(--snap-line);
 }
+.snap-root.is-dark .snap-texture-preview {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.snap-root.is-dark .snap-texture-preview.is-liquid {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, color-mix(in srgb, var(--snap-accent) 28%, rgba(20, 26, 36, 0.86)) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.snap-root.is-dark .snap-texture-preview.is-frost {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--snap-accent) 20%, #242c3a) 0%, color-mix(in srgb, var(--snap-accent) 10%, #1a202c) 100%);
+}
+.snap-root.is-dark .snap-texture-preview.is-minimal {
+  background: linear-gradient(135deg, #252c38 0%, color-mix(in srgb, var(--snap-accent) 14%, #181d26) 100%);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.snap-root.is-dark .snap-seg button:not(.active),
+.snap-root.is-dark .snap-texture-card small,
+.snap-root.is-dark .snap-field > span {
+  color: #CBD5E1;
+}
 .snap-swatch-row {
   display: flex;
   align-items: center;
