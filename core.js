@@ -507,7 +507,16 @@ export function exportStoreJson(store) {
   }, null, 2);
 }
 
-export function parseImportJson(rawText) {
+function countMapArrayItems(mapObj) {
+  if (!mapObj || typeof mapObj !== 'object') return 0;
+  let total = 0;
+  for (const list of Object.values(mapObj)) {
+    if (Array.isArray(list)) total += list.length;
+  }
+  return total;
+}
+
+export function inspectImportJson(rawText) {
   let parsed;
   try { parsed = JSON.parse(String(rawText || '')); } catch (_) {
     throw new Error('JSON 格式无效，请检查文件内容');
@@ -515,13 +524,98 @@ export function parseImportJson(rawText) {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('备份文件结构无效');
   }
+  let store = null;
+  let exportedAt = 0;
   if (parsed.format === 'snapshot-ext-v1' && parsed.data) {
-    return sanitizeStore(parsed.data);
+    store = sanitizeStore(parsed.data);
+    exportedAt = Number(parsed.exportedAt) || 0;
+  } else if (parsed.version === 1 && (Array.isArray(parsed.snapshots) || parsed.personaVersions)) {
+    store = sanitizeStore(parsed);
+    exportedAt = Number(parsed.exportedAt) || 0;
+  } else {
+    throw new Error('不是时匣 · Curio 导出的备份文件');
   }
-  if (parsed.version === 1 && (Array.isArray(parsed.snapshots) || parsed.personaVersions)) {
-    return sanitizeStore(parsed);
+  return {
+    store,
+    meta: {
+      exportedAt,
+      snapshotCount: Array.isArray(store.snapshots) ? store.snapshots.length : 0,
+      personaVersionCount: countMapArrayItems(store.personaVersions),
+      charVersionCount: countMapArrayItems(store.charVersions),
+      timelineCount: countMapArrayItems(store.timelines),
+      worldbookComboCount: Array.isArray(store.worldbookCombos) ? store.worldbookCombos.length : 0,
+    },
+  };
+}
+
+function mergeArrayById(existingList = [], incomingList = []) {
+  const byId = new Map();
+  const order = [];
+  for (const item of Array.isArray(existingList) ? existingList : []) {
+    const id = item && typeof item === 'object' ? String(item.id || '') : '';
+    if (!id) continue;
+    byId.set(id, item);
+    order.push(id);
   }
-  throw new Error('不是时匣 · Curio 导出的备份文件');
+  for (const item of Array.isArray(incomingList) ? incomingList : []) {
+    const id = item && typeof item === 'object' ? String(item.id || '') : '';
+    if (!id) continue;
+    if (!byId.has(id)) {
+      byId.set(id, item);
+      order.push(id);
+    } else {
+      const prev = byId.get(id);
+      const prevTs = Number(prev?.updatedAt || prev?.createdAt || 0);
+      const nextTs = Number(item?.updatedAt || item?.createdAt || 0);
+      if (nextTs >= prevTs) byId.set(id, item);
+    }
+  }
+  return order.map(id => byId.get(id));
+}
+
+function mergeMapOfArraysById(existingMap = {}, incomingMap = {}) {
+  const out = {};
+  const keys = new Set([
+    ...Object.keys(existingMap && typeof existingMap === 'object' ? existingMap : {}),
+    ...Object.keys(incomingMap && typeof incomingMap === 'object' ? incomingMap : {}),
+  ]);
+  for (const k of keys) {
+    out[k] = mergeArrayById(existingMap?.[k], incomingMap?.[k]);
+  }
+  return out;
+}
+
+export function mergeStores(existingStore, incomingStore) {
+  const base = sanitizeStore(existingStore);
+  const inc = sanitizeStore(incomingStore);
+  return sanitizeStore({
+    ...base,
+    snapshots: mergeArrayById(base.snapshots, inc.snapshots),
+    worldbookCombos: mergeArrayById(base.worldbookCombos, inc.worldbookCombos),
+    avatarWardrobe: mergeArrayById(base.avatarWardrobe, inc.avatarWardrobe),
+    personaTrash: mergeArrayById(base.personaTrash, inc.personaTrash),
+    personaVersions: mergeMapOfArraysById(base.personaVersions, inc.personaVersions),
+    charVersions: mergeMapOfArraysById(base.charVersions, inc.charVersions),
+    timelines: mergeMapOfArraysById(base.timelines, inc.timelines),
+    worldbookSchemes: mergeMapOfArraysById(base.worldbookSchemes, inc.worldbookSchemes),
+    presetSchemes: mergeMapOfArraysById(base.presetSchemes, inc.presetSchemes),
+    personaMeta: { ...(inc.personaMeta || {}), ...(base.personaMeta || {}) },
+    charMeta: { ...(inc.charMeta || {}), ...(base.charMeta || {}) },
+    bindings: {
+      chats: { ...(inc.bindings?.chats || {}), ...(base.bindings?.chats || {}) },
+      chatChars: { ...(inc.bindings?.chatChars || {}), ...(base.bindings?.chatChars || {}) },
+      characters: { ...(inc.bindings?.characters || {}), ...(base.bindings?.characters || {}) },
+    },
+    activeCharVersions: { ...(inc.activeCharVersions || {}), ...(base.activeCharVersions || {}) },
+    personaTags: Array.from(new Set([...(base.personaTags || []), ...(inc.personaTags || [])])),
+    charTags: Array.from(new Set([...(base.charTags || []), ...(inc.charTags || [])])),
+    historyStack: base.historyStack,
+    settings: base.settings,
+  });
+}
+
+export function parseImportJson(rawText) {
+  return inspectImportJson(rawText).store;
 }
 
 // =========================

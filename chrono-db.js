@@ -214,9 +214,9 @@ function buildHeavyPayloads(store) {
 
 async function writeHeavyPayloadsOnce(payloads, _retry = true) {
   const db = await openChronoDb();
-  if (!db) return false;
+  if (!db) return { ok: false, error: new Error('IndexedDB 不可用') };
   try {
-    return await new Promise((resolve, reject) => {
+    await new Promise((resolve, reject) => {
       const tx = db.transaction(CHRONO_STORES, 'readwrite');
       tx.objectStore('schemes').put(payloads.schemes, 'main');
       tx.objectStore('timelines').put(payloads.timelines, 'main');
@@ -227,12 +227,13 @@ async function writeHeavyPayloadsOnce(payloads, _retry = true) {
       tx.onerror = () => reject(tx.error || new Error('idb atomic write failed'));
       tx.onabort = () => reject(tx.error || new Error('idb atomic write aborted'));
     });
+    return { ok: true, error: null };
   } catch (err) {
     if (_retry && isClosedConnectionError(err)) {
       resetChronoDb();
       return writeHeavyPayloadsOnce(payloads, false);
     }
-    return false;
+    return { ok: false, error: err || new Error('idb atomic write failed') };
   }
 }
 
@@ -240,18 +241,18 @@ let pendingHeavyPayloads = null;
 let heavyWriteInFlight = null;
 
 export function saveHeavyStoreToIdb(store) {
-  if (!store || typeof store !== 'object') return Promise.resolve(false);
+  if (!store || typeof store !== 'object') return Promise.resolve({ ok: false, error: new Error('invalid store') });
   pendingHeavyPayloads = buildHeavyPayloads(store);
   if (heavyWriteInFlight) return heavyWriteInFlight;
   heavyWriteInFlight = (async () => {
-    let lastOk = false;
+    let lastResult = { ok: false, error: null };
     try {
       while (pendingHeavyPayloads) {
         const next = pendingHeavyPayloads;
         pendingHeavyPayloads = null;
-        lastOk = await writeHeavyPayloadsOnce(next);
+        lastResult = await writeHeavyPayloadsOnce(next);
       }
-      return lastOk;
+      return lastResult;
     } finally {
       heavyWriteInFlight = null;
     }

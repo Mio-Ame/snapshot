@@ -1866,8 +1866,56 @@ export function renderSettingsSubpage(shell, state) {
         <button type="button" class="snap-btn compact soft" id="snap-export-store-btn">${ICONS.backup}<span>导出全部方案</span></button>
         <button type="button" class="snap-btn compact" id="snap-import-store-btn">${ICONS.upload}<span>导入备份</span></button>
       </div>
+      ${state.importUndoBackup ? `
+      <div class="snap-row" style="margin-top:8px;">
+        <button type="button" class="snap-btn compact" id="snap-undo-import-btn">
+          <span>撤销上次导入（恢复导入前的 ${state.importUndoBackup.store?.snapshots?.length || 0} 份方案）</span>
+        </button>
+      </div>` : ''}
     </div>
   `;
   shell.elSubFoot.hidden = true;
   shell.elSubFoot.innerHTML = '';
+}
+
+export function renderImportBackupPreviewSubpage(shell, state, d) {
+  const meta = d?.meta || {};
+  const mode = d?.mode === 'overwrite' ? 'overwrite' : 'merge';
+  const exportedText = meta.exportedAt
+    ? new Date(meta.exportedAt).toLocaleString('zh-CN', { hour12: false })
+    : '未知';
+  const curSnapCount = Array.isArray(state.store?.snapshots) ? state.store.snapshots.length : 0;
+
+  shell.elSubHead.innerHTML = subHeadHtml('导入备份预览');
+  shell.elSubBody.innerHTML = `
+    <div class="snap-card">
+      <div class="snap-section-title">${escapeHtml(d?.fileName || '备份文件')}</div>
+      <div class="snap-note" style="margin-top:4px; line-height:1.6;">
+        方案数：<strong>${meta.snapshotCount || 0}</strong> 份（当前已有 ${curSnapCount} 份）<br />
+        人设版本数：<strong>${meta.personaVersionCount || 0}</strong> · 角色版本数：<strong>${meta.charVersionCount || 0}</strong><br />
+        导出时间：${escapeHtml(exportedText)}
+      </div>
+      <div class="snap-note" style="margin-top:8px; opacity:0.85;">
+        提示：JSON 备份不含本地图片缓存（如临时头像 / 缩略图）。
+      </div>
+    </div>
+
+    <div class="snap-card">
+      <div class="snap-section-title">导入方式</div>
+      <div class="snap-seg" style="margin-top:8px;">
+        <button type="button" class="${mode === 'merge' ? 'active' : ''}" data-import-mode="merge" aria-pressed="${mode === 'merge'}">合并导入（保留双方）</button>
+        <button type="button" class="${mode === 'overwrite' ? 'active' : ''}" data-import-mode="overwrite" aria-pressed="${mode === 'overwrite'}">覆盖导入（清空现有）</button>
+      </div>
+      <div class="snap-note" style="margin-top:8px;">
+        ${mode === 'overwrite'
+          ? '覆盖导入会替换当前全部方案与版本；本次会话内可在设置页一键撤销恢复。'
+          : '合并导入按 ID 去重保留双方数据（同一 ID 保留更新时间较新的版本），保留当前外观设置。'}
+      </div>
+    </div>
+  `;
+  shell.elSubFoot.hidden = false;
+  shell.elSubFoot.innerHTML = `
+    <button type="button" class="snap-btn" id="snap-sub-cancel-btn">取消</button>
+    <button type="button" class="snap-btn primary" id="snap-import-confirm-btn">${mode === 'overwrite' ? '确认覆盖导入' : '确认合并导入'}</button>
+  `;
 }

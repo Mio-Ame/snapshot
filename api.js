@@ -314,6 +314,61 @@ export function getRuntimePresetGroups() {
 // =========================
 
 let inMemoryStore = null;
+let idbHydrated = false;
+let preHydrationDirty = false;
+let persistErrorHandler = null;
+
+export function isIdbHydrated() {
+  return idbHydrated;
+}
+
+export function setPersistErrorHandler(fn) {
+  persistErrorHandler = typeof fn === 'function' ? fn : null;
+}
+
+function reportIdbWriteResult(res) {
+  if (res && res.ok === false) {
+    try { persistErrorHandler?.(res.error); } catch (_) {}
+  }
+}
+
+function mergeByIdArray(baseArr, localArr) {
+  const map = new Map();
+  for (const item of (Array.isArray(baseArr) ? baseArr : [])) {
+    if (item && item.id) map.set(item.id, item);
+  }
+  for (const item of (Array.isArray(localArr) ? localArr : [])) {
+    if (item && item.id) map.set(item.id, item);
+  }
+  return Array.from(map.values());
+}
+
+function mergePreHydrationChanges(baseData, localStore) {
+  if (!localStore || typeof localStore !== 'object') return baseData;
+  const merged = { ...baseData };
+  merged.snapshots = mergeByIdArray(baseData.snapshots, localStore.snapshots);
+  merged.worldbookCombos = mergeByIdArray(baseData.worldbookCombos, localStore.worldbookCombos);
+  merged.personaTrash = mergeByIdArray(baseData.personaTrash, localStore.personaTrash);
+  merged.charTags = Array.from(new Set([...(Array.isArray(baseData.charTags) ? baseData.charTags : []), ...(Array.isArray(localStore.charTags) ? localStore.charTags : [])]));
+  merged.personaTags = Array.from(new Set([...(Array.isArray(baseData.personaTags) ? baseData.personaTags : []), ...(Array.isArray(localStore.personaTags) ? localStore.personaTags : [])]));
+  merged.charMeta = { ...(baseData.charMeta || {}), ...(localStore.charMeta || {}) };
+  merged.personaMeta = { ...(baseData.personaMeta || {}), ...(localStore.personaMeta || {}) };
+  merged.charVersions = { ...(baseData.charVersions || {}), ...(localStore.charVersions || {}) };
+  merged.activeCharVersions = { ...(baseData.activeCharVersions || {}), ...(localStore.activeCharVersions || {}) };
+  merged.personaVersions = { ...(baseData.personaVersions || {}), ...(localStore.personaVersions || {}) };
+  merged.timelines = { ...(baseData.timelines || {}), ...(localStore.timelines || {}) };
+  merged.worldbookSchemes = { ...(baseData.worldbookSchemes || {}), ...(localStore.worldbookSchemes || {}) };
+  merged.presetSchemes = { ...(baseData.presetSchemes || {}), ...(localStore.presetSchemes || {}) };
+  merged.bindings = {
+    chats: { ...(baseData.bindings?.chats || {}), ...(localStore.bindings?.chats || {}) },
+    chatChars: { ...(baseData.bindings?.chatChars || {}), ...(localStore.bindings?.chatChars || {}) },
+    characters: { ...(baseData.bindings?.characters || {}), ...(localStore.bindings?.characters || {}) },
+  };
+  if (Array.isArray(localStore.historyStack) && localStore.historyStack.length) {
+    merged.historyStack = localStore.historyStack;
+  }
+  return merged;
+}
 
 export function loadStore() {
   if (inMemoryStore) return inMemoryStore;
@@ -326,29 +381,43 @@ export function loadStore() {
 
 export async function hydrateStoreFromIdb() {
   const legacyRaw = extension_settings?.[EXT_KEY];
+  const localBefore = preHydrationDirty ? inMemoryStore : null;
   const idbData = await loadHeavyStoreFromIdb();
   if (idbData) {
+    const combinedRaw = localBefore ? mergePreHydrationChanges(idbData, localBefore) : idbData;
     const merged = sanitizeStore({
       ...(legacyRaw && typeof legacyRaw === 'object' ? legacyRaw : {}),
-      ...idbData,
+      ...combinedRaw,
       settings: {
         ...(legacyRaw?.settings && typeof legacyRaw.settings === 'object' ? legacyRaw.settings : {}),
+        ...(localBefore?.settings && typeof localBefore.settings === 'object' ? localBefore.settings : {}),
         ...(idbData.tempAvatars ? { tempAvatars: idbData.tempAvatars } : {}),
       },
     });
     merged.settings.skin = sanitizeSkinSettings(merged.settings.skin);
     inMemoryStore = merged;
+    const needFlush = preHydrationDirty;
+    idbHydrated = true;
+    preHydrationDirty = false;
     if (hasHeavyDataInLegacyObject(legacyRaw) && extension_settings && typeof extension_settings === 'object') {
       extension_settings[EXT_KEY] = extractLightSettings(merged);
       try { saveSettingsDebounced(); } catch (_) {}
+    }
+    if (needFlush) {
+      const res = await saveHeavyStoreToIdb(inMemoryStore);
+      reportIdbWriteResult(res);
     }
     return merged;
   }
 
   const current = loadStore();
-  if (hasHeavyDataInLegacyObject(legacyRaw)) {
-    const ok = await saveHeavyStoreToIdb(current);
-    if (ok && extension_settings && typeof extension_settings === 'object') {
+  const needFlush = preHydrationDirty || hasHeavyDataInLegacyObject(legacyRaw);
+  idbHydrated = true;
+  preHydrationDirty = false;
+  if (needFlush) {
+    const res = await saveHeavyStoreToIdb(current);
+    reportIdbWriteResult(res);
+    if (res?.ok && hasHeavyDataInLegacyObject(legacyRaw) && extension_settings && typeof extension_settings === 'object') {
       extension_settings[EXT_KEY] = extractLightSettings(current);
       try { saveSettingsDebounced(); } catch (_) {}
     }
@@ -387,7 +456,11 @@ export function persistStore(store) {
   if (extension_settings && typeof extension_settings === 'object') {
     extension_settings[EXT_KEY] = extractLightSettings(inMemoryStore);
   }
-  void saveHeavyStoreToIdb(inMemoryStore);
+  if (!idbHydrated) {
+    preHydrationDirty = true;
+  } else {
+    void saveHeavyStoreToIdb(inMemoryStore).then(reportIdbWriteResult);
+  }
   try { saveSettingsDebounced(); } catch (_) {}
   return inMemoryStore;
 }
@@ -474,16 +547,36 @@ export function canStartGreetingChat(snap) {
     && typeof Tavern.swipe === 'function' && typeof Tavern.syncSwipeToMes === 'function');
 }
 
-async function restoreSnapshotGreeting(snap) {
+async function restoreSnapshotGreeting(snap, statusOut = null) {
   const current = readCurrentCharInfo();
-  if (!current.id || current.id !== snap.charId || getContext()?.groupId
-    || Tavern.is_send_press || Tavern.isChatLoading || chat_metadata?.tainted) return false;
+  if (!current.id || current.id !== snap.charId) {
+    if (statusOut) statusOut.reason = '当前角色与方案不一致，已跳过开场白切换';
+    return false;
+  }
+  if (getContext()?.groupId) {
+    if (statusOut) statusOut.reason = '群聊中不支持切换开场白';
+    return false;
+  }
+  if (Tavern.is_send_press || Tavern.isChatLoading || chat_metadata?.tainted) {
+    if (statusOut) statusOut.reason = '当前对话正在忙或状态异常，已跳过开场白切换';
+    return false;
+  }
   const message = Tavern.chat?.[0];
   const swipe = getGreetingSwipe(current.raw, Tavern.chat, snap.greeting);
-  if (swipe === null) return false;
+  if (swipe === null) {
+    if (statusOut) {
+      statusOut.reason = (Array.isArray(Tavern.chat) && Tavern.chat.length > 1)
+        ? '当前对话已有后续消息，未切换开场白'
+        : '目标开场白不存在或不可切换';
+    }
+    return false;
+  }
   const activeSwipe = message.swipe_id ?? 0;
   if (swipe === activeSwipe) return true;
-  if (typeof Tavern.swipe !== 'function' || typeof Tavern.syncSwipeToMes !== 'function') return false;
+  if (typeof Tavern.swipe !== 'function' || typeof Tavern.syncSwipeToMes !== 'function') {
+    if (statusOut) statusOut.reason = '酒馆开场白切换接口不可用';
+    return false;
+  }
   // Upstream swipe selects a pre-existing greeting and handles macros, rendering and chat persistence.
   await Tavern.swipe(null, swipe > activeSwipe ? 'right' : 'left', { message, forceMesId: 0, forceSwipeId: swipe });
   return message.swipe_id === swipe;
@@ -1095,6 +1188,26 @@ export const Host = {
     const ch = characters[chid];
     const fields = pickCharVersionFields(rawFields);
     if (!ch.data || typeof ch.data !== 'object') ch.data = {};
+    const prevSnapshot = {
+      description: ch.description,
+      personality: ch.personality,
+      scenario: ch.scenario,
+      dataDescription: ch.data.description,
+      dataPersonality: ch.data.personality,
+      dataScenario: ch.data.scenario,
+      dataSystemPrompt: ch.data.system_prompt,
+      dataPostHistory: ch.data.post_history_instructions,
+    };
+    const rollbackMemory = () => {
+      ch.description = prevSnapshot.description;
+      ch.personality = prevSnapshot.personality;
+      ch.scenario = prevSnapshot.scenario;
+      ch.data.description = prevSnapshot.dataDescription;
+      ch.data.personality = prevSnapshot.dataPersonality;
+      ch.data.scenario = prevSnapshot.dataScenario;
+      ch.data.system_prompt = prevSnapshot.dataSystemPrompt;
+      ch.data.post_history_instructions = prevSnapshot.dataPostHistory;
+    };
     // Strictly update ONLY the 5 text fields; NEVER touch greetings, worldbooks, or regexes.
     ch.description = fields.description;
     ch.personality = fields.personality;
@@ -1105,24 +1218,33 @@ export const Host = {
     ch.data.system_prompt = fields.system_prompt;
     ch.data.post_history_instructions = fields.post_history_instructions;
 
-    const resp = await fetch('/api/characters/merge-attributes', {
-      method: 'POST',
-      headers: getRequestHeaders(),
-      body: JSON.stringify({
-        avatar: ch.avatar,
-        description: fields.description,
-        personality: fields.personality,
-        scenario: fields.scenario,
-        data: {
+    let resp;
+    try {
+      resp = await fetch('/api/characters/merge-attributes', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        body: JSON.stringify({
+          avatar: ch.avatar,
           description: fields.description,
           personality: fields.personality,
           scenario: fields.scenario,
-          system_prompt: fields.system_prompt,
-          post_history_instructions: fields.post_history_instructions,
-        },
-      }),
-    });
-    if (!resp.ok) throw new Error(`保存角色文本字段失败 (${resp.status})`);
+          data: {
+            description: fields.description,
+            personality: fields.personality,
+            scenario: fields.scenario,
+            system_prompt: fields.system_prompt,
+            post_history_instructions: fields.post_history_instructions,
+          },
+        }),
+      });
+    } catch (err) {
+      rollbackMemory();
+      throw err;
+    }
+    if (!resp.ok) {
+      rollbackMemory();
+      throw new Error(`保存角色文本字段失败 (${resp.status})`);
+    }
 
     if (chid === this_chid && typeof document !== 'undefined') {
       const domMap = [
@@ -2414,6 +2536,8 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
   isApplyingSnapshot = true;
   let totalSkipped = 0;
   let regexChanged = false;
+  const failedSteps = [];
+  const notes = [];
 
   try {
     // 仅在用户显式勾选「同时切换角色」时才调用原生角色切换接口
@@ -2472,101 +2596,159 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       }
     }
 
+    // 统一收口「回到上一刻」回溯栈：确认未取消后再记录一次完整轻量快照
+    if (!opts.skipHistoryBackup && store) {
+      try {
+        await pushSnapshotHistoryBackup(store, opts.historyLabel || `切换至「${snap.name || '方案'}」前`);
+      } catch (err) {
+        console.warn('[Snapshot] 记录回溯备份失败', err);
+      }
+    }
+
     if (snap.scope.persona && snap.persona && snap.persona.avatarId) {
       const target = targetPersona;
       if (target) {
-        await Host.switchPersona(target.avatar_id);
-        let desc = snap.persona.description;
-        let desiredName = String(snap.persona.name || '').trim();
-        if (snap.persona.versionId) {
-          const verList = (store.personaVersions && store.personaVersions[target.avatar_id]) || [];
-          const foundVer = verList.find(v => v.id === snap.persona.versionId);
-          if (foundVer) {
-            desc = foundVer.description;
-            if (foundVer.displayName) desiredName = foundVer.displayName;
+        try {
+          await Host.switchPersona(target.avatar_id);
+          let desc = snap.persona.description;
+          let desiredName = String(snap.persona.name || '').trim();
+          if (snap.persona.versionId) {
+            const verList = (store.personaVersions && store.personaVersions[target.avatar_id]) || [];
+            const foundVer = verList.find(v => v.id === snap.persona.versionId);
+            if (foundVer) {
+              desc = foundVer.description;
+              if (foundVer.displayName) desiredName = foundVer.displayName;
+            }
           }
+          const needRename = !!desiredName && target.name !== desiredName;
+          const needBody = target.description !== desc;
+          if (needRename || needBody) {
+            autoBackupPersonaBeforeOverwrite(store, target);
+            persistStore(store);
+          }
+          if (needRename) await Host.renamePersonaInPlace(target.avatar_id, desiredName);
+          if (needBody) await Host.updatePersonaInPlace(target.avatar_id, desc, target.lorebook);
+        } catch (err) {
+          console.warn('[Snapshot] 应用人设失败', err);
+          failedSteps.push('User 人设');
         }
-        const needRename = !!desiredName && target.name !== desiredName;
-        const needBody = target.description !== desc;
-        if (needRename || needBody) {
-          autoBackupPersonaBeforeOverwrite(store, target);
-          persistStore(store);
-        }
-        if (needRename) await Host.renamePersonaInPlace(target.avatar_id, desiredName);
-        if (needBody) await Host.updatePersonaInPlace(target.avatar_id, desc, target.lorebook);
       } else {
         totalSkipped++;
       }
     }
 
     if (wbScopes.any && snap.worldbooks) {
-      const allBooks = new Set(Host.listWorldbooks());
-      if (shouldRestoreGlobal) {
-        const diff = globalDiff || diffSnapshotGlobalBooks(snap);
-        totalSkipped += diff.invalid;
-        const finalGlobals = globalDecision === 'merge'
-          ? Array.from(new Set([...diff.target, ...diff.current]))
-          : diff.target;
-        await Host.setGlobalWorldbooks(finalGlobals);
-      }
-      const entriesMap = snap.worldbooks.entries || {};
-      const strategies = snap.scope.worldbookStrategies ? snap.worldbooks.strategies || {} : {};
-      for (const bk of new Set([...Object.keys(entriesMap), ...Object.keys(strategies)])) {
-        if (!allBooks.has(bk)) { totalSkipped++; continue; }
-        const res = await Host.batchToggleWorldbookEntries(bk, entriesMap[bk], { fresh: true, strategies: strategies[bk] });
-        totalSkipped += res.skipped;
-      }
-      if (shouldRestoreCharBindings && bindingDiff && bindingDecision === 'restore') {
-        await restoreSnapshotBindings(bindingDiff);
+      try {
+        const allBooks = new Set(Host.listWorldbooks());
+        if (shouldRestoreGlobal) {
+          const diff = globalDiff || diffSnapshotGlobalBooks(snap);
+          totalSkipped += diff.invalid;
+          const finalGlobals = globalDecision === 'merge'
+            ? Array.from(new Set([...diff.target, ...diff.current]))
+            : diff.target;
+          await Host.setGlobalWorldbooks(finalGlobals);
+        }
+        const entriesMap = snap.worldbooks.entries || {};
+        const strategies = snap.scope.worldbookStrategies ? snap.worldbooks.strategies || {} : {};
+        for (const bk of new Set([...Object.keys(entriesMap), ...Object.keys(strategies)])) {
+          if (!allBooks.has(bk)) { totalSkipped++; continue; }
+          const res = await Host.batchToggleWorldbookEntries(bk, entriesMap[bk], { fresh: true, strategies: strategies[bk] });
+          totalSkipped += res.skipped;
+        }
+        if (shouldRestoreCharBindings && bindingDiff && bindingDecision === 'restore') {
+          await restoreSnapshotBindings(bindingDiff);
+        }
+      } catch (err) {
+        console.warn('[Snapshot] 应用世界书失败', err);
+        failedSteps.push('世界书');
       }
     }
 
     if (snap.scope.api && snap.api) {
-      const apiRes = await Host.applyApiConfig(snap.api);
-      totalSkipped += apiRes.skipped || 0;
-      if (apiRes.switchedProfile) {
-        await new Promise(r => window.setTimeout(r, 150));
+      try {
+        const apiRes = await Host.applyApiConfig(snap.api);
+        totalSkipped += apiRes.skipped || 0;
+        if (apiRes.switchedProfile) {
+          await new Promise(r => window.setTimeout(r, 150));
+        }
+      } catch (err) {
+        console.warn('[Snapshot] 应用 API 配置失败', err);
+        failedSteps.push('API 配置');
       }
     }
 
     if (snap.scope.preset && snap.preset && snap.preset.name) {
-      const wasSame = Host.getLoadedPresetName() === snap.preset.name;
-      const ok = await Host.selectPresetByName(snap.preset.name);
-      if (ok) {
-        if (!wasSame) await new Promise(r => window.setTimeout(r, 100));
-        const res = await Host.batchTogglePresetStates(snap.preset.prompts || {}, snap.preset.groups || {});
-        totalSkipped += res.skipped;
-      } else {
-        totalSkipped++;
+      try {
+        const wasSame = Host.getLoadedPresetName() === snap.preset.name;
+        const ok = await Host.selectPresetByName(snap.preset.name);
+        if (ok) {
+          if (!wasSame) await new Promise(r => window.setTimeout(r, 100));
+          const res = await Host.batchTogglePresetStates(snap.preset.prompts || {}, snap.preset.groups || {});
+          totalSkipped += res.skipped;
+        } else {
+          totalSkipped++;
+        }
+      } catch (err) {
+        console.warn('[Snapshot] 应用预设失败', err);
+        failedSteps.push('预设');
       }
     }
 
     if (snap.scope.theme && snap.theme) {
-      restoreHostTheme(snap.theme, power_user, document, saveSettingsDebounced);
+      try {
+        restoreHostTheme(snap.theme, power_user, document, saveSettingsDebounced);
+      } catch (err) {
+        console.warn('[Snapshot] 应用主题失败', err);
+        failedSteps.push('酒馆主题');
+      }
     }
     if (snap.scope.background && snap.background) {
-      await applyTavernBackground(snap.background, {
-        currentChat: readCurrentChatId, getMetadata: () => chat_metadata, saveMetadata, eventSource, eventTypes: event_types,
-      });
+      try {
+        await applyTavernBackground(snap.background, {
+          currentChat: readCurrentChatId, getMetadata: () => chat_metadata, saveMetadata, eventSource, eventTypes: event_types,
+        });
+      } catch (err) {
+        console.warn('[Snapshot] 应用背景失败', err);
+        failedSteps.push('酒馆背景');
+      }
     }
 
     if (snap.scope.reasoning && snap.reasoning) {
-      restoreReasoningTemplate(snap.reasoning, power_user?.reasoning, document.getElementById('reasoning_select'));
+      try {
+        restoreReasoningTemplate(snap.reasoning, power_user?.reasoning, document.getElementById('reasoning_select'));
+      } catch (err) {
+        console.warn('[Snapshot] 应用推理格式失败', err);
+        failedSteps.push('推理格式');
+      }
     }
 
     if (snap.scope.regex && snap.regex) {
-      for (const sc of ['global', 'character', 'preset']) {
-        if (sc === 'character' && !readCurrentCharInfo().name) continue;
-        const res = await Host.batchToggleRegexes(sc, snap.regex[sc] || {});
-        if (res.changed > 0) regexChanged = true;
-        totalSkipped += res.skipped;
+      try {
+        for (const sc of ['global', 'character', 'preset']) {
+          if (sc === 'character' && !readCurrentCharInfo().name) continue;
+          const res = await Host.batchToggleRegexes(sc, snap.regex[sc] || {});
+          if (res.changed > 0) regexChanged = true;
+          totalSkipped += res.skipped;
+        }
+      } catch (err) {
+        console.warn('[Snapshot] 应用正则失败', err);
+        failedSteps.push('正则');
       }
     }
 
     if (regexChanged && readCurrentChatId()) {
       try { await reloadCurrentChat?.(); } catch (_) {}
     }
-    if (snap.scope.greeting && opts.interactive) await restoreSnapshotGreeting(snap);
+    if (snap.scope.greeting && snap.greeting != null) {
+      try {
+        const gStatus = {};
+        const gOk = await restoreSnapshotGreeting(snap, gStatus);
+        if (!gOk && gStatus.reason) notes.push(gStatus.reason);
+      } catch (err) {
+        console.warn('[Snapshot] 切换开场白失败', err);
+        failedSteps.push('开场白');
+      }
+    }
 
     if (snap.scope?.charVersion !== false && snap.charVersion) {
       const targetCharId = readCurrentCharInfo().id || '';
@@ -2579,37 +2761,56 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
           if (!store.activeCharVersions) store.activeCharVersions = {};
           store.activeCharVersions[targetCharId] = ver.id;
           persistStore(store);
-        } catch (_) {
+        } catch (err) {
+          console.warn('[Snapshot] 应用角色版本失败', err);
+          failedSteps.push('角色设定版本');
           totalSkipped++;
         }
       } else if (targetCharId && snap.charVersion.fields && typeof snap.charVersion.fields === 'object') {
         try {
           await Host.updateCharacterTextFieldsInPlace(targetCharId, snap.charVersion.fields);
-        } catch (_) {
+        } catch (err) {
+          console.warn('[Snapshot] 应用角色版本字段失败', err);
+          failedSteps.push('角色设定版本');
           totalSkipped++;
         }
       }
     }
 
     if (snap.scope.helperScripts && snap.helperScripts && Host.isTavernHelperAvailable()) {
-      const hsRes = await Host.applyTavernHelperScripts(snap.helperScripts);
-      totalSkipped += hsRes.skipped || 0;
+      try {
+        const hsRes = await Host.applyTavernHelperScripts(snap.helperScripts);
+        totalSkipped += hsRes.skipped || 0;
+      } catch (err) {
+        console.warn('[Snapshot] 应用脚本失败', err);
+        failedSteps.push('脚本');
+      }
     }
 
     if (avatarOverlayHook) {
-      const targetCharId = readCurrentCharInfo().id || '';
-      const targetUserId = Host.getCurrentPersona()?.avatar_id || '';
-      if (snap.scope.avatars && snap.avatars) {
-        await avatarOverlayHook(snap.avatars, { charId: targetCharId, userId: targetUserId });
-      } else {
-        await avatarOverlayHook(null, { charId: targetCharId, userId: targetUserId });
+      try {
+        const targetCharId = readCurrentCharInfo().id || '';
+        const targetUserId = Host.getCurrentPersona()?.avatar_id || '';
+        if (snap.scope.avatars && snap.avatars) {
+          await avatarOverlayHook(snap.avatars, { charId: targetCharId, userId: targetUserId });
+        } else {
+          await avatarOverlayHook(null, { charId: targetCharId, userId: targetUserId });
+        }
+      } catch (err) {
+        console.warn('[Snapshot] 应用临时头像失败', err);
+        failedSteps.push('临时头像');
       }
     }
 
     const prefix = silentPrefix || '已应用方案';
-    notify(totalSkipped > 0
-      ? `${prefix}「${snap.name}」（跳过 ${totalSkipped} 项缺失引用）`
-      : `${prefix}「${snap.name}」`, 'success');
+    const tailParts = [];
+    if (failedSteps.length > 0) tailParts.push(`部分失败：${failedSteps.join('、')}`);
+    if (totalSkipped > 0) tailParts.push(`跳过 ${totalSkipped} 项缺失引用`);
+    if (notes.length > 0) tailParts.push(notes.join('；'));
+    const toastMsg = tailParts.length
+      ? `${prefix}「${snap.name}」（${tailParts.join('，')}）`
+      : `${prefix}「${snap.name}」`;
+    notify(toastMsg, failedSteps.length > 0 ? 'warning' : 'success');
   } catch (err) {
     console.error('[Snapshot] 应用失败', err);
     notify('应用方案失败：' + formatUserError(err, '请稍后重试'), 'error');
@@ -3055,6 +3256,9 @@ export async function pushSnapshotHistoryBackup(store, label = '切换方案前'
       prompts[String(item.identifier)] = !!item.enabled;
     });
     const presetName = Host.getLoadedPresetName() || '';
+    const personaId = Host.getCurrentPersona?.()?.avatar_id || '';
+    const globalBooks = Array.isArray(Host.getGlobalWorldbooks?.()) ? [...Host.getGlobalWorldbooks()] : [];
+    const themeName = String(power_user?.theme || '');
     const cw = Host.getCharWorldbooks?.() || {};
     const bookNames = Array.from(new Set([cw.primary, ...(cw.additional || [])].filter(Boolean)));
     const worldbooks = {};
@@ -3071,7 +3275,7 @@ export async function pushSnapshotHistoryBackup(store, label = '切换方案前'
     }
     store.historyStack = pushHistoryEntry(store.historyStack, {
       label: String(label || '切换方案前').slice(0, 80),
-      state: { kind: 'quick-snapshot', presetName, prompts, worldbooks },
+      state: { kind: 'quick-snapshot', presetName, prompts, worldbooks, personaId, globalBooks, themeName },
     });
     persistStore(store);
     return true;
@@ -3101,6 +3305,17 @@ async function restoreWorldbookEntryMaps(worldbooksObj) {
       try { await onWorldInfoChange(bn); } catch (_) {}
     }
   }
+}
+
+async function ensurePresetLoadedForRestore(targetPresetName) {
+  const target = String(targetPresetName || '').trim();
+  if (!target) return true;
+  const current = String(Host.getLoadedPresetName?.() || '').trim();
+  if (current === target) return true;
+  const ok = await Host.selectPresetByName(target);
+  if (!ok) return false;
+  await new Promise(r => window.setTimeout(r, 100));
+  return String(Host.getLoadedPresetName?.() || '').trim() === target;
 }
 
 export async function restoreLastHistoryEntryLive(store) {
@@ -3134,10 +3349,29 @@ export async function restoreLastHistoryEntryLive(store) {
     }
     await restoreWorldbookEntryMaps(st.worldbooks);
   } else if (st.kind === 'preset-local-scheme' && st.prompts) {
-    await Host.batchTogglePresetStates(st.prompts, {});
+    const presetReady = await ensurePresetLoadedForRestore(st.presetName);
+    if (!presetReady) {
+      notify(`未找到原预设「${st.presetName}」，已跳过预设开关回溯以防串改`, 'warning');
+    } else {
+      await Host.batchTogglePresetStates(st.prompts, {});
+    }
   } else if (st.kind === 'quick-snapshot') {
     if (st.prompts && Object.keys(st.prompts).length) {
-      await Host.batchTogglePresetStates(st.prompts, {});
+      const presetReady = await ensurePresetLoadedForRestore(st.presetName);
+      if (!presetReady) {
+        notify(`未找到原预设「${st.presetName}」，已跳过预设开关回溯以防串改`, 'warning');
+      } else {
+        await Host.batchTogglePresetStates(st.prompts, {});
+      }
+    }
+    if (Array.isArray(st.globalBooks)) {
+      try { await Host.setGlobalWorldbooks(st.globalBooks); } catch (_) {}
+    }
+    if (st.personaId && st.personaId !== Host.getCurrentPersona?.()?.avatar_id) {
+      try { await Host.switchPersona(st.personaId); } catch (_) {}
+    }
+    if (st.themeName && st.themeName !== String(power_user?.theme || '')) {
+      try { restoreHostTheme({ name: st.themeName }, power_user, document, saveSettingsDebounced); } catch (_) {}
     }
     await restoreWorldbookEntryMaps(st.worldbooks);
   }

@@ -393,6 +393,9 @@ export function openWorldbookSchemesModal(shell, state, {
         armedOverwriteId = '';
         onSchemesChange?.();
         shell.toast(`已保存多书组合「${item.name}」`, 'success');
+      } catch (err) {
+        console.error('[Chrono] 保存多书组合失败', err);
+        shell.toast(`保存多书组合失败：${formatUserError(err, '请稍后重试')}`, 'error');
       } finally {
         busy = false;
         if (!closed) render();
@@ -410,6 +413,9 @@ export function openWorldbookSchemesModal(shell, state, {
         await (onAfterComboApply ? onAfterComboApply(res) : onAfterApply?.());
         const skipText = res.skippedBooks?.length ? `（跳过缺失 ${res.skippedBooks.length} 本）` : '';
         shell.toast(`已应用「${combo.name}」：变更 ${res.entriesChanged} 条${skipText}`, 'success');
+      } catch (err) {
+        console.error('[Chrono] 应用多书组合失败', err);
+        shell.toast(`应用多书组合失败：${formatUserError(err, '请稍后重试')}`, 'error');
       } finally {
         busy = false;
       }
@@ -435,6 +441,9 @@ export function openWorldbookSchemesModal(shell, state, {
         armedOverwriteId = '';
         onSchemesChange?.();
         shell.toast(`已覆盖更新「${existing.name}」`, 'success');
+      } catch (err) {
+        console.error('[Chrono] 覆盖多书组合失败', err);
+        shell.toast(`覆盖更新失败：${formatUserError(err, '请稍后重试')}`, 'error');
       } finally {
         busy = false;
         if (!closed) render();
@@ -709,14 +718,19 @@ export function openPresetSchemesModal(shell, state, {
       const sid = applyBtn.dataset.lsApply;
       const scheme = (state.store?.presetSchemes?.[presetName] || []).find(s => s.id === sid);
       if (!scheme) return;
-      const res = typeof applyScheme === 'function'
-        ? await applyScheme(scheme)
-        : await applyPresetLocalSchemeLive(presetName, scheme, state.store);
-      await onAfterApply?.(res);
-      render();
-      if (!res?.skipped) {
-        const tail = typeof applyScheme === 'function' ? '（保存后生效）' : '（已备份可撤回）';
-        shell.toast(`已应用「${scheme.name}」：变更 ${res?.changed || 0} 条${tail}`, 'success');
+      try {
+        const res = typeof applyScheme === 'function'
+          ? await applyScheme(scheme)
+          : await applyPresetLocalSchemeLive(presetName, scheme, state.store);
+        await onAfterApply?.(res);
+        render();
+        if (!res?.skipped) {
+          const tail = typeof applyScheme === 'function' ? '（保存后生效）' : '（已备份可撤回）';
+          shell.toast(`已应用「${scheme.name}」：变更 ${res?.changed || 0} 条${tail}`, 'success');
+        }
+      } catch (err) {
+        console.error('[Chrono] 应用预设条目方案失败', err);
+        shell.toast(`应用预设条目方案失败：${formatUserError(err, '请稍后重试')}`, 'error');
       }
       return;
     }

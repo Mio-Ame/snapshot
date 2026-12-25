@@ -25,7 +25,9 @@ import {
   markStoreOnWorldbookDeleted,
   migrateStoreOnWorldbookRename,
   nameWithSnapshotRoute,
-  parseImportJson,
+  inspectImportJson,
+  mergeStores,
+  sanitizeStore,
   pickBestMergeKeeper,
   resolveBindingForContext,
   resolveMergeGroupForKeeper,
@@ -85,7 +87,6 @@ import {
   listSanitizedApiVaultProfiles,
   loadStore,
   persistStore,
-  pushSnapshotHistoryBackup,
   readCurrentCharInfo,
   readCurrentChatGreetingState,
   readCurrentChatId,
@@ -190,6 +191,7 @@ import {
   renderBookPickerSubpage,
   renderEditSnapshotMetaSubpage,
   renderGlobalBooksConfirmSubpage,
+  renderImportBackupPreviewSubpage,
   renderMissingAuditSubpage,
   renderSaveSnapshotBookList,
   renderSaveSnapshotSceneTags,
@@ -510,12 +512,12 @@ function initExtension() {
         shell.toast('未找到该方案，请刷新后重试', 'warning');
         return;
       }
-      try {
-        await pushSnapshotHistoryBackup(state.store, `切换至「${snap.name || name}」前`);
-      } catch (_) {}
       snap.lastUsedAt = Date.now();
       persistStore(state.store);
-      await applySnapshotLive(snap, state.store, `已切换至：${snap.name || name}`, { interactive: false });
+      await applySnapshotLive(snap, state.store, `已切换至：${snap.name || name}`, {
+        interactive: false,
+        historyLabel: `切换至「${snap.name || name}」前`,
+      });
       if (state.open) await refreshAll(true);
     },
     onApplyTimeline: async (tlId, baseId, name) => {
@@ -532,8 +534,10 @@ function initExtension() {
           merged.worldbooks.entries[bk] = { ...(merged.worldbooks.entries[bk] || {}), ...map };
         }
       }
-      await pushSnapshotHistoryBackup(state.store, `切换时间线「${tl.name || name}」前`);
-      await applySnapshotLive(merged, state.store, `已切换至：${tl.name || name}`, { interactive: false });
+      await applySnapshotLive(merged, state.store, `已切换至：${tl.name || name}`, {
+        interactive: false,
+        historyLabel: `切换时间线「${tl.name || name}」前`,
+      });
       if (state.open) await refreshAll(true);
     },
     onApplyGreetingLore: async (swipeIdx, name) => {
@@ -1831,6 +1835,7 @@ function initExtension() {
         else if (d.type === 'bookPicker') renderBookPickerSubpage(shell, state, d);
         else if (d.type === 'appearance') renderAppearanceSubpage(shell, state, d);
         else if (d.type === 'settings') renderSettingsSubpage(shell, state);
+        else if (d.type === 'importBackupPreview') renderImportBackupPreviewSubpage(shell, state, d);
       }, { reset: isSubpageSwitch });
     } catch (err) {
       console.error('[Chrono] renderSubpage failed:', d?.type, err);
@@ -4133,15 +4138,17 @@ function initExtension() {
       }
       if (el.id === 'snap-import-store-file' && el.files?.[0]) {
         try {
-          const text = await el.files[0].text();
-          const imported = parseImportJson(text);
-          state.store = imported;
-          persistStore(state.store);
-          applySkinNow();
-          updateHandleConfig();
-          syncNativePersonaBar();
-          renderAll();
-          shell.toast(`已导入 ${imported.snapshots.length} 份方案备份`, 'success');
+          const file = el.files[0];
+          const text = await file.text();
+          const inspected = inspectImportJson(text);
+          shell.openSubpage({
+            type: 'importBackupPreview',
+            fileName: file.name || '备份文件.json',
+            imported: inspected.store,
+            meta: inspected.meta,
+            mode: 'merge',
+          });
+          renderSubpage();
         } catch (err) {
           shell.toast(`导入失败：${formatUserError(err, '请稍后重试')}`, 'error');
         }
@@ -6091,6 +6098,49 @@ function initExtension() {
       }
       if (t.closest('#snap-import-store-btn')) {
         shell.shadow.getElementById('snap-import-store-file')?.click();
+        return;
+      }
+      if (t.closest('#snap-undo-import-btn') && state.importUndoBackup?.store) {
+        state.store = sanitizeStore(state.importUndoBackup.store);
+        state.importUndoBackup = null;
+        persistStore(state.store);
+        applySkinNow();
+        updateHandleConfig();
+        syncNativePersonaBar();
+        renderAll();
+        shell.toast(`已撤销上次导入，恢复为 ${state.store.snapshots.length} 份方案`, 'success');
+        return;
+      }
+    }
+    if (d.type === 'importBackupPreview') {
+      const modeBtn = t.closest('[data-import-mode]');
+      if (modeBtn) {
+        d.mode = modeBtn.dataset.importMode === 'overwrite' ? 'overwrite' : 'merge';
+        renderSubpage();
+        return;
+      }
+      if (t.closest('#snap-import-confirm-btn')) {
+        state.importUndoBackup = {
+          savedAt: Date.now(),
+          store: sanitizeStore(structuredClone(state.store)),
+        };
+        const isOverwrite = d.mode === 'overwrite';
+        state.store = isOverwrite
+          ? sanitizeStore(d.imported)
+          : mergeStores(state.store, d.imported);
+        persistStore(state.store);
+        applySkinNow();
+        updateHandleConfig();
+        syncNativePersonaBar();
+        shell.closeSubpage();
+        renderAll();
+        shell.toast(
+          isOverwrite
+            ? `已覆盖导入 ${state.store.snapshots.length} 份方案（可在设置页撤销）`
+            : `已合并导入，当前共 ${state.store.snapshots.length} 份方案（可在设置页撤销）`,
+          'success'
+        );
+        return;
       }
     }
     } catch (err) {
@@ -6264,6 +6314,14 @@ function initExtension() {
     syncBrandIconNow(lastResolvedAccentHex);
     if (state.open && shell.getSubpage()?.type === 'appearance') renderSubpage();
   });
+  setPersistErrorHandler(err => {
+    const isQuota = /QuotaExceededError|quota/i.test(String(err?.name || err?.message || ''));
+    const msg = isQuota
+      ? '本地存储空间已满，方案未能写入！请立即前往「设置 → 导出全部方案」备份数据。'
+      : '本地数据库写入失败，改动可能未保存！请尽快前往「设置 → 导出全部方案」备份数据。';
+    console.error('[Chrono] IDB persist failed:', err);
+    shell.toast?.(msg, 'error', 6500);
+  });
   void hydrateStoreFromIdb().then(hydrated => {
     if (ac.signal.aborted || !hydrated) return;
     state.store = hydrated;
@@ -6340,7 +6398,10 @@ function initExtension() {
     } catch (_) {}
     state.bookEntriesCache.clear();
   };
-  window.addEventListener('pagehide', () => activeCleanup?.(), { signal: ac.signal });
+  window.addEventListener('pagehide', ev => {
+    if (ev?.persisted) return;
+    activeCleanup?.();
+  }, { signal: ac.signal });
 }
 
 if (typeof window !== 'undefined' && typeof window.jQuery === 'function') {

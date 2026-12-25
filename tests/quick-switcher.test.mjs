@@ -209,7 +209,9 @@ test('Quick Switcher UI wiring across settings, header, launcher, and styles', (
   assert.match(idxSrc, /resolveLauncherTargetMode/);
   assert.match(idxSrc, /recordLastPanelMode/);
   assert.match(idxSrc, /restoreLastHistoryEntryLive/);
-  assert.match(idxSrc, /pushSnapshotHistoryBackup/);
+  assert.match(idxSrc, /historyLabel:/);
+  const apiSrc = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
+  assert.match(apiSrc, /pushSnapshotHistoryBackup/);
 
   const styleSrc = readFileSync(new URL('../chrono-polish-style.js', import.meta.url), 'utf8');
   assert.match(styleSrc, /\.snap-qs-panel/);

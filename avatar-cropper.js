@@ -393,18 +393,27 @@ export async function openAvatarCropper(shell, fileOrBlob, {
         return;
       }
       if (ev.target.closest('#snap-crop-confirm')) {
-        const spec = CROP_ASPECTS[curAspect];
-        const { boxW, boxH } = getStageAndBox();
-        const rect = computeCropSourceRect(state, img.naturalWidth, img.naturalHeight, boxW, boxH);
-        const outCanvas = document.createElement('canvas');
-        outCanvas.width = spec.outW;
-        outCanvas.height = spec.outH;
-        const outCtx = outCanvas.getContext('2d');
-        outCtx.imageSmoothingEnabled = true;
-        outCtx.imageSmoothingQuality = 'high';
-        outCtx.drawImage(img, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, spec.outW, spec.outH);
-        const blob = await canvasToBlob(outCanvas, format, 0.92);
-        finish(blob);
+        try {
+          const spec = CROP_ASPECTS[curAspect];
+          const { boxW, boxH } = getStageAndBox();
+          const rect = computeCropSourceRect(state, img.naturalWidth, img.naturalHeight, boxW, boxH);
+          const outCanvas = document.createElement('canvas');
+          outCanvas.width = spec.outW;
+          outCanvas.height = spec.outH;
+          const outCtx = outCanvas.getContext('2d');
+          if (!outCtx) {
+            finish(null);
+            return;
+          }
+          outCtx.imageSmoothingEnabled = true;
+          outCtx.imageSmoothingQuality = 'high';
+          outCtx.drawImage(img, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, spec.outW, spec.outH);
+          const blob = await canvasToBlob(outCanvas, format, 0.92);
+          finish(blob);
+        } catch (err) {
+          console.error('[Chrono] 裁剪头像失败', err);
+          finish(null);
+        }
       }
     }, { signal: ac.signal });
 
