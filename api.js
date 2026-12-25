@@ -68,6 +68,13 @@ import {
   loadHeavyStoreFromIdb,
   saveHeavyStoreToIdb,
 } from './chrono-db.js';
+import {
+  detectEcosystemPlugins,
+  extractSanitizedApiVaultProfiles,
+  resolveThemeGroupAdapter,
+  resolveWorldbookOrganizerAdapter,
+} from './ecosystem-adapters.js';
+import { isThemeMgrInstalled } from './theme-mgr-bridge.js';
 
 export { eventSource, event_types };
 
@@ -192,6 +199,46 @@ export function hasActiveOrganizer() {
 
 export function getOrganizerSettings() {
   return hasActiveOrganizer() ? getRawOrganizerSettings() : null;
+}
+
+export function getHostExtensionSettings() {
+  const ctx = getContext();
+  const s = ctx?.extensionSettings || extension_settings;
+  return s && typeof s === 'object' ? s : {};
+}
+
+export function getEcosystemDetection() {
+  return detectEcosystemPlugins({
+    extensionSettings: getHostExtensionSettings(),
+    wboActive: hasActiveOrganizer(),
+    themeMgrInstalled: isThemeMgrInstalled(),
+  });
+}
+
+export function getEffectiveOrganizerSettings(ecoPrefs = null) {
+  const exts = getHostExtensionSettings();
+  const wbo = hasActiveOrganizer() ? getRawOrganizerSettings() : null;
+  const resolved = resolveWorldbookOrganizerAdapter({
+    wboSettings: wbo,
+    stMateSettings: exts.st_mate || null,
+    preferredSource: ecoPrefs?.wbSource || 'auto',
+  });
+  return resolved.settings;
+}
+
+export function getEffectiveThemeAdapter(ecoPrefs = null) {
+  const exts = getHostExtensionSettings();
+  return resolveThemeGroupAdapter({
+    themeMgrInstalled: isThemeMgrInstalled(),
+    stMateSettings: exts.st_mate || null,
+    preferredSource: ecoPrefs?.themeSource || 'auto',
+  });
+}
+
+export function listSanitizedApiVaultProfiles(ecoPrefs = null) {
+  return extractSanitizedApiVaultProfiles(getHostExtensionSettings(), {
+    enabled: ecoPrefs?.apiVaultEnabled !== false,
+  });
 }
 
 export function findPresetGroupsBucket(presetObj) {
@@ -1794,6 +1841,23 @@ export const Host = {
     if (!apiObj || typeof apiObj !== 'object') return { applied: false, skipped: 0, switchedProfile: false };
     const $ = window.jQuery;
     const ctx = getContext();
+
+    // Desensitized st-api-vault (小钥匙) reference: NEVER read or write plaintext API keys.
+    if (apiObj.vaultProfileId) {
+      if (isConnectionManagerEnabled()) {
+        const profiles = this.listConnectionProfiles();
+        const matched = profiles.find(p => p.name === apiObj.vaultProfileName);
+        if (matched && $ && $('#connection_profiles').length) {
+          const hasOpt = $('#connection_profiles option').filter((_, el) => String($(el).val()) === matched.id).length > 0;
+          if (hasOpt) {
+            $('#connection_profiles').val(matched.id).trigger('change');
+            return { applied: true, skipped: 0, switchedProfile: true };
+          }
+        }
+      }
+      notify(`请在「小钥匙」中切换配置「${apiObj.vaultProfileName || apiObj.vaultProfileId}」（仅保存脱敏引用）`, 'info');
+      return { applied: false, skipped: 0, switchedProfile: false, vaultHint: true };
+    }
 
     if ((apiObj.profileId || apiObj.profileName) && isConnectionManagerEnabled()) {
       const profiles = this.listConnectionProfiles();

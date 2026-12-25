@@ -25,7 +25,8 @@ import {
 import {
   Host,
   buildCombinedCharNameMap,
-  getOrganizerSettings,
+  getEcosystemDetection,
+  getEffectiveOrganizerSettings,
 } from './api.js';
 import { ICONS } from './drawer.js';
 import { detectThemeMgrConflict, getCachedThemeMgrData, isThemeMgrInstalled } from './theme-mgr-bridge.js';
@@ -618,7 +619,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
             <div class="snap-vs-kv-row">
               <span class="snap-vs-kv-label">连接配置</span>
               <button type="button" class="snap-vs-kv-picker" id="snap-vs-api-profile-btn" title="点击切换已保存的连接配置">
-                <span>${escapeHtml(snap.api.profileName || '自定义配置')}</span>
+                <span>${escapeHtml(snap.api.vaultProfileId ? `${snap.api.vaultProfileName || snap.api.vaultProfileId}（小钥匙）` : (snap.api.profileName || '自定义配置'))}</span>
                 <span aria-hidden="true">${ICONS.chevron}</span>
               </button>
             </div>
@@ -756,7 +757,7 @@ export function renderCharDiffSubpage(shell, state, d) {
 // =========================
 
 function computeSaveSnapshotWbModel(state, d) {
-  const org = getOrganizerSettings();
+  const org = getEffectiveOrganizerSettings(state.store?.settings?.ecosystem);
   const displayMode = getWorldbookDisplayMode();
   const charNameMap = buildCombinedCharNameMap(org);
   const mountedBooks = [
@@ -1445,7 +1446,7 @@ export function buildSnapshotTokenParts(snap, state) {
   const otherWbEntries = [];
   if (snap.scope?.worldbooks && snap.worldbooks?.entries) {
     const cache = state?.bookEntriesCache;
-    const org = getOrganizerSettings();
+    const org = getEffectiveOrganizerSettings(state.store?.settings?.ecosystem);
     const charNameMap = buildCombinedCharNameMap(org);
     for (const [bookName, states] of Object.entries(snap.worldbooks.entries)) {
       const liveEntries = cache?.get?.(bookName);
@@ -1576,8 +1577,12 @@ export function renderAppearanceSubpage(shell, state) {
 
 export function renderSettingsSubpage(shell, state) {
   const st = state.store.settings;
+  const ecoPrefs = st.ecosystem && typeof st.ecosystem === 'object' ? st.ecosystem : {};
+  const eco = getEcosystemDetection();
   const launcherMode = normalizeLauncherMode(st.launcherMode, st.showHandle !== false);
   const defaultOpenMode = ['remember', 'full', 'mini'].includes(st.defaultOpenMode) ? st.defaultOpenMode : 'remember';
+  const showWbSourcePicker = eco.wbo && eco.stMateWorldbooks;
+  const showThemeSourcePicker = eco.themeMgr && eco.stMateThemes;
   shell.elSubHead.innerHTML = subHeadHtml('设置与备份');
   shell.elSubBody.innerHTML = `
     <div class="snap-card">
@@ -1629,6 +1634,43 @@ export function renderSettingsSubpage(shell, state) {
         <button type="button" class="snap-switch" id="snap-set-greeting-lore-hint" role="switch" aria-checked="${st.showGreetingLoreHint !== false}"></button>
       </div>
     </div>
+
+    ${eco.detectedAny ? `
+      <div class="snap-card" id="snap-ecosystem-card">
+        <div class="snap-section-title">外部生态联动</div>
+        <div class="snap-tag-row">
+          ${eco.detectedList.map(it => `<span class="snap-badge accent">${escapeHtml(it.label)}</span>`).join('')}
+        </div>
+        ${showWbSourcePicker ? `
+          <label class="snap-field">
+            <span>世界书分组来源</span>
+            <select class="snap-select" id="snap-eco-wb-source">
+              <option value="auto" ${(ecoPrefs.wbSource || 'auto') === 'auto' ? 'selected' : ''}>自动（WBO ＞ 砚台 ＞ 默认）</option>
+              <option value="wbo" ${ecoPrefs.wbSource === 'wbo' ? 'selected' : ''}>WBO 世界书整理</option>
+              <option value="st_mate" ${ecoPrefs.wbSource === 'st_mate' ? 'selected' : ''}>砚台 (st-mate)</option>
+              <option value="default" ${ecoPrefs.wbSource === 'default' ? 'selected' : ''}>Chrono 默认</option>
+            </select>
+          </label>
+        ` : ''}
+        ${showThemeSourcePicker ? `
+          <label class="snap-field">
+            <span>美化主题分组来源</span>
+            <select class="snap-select" id="snap-eco-theme-source">
+              <option value="auto" ${(ecoPrefs.themeSource || 'auto') === 'auto' ? 'selected' : ''}>自动（美化管理器 ＞ 砚台 ＞ 原生）</option>
+              <option value="theme_mgr" ${ecoPrefs.themeSource === 'theme_mgr' ? 'selected' : ''}>美化管理器</option>
+              <option value="st_mate" ${ecoPrefs.themeSource === 'st_mate' ? 'selected' : ''}>砚台 (st-mate)</option>
+              <option value="default" ${ecoPrefs.themeSource === 'default' ? 'selected' : ''}>酒馆原生</option>
+            </select>
+          </label>
+        ` : ''}
+        ${eco.apiVault ? `
+          <div class="snap-option-line">
+            <span>启用小钥匙配置引用（只读脱敏）</span>
+            <button type="button" class="snap-switch" id="snap-eco-vault-toggle" role="switch" aria-checked="${ecoPrefs.apiVaultEnabled !== false}"></button>
+          </div>
+        ` : ''}
+      </div>
+    ` : ''}
 
     <div class="snap-card">
       <div class="snap-section-title">默认应用行为</div>

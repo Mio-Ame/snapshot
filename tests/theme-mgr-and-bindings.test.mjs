@@ -149,7 +149,7 @@ test('theme picker hides all theme-mgr UI when uninstalled and uses lazy paginat
   const tpSrc = readFileSync(new URL('../theme-picker.js', import.meta.url), 'utf8');
   assert.match(tpSrc, /loading="lazy"/);
   assert.match(tpSrc, /THEME_PICKER_PAGE_SIZE = 24/);
-  assert.match(tpSrc, /installed \? '<button[^>]*>美化管理<\/button>' : ''/);
+  assert.match(tpSrc, /isThemeMgr \? '<button[^>]*>美化管理<\/button>' : ''/);
   assert.match(tpSrc, /同步使用该主题绑定的背景「/);
   assert.match(tpSrc, /compositionstart/);
 

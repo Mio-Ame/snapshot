@@ -169,6 +169,12 @@ export function sanitizeStore(raw) {
   base.settings.showNativeCharBar = st.showNativeCharBar !== false;
   base.settings.showNativeUserTagBar = st.showNativeUserTagBar !== false;
   base.settings.showNativePersonaBar = st.showNativePersonaBar === true;
+  const ecoRaw = st.ecosystem && typeof st.ecosystem === 'object' ? st.ecosystem : {};
+  base.settings.ecosystem = {
+    wbSource: ['auto', 'wbo', 'st_mate', 'default'].includes(ecoRaw.wbSource) ? ecoRaw.wbSource : 'auto',
+    themeSource: ['auto', 'theme_mgr', 'st_mate', 'default'].includes(ecoRaw.themeSource) ? ecoRaw.themeSource : 'auto',
+    apiVaultEnabled: ecoRaw.apiVaultEnabled !== false,
+  };
   base.settings.showGreetingLoreHint = st.showGreetingLoreHint !== false;
   base.settings.showHeaderCat = st.showHeaderCat !== false;
   base.settings.wbSort = ['custom', 'orderDesc', 'orderAsc', 'titleAsc', 'enabledFirst'].includes(st.wbSort)
@@ -429,6 +435,8 @@ export function sanitizeStore(raw) {
             ? {
                 profileId: String(apiRaw.profileId || '').trim().slice(0, 120),
                 profileName: String(apiRaw.profileName || '').trim().slice(0, 80),
+                vaultProfileId: String(apiRaw.vaultProfileId || '').trim().slice(0, 120),
+                vaultProfileName: String(apiRaw.vaultProfileName || '').trim().slice(0, 80),
                 source: String(apiRaw.source || '').trim().slice(0, 60),
                 model: String(apiRaw.model || '').trim().slice(0, 120),
                 customUrl: String(apiRaw.customUrl || '').trim().slice(0, 240),

@@ -103,6 +103,11 @@ export function extractLightSettings(store) {
       snapshotSort: ['lastUsed', 'updatedAt', 'createdAt', 'name', 'tokens'].includes(st.snapshotSort) ? st.snapshotSort : 'lastUsed',
       snapshotPinnedFirst: st.snapshotPinnedFirst !== false,
       customSceneTags: Array.isArray(st.customSceneTags) ? st.customSceneTags : [],
+      ecosystem: {
+        wbSource: ['auto', 'wbo', 'st_mate', 'default'].includes(st.ecosystem?.wbSource) ? st.ecosystem.wbSource : 'auto',
+        themeSource: ['auto', 'theme_mgr', 'st_mate', 'default'].includes(st.ecosystem?.themeSource) ? st.ecosystem.themeSource : 'auto',
+        apiVaultEnabled: st.ecosystem?.apiVaultEnabled !== false,
+      },
       skin: st.skin || null,
     },
     _migratedToIdb: true,

@@ -62,6 +62,7 @@ import {
   event_types,
   getCurrentHostTheme,
   getDefaultSnapshotBooks,
+  getEffectiveThemeAdapter,
   getOrganizerSettings,
   hydrateStoreFromIdb,
   isNativeCharBarEnabled,
@@ -69,6 +70,7 @@ import {
   isNativeUserTagBarEnabled,
   listAvailableBackgrounds,
   listInstalledThemes,
+  listSanitizedApiVaultProfiles,
   loadStore,
   persistStore,
   pushSnapshotHistoryBackup,
@@ -3159,6 +3161,18 @@ function initExtension() {
         persistStore(state.store);
         return;
       }
+      if (el.id === 'snap-eco-wb-source') {
+        state.store.settings.ecosystem = { ...(state.store.settings.ecosystem || {}), wbSource: el.value };
+        persistStore(state.store);
+        shell.toast('已更新世界书分组来源偏好', 'success');
+        return;
+      }
+      if (el.id === 'snap-eco-theme-source') {
+        state.store.settings.ecosystem = { ...(state.store.settings.ecosystem || {}), themeSource: el.value };
+        persistStore(state.store);
+        shell.toast('已更新美化主题分组来源偏好', 'success');
+        return;
+      }
       if (el.id === 'snap-import-store-file' && el.files?.[0]) {
         try {
           const text = await el.files[0].text();
@@ -3398,6 +3412,7 @@ function initExtension() {
           currentHostTheme: getCurrentHostTheme(),
           title: '选择酒馆主题',
           emptyLabel: '跟随当前主题',
+          themeAdapter: getEffectiveThemeAdapter(state.store?.settings?.ecosystem),
           onSelect: name => {
             d.theme = name || '';
             if (name) d.scope.theme = true;
@@ -3936,20 +3951,42 @@ function initExtension() {
       }
       if (t.closest('#snap-vs-api-profile-btn') && d.draft.api) {
         const profiles = Host.listConnectionProfiles();
-        const items = profiles.map(p => ({
-          id: p.id,
-          name: p.name,
-          subtitle: [p.api, p.model].filter(Boolean).join(' · '),
-          tags: p.api ? [p.api] : [],
-          filterTags: p.api ? [p.api] : [],
-          badges: p.id === d.draft.api.profileId ? [{ label: '当前', tone: 'ok' }] : [],
-          initial: 'A',
-          searchText: `${p.name} ${p.api || ''} ${p.model || ''}`.toLowerCase(),
-        }));
+        const vaultProfiles = listSanitizedApiVaultProfiles(state.store?.settings?.ecosystem);
+        const items = [
+          ...profiles.map(p => ({
+            id: `native:${p.id}`,
+            rawId: p.id,
+            kind: 'native',
+            name: p.name,
+            subtitle: [p.api, p.model].filter(Boolean).join(' · '),
+            tags: p.api ? [p.api] : [],
+            filterTags: p.api ? [p.api] : [],
+            badges: (!d.draft.api.vaultProfileId && p.id === d.draft.api.profileId) ? [{ label: '当前', tone: 'ok' }] : [],
+            initial: 'A',
+            searchText: `${p.name} ${p.api || ''} ${p.model || ''}`.toLowerCase(),
+          })),
+          ...vaultProfiles.map(vp => ({
+            id: `vault:${vp.id}`,
+            rawId: vp.id,
+            kind: 'vault',
+            name: vp.name,
+            subtitle: [vp.source, vp.model].filter(Boolean).join(' · ') || '小钥匙配置（只读脱敏引用）',
+            tags: vp.source ? [vp.source] : [],
+            filterTags: ['小钥匙', ...(vp.source ? [vp.source] : [])],
+            badges: [
+              { label: '小钥匙', tone: 'accent' },
+              ...(d.draft.api.vaultProfileId === vp.id ? [{ label: '当前', tone: 'ok' }] : []),
+            ],
+            initial: 'K',
+            searchText: `${vp.name} ${vp.source || ''} ${vp.model || ''} 小钥匙`.toLowerCase(),
+          })),
+        ];
         glassSelector.open({
           title: '选择 API 连接配置',
           items,
-          selectedId: d.draft.api.profileId || '',
+          selectedId: d.draft.api.vaultProfileId
+            ? `vault:${d.draft.api.vaultProfileId}`
+            : (d.draft.api.profileId ? `native:${d.draft.api.profileId}` : ''),
           showAvatar: false,
           alwaysSearch: items.length > 6,
           allowEmpty: true,
@@ -3959,9 +3996,21 @@ function initExtension() {
             if (!item) {
               d.draft.api.profileId = '';
               d.draft.api.profileName = '';
+              d.draft.api.vaultProfileId = '';
+              d.draft.api.vaultProfileName = '';
+            } else if (item.kind === 'vault') {
+              const found = vaultProfiles.find(vp => vp.id === item.rawId);
+              d.draft.api.profileId = '';
+              d.draft.api.profileName = '';
+              d.draft.api.vaultProfileId = item.rawId;
+              d.draft.api.vaultProfileName = item.name;
+              if (found?.source) d.draft.api.source = found.source;
+              if (found?.model) d.draft.api.model = found.model;
             } else {
-              const found = profiles.find(p => p.id === item.id);
-              d.draft.api.profileId = item.id;
+              const found = profiles.find(p => p.id === item.rawId);
+              d.draft.api.vaultProfileId = '';
+              d.draft.api.vaultProfileName = '';
+              d.draft.api.profileId = item.rawId;
               d.draft.api.profileName = item.name;
               if (found?.api) d.draft.api.source = found.api;
               if (found?.model) d.draft.api.model = found.model;
@@ -4080,6 +4129,7 @@ function initExtension() {
           currentHostTheme: getCurrentHostTheme(),
           title: '选择酒馆主题',
           emptyLabel: '跟随当前主题 / 不指定',
+          themeAdapter: getEffectiveThemeAdapter(state.store?.settings?.ecosystem),
           onSelect: name => {
             if (!name) {
               d.draft.theme = '';
@@ -4669,6 +4719,13 @@ function initExtension() {
         state.store.settings.showNativePersonaBar = state.store.settings.showNativePersonaBar !== true;
         persistStore(state.store);
         syncNativePersonaBar();
+        renderSubpage();
+        return;
+      }
+      if (t.closest('#snap-eco-vault-toggle')) {
+        const cur = state.store.settings.ecosystem?.apiVaultEnabled !== false;
+        state.store.settings.ecosystem = { ...(state.store.settings.ecosystem || {}), apiVaultEnabled: !cur };
+        persistStore(state.store);
         renderSubpage();
         return;
       }

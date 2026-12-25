@@ -1,5 +1,5 @@
 import { escapeHtml, groupWorldbooksByOrganizer } from './core.js';
-import { buildCombinedCharNameMap, buildLiveCharBookMap, getOrganizerSettings } from './api.js';
+import { buildCombinedCharNameMap, buildLiveCharBookMap, getEffectiveOrganizerSettings } from './api.js';
 import { ICONS } from './drawer.js';
 import { resolveWorldbookDisplayLabel } from './worldbook-display.js';
 import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
@@ -41,7 +41,7 @@ export function renderWorldbookPickerList(shell, state, d) {
 }
 
 function computePickerModel(state, d) {
-  const org = getOrganizerSettings();
+  const org = getEffectiveOrganizerSettings(state.store?.settings?.ecosystem);
   const pinned = [...new Set([...(state.store.settings.pinnedWorldbooks || []), ...(Array.isArray(org?.pinnedBooks) ? org.pinnedBooks : [])])];
   const localPinned = new Set(state.store.settings.pinnedWorldbooks || []);
   const organizerPinned = new Set(Array.isArray(org?.pinnedBooks) ? org.pinnedBooks : []);

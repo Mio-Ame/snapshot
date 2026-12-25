@@ -18,6 +18,7 @@ export function openThemePickerModal(shell, {
   currentHostTheme = '',
   title = '选择酒馆主题',
   emptyLabel = '跟随当前主题',
+  themeAdapter = null,
   onSelect,
   onSyncBackground,
 } = {}) {
@@ -25,8 +26,14 @@ export function openThemePickerModal(shell, {
   if (!host) return;
   host.querySelector('.snap-theme-picker-overlay')?.remove();
 
-  const installed = isThemeMgrInstalled();
-  let tmData = installed ? getCachedThemeMgrData() : null;
+  const adapterSource = themeAdapter?.source
+    ? themeAdapter.source
+    : (isThemeMgrInstalled() ? 'theme_mgr' : 'default');
+  const isThemeMgr = adapterSource === 'theme_mgr' && isThemeMgrInstalled();
+  const isStMate = adapterSource === 'st_mate' && !!themeAdapter?.data;
+  const hasCategories = isThemeMgr || isStMate;
+
+  let tmData = isThemeMgr ? getCachedThemeMgrData() : (isStMate ? themeAdapter.data : null);
   let query = '';
   let category = '';
   let page = 1;
@@ -40,13 +47,13 @@ export function openThemePickerModal(shell, {
   const renderCategories = () => {
     const strip = overlay.querySelector('#snap-tp-cats');
     if (!strip) return;
-    if (!installed) {
+    if (!hasCategories) {
       strip.hidden = true;
       strip.innerHTML = '';
       return;
     }
     const cats = Array.isArray(tmData?.categories) ? tmData.categories : [];
-    const hasStarred = Object.values(tmData?.themeMeta || {}).some(m => m?.starred);
+    const hasStarred = isThemeMgr && Object.values(tmData?.themeMeta || {}).some(m => m?.starred);
     if (!cats.length && !hasStarred) {
       strip.hidden = true;
       strip.innerHTML = '';
@@ -63,7 +70,7 @@ export function openThemePickerModal(shell, {
   const renderBgSyncBar = () => {
     const bar = overlay.querySelector('#snap-tp-bg-sync');
     if (!bar) return;
-    if (!installed || !pickedName || !tmData?.themeMeta?.[pickedName]?.backgroundName) {
+    if (!isThemeMgr || !pickedName || !tmData?.themeMeta?.[pickedName]?.backgroundName) {
       bar.hidden = true;
       bar.innerHTML = '';
       return;
@@ -80,9 +87,9 @@ export function openThemePickerModal(shell, {
   const renderGrid = () => {
     const grid = overlay.querySelector('#snap-tp-grid');
     const pager = overlay.querySelector('#snap-tp-pager');
-    const paged = filterAndPaginateThemes(themes, installed ? (tmData?.themeMeta || {}) : {}, {
+    const paged = filterAndPaginateThemes(themes, hasCategories ? (tmData?.themeMeta || {}) : {}, {
       query,
-      category: installed ? category : '',
+      category: hasCategories ? category : '',
       page,
       pageSize: THEME_PICKER_PAGE_SIZE,
     });
@@ -92,10 +99,10 @@ export function openThemePickerModal(shell, {
         const nameEsc = escapeHtml(name);
         const isSel = pickedName && name === pickedName;
         const isCur = currentHostTheme && name === currentHostTheme;
-        const thumb = installed && meta?.thumbData ? meta.thumbData : '';
-        const author = installed && meta?.author ? meta.author : '';
-        const tags = installed && Array.isArray(meta?.tags) ? meta.tags.slice(0, 2) : [];
-        const starred = installed && !!meta?.starred;
+        const thumb = isThemeMgr && meta?.thumbData ? meta.thumbData : '';
+        const author = isThemeMgr && meta?.author ? meta.author : '';
+        const tags = hasCategories && Array.isArray(meta?.tags) ? meta.tags.slice(0, 2) : [];
+        const starred = isThemeMgr && !!meta?.starred;
         return `
           <button type="button" class="snap-tp-card ${thumb ? 'has-thumb' : 'is-text-only'} ${isSel ? 'active' : ''}" data-tp-pick="${nameEsc}" title="${nameEsc}">
             ${thumb ? `
@@ -130,13 +137,13 @@ export function openThemePickerModal(shell, {
       <div class="snap-bg-picker-head">
         <strong>${escapeHtml(title)}</strong>
         <div class="snap-row" style="gap:6px;flex-wrap:nowrap;">
-          ${installed ? '<button type="button" class="snap-btn compact" data-tp-open-tm="1">美化管理</button>' : ''}
+          ${isThemeMgr ? '<button type="button" class="snap-btn compact" data-tp-open-tm="1">美化管理</button>' : ''}
           <button type="button" class="snap-btn compact" data-tp-follow-live="1">${escapeHtml(emptyLabel)}</button>
           <button type="button" class="snap-btn compact" data-tp-close="1">关闭</button>
         </div>
       </div>
       <div class="snap-input-wrap">
-        <input type="text" id="snap-tp-search" spellcheck="false" placeholder="${installed ? '搜索主题名、标签或作者…' : '搜索主题名称…'}" />
+        <input type="text" id="snap-tp-search" spellcheck="false" placeholder="${hasCategories ? '搜索主题名、标签或作者…' : '搜索主题名称…'}" />
       </div>
       <div class="snap-chip-strip" id="snap-tp-cats" hidden></div>
       <div class="snap-tp-grid" id="snap-tp-grid"></div>
@@ -211,7 +218,7 @@ export function openThemePickerModal(shell, {
       const name = pickBtn.dataset.tpPick || '';
       pickedName = name;
       onSelect?.(name);
-      const hasBoundBg = installed && !!tmData?.themeMeta?.[name]?.backgroundName;
+      const hasBoundBg = isThemeMgr && !!tmData?.themeMeta?.[name]?.backgroundName;
       if (hasBoundBg) {
         renderGrid();
       } else {
@@ -224,7 +231,7 @@ export function openThemePickerModal(shell, {
   renderCategories();
   renderGrid();
 
-  if (installed) {
+  if (isThemeMgr) {
     void loadThemeMgrData().then(data => {
       if (!overlay.isConnected || !data) return;
       tmData = data;
