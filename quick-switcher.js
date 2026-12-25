@@ -64,12 +64,23 @@ export function createQuickSwitcherController(shell, state, {
       if (!head || !el.contains(head)) return;
       if (ev.target?.closest?.(QS_DRAG_IGNORE_SELECTOR)) return;
       const rect = el.getBoundingClientRect();
+      const origLeft = Number.isFinite(rect.left) ? rect.left : (parseFloat(el.style.left) || 0);
+      const origTop = Number.isFinite(rect.top) ? rect.top : (parseFloat(el.style.top) || 0);
+      // Lock position immediately & kill transitions BEFORE any movement to eliminate bounce
+      el.classList.add('is-dragging');
+      el.style.left = `${Math.round(origLeft)}px`;
+      el.style.top = `${Math.round(origTop)}px`;
+      el.style.right = 'auto';
+      el.style.bottom = 'auto';
+      el.style.transform = 'translate3d(0px, 0px, 0)';
       qsDrag = {
         pointerId: ev.pointerId,
         startX: ev.clientX,
         startY: ev.clientY,
-        origLeft: Number.isFinite(rect.left) ? rect.left : (parseFloat(el.style.left) || 0),
-        origTop: Number.isFinite(rect.top) ? rect.top : (parseFloat(el.style.top) || 0),
+        lastDx: 0,
+        lastDy: 0,
+        origLeft,
+        origTop,
         width: rect.width || el.offsetWidth || 258,
         height: rect.height || el.offsetHeight || 300,
         moved: false,
@@ -79,11 +90,14 @@ export function createQuickSwitcherController(shell, state, {
 
     el.addEventListener('pointermove', ev => {
       if (!qsDrag || ev.pointerId !== qsDrag.pointerId) return;
+      ev.preventDefault();
       const dx = ev.clientX - qsDrag.startX;
       const dy = ev.clientY - qsDrag.startY;
-      if (!qsDrag.moved && Math.hypot(dx, dy) < 4) return;
+      qsDrag.lastDx = dx;
+      qsDrag.lastDy = dy;
+      if (!qsDrag.moved && Math.hypot(dx, dy) < 3) return;
       qsDrag.moved = true;
-      el.classList.add('is-dragging');
+      // Only mutate GPU transform during drag — never left/top
       el.style.transform = `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0)`;
     }, { signal });
 
@@ -91,22 +105,35 @@ export function createQuickSwitcherController(shell, state, {
       if (!qsDrag || ev.pointerId !== qsDrag.pointerId) return;
       const finished = qsDrag;
       qsDrag = null;
-      el.classList.remove('is-dragging');
-      el.style.transform = '';
       try { el.releasePointerCapture?.(ev.pointerId); } catch (_) {}
-      if (!finished.moved) return;
-      const dx = ev.clientX - finished.startX;
-      const dy = ev.clientY - finished.startY;
-      const vp = getViewportMetrics();
-      const clamped = clampQuickSwitcherPos(
-        { x: finished.origLeft + dx, y: finished.origTop + dy },
-        { viewport: vp, panelWidth: finished.width, panelHeight: finished.height },
-      );
-      el.style.left = `${clamped.left}px`;
-      el.style.top = `${clamped.top}px`;
-      el.style.width = `${clamped.width}px`;
-      el.style.maxHeight = `${clamped.maxHeight}px`;
-      persistPos({ x: clamped.left, y: clamped.top });
+      const dx = ev.type === 'pointercancel'
+        ? finished.lastDx
+        : (Number.isFinite(ev.clientX) ? ev.clientX - finished.startX : finished.lastDx);
+      const dy = ev.type === 'pointercancel'
+        ? finished.lastDy
+        : (Number.isFinite(ev.clientY) ? ev.clientY - finished.startY : finished.lastDy);
+      if (finished.moved) {
+        const vp = getViewportMetrics();
+        const clamped = clampQuickSwitcherPos(
+          { x: finished.origLeft + dx, y: finished.origTop + dy },
+          { viewport: vp, panelWidth: finished.width, panelHeight: finished.height },
+        );
+        el.style.left = `${clamped.left}px`;
+        el.style.top = `${clamped.top}px`;
+        el.style.right = 'auto';
+        el.style.bottom = 'auto';
+        el.style.width = `${clamped.width}px`;
+        el.style.maxHeight = `${clamped.maxHeight}px`;
+        el.style.transform = '';
+        // Force synchronous layout flush while .is-dragging (transition: none) is still active
+        void el.offsetWidth;
+        el.classList.remove('is-dragging');
+        persistPos({ x: clamped.left, y: clamped.top });
+      } else {
+        el.style.transform = '';
+        void el.offsetWidth;
+        el.classList.remove('is-dragging');
+      }
     }
 
     el.addEventListener('pointerup', finishDrag, { signal });
@@ -151,6 +178,8 @@ export function createQuickSwitcherController(shell, state, {
       });
       panelEl.style.left = `${pos.left}px`;
       panelEl.style.top = `${pos.top}px`;
+      panelEl.style.right = 'auto';
+      panelEl.style.bottom = 'auto';
       panelEl.style.width = `${pos.width}px`;
       panelEl.style.maxHeight = `${pos.maxHeight}px`;
       panelEl.classList.remove('from-left', 'from-right', 'from-top');
@@ -166,6 +195,8 @@ export function createQuickSwitcherController(shell, state, {
     });
     panelEl.style.left = `${pos.left}px`;
     panelEl.style.top = `${pos.top}px`;
+    panelEl.style.right = 'auto';
+    panelEl.style.bottom = 'auto';
     panelEl.style.width = `${pos.width}px`;
     panelEl.style.maxHeight = `${pos.maxHeight}px`;
     panelEl.classList.remove('from-left', 'from-right', 'from-top');
@@ -224,6 +255,7 @@ export function createQuickSwitcherController(shell, state, {
               <strong class="snap-qs-name">${iconPrefix}${escapeHtml(it.name)}</strong>
               ${it.subtitle ? `<small class="snap-qs-sub">${escapeHtml(it.subtitle)}</small>` : ''}
             </span>
+            ${it.badge ? `<span class="snap-qs-tag" title="${escapeHtml(it.badge)}">${escapeHtml(it.badge)}</span>` : ''}
           </button>
         `;
       }).join('')}</div>`;

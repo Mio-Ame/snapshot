@@ -841,7 +841,7 @@ input[type="checkbox"] {
   background: var(--snap-cta-bg);
   color: var(--snap-cta-ink);
   border-color: var(--snap-cta-border);
-  box-shadow: 0 2px 8px rgba(var(--chrono-accent-rgb), 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  box-shadow: 0 1px 2px rgba(var(--chrono-accent-rgb), 0.08);
 }
 
 /* List box inside subpages */

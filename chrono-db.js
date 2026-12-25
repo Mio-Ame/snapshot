@@ -89,6 +89,7 @@ export function extractLightSettings(store) {
       showNativeUserTagBar: st.showNativeUserTagBar !== false,
       showNativePersonaBar: st.showNativePersonaBar === true,
       showGreetingLoreHint: st.showGreetingLoreHint !== false,
+      showHeaderCat: st.showHeaderCat !== false,
       wbSort: ['custom', 'orderDesc', 'orderAsc', 'titleAsc', 'enabledFirst'].includes(st.wbSort) ? st.wbSort : 'custom',
       presetGroupsDefaultCollapsed: st.presetGroupsDefaultCollapsed !== false,
       defaultSnapshotScope: st.defaultSnapshotScope || {},

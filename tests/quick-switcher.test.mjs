@@ -236,4 +236,66 @@ test('editorial typography toggle, serif masthead, frameless 16x16 icons & ambie
   assert.match(polishCss, /\.snap-head-actions \.snap-icon-btn[\s\S]*?border:\s*0;[\s\S]*?background:\s*transparent;/);
   assert.match(polishCss, /\.snap-qs-icon-btn[\s\S]*?border:\s*0;[\s\S]*?background:\s*transparent;/);
   assert.match(polishCss, /\.snap-qs-head[\s\S]*?background:\s*var\(--snap-head-bg\);/);
+  assert.match(polishCss, /\.snap-qs-full-btn[\s\S]*?border:\s*0;[\s\S]*?background:\s*transparent;/);
+  assert.match(polishCss, /\.snap-qs-panel\.is-dragging[\s\S]*?will-change:\s*transform;/);
+});
+
+test('anti-bounce drag state machine, header cat mascot & Quick Switcher scheme differentiation', () => {
+  const qsSrc = readFileSync(new URL('../quick-switcher.js', import.meta.url), 'utf8');
+  assert.match(qsSrc, /el\.classList\.add\('is-dragging'\)/);
+  assert.match(qsSrc, /ev\.preventDefault\(\)/);
+  assert.match(qsSrc, /el\.style\.right = 'auto'/);
+  assert.match(qsSrc, /void el\.offsetWidth;/);
+
+  // showHeaderCat default on, persists in light settings, toggles cleanly in UI
+  assert.equal(createEmptyStore().settings.showHeaderCat, true);
+  const offStore = sanitizeStore({ settings: { showHeaderCat: false } });
+  assert.equal(offStore.settings.showHeaderCat, false);
+  assert.equal(extractLightSettings(offStore).settings.showHeaderCat, false);
+  assert.equal(extractLightSettings(createEmptyStore()).settings.showHeaderCat, true);
+
+  const spSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
+  assert.match(spSrc, /显示顶栏小猫/);
+  assert.match(spSrc, /data-skin-header-cat=/);
+
+  const baseCss = readFileSync(new URL('../drawer-base-style.js', import.meta.url), 'utf8');
+  assert.match(baseCss, /\.snap-header-cat/);
+  assert.match(baseCss, /\.snap-root\.is-dark \.snap-header-cat[\s\S]*?drop-shadow/);
+
+  // Badges and non-redundant subtitles for scheme items
+  const items = buildQuickSwitcherItems({
+    store: {
+      snapshots: [
+        {
+          id: 's-dup',
+          name: '午龛 · 夜航船 v2',
+          group: '午龛',
+          charName: '午龛',
+          scope: { preset: true, worldbooks: true, regex: true },
+          preset: { name: '夜航船 v2' },
+          worldbooks: { entries: { A: {}, B: {} } },
+          regex: { global: { r1: true, r2: false }, character: { c1: true } },
+        },
+        {
+          id: 's-note',
+          name: '熊谷狩日常',
+          group: '熊谷狩',
+          note: '偏日常慢热',
+          scope: { preset: true },
+          preset: { name: '通用预设' },
+        },
+      ],
+      bindings: { characters: {} },
+      timelines: {},
+    },
+  }).schemeItems;
+
+  const dup = items.find(i => i.id === 's-dup');
+  assert.equal(dup.badge, '午龛');
+  assert.equal(dup.subtitle, '2 本书 · 2 正则');
+  assert.doesNotMatch(dup.subtitle, /夜航船/);
+
+  const withNote = items.find(i => i.id === 's-note');
+  assert.equal(withNote.badge, '熊谷狩');
+  assert.equal(withNote.subtitle, '偏日常慢热');
 });

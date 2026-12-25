@@ -4133,6 +4133,13 @@ function initExtension() {
         renderSubpage();
         return;
       }
+      if (t.closest('[data-skin-header-cat]')) {
+        state.store.settings.showHeaderCat = state.store.settings.showHeaderCat === false;
+        persistStore(state.store);
+        renderHeader(shell, state);
+        renderSubpage();
+        return;
+      }
       if (t.closest('#snap-skin-reset-btn')) {
         state.store.settings.skin = resetSkinToDefaults(state.store.settings.skin);
         persistStore(state.store);

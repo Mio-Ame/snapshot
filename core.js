@@ -59,6 +59,7 @@ export function createEmptyStore() {
       showNativeUserTagBar: true,
       showNativePersonaBar: false,
       showGreetingLoreHint: true,
+      showHeaderCat: true,
       wbSort: 'custom',
       presetGroupsDefaultCollapsed: true,
       defaultSnapshotScope: {
@@ -165,6 +166,7 @@ export function sanitizeStore(raw) {
   base.settings.showNativeUserTagBar = st.showNativeUserTagBar !== false;
   base.settings.showNativePersonaBar = st.showNativePersonaBar === true;
   base.settings.showGreetingLoreHint = st.showGreetingLoreHint !== false;
+  base.settings.showHeaderCat = st.showHeaderCat !== false;
   base.settings.wbSort = ['custom', 'orderDesc', 'orderAsc', 'titleAsc', 'enabledFirst'].includes(st.wbSort)
     ? st.wbSort
     : 'custom';

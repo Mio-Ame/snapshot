@@ -100,7 +100,7 @@ details > summary::marker {
   --snap-cta-bg-hover: #426072;
   --snap-cta-ink: #ffffff;
   --snap-cta-border: rgba(255, 255, 255, 0.35);
-  --snap-cta-shadow: 0 2px 8px rgba(var(--chrono-accent-rgb), 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.30);
+  --snap-cta-shadow: 0 1px 3px rgba(var(--chrono-accent-rgb), 0.08);
   --chrono-accent-rgb: 78, 110, 129;
   --snap-accent: #4E6E81;
   --snap-accent-soft: rgba(82, 109, 119, 0.12);
@@ -404,6 +404,22 @@ details > summary::marker {
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
+}
+.snap-header-cat {
+  height: 38px;
+  width: auto;
+  max-width: 52px;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  flex: 0 0 auto;
+  align-self: flex-end;
+  margin: -6px 4px -9px auto;
+  transition: filter 0.18s ease, opacity 0.18s ease;
+}
+.snap-root.is-dark .snap-header-cat {
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.22));
 }
 .snap-brand-icon {
   display: inline-flex;

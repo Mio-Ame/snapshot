@@ -1416,6 +1416,10 @@ export function renderAppearanceSubpage(shell, state) {
           `).join('')}
         </div>
       </div>
+      <div class="snap-option-line" style="padding-top:2px;">
+        <span>显示顶栏小猫</span>
+        <button type="button" class="snap-switch" role="switch" id="snap-skin-header-cat" data-skin-header-cat="1" aria-label="显示顶栏小猫" aria-checked="${st.showHeaderCat !== false}"></button>
+      </div>
     </div>
   `;
 

@@ -638,7 +638,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-cta-bg-hover': !isDark && accentHex === '#4e6e81' ? '#426072' : `rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, ${ctaHoverAlpha})`,
       '--snap-cta-ink': '#ffffff',
       '--snap-cta-border': isDark ? 'rgba(255, 255, 255, 0.24)' : 'rgba(255, 255, 255, 0.35)',
-      '--snap-cta-shadow': `0 2px 8px rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.16), inset 0 1px 0 rgba(255, 255, 255, ${isDark ? '0.22' : '0.30'})`,
+      '--snap-cta-shadow': `0 1px 3px rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.08)`,
       '--snap-accent': accentHex,
       '--snap-accent-soft': `rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, ${isDark ? '0.15' : '0.12'})`,
       '--snap-accent-ink': accentInk,
