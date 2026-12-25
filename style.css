@@ -105,7 +105,8 @@
   border-color: color-mix(in srgb, var(--SmartThemeBodyColor, currentColor) 42%, transparent);
 }
 
-.chrono-native-char-filter-list {
+.chrono-native-char-filter-list,
+.chrono-native-user-filter-list {
   display: flex;
   flex-direction: column;
   width: 100%;

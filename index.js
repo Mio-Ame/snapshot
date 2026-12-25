@@ -59,6 +59,7 @@ import {
   hydrateStoreFromIdb,
   isNativeCharBarEnabled,
   isNativePersonaBarEnabled,
+  isNativeUserTagBarEnabled,
   loadStore,
   persistStore,
   readCurrentCharInfo,
@@ -582,11 +583,22 @@ function initExtension() {
 
   const nativeTavernUi = createNativeTavernUiController({
     isCharBarEnabled: () => isNativeCharBarEnabled(),
+    isUserTagBarEnabled: () => isNativeUserTagBarEnabled(),
     isPersonaBarEnabled: () => isNativePersonaBarEnabled(),
     getStore: () => state.store,
     getCurrentPersona: () => Host.getCurrentPersona(),
+    getPersonas: () => Host.listPersonas(),
     getCharacters: () => Host.listAllCharacters(),
     signal: ac.signal,
+    onSelectPersona: async avatarId => {
+      try {
+        await Host.switchPersona(avatarId);
+        nativeTavernUi.sync();
+        if (state.open) await refreshAll(false);
+      } catch (err) {
+        shell.toast(`切换人设失败：${err?.message || err}`, 'error');
+      }
+    },
     onSelectCharacter: async charId => {
       try {
         await Host.selectCharacterById(charId);
@@ -3751,7 +3763,14 @@ function initExtension() {
         return;
       }
       if (t.closest('#snap-set-native-char-bar')) {
-        state.store.settings.showNativeCharBar = state.store.settings.showNativeCharBar !== true;
+        state.store.settings.showNativeCharBar = state.store.settings.showNativeCharBar === false;
+        persistStore(state.store);
+        syncNativePersonaBar();
+        renderSubpage();
+        return;
+      }
+      if (t.closest('#snap-set-native-user-tag-bar')) {
+        state.store.settings.showNativeUserTagBar = state.store.settings.showNativeUserTagBar === false;
         persistStore(state.store);
         syncNativePersonaBar();
         renderSubpage();

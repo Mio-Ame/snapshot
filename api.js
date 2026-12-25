@@ -326,7 +326,18 @@ export function persistStore(store) {
 
 export function isNativeCharBarEnabled() {
   const raw = extension_settings?.[EXT_KEY];
-  return raw?.settings?.showNativeCharBar === true;
+  if (raw?.settings && typeof raw.settings.showNativeCharBar === 'boolean') {
+    return raw.settings.showNativeCharBar;
+  }
+  return true;
+}
+
+export function isNativeUserTagBarEnabled() {
+  const raw = extension_settings?.[EXT_KEY];
+  if (raw?.settings && typeof raw.settings.showNativeUserTagBar === 'boolean') {
+    return raw.settings.showNativeUserTagBar;
+  }
+  return true;
 }
 
 export function isNativePersonaBarEnabled() {

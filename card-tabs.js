@@ -589,7 +589,7 @@ function renderCharBodyInner(shell, state) {
 
   shell.elBody.innerHTML = groupedPage.map(sec => {
     if (sec.type === 'current') {
-      return `<div class="snap-current-char-heading"><span class="snap-current-char-dot"></span>当前对话</div>${sec.items.map(c => renderCharCardHtml(shell, state, c)).join('')}`;
+      return sec.items.map(c => renderCharCardHtml(shell, state, c)).join('');
     }
     if (sec.type === 'series') {
       return `

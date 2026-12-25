@@ -20,8 +20,10 @@ import { CROP_ASPECTS, clampCropState, computeCropSourceRect } from '../avatar-c
 import { sanitizeSnapshotAvatars, sanitizeWardrobeList } from '../avatar-wardrobe.js';
 import {
   NATIVE_CHAR_FILTER_LIST_ID,
+  NATIVE_USER_FILTER_LIST_ID,
   collectNativeCharCategories,
   filterCharactersForNativeBar,
+  filterPersonasForNativeBar,
   matchesNativeCharTag,
   matchesNativePersonaTag,
 } from '../native-tavern-ui.js';
@@ -162,12 +164,15 @@ test('native-tavern-ui pure tag/category filtering helpers never touch native ta
   assert.equal(matchesNativeCharTag('c1.png', cMeta, '甜宠'), true);
   assert.equal(matchesNativeCharTag('c2.png', cMeta, '__ungrouped__'), true);
 
-  // Independent default-off settings & cross-page full character array filtering
-  assert.equal(createEmptyStore().settings.showNativeCharBar, false);
+  // 3 independent switches: tag/category bars default ON, version bar independent default OFF
+  assert.equal(createEmptyStore().settings.showNativeCharBar, true);
+  assert.equal(createEmptyStore().settings.showNativeUserTagBar, true);
   assert.equal(createEmptyStore().settings.showNativePersonaBar, false);
-  assert.equal(sanitizeStore({}).settings.showNativeCharBar, false);
+  assert.equal(sanitizeStore({}).settings.showNativeCharBar, true);
+  assert.equal(sanitizeStore({}).settings.showNativeUserTagBar, true);
   assert.equal(sanitizeStore({}).settings.showNativePersonaBar, false);
-  assert.equal(sanitizeStore({ settings: { showNativeCharBar: true } }).settings.showNativeCharBar, true);
+  assert.equal(sanitizeStore({ settings: { showNativeCharBar: false } }).settings.showNativeCharBar, false);
+  assert.equal(sanitizeStore({ settings: { showNativeUserTagBar: false } }).settings.showNativeUserTagBar, false);
   assert.equal(sanitizeStore({ settings: { showNativePersonaBar: true } }).settings.showNativePersonaBar, true);
 
   const allChars = [
@@ -185,18 +190,34 @@ test('native-tavern-ui pure tag/category filtering helpers never touch native ta
   assert.equal(filterCharactersForNativeBar(allChars, fullMeta, '').length, 3);
   assert.equal(NATIVE_CHAR_FILTER_LIST_ID, 'chrono-native-char-filter-list');
 
+  const allPersonas = [
+    { avatar_id: 'u1.png', name: '人设1' },
+    { avatar_id: 'u2.png', name: '人设2' },
+    { avatar_id: 'u3.png', name: '人设3' },
+  ];
+  const fullPMeta = { 'u1.png': { tags: ['古代'] }, 'u2.png': { tags: [] }, 'u3.png': { tags: ['现代'] } };
+  assert.deepEqual(filterPersonasForNativeBar(allPersonas, fullPMeta, '现代').map(p => p.avatar_id), ['u3.png']);
+  assert.deepEqual(filterPersonasForNativeBar(allPersonas, fullPMeta, '__uncategorized__').map(p => p.avatar_id), ['u2.png']);
+  assert.equal(NATIVE_USER_FILTER_LIST_ID, 'chrono-native-user-filter-list');
+
   const styleCss = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   assert.doesNotMatch(styleCss, /#4e6e81/i);
   assert.doesNotMatch(styleCss, /border-left:\s*2\.5px/);
 
   const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
   assert.match(subSrc, /id="snap-set-native-char-bar"/);
+  assert.match(subSrc, /id="snap-set-native-user-tag-bar"/);
   assert.match(subSrc, /id="snap-set-native-bar"/);
   assert.match(subSrc, /在酒馆原生角色列表显示 Chrono 分类栏/);
+  assert.match(subSrc, /在酒馆原生人设面板显示 Chrono 标签栏/);
   assert.match(subSrc, /在酒馆原生人设面板显示 Chrono 版本条/);
+
+  const ctSrc = readFileSync(new URL('../card-tabs.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(ctSrc, /snap-current-char-heading/);
 
   const nativeSrc = readFileSync(new URL('../native-tavern-ui.js', import.meta.url), 'utf8');
   assert.match(nativeSrc, /class="character_select"/);
+  assert.match(nativeSrc, /class="avatar-container/);
   assert.match(nativeSrc, /class="tag menu_button chrono-native-pill/);
 });
 

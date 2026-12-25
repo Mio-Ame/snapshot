@@ -1404,7 +1404,11 @@ export function renderSettingsSubpage(shell, state) {
       <div class="snap-note">桌面端可拖动顶部标题栏移动面板、拖动边缘/底角缩放，双击标题栏空白处快速复位。快捷键：<strong>Alt + S</strong> 切换面板显隐。</div>
       <div class="snap-option-line">
         <span>在酒馆原生角色列表显示 Chrono 分类栏</span>
-        <button type="button" class="snap-switch" id="snap-set-native-char-bar" role="switch" aria-checked="${st.showNativeCharBar === true}"></button>
+        <button type="button" class="snap-switch" id="snap-set-native-char-bar" role="switch" aria-checked="${st.showNativeCharBar !== false}"></button>
+      </div>
+      <div class="snap-option-line">
+        <span>在酒馆原生人设面板显示 Chrono 标签栏</span>
+        <button type="button" class="snap-switch" id="snap-set-native-user-tag-bar" role="switch" aria-checked="${st.showNativeUserTagBar !== false}"></button>
       </div>
       <div class="snap-option-line">
         <span>在酒馆原生人设面板显示 Chrono 版本条</span>

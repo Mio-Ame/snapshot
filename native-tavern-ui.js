@@ -9,6 +9,7 @@ import { escapeHtml } from './core.js';
 
 export const NATIVE_VER_BAR_ID = 'snapshot-native-persona-bar';
 export const NATIVE_USER_TAGS_ID = 'chrono-native-user-tags';
+export const NATIVE_USER_FILTER_LIST_ID = 'chrono-native-user-filter-list';
 export const NATIVE_CHAR_TAGS_ID = 'chrono-native-char-tags';
 export const NATIVE_CHAR_FILTER_LIST_ID = 'chrono-native-char-filter-list';
 
@@ -17,6 +18,13 @@ export function filterCharactersForNativeBar(chars = [], charMeta = {}, activeTa
   const tag = String(activeTag || '');
   if (!tag) return chars;
   return chars.filter(ch => ch && matchesNativeCharTag(ch.id, charMeta, tag));
+}
+
+export function filterPersonasForNativeBar(personas = [], personaMeta = {}, activeTag = '') {
+  if (!Array.isArray(personas)) return [];
+  const tag = String(activeTag || '');
+  if (!tag) return personas;
+  return personas.filter(p => p && matchesNativePersonaTag(p.avatar_id, personaMeta, tag));
 }
 
 export function matchesNativePersonaTag(avatarId, personaMeta = {}, activeTag = '') {
@@ -65,12 +73,15 @@ export function collectNativeCharCategories(charTags = [], charMeta = {}) {
 export function createNativeTavernUiController({
   isEnabled,
   isCharBarEnabled,
+  isUserTagBarEnabled,
   isPersonaBarEnabled,
   getStore,
   getCurrentPersona,
+  getPersonas,
   getCharacters,
   onSwitchVersion,
   onOpenUserTab,
+  onSelectPersona,
   onSelectCharacter,
   signal,
 } = {}) {
@@ -86,21 +97,80 @@ export function createNativeTavernUiController({
   const isCharOn = () => typeof isCharBarEnabled === 'function'
     ? !!isCharBarEnabled()
     : (typeof isEnabled === 'function' ? !!isEnabled() : false);
+  const isUserTagOn = () => typeof isUserTagBarEnabled === 'function'
+    ? !!isUserTagBarEnabled()
+    : (typeof isEnabled === 'function' ? !!isEnabled() : false);
   const isPersonaOn = () => typeof isPersonaBarEnabled === 'function'
     ? !!isPersonaBarEnabled()
     : (typeof isEnabled === 'function' ? !!isEnabled() : false);
 
+  function removeUserFilterList() {
+    if (typeof document === 'undefined') return;
+    document.getElementById(NATIVE_USER_FILTER_LIST_ID)?.remove();
+    const nativeList = document.getElementById('user_avatar_block');
+    nativeList?.classList?.remove('chrono-native-hidden');
+  }
+
   function applyUserFilter() {
     if (typeof document === 'undefined') return;
-    const container = document.getElementById('user_avatar_block');
-    if (!container) return;
+    const nativeList = document.getElementById('user_avatar_block');
+    if (!nativeList) return;
+    if (!activeUserTag) {
+      removeUserFilterList();
+      return;
+    }
     const store = getStore?.();
     const meta = store?.personaMeta || {};
-    container.querySelectorAll('.avatar-container').forEach(el => {
-      const aid = el.dataset?.avatarId || el.getAttribute('data-avatar-id') || '';
-      const show = !activeUserTag || matchesNativePersonaTag(aid, meta, activeUserTag);
-      el.classList.toggle('chrono-native-hidden', !show);
-    });
+    const allPersonas = typeof getPersonas === 'function' ? (getPersonas() || []) : [];
+    const curAvatarId = getCurrentPersona?.()?.avatar_id || '';
+    const matched = filterPersonasForNativeBar(allPersonas, meta, activeUserTag);
+
+    nativeList.classList.add('chrono-native-hidden');
+
+    let filterList = document.getElementById(NATIVE_USER_FILTER_LIST_ID);
+    if (!filterList || filterList.previousElementSibling !== nativeList) {
+      filterList?.remove();
+      filterList = document.createElement('div');
+      filterList.id = NATIVE_USER_FILTER_LIST_ID;
+      filterList.className = 'chrono-native-user-filter-list';
+      filterList.setAttribute('aria-label', 'Chrono User 标签筛选结果');
+      filterList.addEventListener('click', ev => {
+        const card = ev.target?.closest?.('[data-chrono-avatar-id]');
+        if (!card) return;
+        ev.stopPropagation();
+        const aid = card.getAttribute('data-chrono-avatar-id') || '';
+        if (aid && typeof onSelectPersona === 'function') {
+          onSelectPersona(aid);
+        }
+      }, { signal });
+      nativeList.insertAdjacentElement('afterend', filterList);
+    }
+
+    if (!matched.length) {
+      filterList.innerHTML = '<div class="chrono-native-char-empty">该标签下暂无 User 人设</div>';
+      return;
+    }
+
+    // Reuse SillyTavern native .avatar-container structure so third-party themes apply 100%.
+    filterList.innerHTML = matched.map(p => {
+      const aid = String(p.avatar_id || '');
+      const src = aid ? `/User Avatars/${encodeURIComponent(aid)}` : '';
+      const nameEsc = escapeHtml(p.name || aid);
+      const desc = String(p.description || '').replace(/\s+/g, ' ').trim();
+      const descEsc = escapeHtml(desc || '[没有用户设定描述]');
+      const isSelected = aid && aid === curAvatarId;
+      return `
+        <div class="avatar-container ${isSelected ? 'selected' : ''}" data-avatar-id="${escapeHtml(aid)}" data-chrono-avatar-id="${escapeHtml(aid)}" title="${nameEsc}">
+          <div class="avatar">
+            ${src ? `<img src="${src}" alt="${nameEsc}" loading="lazy" decoding="sync" />` : ''}
+          </div>
+          <div class="ch_additional_info">
+            <div class="ch_name">${nameEsc}</div>
+            <div class="persona_description">${descEsc}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
   }
 
   function removeCharFilterList() {
@@ -364,16 +434,19 @@ export function createNativeTavernUiController({
     applyCharFilter();
   }
 
-  function teardownPersonaUi() {
+  function teardownUserTagUi() {
     if (userObs) { userObs.disconnect(); userObs = null; userObsRoot = null; }
     if (userFilterTimer) { clearTimeout(userFilterTimer); userFilterTimer = null; }
     activeUserTag = '';
     if (typeof document !== 'undefined') {
-      document.getElementById(NATIVE_VER_BAR_ID)?.remove();
       document.getElementById(NATIVE_USER_TAGS_ID)?.remove();
-      document.getElementById('user_avatar_block')?.querySelectorAll?.('.chrono-native-hidden')?.forEach(el => {
-        el.classList.remove('chrono-native-hidden');
-      });
+      removeUserFilterList();
+    }
+  }
+
+  function teardownPersonaVersionUi() {
+    if (typeof document !== 'undefined') {
+      document.getElementById(NATIVE_VER_BAR_ID)?.remove();
     }
   }
 
@@ -388,7 +461,8 @@ export function createNativeTavernUiController({
   }
 
   function teardown() {
-    teardownPersonaUi();
+    teardownUserTagUi();
+    teardownPersonaVersionUi();
     teardownCharUi();
     clearAllHiddenClasses();
   }
@@ -397,9 +471,13 @@ export function createNativeTavernUiController({
     if (typeof document === 'undefined') return;
     if (isPersonaOn()) {
       syncVersionBar();
+    } else {
+      teardownPersonaVersionUi();
+    }
+    if (isUserTagOn()) {
       syncUserTagBar();
     } else {
-      teardownPersonaUi();
+      teardownUserTagUi();
     }
     if (isCharOn()) {
       syncCharTagBar();
