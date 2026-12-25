@@ -17,6 +17,8 @@ import {
   planPresetUpgrade,
   undoMigration,
 } from './version-migration.js';
+import { buildCharacterVersionDiffModel, buildPresetVersionDiffModel } from './version-diff.js';
+import { openVersionDiffModal } from './version-diff-modal.js';
 
 const CHAR_MIGRATION_HINT = '将旧卡方案一键换绑到新导入的角色卡。';
 
@@ -37,13 +39,20 @@ function resetSelection(state, page, mode, source = '') {
   page.inspectFoldMap = {};
 }
 
+function getCharById(state, id) {
+  if (!id) return null;
+  return (state.characters || []).find(c => c.id === id) || null;
+}
+
 function preview(state, page) {
   const character = page.mode === 'character';
   const targets = character
     ? characterVersionLabels(state.characters)
     : new Map(state.presets.map(name => [name, name]));
   if (!character) targets.delete(page.source);
-  const affected = migrationSnapshots(state.store, page.mode, page.source);
+  const sourceChar = character ? getCharById(state, page.source) : null;
+  const oldPrimaryWorldbook = sourceChar?.primaryWorldbook || '';
+  const affected = migrationSnapshots(state.store, page.mode, page.source, { oldPrimaryWorldbook });
   const selected = affected.filter(snap => !page.excluded.has(snap.id));
   const target = targets.has(page.target) ? page.target : '';
   const destinationPreset = !character && target ? Host.getPresetByNameNormalized(target, { disk: true }) : null;
@@ -57,17 +66,22 @@ function preview(state, page) {
         planPresetUpgrade(snap, sourcePreset, target, destinationPreset, overridesMap[snap.id] || null),
       ]))
     : new Map();
-  const targetChar = character && target ? state.characters.find(c => c.id === target) : null;
+  const targetChar = character && target ? getCharById(state, target) : null;
   const charSummaries = character && targetChar
     ? new Map(affected.map(snap => [
         snap.id,
-        buildCharacterMigrationSummary(state.store, snap, page.source, targetChar, page.previewCatalog),
+        buildCharacterMigrationSummary(state.store, snap, page.source, targetChar, page.previewCatalog, { oldPrimaryWorldbook }),
       ]))
     : new Map();
   const defaultId = character ? state.store.bindings.characters[page.source] : '';
   const isInPlace = character && !!target && target === page.source;
+  const newPrimaryWorldbook = page.previewCatalog?.worldbooks?.primary
+    || targetChar?.primaryWorldbook
+    || '';
   return {
-    targets, target, targetChar, destinationPreset, affected, selected, upgrades, charSummaries, defaultId, isInPlace,
+    targets, target, sourceChar, targetChar, destinationPreset, sourcePreset,
+    affected, selected, upgrades, charSummaries, defaultId, isInPlace,
+    oldPrimaryWorldbook, newPrimaryWorldbook,
     ready: !!(target && selected.length && !page.applying && (character || destinationPreset)),
   };
 }
@@ -116,59 +130,27 @@ function describeTriggerItem(items, selectedId, placeholder) {
   };
 }
 
-function renderEntryListSnippet(entries, { showAll = false, emptyText = '无', suffix = '' } = {}) {
-  if (!Array.isArray(entries) || !entries.length) return `<span class="snap-vm-diff-names">${escapeHtml(emptyText)}</span>`;
-  const names = entries.map(e => (typeof e === 'string' ? e : (e.name || e.id || '未命名条目')));
-  const visible = showAll ? names : names.slice(0, 6);
-  const rest = names.length - visible.length;
-  return `<span class="snap-vm-diff-names">${escapeHtml(visible.join('、'))}${rest > 0 ? ` 等共 ${names.length} 条` : ''}${suffix ? `（${escapeHtml(suffix)}）` : ''}</span>`;
+function renderReportSummaryHtml(summaryText) {
+  return `<span class="snap-vm-diff-names">${escapeHtml(summaryText)}</span>`;
 }
 
-function renderPresetDiffDetailsHtml(match, snapId, showAllAdded = false) {
-  if (!match?.details) return '';
-  const { matched = [], added = [], removed = [] } = match.details;
-  return `
-    <div class="snap-vm-report">
-      <div class="snap-vm-diff-group">
-        <div class="snap-vm-diff-title">① 已匹配并继承原开关（${matched.length} 条）</div>
-        ${renderEntryListSnippet(matched, { emptyText: '无匹配继承条目' })}
-      </div>
-      <div class="snap-vm-diff-group">
-        <div class="snap-vm-diff-title">② 新版新增条目（${added.length} 条 · 按新版默认状态）</div>
-        ${renderEntryListSnippet(added, { showAll: showAllAdded, emptyText: '无新增条目' })}
-        ${added.length > 6 ? `<button type="button" class="snap-link-btn" style="align-self:flex-start;font-size:11.5px;" data-vm-expand-added="${escapeHtml(snapId)}">${showAllAdded ? '收起多余条目' : `展开全部 ${added.length} 条`}</button>` : ''}
-      </div>
-      <div class="snap-vm-diff-group">
-        <div class="snap-vm-diff-title">③ 旧版已移除或未匹配（${removed.length} 条）</div>
-        ${renderEntryListSnippet(removed, { showAll: true, emptyText: '无移除条目' })}
-      </div>
-    </div>
-  `;
+function buildPresetReportSummary(match) {
+  if (!match) return '';
+  return `继承 ${match.carried} · 新增 ${match.added} · 移除 ${match.removed}`;
 }
 
-function renderCharDiffDetailsHtml(summary) {
+function buildCharReportSummary(summary) {
   if (!summary) return '';
-  return `
-    <div class="snap-vm-report">
-      <div class="snap-vm-diff-group">
-        <div class="snap-vm-diff-title">角色引用变更</div>
-        <span class="snap-vm-diff-names">${escapeHtml(summary.fromName)} → ${escapeHtml(summary.toName)} · 受影响绑定 ${summary.affectedBindings} 项</span>
-      </div>
-      ${(summary.primaryBookFrom || summary.primaryBookTo) ? `
-        <div class="snap-vm-diff-group">
-          <div class="snap-vm-diff-title">关联主世界书</div>
-          <span class="snap-vm-diff-names">${escapeHtml(summary.primaryBookFrom || '无')} → ${escapeHtml(summary.primaryBookTo || '无')}</span>
-        </div>
-      ` : ''}
-      <div class="snap-vm-diff-group">
-        <div class="snap-vm-diff-title">角色正则明细（继承 ${summary.regexDiff.carried.length} · 新增 ${summary.regexDiff.added.length} · 移除 ${summary.regexDiff.removed.length}）</div>
-        ${summary.regexDiff.carried.length ? renderEntryListSnippet(summary.regexDiff.carried, { suffix: '继承' }) : ''}
-        ${summary.regexDiff.added.length ? renderEntryListSnippet(summary.regexDiff.added, { suffix: '新增' }) : ''}
-        ${summary.regexDiff.removed.length ? renderEntryListSnippet(summary.regexDiff.removed, { showAll: true, suffix: '已移除' }) : ''}
-        ${(!summary.regexDiff.carried.length && !summary.regexDiff.added.length && !summary.regexDiff.removed.length) ? '<span class="snap-vm-diff-names">无正则变更</span>' : ''}
-      </div>
-    </div>
-  `;
+  const parts = [`${summary.fromName} → ${summary.toName}`];
+  if (summary.affectedBindings) parts.push(`受影响绑定 ${summary.affectedBindings} 项`);
+  if (summary.primaryBookFrom !== summary.primaryBookTo && (summary.primaryBookFrom || summary.primaryBookTo)) {
+    parts.push(`主世界书：${summary.primaryBookFrom || '无'} → ${summary.primaryBookTo || '无'}`);
+  }
+  const r = summary.regexDiff;
+  if (r && (r.carried.length || r.added.length || r.removed.length)) {
+    parts.push(`正则：继承 ${r.carried.length} · 新增 ${r.added.length} · 移除 ${r.removed.length}`);
+  }
+  return parts.join(' · ');
 }
 
 function renderFullPresetInspector(shell, state, page, view) {
@@ -275,7 +257,7 @@ function renderFullPresetInspector(shell, state, page, view) {
       ${visibleRemoved.length ? `
         <div class="snap-card">
           <div class="snap-section-title">已移除（旧版有 · 新版已删） <span class="snap-badge warn">${visibleRemoved.length}</span></div>
-          <div class="snap-vm-diff-names">${escapeHtml(visibleRemoved.map(r => r.name || r.id).join('、'))}</div>
+          <div class="snap-vm-diff-names">${visibleRemoved.length} 条已移除（可在「对比变动」独立弹窗中逐条查看）</div>
         </div>
       ` : (filterMode === 'removed' ? '<div class="snap-empty">无已移除条目</div>' : '')}
     </div>
@@ -310,12 +292,15 @@ function renderVersionMigrationInner(shell, state, page) {
     : '';
   const replacesDefault = targetDefault && targetDefault !== view.defaultId
     && view.selected.some(snap => snap.id === view.defaultId);
-  const expandAllAdded = page.expandAllAdded instanceof Set ? page.expandAllAdded : new Set();
+  const canCompareChar = page.mode === 'character' && !!(page.source && view.target);
+  const wbChanged = page.mode === 'character' && view.target
+    && view.oldPrimaryWorldbook !== view.newPrimaryWorldbook
+    && (view.oldPrimaryWorldbook || view.newPrimaryWorldbook);
 
   const report = page.lastReport;
   const resultHtml = page.result ? `
     <div class="snap-card" role="status" style="gap:8px;">
-      <div class="snap-row" style="justify-content:space-between;">
+      <div class="snap-row" style="justify-content:space-between;flex-wrap:wrap;">
         <span style="font-size:13px;font-weight:600;color:var(--snap-ok);">${escapeHtml(page.result)}</span>
         ${report?.mode === 'preset' && report.snapshotIds?.length ? `<button type="button" class="snap-btn compact soft" data-vm-open-scheme-preset="${escapeHtml(report.snapshotIds[0])}">打开方案预设核对</button>` : ''}
       </div>
@@ -326,7 +311,7 @@ function renderVersionMigrationInner(shell, state, page) {
             ${report.entries.map(ent => `
               <div class="snap-vm-diff-group">
                 <div class="snap-vm-diff-title">${escapeHtml(ent.name)}</div>
-                ${ent.html}
+                ${renderReportSummaryHtml(ent.summary)}
               </div>
             `).join('')}
           </div>
@@ -359,10 +344,17 @@ function renderVersionMigrationInner(shell, state, page) {
           ${renderGlassSelectTrigger({ id: 'snap-vm-target-btn', ...dstTrigger })}
         </div>
       </div>
+      ${canCompareChar ? `
+        <div class="snap-vm-compare-bar">
+          <span class="snap-vm-compare-bar-text">直接读取新旧原卡数据对比（开场白 / 世界书 / 正文 / 正则脚本）</span>
+          <button type="button" class="snap-btn compact primary" id="snap-vm-compare-btn" ${page.loadingDiff ? 'disabled' : ''}>${page.loadingDiff ? '正在读取…' : '对比新旧版本变化'}</button>
+        </div>
+      ` : ''}
     </section>
     <section class="snap-card snap-migration-step">
       <h3>2. 影响预览 <span class="snap-badge">${view.selected.length}/${view.affected.length}</span></h3>
       <p class="snap-note">${view.isInPlace ? '同步重新匹配该角色卡的正则与主/附加世界书条目开关，保留默认绑定不变。' : '仅更新方案内的引用和绑定。酒馆原预设、原角色卡保持原状。'}</p>
+      ${wbChanged ? `<p class="snap-note" style="color:var(--snap-accent);">新卡将同步切换主世界书引用：「${escapeHtml(view.oldPrimaryWorldbook || '无')}」→「${escapeHtml(view.newPrimaryWorldbook || '无')}」（按条目标题自动继承开关）。</p>` : ''}
       ${replacesDefault ? '<p class="snap-note">选中的旧默认方案将替换新版角色卡的现有默认关联。</p>' : ''}
       ${page.mode === 'preset' && view.target && !view.upgrades.size && view.affected.length
         ? '<p class="snap-note">暂时无法读取新版预设。</p>' : ''}
@@ -372,9 +364,12 @@ function renderVersionMigrationInner(shell, state, page) {
           const charSum = view.charSummaries.get(snap.id);
           const sid = escapeHtml(snap.id);
           const summary = match
-            ? `继承 ${match.carried} · 新增 ${match.added} · 移除 ${match.removed}`
-            : snap.id === view.defaultId ? (view.isInPlace ? '同步清理默认方案' : '旧版角色的默认方案') : '';
+            ? buildPresetReportSummary(match)
+            : (charSum
+              ? buildCharReportSummary(charSum)
+              : (snap.id === view.defaultId ? (view.isInPlace ? '同步清理默认方案' : '旧版角色的默认方案') : ''));
           const metaLine = [snap.group ? `分组：${snap.group}` : '', formatTimeShort(snap.updatedAt)].filter(Boolean).join(' · ');
+          const canDiffCard = !!(match || canCompareChar);
           return `
             <div class="snap-vm-item-card">
               <div class="snap-vm-item-head">
@@ -383,20 +378,16 @@ function renderVersionMigrationInner(shell, state, page) {
                   <span class="snap-badge accent snap-vm-scheme-badge">方案</span>
                   <span class="snap-vm-item-title">${escapeHtml(snap.name)}</span>
                 </label>
-                ${match ? `<button type="button" class="snap-btn compact soft snap-vm-inspect-btn" data-vm-inspect-preset="${sid}">查看整体新版预设</button>` : ''}
+                <div class="snap-vm-head-actions">
+                  ${match ? `<button type="button" class="snap-btn compact soft snap-vm-inspect-btn" data-vm-inspect-preset="${sid}" title="查看整体新版预设">查看</button>` : `<button type="button" class="snap-btn compact soft snap-vm-inspect-btn" data-vm-view-snap="${sid}" title="查看方案详情">查看</button>`}
+                </div>
               </div>
-              <div class="snap-vm-item-meta">${escapeHtml(metaLine)}${summary ? ` · ${escapeHtml(summary)}` : ''}</div>
-              ${match ? `
-                <details class="snap-details snap-vm-diff-details">
-                  <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>展开变动明细</span></summary>
-                  ${renderPresetDiffDetailsHtml(match, snap.id, expandAllAdded.has(snap.id))}
-                </details>
-              ` : ''}
-              ${charSum ? `
-                <details class="snap-details snap-vm-diff-details">
-                  <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>展开变动明细</span></summary>
-                  ${renderCharDiffDetailsHtml(charSum)}
-                </details>
+              <div class="snap-vm-item-meta">${escapeHtml(metaLine)}</div>
+              ${(summary || canDiffCard) ? `
+                <div class="snap-vm-item-foot">
+                  <span class="snap-vm-item-summary">${escapeHtml(summary)}</span>
+                  ${canDiffCard ? `<button type="button" class="snap-btn compact snap-vm-diff-btn" data-vm-diff-snapshot="${sid}" ${page.loadingDiff ? 'disabled' : ''}>对比变动</button>` : ''}
+                </div>
               ` : ''}
             </div>
           `;
@@ -412,7 +403,7 @@ function renderVersionMigrationInner(shell, state, page) {
     <button type="button" class="snap-btn primary" id="snap-vm-apply" ${view.ready ? '' : 'disabled'}>${page.applying ? '正在迁移…' : `更新这 ${view.selected.length} 份方案`}</button>`;
 }
 
-export function bindVersionMigrationEvents(shell, state, { renderHome, glassSelector, openSchemePreset, signal }) {
+export function bindVersionMigrationEvents(shell, state, { renderHome, glassSelector, openSchemePreset, openSnapshotDetail, signal }) {
   function refreshVersions() {
     state.presets = Host.listPresets();
     state.characters = Host.listAllCharacters();
@@ -424,6 +415,49 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
         try { URL.revokeObjectURL(url); } catch (_) {}
       }
       page.cachedThumbUrls.clear();
+    }
+  }
+
+  async function launchCharacterDiffModal(page, sourceId, targetId) {
+    if (!sourceId || !targetId || page.loadingDiff) return;
+    page.loadingDiff = true;
+    renderVersionMigration(shell, state, page);
+    try {
+      const [oldCard, newCard] = await Promise.all([
+        Host.fetchRawCharacterCard ? Host.fetchRawCharacterCard(sourceId) : null,
+        Host.fetchRawCharacterCard ? Host.fetchRawCharacterCard(targetId) : null,
+      ]);
+      const oldMeta = getCharById(state, sourceId);
+      const newMeta = getCharById(state, targetId);
+      const oldBookName = oldCard?.primaryWorldbook || oldMeta?.primaryWorldbook || '';
+      const newBookName = newCard?.primaryWorldbook || newMeta?.primaryWorldbook || '';
+      const [oldBookData, newBookData] = await Promise.all([
+        oldBookName && Host.fetchWorldInfoUncached ? Host.fetchWorldInfoUncached(oldBookName) : null,
+        newBookName && Host.fetchWorldInfoUncached ? Host.fetchWorldInfoUncached(newBookName) : null,
+      ]);
+      const oldRegexes = oldCard?.regex_scripts?.length
+        ? oldCard.regex_scripts
+        : (Host.getCharacterRegexCatalog ? Host.getCharacterRegexCatalog(sourceId) : null);
+      const newRegexes = newCard?.regex_scripts?.length
+        ? newCard.regex_scripts
+        : (Host.getCharacterRegexCatalog ? Host.getCharacterRegexCatalog(targetId) : null);
+
+      const fallbackOld = oldCard || { id: sourceId, name: oldMeta?.name || sourceId };
+      const fallbackNew = newCard || { id: targetId, name: newMeta?.name || targetId };
+      const model = buildCharacterVersionDiffModel(fallbackOld, fallbackNew, {
+        oldLabel: oldMeta?.name || fallbackOld.name || sourceId,
+        newLabel: newMeta?.name || fallbackNew.name || targetId,
+        oldBookData: oldBookData || fallbackOld.character_book || null,
+        newBookData: newBookData || fallbackNew.character_book || null,
+        oldRegexes: Array.isArray(oldRegexes) ? oldRegexes : null,
+        newRegexes: Array.isArray(newRegexes) ? newRegexes : null,
+      });
+      openVersionDiffModal(shell, model);
+    } catch (err) {
+      shell.toast?.(`读取角色卡对比数据失败：${err?.message || err}`, 'error');
+    } finally {
+      page.loadingDiff = false;
+      if (shell.getSubpage() === page) renderVersionMigration(shell, state, page);
     }
   }
 
@@ -476,6 +510,39 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
       renderVersionMigration(shell, state, page);
       return;
     }
+    if (target.closest('#snap-vm-compare-btn')) {
+      const view = preview(state, page);
+      if (page.mode === 'character' && page.source && view.target) {
+        await launchCharacterDiffModal(page, page.source, view.target);
+      }
+      return;
+    }
+    const diffSnapBtn = target.closest('[data-vm-diff-snapshot]');
+    if (diffSnapBtn) {
+      const sid = diffSnapBtn.dataset.vmDiffSnapshot;
+      const view = preview(state, page);
+      if (page.mode === 'character') {
+        if (page.source && view.target) await launchCharacterDiffModal(page, page.source, view.target);
+        return;
+      }
+      const snap = view.affected.find(s => s.id === sid);
+      if (snap && view.destinationPreset) {
+        const model = buildPresetVersionDiffModel(
+          view.sourcePreset,
+          view.destinationPreset,
+          snap,
+          page.presetOverrides?.[snap.id] || null,
+          { oldLabel: page.source, newLabel: view.target },
+        );
+        openVersionDiffModal(shell, model);
+      }
+      return;
+    }
+    const viewSnapBtn = target.closest('[data-vm-view-snap]');
+    if (viewSnapBtn && typeof openSnapshotDetail === 'function') {
+      openSnapshotDetail(viewSnapBtn.dataset.vmViewSnap);
+      return;
+    }
     const inspectBtn = target.closest('[data-vm-inspect-preset]');
     if (inspectBtn) {
       page.inspectSnapshotId = inspectBtn.dataset.vmInspectPreset;
@@ -516,15 +583,6 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
         ...(page.presetOverrides[page.inspectSnapshotId] || {}),
         [pid]: nextOn,
       };
-      renderVersionMigration(shell, state, page);
-      return;
-    }
-    const expandAddedBtn = target.closest('[data-vm-expand-added]');
-    if (expandAddedBtn) {
-      const sid = expandAddedBtn.dataset.vmExpandAdded;
-      if (!(page.expandAllAdded instanceof Set)) page.expandAllAdded = new Set();
-      if (page.expandAllAdded.has(sid)) page.expandAllAdded.delete(sid);
-      else page.expandAllAdded.add(sid);
       renderVersionMigration(shell, state, page);
       return;
     }
@@ -618,27 +676,28 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
         const startMode = page.mode;
         const startSource = page.source;
         const startTarget = view.target;
+        const oldPrimaryWorldbook = view.oldPrimaryWorldbook || '';
         page.applying = true;
         renderVersionMigration(shell, state, page);
         try {
           let plan;
           let reportEntries = [];
           if (startMode === 'character') {
-            const targetChar = state.characters.find(char => char.id === startTarget);
+            const targetChar = getCharById(state, startTarget);
             const catalog = await Host.getCharacterCalibration(startTarget);
             if (shell.getSubpage() !== page || page.mode !== startMode || page.source !== startSource || page.target !== startTarget) {
               return;
             }
-            plan = planCharacterUpgrade(state.store, view.selected, startSource, targetChar, catalog);
+            plan = planCharacterUpgrade(state.store, view.selected, startSource, targetChar, catalog, { oldPrimaryWorldbook });
             reportEntries = view.selected.map(snap => ({
               name: snap.name,
-              html: renderCharDiffDetailsHtml(buildCharacterMigrationSummary(state.store, snap, startSource, targetChar, catalog)),
+              summary: buildCharReportSummary(buildCharacterMigrationSummary(state.store, snap, startSource, targetChar, catalog, { oldPrimaryWorldbook })),
             }));
           } else {
             plan = { updated: view.selected.map(snap => view.upgrades.get(snap.id).updated) };
             reportEntries = view.selected.map(snap => ({
               name: snap.name,
-              html: renderPresetDiffDetailsHtml(view.upgrades.get(snap.id), snap.id, true),
+              summary: buildPresetReportSummary(view.upgrades.get(snap.id)),
             }));
           }
           const migratedIds = view.selected.map(s => s.id);

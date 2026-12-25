@@ -10,6 +10,7 @@ import {
   buildSnapshotPresetInspectModel,
   buildReleaseVersionToNativePayload,
   clampHandleY,
+  computeMergeHitsForKeeper,
   detectProliferatedPersonas,
   duplicateSnapshot,
   escapeHtml,
@@ -21,7 +22,9 @@ import {
   migrateStoreOnWorldbookRename,
   nameWithSnapshotRoute,
   parseImportJson,
+  pickBestMergeKeeper,
   resolveBindingForContext,
+  resolveMergeGroupForKeeper,
   resolveSnapshotTargetCharId,
   restorePersonaMergeVersions,
   splitSnapshotRoute,
@@ -1888,6 +1891,10 @@ function initExtension() {
   bindVersionMigrationEvents(shell, state, {
     renderHome: () => renderSnapshotsTab(shell, state),
     glassSelector,
+    openSnapshotDetail: snapId => {
+      const snap = state.store.snapshots.find(s => s.id === snapId);
+      if (snap) openViewSnapshotSubpage(snap);
+    },
     openSchemePreset: snapId => {
       const snap = state.store.snapshots.find(s => s.id === snapId);
       if (!snap) return;
@@ -2532,28 +2539,38 @@ function initExtension() {
       return;
     }
     if (el.id === 'snap-merge-keep') {
-      state.userMerge.keepId = el.value;
-      state.userMerge.absorbIds = state.userMerge.absorbIds.filter(id => id !== el.value);
+      const nextKeepId = el.value;
+      const synced = resolveMergeGroupForKeeper(state.personas, nextKeepId);
+      state.userMerge.keepId = nextKeepId;
+      state.userMerge.absorbIds = [];
+      state.userMerge.activeGroupKey = synced.activeGroupKey;
+      state.userMerge.activeGroupIds = synced.activeGroupIds;
+      state.userMerge.activeGroupHits = synced.activeGroupHits;
       preserveScrollPosition(el, () => renderUserTab(shell, state), { root: shell.elBody });
       return;
     }
     if (el.dataset.mergeCand) {
       const aid = el.dataset.mergeCand;
+      if (aid === state.userMerge.keepId) return;
       if (el.checked && !state.userMerge.absorbIds.includes(aid)) state.userMerge.absorbIds.push(aid);
       if (!el.checked) state.userMerge.absorbIds = state.userMerge.absorbIds.filter(x => x !== aid);
       const row = el.closest('.snap-merge-cand-row');
       if (row) {
-        const inActiveGroup = (state.userMerge.activeGroupIds || []).includes(aid);
+        const keepIdNow = state.userMerge.keepId;
+        const inActiveGroup = (state.userMerge.activeGroupIds || []).includes(keepIdNow)
+          && (state.userMerge.activeGroupIds || []).includes(aid);
         row.classList.toggle('is-rec-hit', inActiveGroup || !!el.checked);
       }
       const keepId = state.userMerge.keepId;
+      const keepObj = state.personas.find(p => p.avatar_id === keepId);
       const prevVersions = keepId ? (state.store.personaVersions[keepId] || []) : [];
       const plan = buildPersonaMergePlan(state.personas, keepId, state.userMerge.absorbIds, prevVersions);
       const planListEl = shell.shadow?.getElementById?.('snap-merge-plan-list') || shell.elBody?.querySelector?.('#snap-merge-plan-list');
       const runBtn = shell.shadow?.getElementById?.('snap-merge-run-btn') || shell.elBody?.querySelector?.('#snap-merge-run-btn');
       if (planListEl && runBtn) {
         planListEl.innerHTML = plan.candidates.length
-          ? plan.candidates.map(c => `<div class="snap-note">• 「${escapeHtml(c.name)}」→ 内部版本「${escapeHtml(c.versionName)}」</div>`).join('')
+          ? `<div class="snap-note" style="font-weight:500;color:var(--snap-ink);">将以下 ${plan.candidates.length} 个分身收纳进「${escapeHtml(keepObj?.name || '当前主人设')}」的版本库：</div>`
+            + plan.candidates.map(c => `<div class="snap-note">• 「${escapeHtml(c.name)}」→ 内部版本「${escapeHtml(c.versionName)}」</div>`).join('')
           : '<div class="snap-note">请先勾选至少 1 个待合并人设（已锁定到聊天的人设暂不可合并）</div>';
         const mergeArmed = shell.isConfirmArmed('persona-merge-run');
         runBtn.disabled = !plan.candidates.length;
@@ -2891,18 +2908,12 @@ function initExtension() {
       if (grp?.items?.length >= 2) {
         const curId = state.currentPersona?.avatar_id || '';
         const pMeta = state.store.personaMeta || {};
-        const sorted = [...grp.items].sort((a, b) => {
-          const lenDiff = String(b.description || '').length - String(a.description || '').length;
-          if (lenDiff !== 0) return lenDiff;
-          if (a.avatar_id === curId && b.avatar_id !== curId) return -1;
-          if (b.avatar_id === curId && a.avatar_id !== curId) return 1;
-          return 0;
-        });
-        const keeper = sorted[0];
+        const keeper = pickBestMergeKeeper(grp.items, { currentId: curId, personaMeta: pMeta });
+        if (!keeper) return;
         state.userMerge.keepId = keeper.avatar_id;
         state.userMerge.activeGroupKey = grp.key || '';
         state.userMerge.activeGroupIds = grp.items.map(x => x.avatar_id);
-        state.userMerge.activeGroupHits = { ...(grp.hitById || {}) };
+        state.userMerge.activeGroupHits = computeMergeHitsForKeeper(state.personas, keeper.avatar_id);
         state.userMerge.query = '';
         state.userMerge.absorbIds = grp.items
           .filter(x => x.avatar_id !== keeper.avatar_id && !pMeta[x.avatar_id]?.locked && x.avatar_id !== curId)

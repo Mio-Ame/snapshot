@@ -3,6 +3,7 @@
 
 import {
   buildPersonaMergePlan,
+  computeMergeHitsForKeeper,
   detectProliferatedPersonas,
   escapeHtml,
   filterAndSortPersonas,
@@ -706,8 +707,8 @@ export function renderPersonaMergeCandidateList(shell, state) {
   const m = state.userMerge;
   const q = normalizeText(m.query);
   const pMeta = state.store.personaMeta || {};
-  const activeGroupIds = new Set(Array.isArray(m.activeGroupIds) ? m.activeGroupIds : []);
-  const hitById = m.activeGroupHits && typeof m.activeGroupHits === 'object' ? m.activeGroupHits : {};
+  const activeGroupIds = new Set(Array.isArray(m.activeGroupIds) && m.activeGroupIds.includes(m.keepId) ? m.activeGroupIds : []);
+  const hitById = computeMergeHitsForKeeper(state.personas, m.keepId);
   const absorbSet = new Set(Array.isArray(m.absorbIds) ? m.absorbIds : []);
   const curId = state.currentPersona?.avatar_id || '';
 
@@ -726,7 +727,7 @@ export function renderPersonaMergeCandidateList(shell, state) {
     const protectedCurrent = p.avatar_id === curId;
     const protectedItem = locked || protectedCurrent;
     const checked = !protectedItem && absorbSet.has(p.avatar_id);
-    const inActiveGroup = activeGroupIds.has(p.avatar_id);
+    const inActiveGroup = activeGroupIds.has(p.avatar_id) || !!hitById[p.avatar_id];
     const rank = checked ? 0 : (inActiveGroup ? 1 : 2);
     return { p, idx, locked, protectedCurrent, protectedItem, checked, inActiveGroup, rank };
   }).sort((a, b) => (a.rank - b.rank) || (a.idx - b.idx));
@@ -976,11 +977,17 @@ function renderUserBodyInner(shell, state) {
   // Merge proliferated personas view (respects locked personas & deletes to Recycle Bin)
   if (state.userView === 'merge' && curP) {
     const m = state.userMerge;
-    const keepId = m.keepId || curP.avatar_id;
+    const keepId = m.keepId || state.selectedPersonaId || curP.avatar_id;
     m.keepId = keepId;
     const keepObj = state.personas.find(p => p.avatar_id === keepId);
+    const activeGroup = dupGroups.find(g => g.key === m.activeGroupKey && (g.items || []).some(it => it.avatar_id === keepId)) || null;
+    if (!activeGroup) {
+      m.activeGroupKey = '';
+      m.activeGroupIds = [];
+      m.activeGroupHits = {};
+    }
     const existing = keepObj ? (state.store.personaVersions[keepObj.avatar_id] || []) : [];
-    const safeAbsorbIds = m.absorbIds.filter(id => !pMeta[id]?.locked && id !== curP.avatar_id);
+    const safeAbsorbIds = m.absorbIds.filter(id => !pMeta[id]?.locked && id !== curP.avatar_id && id !== keepId);
     m.absorbIds = safeAbsorbIds;
     const plan = buildPersonaMergePlan(state.personas, keepId, safeAbsorbIds, existing);
     const orphans = Array.isArray(m.orphanAvatars) ? m.orphanAvatars : [];
@@ -995,19 +1002,17 @@ function renderUserBodyInner(shell, state) {
           <button type="button" class="snap-btn compact danger ${cleanArmed ? 'armed' : ''}" id="snap-clean-orphans-btn">${cleanArmed ? '确认清理' : '清理'}</button>
         </div>
       ` : ''}
+      ${dupGroups.length ? `
+        <div class="snap-card">
+          <div class="snap-section-title">快捷发现：全库疑似分身组</div>
+          <div class="snap-note" style="margin-top:-2px;">点选任意一组，自动切到该主人设并勾选同组分身</div>
+          <div class="snap-chip-strip">
+            ${dupGroups.map((g, i) => `<button type="button" class="snap-chip ${activeGroup?.key === g.key ? 'active' : ''}" data-merge-group="${i}">${escapeHtml(g.chipLabel || g.baseName)} (${g.items.length})</button>`).join('')}
+          </div>
+        </div>
+      ` : ''}
       <div class="snap-card">
         <div class="snap-section-title">1. 选择保留的主人设</div>
-        ${dupGroups.length ? `
-          <div class="snap-merge-rec-block">
-            <div class="snap-merge-rec-head">
-              <span class="snap-merge-rec-title">疑似分身推荐</span>
-              <span class="snap-merge-rec-hint">点选自动定位主人设并勾选同组分身</span>
-            </div>
-            <div class="snap-chip-strip">
-              ${dupGroups.map((g, i) => `<button type="button" class="snap-chip ${m.activeGroupKey === g.key ? 'active' : ''}" data-merge-group="${i}">${escapeHtml(g.chipLabel || g.baseName)} (${g.items.length})</button>`).join('')}
-            </div>
-          </div>
-        ` : ''}
         ${renderGlassSelectTrigger({
           id: 'snap-merge-keep-btn',
           valueLabel: keepObj?.name || '',
@@ -1027,7 +1032,10 @@ function renderUserBodyInner(shell, state) {
       </div>
       <div class="snap-card">
         <div class="snap-section-title">3. 确认整理方案</div>
-        <div id="snap-merge-plan-list">${plan.candidates.length ? plan.candidates.map(c => `<div class="snap-note">• 「${escapeHtml(c.name)}」→ 内部版本「${escapeHtml(c.versionName)}」</div>`).join('') : '<div class="snap-note">请先勾选至少 1 个待合并人设（已锁定到聊天的人设暂不可合并）</div>'}</div>
+        <div id="snap-merge-plan-list">${plan.candidates.length
+          ? `<div class="snap-note" style="font-weight:500;color:var(--snap-ink);">将以下 ${plan.candidates.length} 个分身收纳进「${escapeHtml(keepObj?.name || '当前主人设')}」的版本库：</div>`
+            + plan.candidates.map(c => `<div class="snap-note">• 「${escapeHtml(c.name)}」→ 内部版本「${escapeHtml(c.versionName)}」</div>`).join('')
+          : '<div class="snap-note">请先勾选至少 1 个待合并人设（已锁定到聊天的人设暂不可合并）</div>'}</div>
         <label class="snap-check-item">
           <input type="checkbox" id="snap-merge-del-old" ${m.deleteOld ? 'checked' : ''} />
           <span>收纳后移入回收站</span>

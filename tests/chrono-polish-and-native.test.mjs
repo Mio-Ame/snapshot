@@ -481,8 +481,8 @@ test('enlarged avatars, guide strip height, legacy backup rename, user tag nativ
   const pvIdx = subSrc.indexOf('id="snap-vs-persona-editor"');
   assert.ok(tokenIdx > 0 && cvIdx > tokenIdx && pvIdx > cvIdx, 'charver and persona cards must be fixed below token card');
 
-  assert.match(ctSrc, /疑似分身推荐/);
-  assert.match(ctSrc, /点选自动定位主人设并勾选同组分身/);
+  assert.match(ctSrc, /快捷发现：全库疑似分身组/);
+  assert.match(ctSrc, /点选任意一组，自动切到该主人设并勾选同组分身/);
   assert.match(ctSrc, /g\.chipLabel/);
   assert.match(ctSrc, /activeGroupIds/);
 

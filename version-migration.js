@@ -45,12 +45,19 @@ export function characterVersionLabels(characters) {
   return new Map(characters.map(({ id, name }) => [id, counts.get(name) > 1 ? `${name} · ${id}` : name]));
 }
 
-export function migrationSnapshots(store, mode, source) {
+export function migrationSnapshots(store, mode, source, { oldPrimaryWorldbook = '' } = {}) {
   if (!source) return [];
   const defaultId = store.bindings.characters[source];
-  return store.snapshots.filter(snap => mode === 'character'
-    ? snap.charId === source || snap.id === defaultId
-    : snap.scope.preset && snap.preset?.name === source);
+  const oldBook = String(oldPrimaryWorldbook || '').trim();
+  return store.snapshots.filter(snap => {
+    if (mode !== 'character') return snap.scope.preset && snap.preset?.name === source;
+    if (snap.charId === source || snap.id === defaultId) return true;
+    if (oldBook && snap.scope?.worldbooks && snap.worldbooks) {
+      if (snap.worldbooks.char?.primary === oldBook) return true;
+      if (snap.worldbooks.entries && Object.prototype.hasOwnProperty.call(snap.worldbooks.entries, oldBook)) return true;
+    }
+    return false;
+  });
 }
 
 export function planPresetUpgrade(snapshot, sourcePreset, targetName, targetPreset, customOverrides = null) {
@@ -130,22 +137,25 @@ export function planPresetUpgrade(snapshot, sourcePreset, targetName, targetPres
   };
 }
 
-export function buildCharacterMigrationSummary(store, snap, source, target, catalog = null) {
+export function buildCharacterMigrationSummary(store, snap, source, target, catalog = null, { oldPrimaryWorldbook = '' } = {}) {
   const fromName = snap?.charName || source || '未知角色';
   const toName = target?.name || target?.id || '未知角色';
   const affectedBindings = Object.entries(store?.bindings?.chats || {})
     .filter(([chatId, snapId]) => snapId === snap?.id || store?.bindings?.chatChars?.[chatId] === source)
     .length + (store?.bindings?.characters?.[source] === snap?.id ? 1 : 0);
-  const primaryBookFrom = snap?.worldbooks?.char?.primary || '';
-  const primaryBookTo = catalog?.primaryWorldbook || target?.primaryWorldbook || primaryBookFrom;
+  const primaryBookFrom = snap?.worldbooks?.char?.primary || oldPrimaryWorldbook || '';
+  const primaryBookTo = catalog?.worldbooks?.primary || catalog?.primaryWorldbook || target?.primaryWorldbook || primaryBookFrom;
 
   const carried = [];
   const added = [];
   const removed = [];
   const oldRegexIds = Array.isArray(snap?.regex?.character) ? snap.regex.character : [];
   const oldRegexNames = snap?.regex?.names?.character || {};
-  if (catalog && Array.isArray(catalog.regexes)) {
-    const liveMap = new Map(catalog.regexes.map(r => [String(r.id), r.scriptName || r.name || String(r.id)]));
+  const liveRegexList = Array.isArray(catalog?.regexes)
+    ? catalog.regexes
+    : (Array.isArray(catalog?.regex) ? catalog.regex : null);
+  if (liveRegexList) {
+    const liveMap = new Map(liveRegexList.map(r => [String(r.id), r.scriptName || r.name || String(r.id)]));
     const oldSet = new Set(oldRegexIds.map(String));
     for (const id of oldRegexIds) {
       const sid = String(id);
@@ -191,7 +201,7 @@ export function countSourceReferences(store, mode, source) {
   return ids.size;
 }
 
-export function planCharacterUpgrade(store, selected, source, target, catalog = null) {
+export function planCharacterUpgrade(store, selected, source, target, catalog = null, { oldPrimaryWorldbook = '' } = {}) {
   const isSameChar = source === target.id;
   const defaultId = store.bindings.characters[source];
   const moveDefault = !isSameChar && selected.some(snap => snap.id === defaultId);
@@ -206,7 +216,7 @@ export function planCharacterUpgrade(store, selected, source, target, catalog = 
         }
       : { ...snap, updatedAt: Date.now() };
     if (catalog) {
-      next = calibrateCharacterSnapshot(next, catalog);
+      next = calibrateCharacterSnapshot(next, catalog, { oldPrimaryWorldbook });
     }
     return next;
   });

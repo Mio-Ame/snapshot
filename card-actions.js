@@ -1,6 +1,6 @@
 import { applyGreetingLoreSchemeLive, autoBackupPersonaBeforeOverwrite, formatGreetingForPreview } from './api.js';
 import { buildGreetingLoreIndex, computeGreetingLorePatch } from './greeting-lore-scheme.js';
-import { applyBatchTagsToMeta, escapeHtml, needsLazyCharacterFetch, resolveCharacterDescriptionText, sanitizeTagList, uid } from './core.js';
+import { applyBatchTagsToMeta, escapeHtml, needsLazyCharacterFetch, resolveCharacterDescriptionText, resolveMergeGroupForKeeper, sanitizeTagList, uid } from './core.js';
 import { formatGreetingPreviewSync } from './greeting-preview.js';
 import {
   createCharVersionEntry,
@@ -623,7 +623,13 @@ export function bindCardTabEvents(shell, state, services, signal) {
       state.userBatchMode = false;
       state.userBatchPopover = '';
       if (state.userView === 'merge') {
-        state.userMerge.keepId = state.currentPersona?.avatar_id || '';
+        const initKeepId = state.selectedPersonaId || state.currentPersona?.avatar_id || '';
+        const synced = resolveMergeGroupForKeeper(state.personas, initKeepId);
+        state.userMerge.keepId = initKeepId;
+        state.userMerge.absorbIds = [];
+        state.userMerge.activeGroupKey = synced.activeGroupKey;
+        state.userMerge.activeGroupIds = synced.activeGroupIds;
+        state.userMerge.activeGroupHits = synced.activeGroupHits;
         Host.listOrphanAvatars().then(ids => {
           state.userMerge.orphanAvatars = ids;
           if (state.tab === 'user' && state.userView === 'merge') renderUserTab(shell, state);
@@ -745,7 +751,13 @@ export function bindCardTabEvents(shell, state, services, signal) {
         state.userBatchMode = false;
         state.userBatchPopover = '';
         if (state.userView === 'merge') {
-          state.userMerge.keepId = state.currentPersona?.avatar_id || '';
+          const initKeepId = state.selectedPersonaId || state.currentPersona?.avatar_id || '';
+          const synced = resolveMergeGroupForKeeper(state.personas, initKeepId);
+          state.userMerge.keepId = initKeepId;
+          state.userMerge.absorbIds = [];
+          state.userMerge.activeGroupKey = synced.activeGroupKey;
+          state.userMerge.activeGroupIds = synced.activeGroupIds;
+          state.userMerge.activeGroupHits = synced.activeGroupHits;
           Host.listOrphanAvatars().then(ids => {
             state.userMerge.orphanAvatars = ids;
             if (state.tab === 'user' && state.userView === 'merge') renderUserTab(shell, state);
@@ -1280,8 +1292,12 @@ export function bindCardTabEvents(shell, state, services, signal) {
           placeholder: '搜索 User 名称、标签或简介…',
           onSelect: item => {
             if (!item) return;
+            const synced = resolveMergeGroupForKeeper(state.personas, item.id);
             state.userMerge.keepId = item.id;
-            state.userMerge.absorbIds = state.userMerge.absorbIds.filter(id => id !== item.id);
+            state.userMerge.absorbIds = [];
+            state.userMerge.activeGroupKey = synced.activeGroupKey;
+            state.userMerge.activeGroupIds = synced.activeGroupIds;
+            state.userMerge.activeGroupHits = synced.activeGroupHits;
             renderUserTab(shell, state);
           },
         });

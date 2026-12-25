@@ -1019,6 +1019,58 @@ export const Host = {
       return done;
     }
   },
+  async fetchRawCharacterCard(charIdOrAvatar) {
+    const target = String(charIdOrAvatar || '').trim();
+    if (!target) return null;
+    const ch = Array.isArray(characters)
+      ? characters.find(item => item && (String(item.avatar || item.name) === target || String(item.avatar) === target))
+      : null;
+    const baseCd = ch?.data && typeof ch.data === 'object' ? ch.data : {};
+    const buildFromRaw = raw => {
+      const d = raw?.data && typeof raw.data === 'object' ? raw.data : baseCd;
+      const ext = d?.extensions && typeof d.extensions === 'object' ? d.extensions : (baseCd?.extensions || {});
+      const altRaw = Array.isArray(d.alternate_greetings)
+        ? d.alternate_greetings
+        : (Array.isArray(raw?.alternate_greetings) ? raw.alternate_greetings : (Array.isArray(baseCd.alternate_greetings) ? baseCd.alternate_greetings : []));
+      const regexRaw = Array.isArray(ext?.regex_scripts)
+        ? ext.regex_scripts
+        : (Array.isArray(raw?.extensions?.regex_scripts) ? raw.extensions.regex_scripts : []);
+      const scriptsRaw = Array.isArray(ext?.tavern_helper?.scripts)
+        ? ext.tavern_helper.scripts
+        : (Array.isArray(ext?.scripts) ? ext.scripts : []);
+      return {
+        id: String(ch?.avatar || ch?.name || target),
+        name: String(raw?.name ?? ch?.name ?? target),
+        description: String(d.description ?? raw?.description ?? ch?.description ?? ''),
+        personality: String(d.personality ?? raw?.personality ?? ch?.personality ?? ''),
+        scenario: String(d.scenario ?? raw?.scenario ?? ch?.scenario ?? ''),
+        mes_example: String(d.mes_example ?? raw?.mes_example ?? ch?.mes_example ?? ''),
+        system_prompt: String(d.system_prompt ?? raw?.system_prompt ?? ch?.system_prompt ?? ''),
+        post_history_instructions: String(d.post_history_instructions ?? raw?.post_history_instructions ?? ch?.post_history_instructions ?? ''),
+        creator_notes: String(d.creator_notes ?? raw?.creatorcomment ?? ch?.creatorcomment ?? ''),
+        character_version: String(d.character_version ?? raw?.character_version ?? ch?.character_version ?? ''),
+        first_mes: String(d.first_mes ?? raw?.first_mes ?? ch?.first_mes ?? ''),
+        alternate_greetings: altRaw.map(g => String(g ?? '')),
+        primaryWorldbook: String(ext?.world ?? ''),
+        character_book: d.character_book || raw?.character_book || baseCd.character_book || null,
+        regex_scripts: regexRaw,
+        helper_scripts: scriptsRaw,
+      };
+    };
+    if (!ch?.avatar) return ch ? buildFromRaw(ch) : null;
+    try {
+      const resp = await fetch('/api/characters/get', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        body: JSON.stringify({ avatar_url: ch.avatar }),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const raw = await safeReadJson(resp);
+      return buildFromRaw(raw || ch);
+    } catch (_) {
+      return buildFromRaw(ch);
+    }
+  },
   async updateCharacterTextFieldsInPlace(charIdOrAvatar, rawFields = {}) {
     const target = String(charIdOrAvatar || '').trim();
     if (!target || !Array.isArray(characters)) throw new Error('未找到目标角色卡');

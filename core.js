@@ -1265,6 +1265,81 @@ export function detectProliferatedPersonas(personas) {
   return mergedGroups;
 }
 
+export function pickBestMergeKeeper(items = [], { currentId = '', personaMeta = {} } = {}) {
+  const list = (Array.isArray(items) ? items : []).filter(p => p && p.avatar_id);
+  if (!list.length) return null;
+  const pMeta = personaMeta && typeof personaMeta === 'object' ? personaMeta : {};
+  return [...list].sort((a, b) => {
+    const aLocked = !!pMeta[a.avatar_id]?.locked;
+    const bLocked = !!pMeta[b.avatar_id]?.locked;
+    if (aLocked !== bLocked) return aLocked ? -1 : 1;
+    const aCur = !!currentId && a.avatar_id === currentId;
+    const bCur = !!currentId && b.avatar_id === currentId;
+    if (aCur !== bCur) return aCur ? -1 : 1;
+    return String(b.description || '').length - String(a.description || '').length;
+  })[0];
+}
+
+export function computeMergeHitsForKeeper(personas = [], keepId = '') {
+  const list = (Array.isArray(personas) ? personas : []).filter(p => p && p.avatar_id);
+  const keeper = list.find(p => p.avatar_id === keepId);
+  if (!keeper) return {};
+
+  const kBase = extractPersonaBaseName(keeper.name);
+  const kKey = kBase.toLowerCase();
+  const kTail2 = /^[\u4e00-\u9fa5]{2,4}$/.test(kBase) ? kBase.slice(-2) : '';
+  const kNormDesc = normalizePersonaDescForSim(keeper.description);
+  const kBigrams = kNormDesc.length >= 12 ? buildCharBigrams(kNormDesc) : null;
+  const kAliases = extractExplicitAliases(keeper.description);
+
+  const hits = {};
+  for (const p of list) {
+    if (p.avatar_id === keepId) continue;
+    const pBase = extractPersonaBaseName(p.name);
+    const pKey = pBase.toLowerCase();
+    if (kKey && pKey && kKey === pKey) {
+      hits[p.avatar_id] = { kind: 'same-name', label: '同名' };
+      continue;
+    }
+    const pTail2 = /^[\u4e00-\u9fa5]{2,4}$/.test(pBase) ? pBase.slice(-2) : '';
+    if (kTail2 && pTail2 && kTail2 === pTail2) {
+      hits[p.avatar_id] = { kind: 'same-suffix', label: '同后两字' };
+      continue;
+    }
+    if (kBigrams) {
+      const pNorm = normalizePersonaDescForSim(p.description);
+      if (pNorm.length >= 12) {
+        const sim = computeBigramJaccard(kBigrams, buildCharBigrams(pNorm));
+        if (sim >= 0.55) {
+          hits[p.avatar_id] = { kind: 'similar-desc', label: `相似 ${Math.min(100, Math.round(sim * 100))}%`, similarity: sim };
+          continue;
+        }
+      }
+    }
+    if (kAliases.size) {
+      const pAliases = extractExplicitAliases(p.description);
+      for (const a of kAliases) {
+        if (pAliases.has(a)) {
+          hits[p.avatar_id] = { kind: 'similar-desc', label: '同别名', alias: a };
+          break;
+        }
+      }
+    }
+  }
+  return hits;
+}
+
+export function resolveMergeGroupForKeeper(personas = [], keepId = '', dupGroups = null) {
+  const groups = Array.isArray(dupGroups) ? dupGroups : detectProliferatedPersonas(personas);
+  const hitGroup = keepId ? groups.find(g => (g.items || []).some(it => it.avatar_id === keepId)) : null;
+  const activeGroupHits = keepId ? computeMergeHitsForKeeper(personas, keepId) : {};
+  return {
+    activeGroupKey: hitGroup?.key || '',
+    activeGroupIds: hitGroup ? hitGroup.items.map(x => x.avatar_id) : [],
+    activeGroupHits,
+  };
+}
+
 export function resolveBindingForContext(bindings, chatId, charId) {
   if (!bindings || typeof bindings !== 'object') return null;
   if (chatId && bindings.chats && bindings.chats[chatId]) {

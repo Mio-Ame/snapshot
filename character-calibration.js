@@ -21,7 +21,7 @@ function matchRecordedEntries(toggles = {}, oldNames = {}, catalog = []) {
   return map;
 }
 
-export function calibrateCharacterSnapshot(snapshot, catalog) {
+export function calibrateCharacterSnapshot(snapshot, catalog, { oldPrimaryWorldbook = '' } = {}) {
   const updated = structuredClone(snapshot);
   if (updated.scope.regex && updated.regex && Array.isArray(catalog.regex)) {
     const matches = matchRecordedEntries(updated.regex.character, updated.regex.names?.character, catalog.regex);
@@ -30,7 +30,7 @@ export function calibrateCharacterSnapshot(snapshot, catalog) {
     updated.regex.names.character = Object.fromEntries([...matches.values()].map(entry => [entry.id, entry.name]));
   }
   const wb = updated.worldbooks;
-  const oldChar = snapshot.worldbooks?.char;
+  const oldChar = snapshot.worldbooks?.char || (oldPrimaryWorldbook ? { primary: oldPrimaryWorldbook, additional: [] } : null);
   if (!updated.scope.worldbooks || !wb || !oldChar || !catalog.worldbooks) return updated;
 
   const { primary, additional } = catalog.worldbooks;
