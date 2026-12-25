@@ -449,7 +449,7 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .snap-switch[aria-checked="true"] {
-  background: var(--snap-switch-on);
+  background: var(--chrono-accent, var(--snap-switch-on));
   border-color: transparent;
 }
 .snap-switch[aria-checked="true"]::after {
@@ -806,10 +806,61 @@ input[type="checkbox"] {
   color: var(--snap-ink);
 }
 .snap-slider-row input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
   width: 100%;
-  accent-color: var(--snap-accent);
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--chrono-accent, var(--snap-accent)) 0%,
+    var(--chrono-accent, var(--snap-accent)) var(--range-pct, 50%),
+    var(--snap-slider-track, rgba(15, 23, 42, 0.12)) var(--range-pct, 50%),
+    var(--snap-slider-track, rgba(15, 23, 42, 0.12)) 100%
+  );
+  outline: none;
   cursor: pointer;
-  margin: 0;
+  margin: 6px 0;
+}
+.snap-slider-row input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: transparent;
+}
+.snap-slider-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1.5px solid var(--chrono-accent, var(--snap-accent));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.snap-slider-row input[type="range"]::-webkit-slider-thumb:active {
+  transform: scale(1.12);
+}
+.snap-slider-row input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--snap-slider-track, rgba(15, 23, 42, 0.12));
+}
+.snap-slider-row input[type="range"]::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--chrono-accent, var(--snap-accent));
+}
+.snap-slider-row input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1.5px solid var(--chrono-accent, var(--snap-accent));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
 }
 
 /* Segmented Control (frosted glass capsule) */

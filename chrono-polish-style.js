@@ -1894,20 +1894,20 @@ export const CHRONO_POLISH_STYLE = `
   box-shadow: none;
 }
 .snap-root.is-dark .snap-group-popover {
-  background: rgba(24, 28, 36, 0.78);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
+  background: rgba(18, 20, 27, 0.86);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 .snap-root.is-dark .snap-group-popover .snap-input-wrap {
   background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.09);
   box-shadow: none;
 }
 .snap-root.is-dark .snap-group-popover .snap-chip:not(.active) {
-  background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.09);
   box-shadow: none;
 }
 .snap-group-pop-grid {
@@ -2912,13 +2912,13 @@ export const CHRONO_POLISH_STYLE = `
   cursor: grabbing;
 }
 .snap-root.is-dark .snap-qs-panel {
-  background: rgba(20, 24, 32, 0.90);
-  border-color: rgba(255, 255, 255, 0.14);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  background: var(--snap-glass);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   color: #F1F5F9;
 }
 .snap-root.is-dark .snap-qs-panel.is-dragging {
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.10);
 }
 .snap-qs-head {
   display: flex;
@@ -3139,13 +3139,16 @@ export const CHRONO_POLISH_STYLE = `
   background: rgba(var(--chrono-accent-rgb), 0.10);
 }
 .snap-root.is-dark .snap-qs-item {
-  background: rgba(36, 42, 54, 0.80);
-  border-color: rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.09);
   color: #F1F5F9;
 }
+.snap-root.is-dark .snap-qs-item:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
 .snap-root.is-dark .snap-qs-item.is-active {
-  border-color: rgba(148, 197, 224, 0.48);
-  background: rgba(var(--chrono-accent-rgb), 0.24);
+  border-color: rgba(var(--chrono-accent-rgb), 0.45);
+  background: rgba(var(--chrono-accent-rgb), 0.20);
 }
 .snap-qs-dot {
   width: 6px;
@@ -3454,5 +3457,41 @@ export const CHRONO_POLISH_STYLE = `
 .snap-root.is-dark .snap-entry-guide-close:hover {
   background: rgba(255, 255, 255, 0.10);
   color: #F8FAFC;
+}
+
+/* Dark-mode obsidian hierarchy: unified inner-light translucent surfaces */
+.snap-root.is-dark .snap-card {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: none;
+}
+.snap-root.is-dark .snap-card:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+.snap-root.is-dark .snap-input-wrap {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: none;
+}
+.snap-root.is-dark .snap-input-wrap:focus-within {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: var(--chrono-accent, var(--snap-accent));
+}
+.snap-root.is-dark .snap-chip:not(.active) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: none;
+}
+.snap-root.is-dark .snap-chip:hover:not(:disabled):not(.active) {
+  background: rgba(255, 255, 255, 0.09);
+}
+.snap-root.is-dark .snap-seg {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: none;
+}
+.snap-root.is-dark .snap-qs-filter-chip:not(.active) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.09);
 }
 `;

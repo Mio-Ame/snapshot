@@ -266,7 +266,7 @@ test('editorial typography toggle, serif masthead, frameless 16x16 icons & ambie
   assert.equal(darkSerif.fontStyle, 'serif');
   assert.match(darkSerif.vars['--snap-font-body'], /Songti SC/);
   assert.doesNotMatch(darkSerif.vars['--snap-font-body'], /Georgia/);
-  assert.match(darkSerif.vars['--snap-head-bg'], /0\.14/);
+  assert.match(darkSerif.vars['--snap-head-bg'], /linear-gradient\(180deg, rgba\([^)]+, 0\.44\) 0%, rgba\([^)]+, 0\.18\) 100%\)/);
   assert.equal(darkSerif.vars['--snap-head-icon-ink'], '#CBD5E1');
 
   const spSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
@@ -357,7 +357,7 @@ test('anti-bounce drag state machine, header cat mascot & Quick Switcher scheme 
 test('translucent funnel popover, QS contextual filters, entry section headers & popover-manager guard', () => {
   const polishCss = readFileSync(new URL('../chrono-polish-style.js', import.meta.url), 'utf8');
   assert.match(polishCss, /\.snap-group-popover\s*\{[\s\S]*?background:\s*rgba\(255,\s*255,\s*255,\s*0\.58\)/);
-  assert.match(polishCss, /\.snap-root\.is-dark \.snap-group-popover\s*\{[\s\S]*?background:\s*rgba\(24,\s*28,\s*36,\s*0\.78\)/);
+  assert.match(polishCss, /\.snap-root\.is-dark \.snap-group-popover\s*\{[\s\S]*?background:\s*rgba\(18,\s*20,\s*27,\s*0\.86\)/);
   assert.match(polishCss, /\.snap-qs-filters/);
   assert.match(polishCss, /\.snap-qs-section-head/);
 

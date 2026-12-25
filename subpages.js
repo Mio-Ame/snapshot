@@ -1394,11 +1394,11 @@ export function renderAppearanceSubpage(shell, state) {
       </div>
       <div class="snap-slider-row">
         <div class="snap-slider-head"><span>通透度</span><strong id="snap-skin-opacity-val">${skin.opacity}%</strong></div>
-        <input type="range" id="snap-skin-opacity" min="15" max="100" step="1" value="${skin.opacity}" />
+        <input type="range" id="snap-skin-opacity" min="15" max="100" step="1" value="${skin.opacity}" style="--range-pct:${Math.max(0, Math.min(100, Math.round(((Number(skin.opacity) - 15) / 85) * 100)))}%;" />
       </div>
       <div class="snap-slider-row">
         <div class="snap-slider-head"><span>模糊度</span><strong id="snap-skin-blur-val">${skin.blur}px</strong></div>
-        <input type="range" id="snap-skin-blur" min="0" max="40" step="1" value="${skin.blur}" />
+        <input type="range" id="snap-skin-blur" min="0" max="40" step="1" value="${skin.blur}" style="--range-pct:${Math.max(0, Math.min(100, Math.round((Number(skin.blur) / 40) * 100)))}%;" />
       </div>
       <div class="snap-field">
         <span>字体风格</span>

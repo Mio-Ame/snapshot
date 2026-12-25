@@ -2991,12 +2991,16 @@ function initExtension() {
       } else if (el.id === 'snap-skin-opacity') {
         skin.opacity = Number(el.value);
         skin.useAmbientEngine = true;
+        const pct = Math.max(0, Math.min(100, Math.round(((Number(el.value) - 15) / 85) * 100)));
+        el.style.setProperty('--range-pct', `${pct}%`);
         const lbl = shell.shadow.getElementById('snap-skin-opacity-val');
         if (lbl) lbl.textContent = `${el.value}%`;
         changed = true;
       } else if (el.id === 'snap-skin-blur') {
         skin.blur = Number(el.value);
         skin.useAmbientEngine = true;
+        const pct = Math.max(0, Math.min(100, Math.round((Number(el.value) / 40) * 100)));
+        el.style.setProperty('--range-pct', `${pct}%`);
         const lbl = shell.shadow.getElementById('snap-skin-blur-val');
         if (lbl) lbl.textContent = `${el.value}px`;
         changed = true;

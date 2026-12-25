@@ -139,3 +139,47 @@ test('popover manager keeps data-keep-menu-open toggle items open and index pres
   assert.doesNotMatch(autoBlock, /chip\.textContent\s*=/);
   assert.match(autoBlock, /querySelector\('\.snap-menu-state'\)/);
 });
+
+test('dark mode enforces outer-dark obsidian shell, inner-light cards, themed switches, and custom slider tracks', () => {
+  const lowOpacityDark = sanitizeSkinSettings({
+    appearanceMode: 'dark',
+    texture: 'liquid',
+    ambientColor: '#b57c8a',
+    useAmbientEngine: true,
+    opacity: 15,
+    blur: 24,
+  });
+  const built = buildSkinCssVars(lowOpacityDark);
+  assert.equal(built.theme, 'dark');
+
+  const glassMatch = built.vars['--snap-glass'].match(/^rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/);
+  assert.ok(glassMatch, `unexpected --snap-glass: ${built.vars['--snap-glass']}`);
+  const alpha = Number(glassMatch[4]);
+  assert.ok(alpha >= 0.82, `dark shell opacity must be >= 0.82, got ${alpha}`);
+
+  assert.equal(built.vars['--snap-tile'], 'rgba(255, 255, 255, 0.06)');
+  assert.equal(built.vars['--snap-tile-hover'], 'rgba(255, 255, 255, 0.09)');
+  assert.equal(built.vars['--snap-tile-border'], 'rgba(255, 255, 255, 0.09)');
+  assert.equal(built.vars['--snap-tile-shadow'], 'none');
+  assert.equal(built.vars['--snap-slider-track'], 'rgba(255, 255, 255, 0.14)');
+  assert.equal(built.vars['--snap-switch-on'], built.vars['--chrono-accent']);
+  assert.notEqual(built.vars['--snap-switch-on'].toLowerCase(), '#7c98a2');
+
+  const controlStyle = readFileSync(new URL('../drawer-control-style.js', import.meta.url), 'utf8');
+  assert.match(controlStyle, /\.snap-switch\[aria-checked="true"\]\s*\{[^}]*var\(--chrono-accent/);
+  assert.match(controlStyle, /--snap-slider-track/);
+  assert.match(controlStyle, /::-webkit-slider-thumb/);
+  assert.match(controlStyle, /::-moz-range-progress/);
+
+  const subpagesSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
+  assert.match(subpagesSrc, /id="snap-skin-opacity"[^>]*style="--range-pct:/);
+  assert.match(subpagesSrc, /id="snap-skin-blur"[^>]*style="--range-pct:/);
+
+  const indexSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  assert.match(indexSrc, /setProperty\('--range-pct'/);
+
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-root\.is-dark \.snap-qs-panel\s*\{[^}]*background:\s*var\(--snap-glass\)/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-root\.is-dark \.snap-qs-item\s*\{[^}]*rgba\(255,\s*255,\s*255,\s*0\.06\)/);
+  assert.doesNotMatch(CHRONO_POLISH_STYLE, /rgba\(148,\s*197,\s*224,\s*0\.48\)/);
+});
+

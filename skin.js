@@ -193,8 +193,8 @@ export function deriveAmbientPalette(ambientHex, { isDark = false, texture = 'li
   const tex = getTexturePreset(texture);
 
   // Tame any user-picked hue (even neon) into a refined low-saturation glass shell & readable accent.
-  const shellS = isNeutral ? 4 : (isDark ? Math.min(16, Math.max(8, Math.round(s * 0.42))) : Math.min(16, Math.max(10, Math.round(s * 0.42))));
-  const shellL = isDark ? 12.5 : (tex.id === 'minimal' ? 98 : 96.5);
+  const shellS = isNeutral ? 4 : (isDark ? Math.min(8, Math.max(4, Math.round(s * 0.16))) : Math.min(16, Math.max(10, Math.round(s * 0.42))));
+  const shellL = isDark ? 8 : (tex.id === 'minimal' ? 98 : 96.5);
   const panelHex = hslToHex(h, shellS, shellL);
 
   const accentS = isNeutral ? 10 : (isDark ? Math.min(34, Math.max(18, Math.round(s * 0.72))) : Math.min(38, Math.max(20, Math.round(s * 0.85))));
@@ -205,13 +205,13 @@ export function deriveAmbientPalette(ambientHex, { isDark = false, texture = 'li
   const ctaHex = hslToHex(h, isNeutral ? 12 : Math.min(38, Math.max(22, accentS)), ctaL);
   const ctaRgb = hexToRgb(ctaHex, { r: 78, g: 110, b: 129 });
 
-  const solidHex = isDark ? hslToHex(h, Math.min(14, shellS), 11) : hslToHex(h, Math.min(12, shellS), 96);
+  const solidHex = isDark ? hslToHex(h, Math.min(6, shellS), 8) : hslToHex(h, Math.min(12, shellS), 96);
   const inkHex = isDark ? '#F1F5F9' : '#1f2429';
   const tileAlphaLight = tex.id === 'minimal' ? 0.76 : (tex.id === 'frost' ? 0.66 : 0.60);
-  const tileAlphaDark = 0.74;
+  const tileAlphaDark = 0.06;
   const lineAlphaLight = tex.id === 'minimal' ? 0.1 : 0.085;
   const lineRgb = hslToRgb(h, Math.min(20, shellS + 4), isDark ? 92 : 20);
-  const lineColor = isDark ? 'rgba(255, 255, 255, 0.14)' : `rgba(${lineRgb.r}, ${lineRgb.g}, ${lineRgb.b}, ${lineAlphaLight})`;
+  const lineColor = isDark ? 'rgba(255, 255, 255, 0.09)' : `rgba(${lineRgb.r}, ${lineRgb.g}, ${lineRgb.b}, ${lineAlphaLight})`;
 
   return {
     panelHex,
@@ -541,7 +541,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
     accentHex = derived.accentHex;
     ctaRgb = derived.ctaRgb;
     tileLight = `rgba(255, 255, 255, ${derived.tileAlphaLight})`;
-    tileDark = 'rgba(34, 40, 52, 0.74)';
+    tileDark = `rgba(255, 255, 255, ${derived.tileAlphaDark})`;
     lineColorOverride = derived.lineColor;
     saturateVal = derived.saturate;
   } else {
@@ -560,17 +560,25 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
     const darkCtaRgb = isDarkHex(accentHex) ? aRgbTmp : { r: 92, g: 122, b: 134 };
     ctaRgb = isDark ? darkCtaRgb : aRgbTmp;
     tileLight = 'rgba(255, 255, 255, 0.76)';
-    tileDark = 'rgba(34, 40, 52, 0.74)';
+    tileDark = 'rgba(255, 255, 255, 0.06)';
   }
 
-  const pRgb = hexToRgb(panelHex, isDark ? { r: 18, g: 22, b: 30 } : { r: 244, g: 245, b: 242 });
+  const pRgb = hexToRgb(panelHex, isDark ? { r: 16, g: 18, b: 24 } : { r: 244, g: 245, b: 242 });
   const iRgb = hexToRgb(inkHex, isDark ? { r: 241, g: 245, b: 249 } : { r: 41, g: 50, b: 56 });
   const aRgb = hexToRgb(accentHex, isDark ? { r: 187, g: 205, b: 209 } : { r: 82, g: 109, b: 119 });
   const accentInk = isDarkHex(accentHex) ? '#ffffff' : '#131619';
   const rawAlpha = skin.opacity / 100;
-  // Floor dark-mode shell opacity at >= 0.72 so it never blends into muddy grey on light ST themes.
-  const effectiveAlpha = isDark ? Math.max(0.72, rawAlpha >= 0.72 ? rawAlpha : 0.80) : rawAlpha;
+  // Floor dark-mode shell opacity at >= 0.82 (default 0.86) so obsidian never turns muddy grey on light ST themes.
+  const effectiveAlpha = isDark ? Math.max(0.82, rawAlpha >= 0.82 ? rawAlpha : 0.86) : rawAlpha;
   const alpha = effectiveAlpha.toFixed(2);
+  // Blend pure obsidian (16, 18, 24) with a subtle 4% ambient accent tint in dark mode.
+  const shellRgb = isDark
+    ? {
+        r: Math.round(16 * 0.96 + aRgb.r * 0.04),
+        g: Math.round(18 * 0.96 + aRgb.g * 0.04),
+        b: Math.round(24 * 0.96 + aRgb.b * 0.04),
+      }
+    : pRgb;
   const isDefaultLightInk = !isDark && inkHex === '#1f2429';
   const isDefaultDarkInk = isDark && ['#f0f0ed', '#f0f1f3', '#F1F5F9', '#f1f5f9'].includes(inkHex);
   const mutedColor = isDefaultLightInk
@@ -593,57 +601,59 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-radius-panel': radius.panel,
       '--snap-radius-card': radius.card,
       '--snap-radius-ctrl': radius.ctrl,
-      '--snap-glass': `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, ${alpha})`,
+      '--snap-glass': `rgba(${shellRgb.r}, ${shellRgb.g}, ${shellRgb.b}, ${alpha})`,
       '--snap-glass-glow': isDark
-        ? `linear-gradient(142deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.015) 36%, transparent 64%, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.06) 100%), radial-gradient(circle at 12% 8%, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.10) 0%, transparent 45%)`
+        ? `linear-gradient(155deg, rgba(255, 255, 255, 0.05) 0%, transparent 42%, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.04) 100%)`
         : `linear-gradient(150deg, rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.08), rgba(255, 255, 255, 0.22) 50%, rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.04))`,
       '--snap-head-bg': isDark
-        ? `linear-gradient(180deg, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.14) 0%, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.10) 100%)`
+        ? `linear-gradient(180deg, rgba(${Math.round(shellRgb.r * 0.92 + aRgb.r * 0.08)}, ${Math.round(shellRgb.g * 0.92 + aRgb.g * 0.08)}, ${Math.round(shellRgb.b * 0.92 + aRgb.b * 0.08)}, 0.44) 0%, rgba(${shellRgb.r}, ${shellRgb.g}, ${shellRgb.b}, 0.18) 100%)`
         : `linear-gradient(180deg, rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.095) 0%, rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.06) 100%)`,
       '--snap-head-icon-ink': isDark ? '#CBD5E1' : '#525B66',
       '--snap-head-hover-bg': isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(15, 23, 42, 0.055)',
       '--snap-head-active-bg': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(15, 23, 42, 0.10)',
       '--snap-solid': solidHex,
       '--snap-menu-bg': isDark ? 'rgba(24, 27, 34, 0.84)' : 'rgba(255, 255, 255, 0.82)',
-      '--snap-menu-border': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.92)',
+      '--snap-menu-border': isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.92)',
       '--snap-menu-shadow': isDark
-        ? '0 16px 40px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.12)'
+        ? '0 14px 34px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.08)'
         : '0 14px 36px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff',
       '--snap-ink': inkHex,
       '--snap-muted': mutedColor,
       '--snap-meta-ink': isDark ? '#CBD5E1' : '#64748B',
+      '--chrono-accent': accentHex,
       '--chrono-accent-rgb': `${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}`,
       '--snap-card': isDark ? tileDark : tileLight,
       '--snap-tile': isDark ? tileDark : tileLight,
-      '--snap-tile-hover': isDark ? 'rgba(46, 54, 70, 0.84)' : 'rgba(255, 255, 255, 0.72)',
-      '--snap-tile-border': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.68)',
+      '--snap-tile-hover': isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(255, 255, 255, 0.72)',
+      '--snap-tile-border': isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(255, 255, 255, 0.68)',
       '--snap-tile-shadow': isDark
-        ? '0 4px 14px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12)'
+        ? 'none'
         : 'inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 2px 10px rgba(15, 23, 42, 0.04)',
-      '--snap-row-bg': isDark ? 'rgba(30, 36, 48, 0.72)' : 'rgba(255, 255, 255, 0.44)',
-      '--snap-card-strong': isDark ? 'rgba(42, 50, 66, 0.84)' : 'rgba(255, 255, 255, 0.76)',
-      '--snap-inset': isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(34, 49, 59, 0.045)',
-      '--snap-line': lineColorOverride || (isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(34, 49, 59, 0.085)'),
-      '--snap-specular': isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.86)',
-      '--snap-glass-border': isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.78)',
+      '--snap-row-bg': isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.44)',
+      '--snap-card-strong': isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(255, 255, 255, 0.76)',
+      '--snap-inset': isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(34, 49, 59, 0.045)',
+      '--snap-line': lineColorOverride || (isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(34, 49, 59, 0.085)'),
+      '--snap-specular': isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.86)',
+      '--snap-glass-border': isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.78)',
       '--snap-glass-filter': isDark
         ? `blur(${skin.blur}px) saturate(${darkSat}%) brightness(0.92)`
         : `blur(${skin.blur}px) saturate(${lightSat}%)`,
       '--snap-glass-shadow': isDark
-        ? '0 0 0 1px rgba(0, 0, 0, 0.34), 0 22px 54px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 0.8px rgba(255, 255, 255, 0.08)'
+        ? '0 16px 40px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.09)'
         : '0 20px 50px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92)',
       '--snap-fine': isDark ? '#CBD5E1' : '#8a929e',
       '--snap-micro': isDark ? '#B6C2D2' : '#9aa1ac',
       '--snap-cta-bg': `rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, ${ctaAlpha})`,
       '--snap-cta-bg-hover': !isDark && accentHex === '#4e6e81' ? '#426072' : `rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, ${ctaHoverAlpha})`,
       '--snap-cta-ink': '#ffffff',
-      '--snap-cta-border': isDark ? 'rgba(255, 255, 255, 0.24)' : 'rgba(255, 255, 255, 0.35)',
+      '--snap-cta-border': isDark ? 'rgba(255, 255, 255, 0.20)' : 'rgba(255, 255, 255, 0.35)',
       '--snap-cta-shadow': `0 1px 3px rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.08)`,
       '--snap-accent': accentHex,
-      '--snap-accent-soft': `rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, ${isDark ? '0.15' : '0.12'})`,
+      '--snap-accent-soft': `rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, ${isDark ? '0.16' : '0.12'})`,
       '--snap-accent-ink': accentInk,
-      '--snap-switch-track': isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(34, 49, 59, 0.15)',
-      '--snap-switch-on': isDark ? '#7c98a2' : accentHex,
+      '--snap-slider-track': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(15, 23, 42, 0.12)',
+      '--snap-switch-track': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(34, 49, 59, 0.15)',
+      '--snap-switch-on': accentHex,
       '--snap-blur': `${skin.blur}px`,
       '--snap-backdrop-alpha': '0',
       '--snap-bg-dim': (skin.bgDim / 100).toFixed(2),
