@@ -57,9 +57,9 @@
   margin: 0 0 0 auto !important;
 }
 .chrono-heading-host {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
 }
 .chrono-inline-trigger:hover,

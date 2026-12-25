@@ -451,8 +451,12 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .snap-switch[aria-checked="true"] {
-  background: var(--chrono-accent, var(--snap-switch-on));
-  border-color: transparent;
+  background: var(--snap-cta-bg, var(--snap-switch-on));
+  border-color: var(--snap-cta-border, transparent);
+}
+.snap-root.is-dark .snap-switch[aria-checked="true"]::after {
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
 }
 .snap-switch[aria-checked="true"]::after {
   transform: translateX(16px);

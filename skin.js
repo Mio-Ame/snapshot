@@ -194,12 +194,13 @@ export function deriveAmbientPalette(ambientHex, { isDark = false, texture = 'li
   const tex = getTexturePreset(texture);
 
   // Tame any user-picked hue (even neon) into a refined glass shell & clearly distinguishable accent.
-  const shellS = isNeutral ? 0 : (isDark ? Math.min(14, Math.max(6, Math.round(s * 0.26))) : Math.min(16, Math.max(11, Math.round(s * 0.45))));
-  const shellL = isDark ? 8 : (tex.id === 'minimal' ? 97.5 : (isNeutral ? 96.5 : 95.5));
+  const { l: seedL } = hexToHsl(cleanHex);
+  const shellS = isNeutral ? 0 : (isDark ? Math.min(14, Math.max(6, Math.round(s * 0.26))) : Math.min(18, Math.max(11, Math.round(s * 0.48))));
+  const lightShellL = tex.id === 'minimal' ? 97.5 : (isNeutral ? 96.5 : Math.min(95.5, Math.max(94, 93.4 + (seedL * 0.03))));
+  const shellL = isDark ? 8 : lightShellL;
   const panelHex = hslToHex(h, shellS, shellL);
 
   // Preserve distinct hue/lightness personality across swatches (e.g. sakura pink vs deep rose-bean vs sea-salt vs mist-blue)
-  const { l: seedL } = hexToHsl(cleanHex);
   const accentS = isNeutral ? 10 : (isDark ? Math.min(39, Math.max(20, Math.round(s * 0.78))) : Math.min(40, Math.max(22, Math.round(s * 0.85))));
   const lightAccentTarget = seedL >= 62 ? Math.min(54, Math.max(44, seedL - 12)) : Math.max(32, Math.min(44, seedL));
   const accentL = isDark ? Math.min(78, Math.max(66, seedL + 18)) : lightAccentTarget;
@@ -213,12 +214,12 @@ export function deriveAmbientPalette(ambientHex, { isDark = false, texture = 'li
   const tintL = isDark ? 56 : Math.min(68, Math.max(44, seedL + 6));
   const tintRgb = hslToRgb(h, tintS, tintL);
 
-  const solidHex = isDark ? hslToHex(h, Math.min(8, shellS), 8) : hslToHex(h, Math.min(14, shellS), 96);
+  const solidHex = isDark ? hslToHex(h, Math.min(8, shellS), 8) : hslToHex(h, Math.min(18, shellS), 95.5);
   const inkHex = isDark ? '#F1F5F9' : '#1f2429';
   const tileAlphaLight = tex.id === 'minimal' ? 0.76 : (tex.id === 'frost' ? 0.66 : 0.60);
   const tileAlphaDark = 0.065;
-  const tileLightRgb = isNeutral ? { r: 255, g: 255, b: 255 } : hslToRgb(h, Math.min(36, Math.max(18, Math.round(s * 0.5))), 98.5);
-  const tileLightBorderRgb = isNeutral ? { r: 255, g: 255, b: 255 } : hslToRgb(h, Math.min(38, Math.max(16, Math.round(s * 0.55))), 90);
+  const tileLightRgb = isNeutral ? { r: 255, g: 255, b: 255 } : hslToRgb(h, Math.min(38, Math.max(18, Math.round(s * 0.52))), 97);
+  const tileLightBorderRgb = isNeutral ? { r: 255, g: 255, b: 255 } : hslToRgb(h, Math.min(38, Math.max(16, Math.round(s * 0.55))), 89);
   const tileDarkRgb = isNeutral ? { r: 255, g: 255, b: 255 } : hslToRgb(h, Math.min(28, Math.max(12, Math.round(s * 0.45))), 88);
   const lineAlphaLight = tex.id === 'minimal' ? 0.11 : 0.095;
   const lineRgb = hslToRgb(h, Math.min(24, shellS + 8), isDark ? 92 : 24);
@@ -249,7 +250,7 @@ const IDB_NAME = 'snapshot_ext_media_v1';
 const IDB_STORE = 'kv';
 const IDB_BG_KEY = 'drawer_bg';
 
-export const CUSTOM_CSS_TEMPLATE = `/* 快照管家 自定义 CSS 模板（仅作用于 Shadow DOM 内部）
+export const CUSTOM_CSS_TEMPLATE = `/* 时匣 · Curio 自定义 CSS 模板（仅作用于 Shadow DOM 内部）
  * 紧急关闭快捷键：Alt + Shift + R
  *
  * 可用变量：
@@ -342,7 +343,7 @@ export function createDefaultSkinSettings() {
     preset: def.id,
     appearanceMode: 'light',
     texture: 'liquid',
-    ambientColor: '#4e6e81',
+    ambientColor: '#4e6882',
     radiusStyle: 'rounded',
     fontStyle: 'mixed',
     brandIconId: DEFAULT_BRAND_ICON_ID,
@@ -375,7 +376,7 @@ export function sanitizeSkinSettings(raw) {
   const inferredTexture = presetId === 'frost' ? 'frost' : 'liquid';
   base.texture = TEXTURE_PRESET_IDS.includes(raw.texture) ? raw.texture : inferredTexture;
 
-  const inferredAmbient = presetId === 'warm' ? '#9c7e63' : '#4e6e81';
+  const inferredAmbient = presetId === 'warm' ? '#9c7e63' : '#4e6882';
   base.ambientColor = normalizeHexColor(raw.ambientColor, inferredAmbient);
   base.radiusStyle = RADIUS_STYLE_IDS.includes(raw.radiusStyle) ? raw.radiusStyle : 'rounded';
   base.fontStyle = FONT_STYLE_IDS.includes(raw.fontStyle) ? raw.fontStyle : 'mixed';
@@ -456,7 +457,7 @@ export function applyPresetToSkin(currentSkin, presetId) {
     preset: preset.id,
     appearanceMode: preset.isDark ? 'dark' : 'light',
     texture: preset.id === 'frost' ? 'frost' : 'liquid',
-    ambientColor: preset.id === 'warm' ? '#9c7e63' : '#4e6e81',
+    ambientColor: preset.id === 'warm' ? '#9c7e63' : '#4e6882',
     useAmbientEngine: false,
     panelColor: preset.panelColor,
     inkColor: preset.inkColor,
@@ -555,7 +556,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
     isDark = useHost
       ? (typeof hostSample?.isDark === 'boolean' ? hostSample.isDark : false)
       : skin.appearanceMode === 'dark';
-    const seedHex = (useHost && hostSample?.accentColor && skin.ambientColor === '#4e6e81')
+    const seedHex = (useHost && hostSample?.accentColor && (skin.ambientColor === '#4e6882' || skin.ambientColor === '#4e6e81'))
       ? hostSample.accentColor
       : skin.ambientColor;
     const derived = deriveAmbientPalette(seedHex, { isDark, texture: tex.id });

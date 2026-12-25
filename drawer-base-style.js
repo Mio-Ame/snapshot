@@ -17,6 +17,12 @@ export const DRAWER_BASE_STYLE = `:host {
   --chrono-fs-meta: 11.5px;
   --chrono-fs-micro: 11px;
   --chrono-accent-rgb: 78, 110, 129;
+  --z-subpage: 10;
+  --z-popover: 60;
+  --z-quick-switcher: 80;
+  --z-modal-base: 100;
+  --z-modal-diff: 200;
+  --z-toast: 2147483647;
 }
 
 :host {
@@ -562,6 +568,16 @@ details > summary::marker {
   color: var(--snap-accent-ink);
   background: var(--snap-accent);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+@media (max-width: 400px) {
+  .snap-tabs {
+    padding: 6px;
+    gap: 2px;
+  }
+  .snap-tab {
+    font-size: 11.5px;
+    letter-spacing: -0.02em;
+  }
 }
 
 `;

@@ -134,7 +134,7 @@ function healthIssueList(health) {
 
 export function buildViewSnapshotPresetInlinePanelHtml(it) {
   const contentText = String(it?.content || '').trim()
-    || (it?.marker ? '系统占位槽位（无静态正文）' : '暂无内容');
+    || (it?.marker ? '此条目由酒馆运行时自动填充，无固定正文' : '暂无内容');
   return `
     <div class="snap-inline-panel">
       <pre class="snap-pre snap-vs-pr-content">${escapeHtml(contentText)}</pre>
@@ -1800,7 +1800,7 @@ export function renderSettingsSubpage(shell, state) {
       <div class="snap-section-title">默认应用行为</div>
       ${[['switchCharacter','应用方案时自动切换角色'], ['worldbookBindings','同步恢复世界书挂载'], ['worldbookStrategies','同时记录常驻/按词触发模式']].map(([key, label]) =>
         `<div class="snap-option-line"><span>${label}</span><button type="button" class="snap-switch" role="switch" data-apply-default="${key}" aria-label="${label}" aria-checked="${st.defaultApply?.[key] === true}"></button></div>`).join('')}
-      <div class="snap-row" style="justify-content:space-between;">
+      <div class="snap-option-line">
         <span>切聊天/角色自动应用绑定方案</span>
         <button type="button" class="snap-switch" id="snap-set-auto-apply" role="switch" aria-checked="${st.autoApplyBindings !== false}"></button>
       </div>

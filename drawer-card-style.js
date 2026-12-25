@@ -230,6 +230,20 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   flex: 1;
   min-width: 0;
 }
+@media (max-width: 639px) {
+  .snap-tb-row:has(.snap-tag-create-pop) {
+    position: relative;
+  }
+  .snap-tag-create-wrap {
+    position: static;
+  }
+  .snap-tag-create-pop {
+    left: 0;
+    right: 0;
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
 .snap-chip-strip {
   position: relative;
   z-index: 1;

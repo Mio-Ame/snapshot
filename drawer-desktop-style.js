@@ -194,13 +194,13 @@ export const DRAWER_DESKTOP_STYLE = `
   font-weight: 600;
 }
 .snap-btn.snap-migration-open {
-  background: var(--snap-tile);
+  background: var(--snap-btn-bg);
   color: var(--snap-ink);
-  border-color: var(--snap-line);
-  box-shadow: var(--snap-tile-shadow);
+  border-color: var(--snap-btn-border);
+  box-shadow: none;
 }
 .snap-btn.snap-migration-open:hover:not(:disabled) {
-  background: var(--snap-tile-hover);
+  background: var(--snap-btn-bg-hover);
 }
 .snap-wb-mount-chip {
   height: 29px;

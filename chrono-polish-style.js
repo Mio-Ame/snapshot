@@ -11,6 +11,10 @@ export const CHRONO_POLISH_STYLE = `
 }
 .snap-dashboard-persona { padding: 11px 13px; min-height: 60px; gap: 10px; }
 .snap-dashboard-avatar { flex: 0 0 48px; width: 48px; height: 48px; border-radius: 12px; }
+@container snap-panel (max-width: 390px) {
+  .snap-dashboard-persona { padding: 9px 10px; gap: 8px; }
+  .snap-dashboard-avatar { flex: 0 0 38px; width: 38px; height: 38px; border-radius: 10px; }
+}
 @container snap-panel (min-width: 680px) {
   .snap-dashboard-avatar,
   .snap-thumb-box { flex: 0 0 52px; width: 52px; height: 52px; border-radius: 12px; }
@@ -2344,7 +2348,7 @@ export const CHRONO_POLISH_STYLE = `
 .snap-vd-overlay {
   position: fixed;
   inset: 0;
-  z-index: 12000;
+  z-index: var(--z-modal-diff, 200);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2704,6 +2708,11 @@ export const CHRONO_POLISH_STYLE = `
   position: absolute;
   inset: -6px 0;
 }
+@media (pointer: coarse) {
+  .snap-vd-split.is-vertical .snap-vd-resizer::before {
+    inset: -11px 0;
+  }
+}
 .snap-vd-resizer span {
   width: 40px;
   height: 4px;
@@ -3054,10 +3063,10 @@ export const CHRONO_POLISH_STYLE = `
 
 @media (max-width: 639px) {
   .snap-root :is(input[type="text"], input[type="search"], input[type="number"], select, textarea:not(.is-code)) { font-size: 13.5px !important; }
-  /* Keep the computed iOS input size at 16px and scale its visual size down. */
+  /* Keep iOS text inputs at 16px without CSS zoom so sibling selects/chips stay height-aligned. */
   @supports (-webkit-touch-callout: none) {
-    .snap-root :is(input[type="text"], input[type="search"], input[type="number"], select, textarea:not(.is-code)) {
-      font-size: 16px !important; zoom: .84375;
+    .snap-root :is(input[type="text"], input[type="search"], input[type="number"], textarea:not(.is-code)) {
+      font-size: 16px !important;
     }
   }
 }
@@ -3358,13 +3367,13 @@ export const CHRONO_POLISH_STYLE = `
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 9999;
+  z-index: var(--z-popover, 60);
 }
 .snap-group-popover.is-overlay {
   position: fixed;
   right: auto;
   pointer-events: auto;
-  z-index: 9999;
+  z-index: var(--z-popover, 60);
 }
 .snap-group-pop-dims {
   display: flex;
@@ -4067,9 +4076,9 @@ export const CHRONO_POLISH_STYLE = `
   font-size: 12px !important;
   font-weight: 500;
   border-radius: 999px !important;
-  background-color: rgba(255, 255, 255, 0.56);
+  background-color: var(--snap-btn-bg, rgba(255, 255, 255, 0.56));
   background-position: right 9px center;
-  border: 1px solid rgba(15, 23, 42, 0.09);
+  border: 1px solid var(--snap-btn-border, rgba(15, 23, 42, 0.11));
   color: var(--snap-ink);
   box-shadow: none;
   flex-shrink: 0;
@@ -4101,8 +4110,8 @@ export const CHRONO_POLISH_STYLE = `
   white-space: nowrap;
 }
 .snap-tb-filter-chip:not(.active) {
-  background: rgba(255, 255, 255, 0.56);
-  border: 1px solid rgba(15, 23, 42, 0.09);
+  background: var(--snap-btn-bg, rgba(255, 255, 255, 0.56));
+  border: 1px solid var(--snap-btn-border, rgba(15, 23, 42, 0.11));
   color: var(--snap-ink);
   box-shadow: none;
 }
@@ -4421,7 +4430,7 @@ export const CHRONO_POLISH_STYLE = `
 /* Unified Mini Quick Switcher (edge / ball / extensions menu) */
 .snap-qs-panel {
   position: fixed;
-  z-index: 10000;
+  z-index: var(--z-quick-switcher, 80);
   width: 258px;
   max-height: 360px;
   display: flex;
@@ -4470,8 +4479,8 @@ export const CHRONO_POLISH_STYLE = `
   cursor: grabbing;
 }
 .snap-root.is-dark .snap-qs-panel {
-  background: var(--snap-glass);
-  border-color: rgba(255, 255, 255, 0.12);
+  background: var(--snap-glass-glow), var(--snap-glass);
+  border-color: var(--snap-glass-border, rgba(255, 255, 255, 0.12));
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   color: #F1F5F9;
 }
@@ -4628,6 +4637,7 @@ export const CHRONO_POLISH_STYLE = `
   width: 100%;
   gap: 2px;
   padding: 3px;
+  border: 1px solid var(--snap-line);
   border-radius: 999px;
   box-sizing: border-box;
   background: rgba(15, 23, 42, 0.06);
@@ -4989,6 +4999,7 @@ export const CHRONO_POLISH_STYLE = `
   color: var(--snap-accent);
 }
 .snap-entry-guide-close {
+  position: relative;
   appearance: none;
   width: 20px;
   height: 20px;
@@ -5030,6 +5041,11 @@ export const CHRONO_POLISH_STYLE = `
   border-color: rgba(var(--chrono-accent-rgb), 0.48);
   color: #F8FAFC;
 }
+.snap-entry-guide-close::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
 .snap-root.is-dark .snap-entry-guide-close:hover {
   background: rgba(255, 255, 255, 0.10);
   color: #F8FAFC;
@@ -5037,12 +5053,12 @@ export const CHRONO_POLISH_STYLE = `
 
 /* Dark-mode obsidian hierarchy: unified inner-light translucent surfaces */
 .snap-root.is-dark .snap-card {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.09);
+  background: var(--snap-tile, rgba(255, 255, 255, 0.06));
+  border-color: var(--snap-tile-border, rgba(255, 255, 255, 0.09));
   box-shadow: none;
 }
 .snap-root.is-dark .snap-card:hover {
-  background: rgba(255, 255, 255, 0.09);
+  background: var(--snap-tile-hover, rgba(255, 255, 255, 0.09));
 }
 .snap-root.is-dark .snap-input-wrap {
   background: rgba(255, 255, 255, 0.06);

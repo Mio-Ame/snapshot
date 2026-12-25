@@ -364,7 +364,7 @@ export function sanitizeStore(raw) {
         const greeting = Number.isInteger(s.greeting) && s.greeting >= 0 ? s.greeting : null;
         return {
           id: String(s.id || uid('snap')),
-          name: String(s.name || '未命名快照').slice(0, 60),
+          name: String(s.name || '未命名方案').slice(0, 60),
           group: String(s.group || '').trim().slice(0, 30),
           note: String(s.note || '').trim().slice(0, 120),
           charId: String(s.charId || '').trim().slice(0, 120),
@@ -510,7 +510,7 @@ export function parseImportJson(rawText) {
   if (parsed.version === 1 && (Array.isArray(parsed.snapshots) || parsed.personaVersions)) {
     return sanitizeStore(parsed);
   }
-  throw new Error('不是快照管家导出的备份文件');
+  throw new Error('不是时匣 · Curio 导出的备份文件');
 }
 
 // =========================

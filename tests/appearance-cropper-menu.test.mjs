@@ -166,7 +166,7 @@ test('dark mode enforces outer-dark obsidian shell, inner-light cards, themed sw
   assert.notEqual(built.vars['--snap-switch-on'].toLowerCase(), '#7c98a2');
 
   const controlStyle = readFileSync(new URL('../drawer-control-style.js', import.meta.url), 'utf8');
-  assert.match(controlStyle, /\.snap-switch\[aria-checked="true"\]\s*\{[^}]*var\(--chrono-accent/);
+  assert.match(controlStyle, /\.snap-switch\[aria-checked="true"\]\s*\{[^}]*var\(--snap-cta-bg/);
   assert.match(controlStyle, /--snap-slider-track/);
   assert.match(controlStyle, /::-webkit-slider-thumb/);
   assert.match(controlStyle, /::-moz-range-progress/);
@@ -178,7 +178,7 @@ test('dark mode enforces outer-dark obsidian shell, inner-light cards, themed sw
   const indexSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
   assert.match(indexSrc, /setProperty\('--range-pct'/);
 
-  assert.match(CHRONO_POLISH_STYLE, /\.snap-root\.is-dark \.snap-qs-panel\s*\{[^}]*background:\s*var\(--snap-glass\)/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-root\.is-dark \.snap-qs-panel\s*\{[^}]*background:\s*var\(--snap-glass-glow\),\s*var\(--snap-glass\)/);
   assert.match(CHRONO_POLISH_STYLE, /\.snap-root\.is-dark \.snap-qs-item\s*\{[^}]*rgba\(255,\s*255,\s*255,\s*0\.06\)/);
   assert.doesNotMatch(CHRONO_POLISH_STYLE, /rgba\(148,\s*197,\s*224,\s*0\.48\)/);
 });

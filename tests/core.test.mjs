@@ -200,7 +200,7 @@ test('sanitizeStore, exportStoreJson & parseImportJson validate, clamp, prune & 
 
   assert.throws(() => parseImportJson('{bad'), /JSON 格式无效/);
   assert.throws(() => parseImportJson('[]'), /结构无效/);
-  assert.throws(() => parseImportJson('{"foo":1}'), /快照管家/);
+  assert.throws(() => parseImportJson('{"foo":1}'), /时匣 · Curio/);
 });
 
 test('pickActivePromptOrder, extractPresetGroups & normalizeNativePreset handle generic extensions and markers', () => {
