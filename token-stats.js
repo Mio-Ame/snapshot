@@ -101,21 +101,30 @@ export function collectPresetTokensText(prompts) {
 
 export function collectWorldbookTokensSplit(entries) {
   if (!Array.isArray(entries) || !entries.length) {
-    return { constantText: '', greenEntryCount: 0 };
+    return { constantText: '', greenText: '', constantEntryCount: 0, greenEntryCount: 0 };
   }
   const constantParts = [];
+  const greenParts = [];
+  let constantEntryCount = 0;
   let greenEntryCount = 0;
   for (const e of entries) {
     if (!e || e.enabled === false) continue;
     const isConstant = e.constant === true || e.strategyType === 'constant';
+    const text = String(e.content || '').trim();
     if (isConstant) {
-      const text = String(e.content || '').trim();
+      constantEntryCount += 1;
       if (text) constantParts.push(text);
     } else {
       greenEntryCount += 1;
+      if (text) greenParts.push(text);
     }
   }
-  return { constantText: constantParts.join('\n'), greenEntryCount };
+  return {
+    constantText: constantParts.join('\n'),
+    greenText: greenParts.join('\n'),
+    constantEntryCount,
+    greenEntryCount,
+  };
 }
 
 export function collectCharacterTokensText(details) {
@@ -131,39 +140,78 @@ export function collectCharacterTokensText(details) {
   return parts.join('\n');
 }
 
-function finalizeBreakdown(rows, greenEntryCount, approx) {
+function finalizeBreakdown(rows, greenItems, approx) {
   const total = rows.reduce((sum, r) => sum + r.tokens, 0);
   const items = rows.map(r => ({
     ...r,
     pct: total > 0 ? Math.max(0, Math.min(100, Math.round((r.tokens / total) * 100))) : 0,
   }));
-  return { total, approx, greenEntryCount: Math.max(0, Number(greenEntryCount) || 0), items };
+  const greenEntryCount = greenItems.reduce((sum, g) => sum + Math.max(0, Number(g.count) || 0), 0);
+  const greenTotalTokens = greenItems.reduce((sum, g) => sum + Math.max(0, Number(g.tokens) || 0), 0);
+  return { total, approx, greenEntryCount, greenTotalTokens, items, greenItems };
 }
 
 const TOKEN_FIELDS = Object.freeze([
-  Object.freeze({ key: 'preset', label: '预设' }),
-  Object.freeze({ key: 'worldbook', label: '世界书蓝灯常驻' }),
-  Object.freeze({ key: 'character', label: '角色卡' }),
-  Object.freeze({ key: 'persona', label: 'User 人设' }),
+  Object.freeze({ key: 'preset', label: '预设提示词' }),
+  Object.freeze({ key: 'charWorldbook', label: '角色世界书 · 蓝灯', dot: 'blue' }),
+  Object.freeze({ key: 'otherWorldbook', label: '其他世界书 · 蓝灯', dot: 'blue' }),
+  Object.freeze({ key: 'character', label: '角色设定' }),
+  Object.freeze({ key: 'persona', label: '用户人设' }),
 ]);
 
+function normalizeParts(parts = {}) {
+  const hasSplitWb = Object.prototype.hasOwnProperty.call(parts, 'charWorldbook')
+    || Object.prototype.hasOwnProperty.call(parts, 'otherWorldbook');
+  const charWorldbook = hasSplitWb ? String(parts.charWorldbook || '') : '';
+  const otherWorldbook = hasSplitWb ? String(parts.otherWorldbook || '') : String(parts.worldbook || '');
+  const hasSplitGreen = Object.prototype.hasOwnProperty.call(parts, 'charGreenCount')
+    || Object.prototype.hasOwnProperty.call(parts, 'otherGreenCount');
+  return {
+    preset: String(parts.preset || ''),
+    charWorldbook,
+    otherWorldbook,
+    character: String(parts.character || ''),
+    persona: String(parts.persona || ''),
+    charWorldbookGreen: String(parts.charWorldbookGreen || ''),
+    otherWorldbookGreen: String(parts.otherWorldbookGreen || ''),
+    charGreenCount: hasSplitGreen ? Math.max(0, Number(parts.charGreenCount) || 0) : 0,
+    otherGreenCount: hasSplitGreen ? Math.max(0, Number(parts.otherGreenCount) || 0) : Math.max(0, Number(parts.greenEntryCount) || 0),
+  };
+}
+
 export function computeTokenBreakdown(parts = {}) {
+  const norm = normalizeParts(parts);
   const rows = TOKEN_FIELDS.map(f => ({
     key: f.key,
     label: f.label,
-    tokens: estimateTokensFallback(parts[f.key] || ''),
+    ...(f.dot ? { dot: f.dot } : {}),
+    tokens: estimateTokensFallback(norm[f.key]),
   }));
-  return finalizeBreakdown(rows, parts.greenEntryCount, true);
+  const greenItems = [
+    { key: 'charWorldbookGreen', label: '角色世界书 · 绿灯', dot: 'green', count: norm.charGreenCount, tokens: estimateTokensFallback(norm.charWorldbookGreen) },
+    { key: 'otherWorldbookGreen', label: '其他世界书 · 绿灯', dot: 'green', count: norm.otherGreenCount, tokens: estimateTokensFallback(norm.otherWorldbookGreen) },
+  ];
+  return finalizeBreakdown(rows, greenItems, true);
 }
 
 export async function computeTokenBreakdownAsync(parts = {}, cachedCounter = null) {
+  const norm = normalizeParts(parts);
   const counter = cachedCounter || createCachedTokenCounter();
   let approx = false;
   const rows = [];
   for (const f of TOKEN_FIELDS) {
-    const res = await counter.count(parts[f.key] || '');
+    const res = await counter.count(norm[f.key]);
     if (res.approx) approx = true;
-    rows.push({ key: f.key, label: f.label, tokens: res.tokens });
+    rows.push({ key: f.key, label: f.label, ...(f.dot ? { dot: f.dot } : {}), tokens: res.tokens });
   }
-  return finalizeBreakdown(rows, parts.greenEntryCount, approx);
+  const [cgRes, ogRes] = await Promise.all([
+    counter.count(norm.charWorldbookGreen),
+    counter.count(norm.otherWorldbookGreen),
+  ]);
+  if (cgRes.approx || ogRes.approx) approx = true;
+  const greenItems = [
+    { key: 'charWorldbookGreen', label: '角色世界书 · 绿灯', dot: 'green', count: norm.charGreenCount, tokens: cgRes.tokens },
+    { key: 'otherWorldbookGreen', label: '其他世界书 · 绿灯', dot: 'green', count: norm.otherGreenCount, tokens: ogRes.tokens },
+  ];
+  return finalizeBreakdown(rows, greenItems, approx);
 }

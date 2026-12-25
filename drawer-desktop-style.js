@@ -1,11 +1,12 @@
 export const DRAWER_DESKTOP_STYLE = `
 @media (min-width: 1024px) {
-  .snap-root :not(svg) { font-size: max(12px, 1em); }
-  .snap-title { font-size: 17px !important; line-height: 1.6; }
-  .snap-tab, .snap-group-name, .snap-dashboard-heading, .snap-bp-section-title { font-size: 14.5px !important; font-weight: 650; }
-  .snap-entry-name, .snap-item-name, .snap-item-trigger, .snap-input, .snap-textarea, .snap-select, .snap-dashboard-row { font-size: 14px !important; }
-  .snap-entry-preview, .snap-item-preview, .snap-clamp-2, .snap-badge, .snap-note, .snap-dashboard-copy small, .snap-dashboard-label, .snap-foot-meta, .snap-bp-count { font-size: 12.5px !important; }
-  .snap-root { font-size: 14px; line-height: 1.6; }
+  .snap-title { font-size: var(--chrono-fs-page-title); line-height: 1.45; }
+  .snap-tab, .snap-group-name, .snap-dashboard-heading, .snap-bp-section-title { font-size: var(--chrono-fs-section); font-weight: 600; }
+  .snap-entry-name, .snap-item-name, .snap-item-trigger, .snap-dashboard-row { font-size: var(--chrono-fs-item); }
+  .snap-input, .snap-textarea, .snap-select { font-size: var(--chrono-fs-control); }
+  .snap-entry-preview, .snap-item-preview, .snap-clamp-2, .snap-note, .snap-dashboard-copy small, .snap-dashboard-label, .snap-foot-meta, .snap-bp-count { font-size: var(--chrono-fs-meta); }
+  .snap-badge { font-size: var(--chrono-fs-micro); }
+  .snap-root { font-size: var(--chrono-fs-body); line-height: 1.55; }
   .snap-lock-button { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 30px; padding: 0; }
   .snap-bp-fixed { flex: 0 0 auto; min-height: 0; }
 }

@@ -68,6 +68,7 @@ export function createEmptyStore() {
       bindingRestoreMode: 'ask',
       pinnedWorldbooks: [],
       pageSize: 24,
+      tempAvatars: { char: {}, user: {} },
       skin: null,
     },
     personaVersions: {},
@@ -172,6 +173,25 @@ export function sanitizeStore(raw) {
     ? Array.from(new Set(st.pinnedWorldbooks.map(x => String(x || '').trim()).filter(Boolean)))
     : [];
   base.settings.pageSize = [12, 24, 50].includes(Number(st.pageSize)) ? Number(st.pageSize) : 24;
+  const cleanTempSlotMap = rawMap => {
+    const out = {};
+    const src = sanitizePlainMap(rawMap);
+    Object.keys(src).forEach(k => {
+      const it = src[k];
+      if (!it || typeof it !== 'object') return;
+      const blobKey = String(it.blobKey || '').trim().slice(0, 140);
+      if (!blobKey) return;
+      out[String(k).slice(0, 180)] = {
+        blobKey,
+        name: String(it.name || '').trim().slice(0, 60),
+      };
+    });
+    return out;
+  };
+  base.settings.tempAvatars = {
+    char: cleanTempSlotMap(st.tempAvatars?.char),
+    user: cleanTempSlotMap(st.tempAvatars?.user),
+  };
   base.settings.skin = st.skin && typeof st.skin === 'object' && !Array.isArray(st.skin)
     ? sanitizePlainMap(st.skin)
     : null;
@@ -2445,7 +2465,6 @@ export function buildSchemeManifestRows(snap) {
     ? (snap.api.model || snap.api.profileName || formatApiSourceLabel(snap.api.source))
     : '未包含';
 
-  const greetingOn = !!(sc.greeting && Number.isInteger(snap.greeting));
   const avatarsOn = !!(sc.avatars && snap.avatars && (snap.avatars.char || snap.avatars.user));
 
   return [
@@ -2458,7 +2477,7 @@ export function buildSchemeManifestRows(snap) {
     },
     {
       id: 'persona',
-      label: 'User 人设',
+      label: '用户人设',
       value: pOn ? (formatSnapshotPersonaSummary(snap.persona) || '已包含') : '未包含',
       included: pOn,
       tab: '',
@@ -2510,13 +2529,6 @@ export function buildSchemeManifestRows(snap) {
       label: '酒馆背景',
       value: sc.background && snap.background?.name ? String(snap.background.name) : '未包含',
       included: !!(sc.background && snap.background?.name),
-      tab: '',
-    },
-    {
-      id: 'greeting',
-      label: '开场白',
-      value: greetingOn ? (snap.greeting === 0 ? '主开场白' : `备选开场白 ${snap.greeting}`) : '未包含',
-      included: greetingOn,
       tab: '',
     },
     {

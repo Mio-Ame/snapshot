@@ -104,7 +104,7 @@ export const CHRONO_POLISH_STYLE = `
   border-radius: 50%;
 }
 .snap-chip.active {
-  box-shadow: 0 2px 8px rgba(78, 110, 129, 0.20) !important;
+  box-shadow: none !important;
 }
 
 /* Worldbook top selector card & mounted quick-switch pill strip */
@@ -1300,14 +1300,16 @@ export const CHRONO_POLISH_STYLE = `
   align-items: center;
   gap: 3px;
   height: 24px;
-  padding: 0 7px;
+  padding: 0 8px;
   border-radius: 999px;
   border: 1px solid var(--snap-line);
   background: var(--snap-row-bg);
-  color: var(--snap-muted);
+  color: var(--snap-meta-ink, #64748B);
   font: inherit;
-  font-size: 11px;
+  font-size: 11.5px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -1480,5 +1482,194 @@ export const CHRONO_POLISH_STYLE = `
       font-size: 16px !important; zoom: .84375;
     }
   }
+}
+
+/* =========================================================
+ * Token Stats Dots & Green-Light Dashed Section
+ * ========================================================= */
+.snap-token-row-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.snap-tok-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-block;
+}
+.snap-tok-dot.is-blue {
+  background: #5b8cb8;
+  box-shadow: 0 0 0 2px rgba(91, 140, 184, 0.16);
+}
+.snap-tok-dot.is-green {
+  background: #4e9a6f;
+  box-shadow: 0 0 0 2px rgba(78, 154, 111, 0.16);
+}
+.snap-token-green-section {
+  margin-top: 4px;
+  padding-top: 7px;
+  border-top: 1px dashed var(--snap-line);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.snap-token-green-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--chrono-fs-meta, 11.5px);
+  color: var(--snap-meta-ink, #64748B);
+}
+.snap-token-green-row strong {
+  font-weight: 500;
+  color: var(--snap-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* =========================================================
+ * Standalone / Scheme Temporary Avatar Modal (single-layer glass)
+ * ========================================================= */
+.snap-temp-avatar-sheet {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.snap-temp-avatar-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.snap-temp-avatar-slot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--snap-line);
+  background: var(--snap-tile);
+}
+.snap-temp-avatar-preview {
+  position: relative;
+  width: 56px;
+  height: 76px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--snap-line);
+  background: var(--snap-inset);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--snap-muted);
+}
+.snap-temp-avatar-preview.is-square {
+  height: 56px;
+}
+.snap-temp-avatar-preview img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+}
+.snap-temp-avatar-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.snap-temp-avatar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* =========================================================
+ * Global Chrono Typography Scale (no heavy bold weights)
+ * ========================================================= */
+.snap-root .snap-title,
+.snap-root .snap-sub-title {
+  font-size: var(--chrono-fs-page-title, 14.5px);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.snap-root .snap-section-title,
+.snap-root .snap-group-name,
+.snap-root .snap-bp-section-title,
+.snap-root .snap-series-head,
+.snap-root .snap-current-char-heading {
+  font-size: var(--chrono-fs-section, 12.5px);
+  font-weight: 600;
+}
+.snap-root .snap-item-name,
+.snap-root .snap-entry-name,
+.snap-root .snap-card-title,
+.snap-root .snap-bp-primary,
+.snap-root .snap-wb-active-label strong,
+.snap-root .snap-ss-wb-copy strong,
+.snap-root .snap-bind-char-title strong,
+.snap-root .snap-chat-title-row strong,
+.snap-root .snap-selector-title strong,
+.snap-root .snap-dashboard-persona-copy strong {
+  font-size: var(--chrono-fs-item, 13px) !important;
+  font-weight: 500 !important;
+}
+.snap-root .snap-pre,
+.snap-root .snap-char-preview-pre,
+.snap-root .snap-chat-msg p,
+.snap-root .snap-textarea {
+  font-size: var(--chrono-fs-body, 12.5px);
+  font-weight: 400;
+  line-height: 1.55;
+}
+.snap-root .snap-btn,
+.snap-root .snap-chip,
+.snap-root .snap-micro-chip,
+.snap-root .snap-input,
+.snap-root .snap-select,
+.snap-root .snap-input-wrap input,
+.snap-root .snap-seg button {
+  font-size: var(--chrono-fs-control, 12px);
+  font-weight: 500;
+}
+.snap-root .snap-btn.primary {
+  box-shadow: 0 2px 8px rgba(var(--chrono-accent-rgb), 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+.snap-root .snap-note,
+.snap-root .snap-clamp-2,
+.snap-root .snap-entry-preview,
+.snap-root .snap-bp-name small,
+.snap-root .snap-wb-active-label small,
+.snap-root .snap-ss-wb-copy small,
+.snap-root .snap-chat-snippet,
+.snap-root .snap-chat-meta,
+.snap-root .snap-plan-time,
+.snap-root .snap-plan-summary,
+.snap-root .snap-selector-time,
+.snap-root .snap-selector-meta small {
+  font-size: var(--chrono-fs-meta, 11.5px);
+  font-weight: 400;
+  color: var(--snap-meta-ink, #64748B);
+}
+.snap-root .snap-badge,
+.snap-root .snap-plan-group,
+.snap-root .snap-selector-group {
+  font-size: var(--chrono-fs-micro, 11px);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 `;

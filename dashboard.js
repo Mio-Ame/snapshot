@@ -44,11 +44,12 @@ export function getDashboardRows(state) {
 
 export function renderTokenBreakdownRows(stats) {
   if (!stats || !Array.isArray(stats.items)) return '';
+  const greenItems = Array.isArray(stats.greenItems) ? stats.greenItems : [];
   return `
     ${stats.items.map(it => `
       <div class="snap-token-row">
         <div class="snap-token-row-head">
-          <span>${escapeHtml(it.label)}</span>
+          <span class="snap-token-row-label">${it.dot ? `<i class="snap-tok-dot is-${it.dot}" aria-hidden="true"></i>` : ''}${escapeHtml(it.label)}</span>
           <strong>${escapeHtml(formatTokenCompact(it.tokens, { approx: stats.approx }))} (${it.pct}%)</strong>
         </div>
         <div class="snap-token-track" aria-hidden="true">
@@ -57,9 +58,18 @@ export function renderTokenBreakdownRows(stats) {
       </div>
     `).join('')}
     <div class="snap-token-foot">
-      <span>总计 ${escapeHtml(formatTokenCompact(stats.total, { approx: stats.approx }))} Token</span>
-      <span>${stats.greenEntryCount > 0 ? `另有 ${stats.greenEntryCount} 条绿灯按词触发` : '无启用绿灯条目'}</span>
+      <span>常驻总计 ${escapeHtml(formatTokenCompact(stats.total, { approx: stats.approx }))} Token</span>
     </div>
+    ${greenItems.length ? `
+      <div class="snap-token-green-section">
+        ${greenItems.map(g => `
+          <div class="snap-token-green-row">
+            <span class="snap-token-row-label"><i class="snap-tok-dot is-green" aria-hidden="true"></i>${escapeHtml(g.label)}</span>
+            <strong>${g.count} 条 · ${escapeHtml(formatTokenCompact(g.tokens, { approx: stats.approx }))} Token</strong>
+          </div>
+        `).join('')}
+      </div>
+    ` : ''}
   `;
 }
 

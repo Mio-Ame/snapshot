@@ -692,6 +692,35 @@ export function bindCardTabEvents(shell, state, services, signal) {
         shell.toast('已保存角色卡标注', 'success');
         return;
       }
+      const charTempBtn = target.closest('[data-char-temp-avatar]');
+      if (charTempBtn && typeof services.openTempAvatarModal === 'function') {
+        event.stopPropagation();
+        const charId = charTempBtn.dataset.charTempAvatar;
+        const ch = state.characters.find(c => c.id === charId);
+        services.openTempAvatarModal({
+          mode: 'standalone',
+          slot: 'char',
+          targetId: charId,
+          targetName: ch?.name || charId,
+          nativeSrc: ch?.avatar ? `/thumbnail?type=avatar&file=${encodeURIComponent(ch.avatar)}` : '',
+        });
+        return;
+      }
+      const userTempBtn = target.closest('[data-p-temp-avatar]');
+      if (userTempBtn && typeof services.openTempAvatarModal === 'function') {
+        event.stopPropagation();
+        const avatarId = userTempBtn.dataset.pTempAvatar;
+        const p = getSelectedPersona(state, avatarId);
+        const bust = state.avatarCacheBust?.[avatarId];
+        services.openTempAvatarModal({
+          mode: 'standalone',
+          slot: 'user',
+          targetId: avatarId,
+          targetName: p?.name || avatarId,
+          nativeSrc: `/User Avatars/${encodeURIComponent(avatarId)}${bust ? `?t=${encodeURIComponent(bust)}` : ''}`,
+        });
+        return;
+      }
       const openWbBtn = target.closest('[data-char-open-wb]');
       if (openWbBtn) {
         const bookName = openWbBtn.dataset.charOpenWb;

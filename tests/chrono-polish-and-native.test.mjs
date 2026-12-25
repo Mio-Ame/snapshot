@@ -218,7 +218,7 @@ test('avatar 2:3 PNG sync, no mobile half-screen/corner mark, no flicker on grou
   assert.match(CHRONO_POLISH_STYLE, /\.snap-home-search-row \.snap-input-wrap \{[\s\S]*?height:\s*34px/);
   assert.match(CHRONO_POLISH_STYLE, /\.snap-home-save-btn \{[\s\S]*?height:\s*34px/);
   assert.match(CHRONO_POLISH_STYLE, /\.snap-home-search-row \.snap-more > summary \{[\s\S]*?height:\s*34px/);
-  assert.match(DRAWER_CONTROL_STYLE, /box-shadow:\s*0 2px 8px rgba\(78, 110, 129, 0\.20\)/);
+  assert.match(DRAWER_CONTROL_STYLE, /\.snap-chip\.active,[\s\S]*?box-shadow:\s*none;/);
 
   // Switching snapshot group refreshes ONLY body, not toolbar/dashboard avatars
   const indexSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
@@ -250,14 +250,15 @@ test('scheme detail helpers, full-dimension toggles, API readability, scroll fix
     greeting: 0,
   };
   const rows = buildSchemeManifestRows(draft);
-  assert.equal(rows.length, 11);
+  assert.equal(rows.length, 10);
   assert.equal(rows.find(r => r.id === 'charVersion').label, '角色设定');
+  assert.equal(rows.find(r => r.id === 'persona').label, '用户人设');
   assert.equal(rows.find(r => r.id === 'persona').value, '池清涟');
   assert.equal(rows.find(r => r.id === 'worldbooks').value, '1 本 · 1 条已开');
   assert.equal(rows.find(r => r.id === 'preset').value, '预设A · 1/2');
   assert.equal(rows.find(r => r.id === 'regex').value, '共 1/2 条已开');
   assert.equal(rows.find(r => r.id === 'api').value, 'gemini-pro');
-  assert.equal(rows.find(r => r.id === 'greeting').value, '主开场白');
+  assert.equal(rows.find(r => r.id === 'greeting'), undefined);
 
   toggleDraftDimensionOff(draft, 'api');
   assert.equal(draft.scope.api, false);

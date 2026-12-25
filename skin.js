@@ -581,6 +581,8 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
         : '0 14px 36px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff',
       '--snap-ink': inkHex,
       '--snap-muted': mutedColor,
+      '--snap-meta-ink': isDark ? '#9ca5aa' : '#64748B',
+      '--chrono-accent-rgb': `${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}`,
       '--snap-card': isDark ? tileDark : tileLight,
       '--snap-tile': isDark ? tileDark : tileLight,
       '--snap-tile-hover': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.89)',
@@ -606,9 +608,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-cta-bg-hover': !isDark && accentHex === '#4e6e81' ? '#426072' : `rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, ${ctaHoverAlpha})`,
       '--snap-cta-ink': '#ffffff',
       '--snap-cta-border': isDark ? 'rgba(255, 255, 255, 0.24)' : 'rgba(255, 255, 255, 0.35)',
-      '--snap-cta-shadow': isDark
-        ? 'inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 6px 18px rgba(0, 0, 0, 0.28)'
-        : 'inset 0 1px 0 rgba(255, 255, 255, 0.32)',
+      '--snap-cta-shadow': `0 2px 8px rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.16), inset 0 1px 0 rgba(255, 255, 255, ${isDark ? '0.22' : '0.30'})`,
       '--snap-accent': accentHex,
       '--snap-accent-soft': `rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, ${isDark ? '0.15' : '0.12'})`,
       '--snap-accent-ink': accentInk,

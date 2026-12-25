@@ -23,9 +23,6 @@ import {
 import {
   Host,
   buildCombinedCharNameMap,
-  canStartGreetingChat,
-  getCurrentCharacterGreetingCount,
-  getCurrentGreetingIndex,
   getOrganizerSettings,
 } from './api.js';
 import { ICONS } from './drawer.js';
@@ -46,6 +43,7 @@ import { renderTokenBreakdownRows } from './dashboard.js';
 import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
 import { withPreservedScroll } from './scroll-preserve.js';
 import { diffCharVersionFields } from './char-versions.js';
+import { formatChatTimestampShort } from './chat-preview.js';
 import { resolveHelperScriptDisplayList } from './tavern-helper-scripts.js';
 import {
   collectCharacterTokensText,
@@ -81,10 +79,6 @@ function renderAdvancedRoleOption(target, id, value, open = false) {
       </div>
     </div>
   `;
-}
-
-function greetingLabel(index) {
-  return index === 0 ? '主开场白' : `备选开场白 ${index}`;
 }
 
 function healthIssueList(health) {
@@ -241,7 +235,6 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         <div class="snap-row">
           <button type="button" class="snap-btn compact" id="snap-vs-edit-meta">${ICONS.edit}<span>编辑信息</span></button>
           <button type="button" class="snap-btn compact" id="snap-vs-bind-btn">${ICONS.link}<span>绑定角色/聊天</span></button>
-          ${canStartGreetingChat(snap) ? '<button type="button" class="snap-btn compact" id="snap-vs-greeting-chat">用此开场白新建对话</button>' : ''}
         </div>
       </div>
 
@@ -255,10 +248,12 @@ export function renderViewSnapshotSubpage(shell, state, d) {
             </div>
           </div>
           ${manifestRows.map(row => {
-            const canJump = !!row.tab && row.included;
+            const isAvatarRow = row.id === 'avatars';
+            const canJump = isAvatarRow || (!!row.tab && row.included);
+            const jumpAttr = isAvatarRow ? 'data-vs-open-avatar-modal="1"' : `data-vs-tab="${row.tab}"`;
             return `
               <div class="snap-vs-manifest-row ${row.included ? '' : 'is-off'}">
-                <button type="button" class="snap-vs-manifest-main" ${canJump ? `data-vs-tab="${row.tab}"` : 'disabled'}>
+                <button type="button" class="snap-vs-manifest-main" ${canJump ? jumpAttr : 'disabled'}>
                   <span class="snap-vs-manifest-label">${escapeHtml(row.label)}</span>
                   <span class="snap-vs-manifest-val" title="${escapeHtml(row.value)}">
                     <span>${escapeHtml(row.value)}</span>
@@ -625,7 +620,7 @@ function buildSaveSnapshotBookListHtml(state, d) {
           const onCount = hasEntries ? entries.filter(e => e.enabled !== false).length : 0;
           const totalCount = hasEntries ? entries.length : 0;
           const isBookExp = expandedBooks.has(item.name);
-          const countLabel = hasEntries ? `${onCount}/${totalCount}` : '明细';
+          const countLabel = hasEntries ? `已开 ${onCount}/${totalCount}` : '查看条目';
           return `
             <div class="snap-ss-wb-entry-wrap ${isBookExp ? 'is-expanded' : ''}" data-ss-wb-book-wrap="${bkEsc}">
               <div class="snap-ss-wb-row">
@@ -749,9 +744,6 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
   const names = suggested.suggestions.filter(name => normalizeText(name) !== normalizeText(routeSplit.base));
   const quickGroups = collectQuickSnapshotGroups(state.store.snapshots, state.charInfo?.name || '');
   const selected = new Set(d.selectedBooks || []);
-  const greeting = getCurrentGreetingIndex();
-  const greetingCount = getCurrentCharacterGreetingCount();
-  const showGreetingOpt = greeting !== null && greetingCount > 1;
   const scopeEntries = Host.isTavernHelperAvailable?.()
     ? [...SCOPE_ITEMS, ['helperScripts', '酒馆助手脚本', 'code']]
     : SCOPE_ITEMS;
@@ -816,14 +808,6 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
           `;
         }).join('')}
       </div>
-      ${showGreetingOpt ? `
-        <div class="snap-ss-opt-row" style="margin-top:4px;">
-          <label class="snap-micro-chip ${d.scope.greeting ? 'active' : ''}">
-            <input type="checkbox" class="snap-sr-only" data-ss-scope="greeting" ${d.scope.greeting ? 'checked' : ''} />
-            绑定当前开场白（${escapeHtml(greetingLabel(greeting))}）
-          </label>
-        </div>
-      ` : ''}
       <details class="snap-details snap-apply-advanced" style="margin-top:4px;">
         <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>专属临时头像（不覆盖原卡面）</span></summary>
         <div class="snap-row" style="margin-top:6px;">
@@ -888,7 +872,6 @@ export function renderEditSnapshotMetaSubpage(shell, d) {
         ['reasoning', '推理格式', !!d.snapshot.reasoning],
         ['theme', '酒馆主题美化', !!d.snapshot.theme],
         ['background', '酒馆背景', !!d.snapshot.background],
-        ['greeting', '开场白', Number.isInteger(d.snapshot.greeting)],
       ].filter(([, , hasData]) => hasData).map(([k, lbl]) => `
         <label class="snap-check-item">
           <input type="checkbox" data-em-scope="${k}" ${d.scope[k] ? 'checked' : ''} />
@@ -969,7 +952,8 @@ function buildBindSnapshotChatListHtml(state, d) {
     const isMine = state.store.bindings.chats[ch.chatId] === snap.id;
     const isOpen = expandedId === ch.chatId;
     const pv = previews[ch.chatId];
-    const metaRight = [ch.count ? `${ch.count} 条` : '', ch.lastMes ? ch.lastMes : ''].filter(Boolean).join(' · ');
+    const timeText = formatChatTimestampShort(ch.lastMes);
+    const metaRight = [ch.count ? `${ch.count} 条` : '', timeText].filter(Boolean).join(' · ');
 
     let previewBody = '';
     if (isOpen) {
@@ -1007,7 +991,7 @@ function buildBindSnapshotChatListHtml(state, d) {
               <span class="snap-chat-snippet">${escapeHtml(ch.preview || '暂无可显示的纯文本摘要')}</span>
             </span>
           </button>
-          <button type="button" class="snap-btn compact ${isMine ? 'soft' : ''}" data-bind-chat="${cidEsc}">${isMine ? '已绑定' : '绑定'}</button>
+          <button type="button" class="snap-btn compact snap-bind-action-btn ${isMine ? 'soft' : ''}" data-bind-chat="${cidEsc}">${isMine ? '已绑定' : '绑定'}</button>
         </div>
         ${previewBody}
       </div>
@@ -1077,7 +1061,8 @@ export function renderBindSnapshotSubpage(shell, state, d) {
       </div>
     </div>
   `;
-  shell.elSubFoot.innerHTML = '<button type="button" class="snap-btn soft" id="snap-sub-cancel-btn">完成</button>';
+  shell.elSubFoot.hidden = true;
+  shell.elSubFoot.innerHTML = '';
 }
 
 // =========================
@@ -1190,7 +1175,19 @@ export function renderBookPickerSubpage(shell, state, d) {
 // =========================
 
 export function buildSnapshotTokenParts(snap, state) {
-  if (!snap) return { preset: '', worldbook: '', character: '', persona: '', greenEntryCount: 0 };
+  if (!snap) {
+    return {
+      preset: '',
+      charWorldbook: '',
+      otherWorldbook: '',
+      character: '',
+      persona: '',
+      charWorldbookGreen: '',
+      otherWorldbookGreen: '',
+      charGreenCount: 0,
+      otherGreenCount: 0,
+    };
+  }
   let presetText = '';
   if (snap.scope?.preset && snap.preset?.name) {
     const norm = Host.getPresetByNameNormalized?.(snap.preset.name, { disk: true });
@@ -1203,12 +1200,21 @@ export function buildSnapshotTokenParts(snap, state) {
       presetText = collectPresetTokensText(effectivePrompts);
     }
   }
-  const wbEntries = [];
+  const roleBookSet = new Set([
+    snap.worldbooks?.char?.primary,
+    ...(Array.isArray(snap.worldbooks?.char?.additional) ? snap.worldbooks.char.additional : []),
+  ].filter(Boolean));
+  const charWbEntries = [];
+  const otherWbEntries = [];
   if (snap.scope?.worldbooks && snap.worldbooks?.entries) {
     const cache = state?.bookEntriesCache;
+    const org = getOrganizerSettings();
+    const charNameMap = buildCombinedCharNameMap(org);
     for (const [bookName, states] of Object.entries(snap.worldbooks.entries)) {
       const liveEntries = cache?.get?.(bookName);
       if (!Array.isArray(liveEntries) || !liveEntries.length) continue;
+      const isRoleBook = roleBookSet.has(bookName) || charNameMap.has(bookName);
+      const bucket = isRoleBook ? charWbEntries : otherWbEntries;
       for (const e of liveEntries) {
         const uidKey = String(e.uid);
         const st = states?.[uidKey];
@@ -1217,11 +1223,12 @@ export function buildSnapshotTokenParts(snap, state) {
         const constant = typeof st === 'object' && st && st.strategyType
           ? st.strategyType === 'constant'
           : (e.constant === true || e.strategyType === 'constant');
-        wbEntries.push({ enabled: true, constant, content: e.content || '' });
+        bucket.push({ enabled: true, constant, content: e.content || '' });
       }
     }
   }
-  const { constantText, greenEntryCount } = collectWorldbookTokensSplit(wbEntries);
+  const charSplit = collectWorldbookTokensSplit(charWbEntries);
+  const otherSplit = collectWorldbookTokensSplit(otherWbEntries);
   const charId = resolveSnapshotTargetCharId(snap, state?.store?.bindings) || '';
   const charDetails = charId && typeof state?.getCharacterDetails === 'function'
     ? state.getCharacterDetails(charId)
@@ -1230,10 +1237,14 @@ export function buildSnapshotTokenParts(snap, state) {
   const personaText = snap.scope?.persona && snap.persona?.description ? String(snap.persona.description) : '';
   return {
     preset: presetText,
-    worldbook: constantText,
+    charWorldbook: charSplit.constantText,
+    otherWorldbook: otherSplit.constantText,
     character: characterText,
     persona: personaText,
-    greenEntryCount,
+    charWorldbookGreen: charSplit.greenText,
+    otherWorldbookGreen: otherSplit.greenText,
+    charGreenCount: charSplit.greenEntryCount,
+    otherGreenCount: otherSplit.greenEntryCount,
   };
 }
 

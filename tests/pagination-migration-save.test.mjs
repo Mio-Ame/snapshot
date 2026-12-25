@@ -113,9 +113,7 @@ test('version migration view, save scheme upgrades, unclipped green dot, mobile 
   assert.match(subSrc, /subHeadHtml\('保存新方案'\)/);
   assert.doesNotMatch(subSrc, /subHeadHtml\('保存新快照'\)/);
   assert.match(subSrc, /专属临时头像（不覆盖原卡面）/);
-  assert.match(subSrc, /绑定当前开场白/);
-  assert.match(subSrc, /greetingCount = getCurrentCharacterGreetingCount\(\)/);
-  assert.match(subSrc, /greeting !== null && greetingCount > 1/);
+  assert.doesNotMatch(subSrc, /绑定当前开场白/);
   assert.match(subSrc, /data-ss-wb-expand=/);
   // Preset & Reasoning must be adjacent in 4x2 grid
   const scopeBlock = subSrc.match(/const SCOPE_ITEMS = \[[\s\S]*?\];/)?.[0] || '';

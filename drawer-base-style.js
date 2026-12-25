@@ -9,6 +9,14 @@ export const DRAWER_BASE_STYLE = `:host {
   font-size: 14px;
   line-height: 1.6;
   color: var(--snap-ink, #172030);
+  --chrono-fs-page-title: 14.5px;
+  --chrono-fs-section: 12.5px;
+  --chrono-fs-item: 13px;
+  --chrono-fs-body: 12.5px;
+  --chrono-fs-control: 12px;
+  --chrono-fs-meta: 11.5px;
+  --chrono-fs-micro: 11px;
+  --chrono-accent-rgb: 78, 110, 129;
 }
 
 :host, .snap-root, button, input, select, textarea {
@@ -62,6 +70,7 @@ details > summary::marker {
   --snap-menu-shadow: 0 14px 36px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff;
   --snap-ink: #1f2429;
   --snap-muted: #5f6772;
+  --snap-meta-ink: #64748B;
   --snap-fine: #8a929e;
   --snap-micro: #9aa1ac;
   --snap-card: rgba(255, 255, 255, 0.76);
@@ -81,7 +90,8 @@ details > summary::marker {
   --snap-cta-bg-hover: #426072;
   --snap-cta-ink: #ffffff;
   --snap-cta-border: rgba(255, 255, 255, 0.35);
-  --snap-cta-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  --snap-cta-shadow: 0 2px 8px rgba(var(--chrono-accent-rgb), 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.30);
+  --chrono-accent-rgb: 78, 110, 129;
   --snap-accent: #4E6E81;
   --snap-accent-soft: rgba(82, 109, 119, 0.12);
   --snap-accent-ink: #ffffff;

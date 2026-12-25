@@ -205,9 +205,9 @@ test('desktop floating panel sets 550px default width, readable type and indepen
   assert.match(baseSrc, /max-height: 90vh/);
   assert.match(baseSrc, /border-radius: 22px/);
   assert.match(baseSrc, /container-type: inline-size/);
-  assert.match(DRAWER_DESKTOP_STYLE, /font-size: 17px/);
-  assert.match(DRAWER_DESKTOP_STYLE, /font-size: 14\.5px/);
-  assert.match(DRAWER_DESKTOP_STYLE, /font-size: 12\.5px/);
+  assert.match(DRAWER_DESKTOP_STYLE, /--chrono-fs-page-title/);
+  assert.match(DRAWER_DESKTOP_STYLE, /--chrono-fs-section/);
+  assert.match(DRAWER_DESKTOP_STYLE, /--chrono-fs-meta/);
   assert.match(DRAWER_DESKTOP_STYLE, /snap-bp-list \{ flex: 1 1 auto; min-height: 0; overflow-y: auto/);
   assert.match(DRAWER_DESKTOP_STYLE, /snap-subpage\.is-book-picker \.snap-sub-body/);
 });

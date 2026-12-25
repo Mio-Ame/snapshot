@@ -218,10 +218,14 @@ export function renderCharPreviewZoneHtml(state, c) {
   const psOpen = isCharSectionOpen(state, c.id, 'persona_scene');
   const notesOpen = isCharSectionOpen(state, c.id, 'creator_notes');
 
+  const hasTempCharAvatar = !!state.store?.settings?.tempAvatars?.char?.[c.id]?.blobKey;
   return `
     <div class="snap-char-preview-head">
       <span class="snap-char-preview-label">角色描述</span>
-      ${details?.primaryWorldbook ? `<button type="button" class="snap-btn compact soft" data-char-open-wb="${escapeHtml(details.primaryWorldbook)}" title="查看主世界书：${escapeHtml(details.primaryWorldbook)}">${ICONS.book}<span>主世界书</span></button>` : ''}
+      <div class="snap-row" style="gap:5px;flex-wrap:nowrap;">
+        <button type="button" class="snap-btn compact ${hasTempCharAvatar ? 'active' : ''}" data-char-temp-avatar="${cid}" title="设置或还原当前角色的临时头像（不覆盖原卡面）">${ICONS.camera}<span>临时头像</span></button>
+        ${details?.primaryWorldbook ? `<button type="button" class="snap-btn compact soft" data-char-open-wb="${escapeHtml(details.primaryWorldbook)}" title="查看主世界书：${escapeHtml(details.primaryWorldbook)}">${ICONS.book}<span>主世界书</span></button>` : ''}
+      </div>
     </div>
     <pre class="snap-pre snap-char-preview-pre">${isLoading ? '加载中…' : escapeHtml(descText || '暂无角色描述')}</pre>
     ${(details?.personality || details?.scenario) ? `
@@ -690,7 +694,8 @@ function renderPersonaCardHtml(shell, state, p) {
           <div class="snap-row">
             ${p.lorebook ? `<span class="snap-badge">世界书: ${escapeHtml(p.lorebook)}</span>` : ''}
             <span class="snap-badge">${String(p.description || '').length} 字</span>
-            <button type="button" class="snap-btn compact soft" data-p-full-edit="${aid}" style="margin-left:auto;">${ICONS.edit}<span>完整编辑</span></button>
+            <button type="button" class="snap-btn compact ${state.store?.settings?.tempAvatars?.user?.[p.avatar_id]?.blobKey ? 'active' : ''}" data-p-temp-avatar="${aid}" style="margin-left:auto;" title="设置或还原当前人设的临时头像（不覆盖原图）">${ICONS.camera}<span>临时头像</span></button>
+            <button type="button" class="snap-btn compact soft" data-p-full-edit="${aid}">${ICONS.edit}<span>完整编辑</span></button>
           </div>
           ${deletePromptOpen ? `
             <div class="snap-strip is-danger snap-confirm-box">

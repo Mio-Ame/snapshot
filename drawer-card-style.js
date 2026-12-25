@@ -807,14 +807,16 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
 }
 .snap-chat-card-head {
   display: flex;
-  align-items: flex-start;
-  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 8px 9px;
 }
 .snap-chat-toggle {
   appearance: none;
   flex: 1;
   min-width: 0;
+  overflow: hidden;
   display: flex;
   align-items: flex-start;
   gap: 6px;
@@ -826,6 +828,10 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   text-align: left;
   cursor: pointer;
 }
+.snap-bind-action-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 .snap-chat-toggle .snap-entry-chev {
   margin-top: 3px;
 }
@@ -836,28 +842,31 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   display: flex;
   flex: 1;
   min-width: 0;
+  overflow: hidden;
   flex-direction: column;
   gap: 3px;
 }
 .snap-chat-title-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 6px;
   min-width: 0;
+  overflow: hidden;
 }
 .snap-chat-title-row strong {
-  font-size: 13px;
-  font-weight: 620;
+  font-size: var(--chrono-fs-item, 13px);
+  font-weight: 500;
   color: var(--snap-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  flex: 1;
   min-width: 0;
 }
 .snap-chat-meta {
-  font-size: 11px;
-  color: var(--snap-muted);
+  font-size: var(--chrono-fs-meta, 11.5px);
+  color: var(--snap-meta-ink, #64748B);
   white-space: nowrap;
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
@@ -867,9 +876,9 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 12px;
+  font-size: var(--chrono-fs-meta, 11.5px);
   line-height: 1.45;
-  color: var(--snap-muted);
+  color: var(--snap-meta-ink, #64748B);
   word-break: break-word;
 }
 .snap-chat-preview-box {
@@ -879,6 +888,10 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   display: flex;
   flex-direction: column;
   gap: 7px;
+  max-height: 220px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 .snap-chat-msg {
   padding: 6px 9px;

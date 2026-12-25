@@ -5,6 +5,23 @@ export function cleanChatDisplayName(fileNameOrId) {
   return String(fileNameOrId || '').trim().replace(/\.jsonl$/i, '').trim();
 }
 
+export function formatChatTimestampShort(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  if (/^\d{2}-\d{2}\s+\d{2}:\d{2}$/.test(s)) return s;
+  let date = null;
+  if (/^\d{10,14}$/.test(s)) {
+    const num = Number(s);
+    date = new Date(s.length === 10 ? num * 1000 : num);
+  } else {
+    const parsed = new Date(s);
+    if (!Number.isNaN(parsed.getTime())) date = parsed;
+  }
+  if (!date || Number.isNaN(date.getTime())) return s;
+  const pad = n => String(n).padStart(2, '0');
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 const HIDDEN_BLOCK_PATTERNS = [
   /<!--[\s\S]*?-->/g,
   /<(think|thinking|cot|thought|reasoning|bbs_start|bbs|UpdateVariable|VariableEdit|style|script)\b[^>]*>[\s\S]*?<\/\1>/gi,

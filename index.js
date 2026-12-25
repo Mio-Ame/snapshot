@@ -324,7 +324,255 @@ function initExtension() {
     }),
     loadBlob: loadMediaBlob,
   });
-  setAvatarOverlayHook((avatars, ctx) => avatarOverlay.applySchemeAvatars(avatars, ctx));
+  setAvatarOverlayHook((avatars, ctx) => {
+    if (avatars && (avatars.char || avatars.user)) {
+      return avatarOverlay.applySchemeAvatars(avatars, ctx);
+    }
+    return syncStandaloneTempAvatars();
+  });
+
+  async function syncStandaloneTempAvatars() {
+    const charId = readCurrentCharInfo().id || '';
+    const userId = Host.getCurrentPersona()?.avatar_id || '';
+    const temp = state.store.settings?.tempAvatars || { char: {}, user: {} };
+    const charSlot = charId ? temp.char?.[charId] : null;
+    const userSlot = userId ? temp.user?.[userId] : null;
+    await avatarOverlay.setSlotOverride('char', charSlot?.blobKey || '', charId);
+    await avatarOverlay.setSlotOverride('user', userSlot?.blobKey || '', userId);
+  }
+
+  let tempAvatarOverlayEl = null;
+  function openTempAvatarModal(opts = {}) {
+    if (tempAvatarOverlayEl) {
+      tempAvatarOverlayEl.remove();
+      tempAvatarOverlayEl = null;
+    }
+    const mode = opts.mode === 'scheme' ? 'scheme' : 'standalone';
+    const overlay = document.createElement('div');
+    overlay.className = 'snap-selector-overlay snap-temp-avatar-modal';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    tempAvatarOverlayEl = overlay;
+    shell.elDrawer.appendChild(overlay);
+    shell.elDrawer.classList.add('has-selector');
+
+    const previewUrls = [];
+    const closeModal = () => {
+      previewUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch (_) {} });
+      previewUrls.length = 0;
+      overlay.remove();
+      if (tempAvatarOverlayEl === overlay) tempAvatarOverlayEl = null;
+      shell.elDrawer.classList.remove('has-selector');
+    };
+
+    const resolveBlobPreview = async (blobKey, imgEl) => {
+      if (!blobKey || !imgEl) return;
+      const blob = await loadMediaBlob(blobKey).catch(() => null);
+      if (!blob || !overlay.isConnected) return;
+      const url = URL.createObjectURL(blob);
+      previewUrls.push(url);
+      imgEl.src = url;
+      imgEl.style.display = 'block';
+    };
+
+    const renderModal = () => {
+      if (mode === 'standalone') {
+        const slot = opts.slot === 'user' ? 'user' : 'char';
+        const targetId = String(opts.targetId || '');
+        const label = slot === 'char' ? '角色临时头像' : '用户临时头像';
+        const saved = state.store.settings?.tempAvatars?.[slot]?.[targetId] || null;
+        const nativeSrc = String(opts.nativeSrc || '');
+        overlay.innerHTML = `
+          <div class="snap-temp-avatar-sheet">
+            <div class="snap-selector-head">
+              <button type="button" class="snap-icon-btn" id="snap-ta-close" aria-label="关闭">${ICONS.back}</button>
+              <div class="snap-sub-title">${escapeHtml(label)}</div>
+            </div>
+            <div class="snap-temp-avatar-body">
+              <div class="snap-temp-avatar-slot">
+                <div class="snap-temp-avatar-preview ${slot === 'user' ? 'is-square' : ''}">
+                  ${nativeSrc ? `<img id="snap-ta-img-single" src="${escapeHtml(nativeSrc)}" alt="" />` : '<img id="snap-ta-img-single" alt="" style="display:none;" />'}
+                </div>
+                <div class="snap-temp-avatar-copy">
+                  <div class="snap-item-name">${escapeHtml(opts.targetName || label)}</div>
+                  <div class="snap-note">${saved ? `当前使用临时头像：${escapeHtml(saved.name || '已设置')}` : '当前使用酒馆原图'}</div>
+                  <div class="snap-temp-avatar-actions">
+                    <input type="file" id="snap-ta-file-single" accept="image/*" hidden />
+                    <button type="button" class="snap-btn compact primary" id="snap-ta-upload-single">上传并裁剪</button>
+                    <button type="button" class="snap-btn compact" id="snap-ta-reset-single" ${saved ? '' : 'disabled'}>还原酒馆原图</button>
+                  </div>
+                </div>
+              </div>
+              <div class="snap-note">仅在显示层临时替换，绝不会覆盖酒馆原始 PNG 卡面或人设文件。</div>
+            </div>
+          </div>
+        `;
+        if (saved?.blobKey) void resolveBlobPreview(saved.blobKey, overlay.querySelector('#snap-ta-img-single'));
+        return;
+      }
+
+      const d = opts.draftSubpage;
+      const draft = d?.draft || {};
+      const curCharId = readCurrentCharInfo().id || '';
+      const curUserId = Host.getCurrentPersona()?.avatar_id || '';
+      const tempChar = curCharId ? state.store.settings?.tempAvatars?.char?.[curCharId] : null;
+      const tempUser = curUserId ? state.store.settings?.tempAvatars?.user?.[curUserId] : null;
+      const charAvatar = draft.avatars?.char || null;
+      const userAvatar = draft.avatars?.user || null;
+      const renderSlot = (slot, title, curSlot, tempSaved) => `
+        <div class="snap-temp-avatar-slot">
+          <div class="snap-temp-avatar-preview ${slot === 'user' ? 'is-square' : ''}">
+            ${ICONS.user}
+            <img id="snap-ta-img-${slot}" alt="" style="display:none;" />
+          </div>
+          <div class="snap-temp-avatar-copy">
+            <div class="snap-item-name">${title}</div>
+            <div class="snap-note">${curSlot ? escapeHtml(curSlot.name || '已配置') : '未设置'}</div>
+            <div class="snap-temp-avatar-actions">
+              <input type="file" id="snap-ta-file-${slot}" accept="image/*" hidden />
+              <button type="button" class="snap-btn compact primary" data-ta-upload="${slot}">${curSlot ? '更换' : '上传并裁剪'}</button>
+              ${tempSaved ? `<button type="button" class="snap-btn compact soft" data-ta-use-temp="${slot}">选用当前临时头像</button>` : ''}
+              ${curSlot ? `<button type="button" class="snap-btn compact" data-ta-clear="${slot}">清除</button>` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+      overlay.innerHTML = `
+        <div class="snap-temp-avatar-sheet">
+          <div class="snap-selector-head">
+            <button type="button" class="snap-icon-btn" id="snap-ta-close" aria-label="关闭">${ICONS.back}</button>
+            <div class="snap-sub-title">配置方案专属头像</div>
+          </div>
+          <div class="snap-temp-avatar-body">
+            ${renderSlot('char', '角色专属头像', charAvatar, tempChar)}
+            ${renderSlot('user', '用户专属头像', userAvatar, tempUser)}
+            <div class="snap-note">应用此方案时临时切换显示头像，切回其他方案自动恢复原图；修改后请点击方案详情底部「保存修改」。</div>
+          </div>
+        </div>
+      `;
+      if (charAvatar?.blobKey) void resolveBlobPreview(charAvatar.blobKey, overlay.querySelector('#snap-ta-img-char'));
+      if (userAvatar?.blobKey) void resolveBlobPreview(userAvatar.blobKey, overlay.querySelector('#snap-ta-img-user'));
+    };
+
+    const handleUpload = async (slot, file) => {
+      if (!file) return;
+      try {
+        const blob = await openAvatarCropper(shell, file, {
+          aspect: slot === 'char' ? '2:3' : '1:1',
+          allowAspectSwitch: true,
+          title: slot === 'char' ? '裁剪角色临时头像' : '裁剪用户临时头像',
+          signal: ac.signal,
+        });
+        if (!blob) return;
+        const wid = uid('aw');
+        const blobKey = `temp_avatar:${wid}`;
+        await saveMediaBlob(blobKey, blob);
+        const name = String(file.name || (slot === 'char' ? '角色头像' : '用户头像')).replace(/\.[^/.]+$/, '').slice(0, 40);
+        if (mode === 'standalone') {
+          const targetId = String(opts.targetId || '');
+          if (!state.store.settings.tempAvatars) state.store.settings.tempAvatars = { char: {}, user: {} };
+          state.store.settings.tempAvatars[slot][targetId] = { blobKey, name };
+          persistStore(state.store);
+          const activeId = slot === 'char' ? (readCurrentCharInfo().id || '') : (Host.getCurrentPersona()?.avatar_id || '');
+          if (activeId && activeId === targetId) {
+            await avatarOverlay.setSlotOverride(slot, blobKey, targetId);
+          }
+          renderModal();
+          if (state.tab === 'char') renderCharTab(shell, state);
+          else if (state.tab === 'user') renderUserTab(shell, state);
+          shell.toast('已更新临时头像（未覆盖酒馆原图）', 'success');
+        } else {
+          const d = opts.draftSubpage;
+          if (!d?.draft) return;
+          d.draft.avatars = { ...(d.draft.avatars || {}), [slot]: { wardrobeId: wid, blobKey, name } };
+          d.draft.scope = { ...(d.draft.scope || {}), avatars: true };
+          d.dirty = true;
+          renderModal();
+          renderSubpage();
+          shell.toast('已设置方案专属头像，记得点击「保存修改」', 'success');
+        }
+      } catch (err) {
+        shell.toast(`头像裁剪失败：${err?.message || err}`, 'error');
+      }
+    };
+
+    overlay.addEventListener('click', async ev => {
+      const t = ev.target;
+      if (t === overlay || t.closest('#snap-ta-close')) {
+        closeModal();
+        return;
+      }
+      if (t.closest('#snap-ta-upload-single')) {
+        overlay.querySelector('#snap-ta-file-single')?.click();
+        return;
+      }
+      if (t.closest('#snap-ta-reset-single')) {
+        const slot = opts.slot === 'user' ? 'user' : 'char';
+        const targetId = String(opts.targetId || '');
+        if (state.store.settings?.tempAvatars?.[slot]) {
+          delete state.store.settings.tempAvatars[slot][targetId];
+          persistStore(state.store);
+        }
+        avatarOverlay.clearOverride(slot);
+        renderModal();
+        if (state.tab === 'char') renderCharTab(shell, state);
+        else if (state.tab === 'user') renderUserTab(shell, state);
+        shell.toast('已还原酒馆原图', 'success');
+        return;
+      }
+      const upBtn = t.closest('[data-ta-upload]');
+      if (upBtn) {
+        overlay.querySelector(`#snap-ta-file-${upBtn.dataset.taUpload}`)?.click();
+        return;
+      }
+      const useBtn = t.closest('[data-ta-use-temp]');
+      if (useBtn) {
+        const slot = useBtn.dataset.taUseTemp;
+        const activeId = slot === 'char' ? (readCurrentCharInfo().id || '') : (Host.getCurrentPersona()?.avatar_id || '');
+        const tempSaved = activeId ? state.store.settings?.tempAvatars?.[slot]?.[activeId] : null;
+        const d = opts.draftSubpage;
+        if (tempSaved && d?.draft) {
+          d.draft.avatars = { ...(d.draft.avatars || {}), [slot]: { wardrobeId: '', blobKey: tempSaved.blobKey, name: tempSaved.name || '临时头像' } };
+          d.draft.scope = { ...(d.draft.scope || {}), avatars: true };
+          d.dirty = true;
+          renderModal();
+          renderSubpage();
+          shell.toast('已选用当前临时头像，记得点击「保存修改」', 'success');
+        }
+        return;
+      }
+      const clearBtn = t.closest('[data-ta-clear]');
+      if (clearBtn) {
+        const slot = clearBtn.dataset.taClear;
+        const d = opts.draftSubpage;
+        if (d?.draft?.avatars) {
+          delete d.draft.avatars[slot];
+          if (!d.draft.avatars.char && !d.draft.avatars.user) {
+            toggleDraftDimensionOff(d.draft, 'avatars');
+          }
+          d.dirty = true;
+          renderModal();
+          renderSubpage();
+        }
+      }
+    }, { signal: ac.signal });
+
+    overlay.addEventListener('change', ev => {
+      const inp = ev.target;
+      if (inp?.id === 'snap-ta-file-single') {
+        const f = inp.files?.[0];
+        inp.value = '';
+        void handleUpload(opts.slot === 'user' ? 'user' : 'char', f);
+      } else if (inp?.id === 'snap-ta-file-char' || inp?.id === 'snap-ta-file-user') {
+        const f = inp.files?.[0];
+        const slot = inp.id === 'snap-ta-file-char' ? 'char' : 'user';
+        inp.value = '';
+        void handleUpload(slot, f);
+      }
+    }, { signal: ac.signal });
+
+    renderModal();
+  }
 
   const nativeTavernUi = createNativeTavernUiController({
     isEnabled: () => isNativePersonaBarEnabled(),
@@ -363,6 +611,7 @@ function initExtension() {
     refreshAll,
     syncNativePersonaBar,
     glassSelector,
+    openTempAvatarModal,
     openWorldbook: async bookName => {
       popoverManager.closeAll();
       snapSearchCtrl.cancelAll();
@@ -503,6 +752,15 @@ function initExtension() {
     },
   });
 
+  function syncHomeGroupOverflow() {
+    if (state.tab !== 'snapshots') return;
+    const btn = shell.elToolbar?.querySelector?.('#snap-group-expand-btn');
+    const strip = shell.elToolbar?.querySelector?.('.snap-group-bar-wrap > .snap-chip-strip');
+    if (!btn || !strip) return;
+    const overflowing = strip.scrollWidth > strip.clientWidth + 2;
+    btn.hidden = !overflowing && !state.groupPopoverOpen;
+  }
+
   if (typeof ResizeObserver !== 'undefined' && shell.elDrawer) {
     const syncCharWideSplit = () => {
       const nextWide = shell.elDrawer.clientWidth >= 680;
@@ -510,12 +768,40 @@ function initExtension() {
         state.charWideSplit = nextWide;
         if (state.tab === 'char') renderCharTab(shell, state);
       }
+      syncHomeGroupOverflow();
     };
     const ro = new ResizeObserver(syncCharWideSplit);
     ro.observe(shell.elDrawer);
     ac.signal.addEventListener('abort', () => ro.disconnect(), { once: true });
     syncCharWideSplit();
   }
+
+  // Isolate wheel & touch scroll inside Bind Chat preview boxes so scrolling never chains to the outer subpage.
+  let chatPreviewTouchY = 0;
+  shell.elSubpage.addEventListener('wheel', ev => {
+    const box = ev.target?.closest?.('.snap-chat-preview-box');
+    if (!box || box.scrollHeight <= box.clientHeight + 1) return;
+    ev.stopPropagation();
+    const atTop = box.scrollTop <= 0 && ev.deltaY < 0;
+    const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 1 && ev.deltaY > 0;
+    if (atTop || atBottom) ev.preventDefault();
+  }, { passive: false, signal: ac.signal });
+  shell.elSubpage.addEventListener('touchstart', ev => {
+    const box = ev.target?.closest?.('.snap-chat-preview-box');
+    if (!box) return;
+    chatPreviewTouchY = ev.touches?.[0]?.clientY || 0;
+  }, { passive: true, signal: ac.signal });
+  shell.elSubpage.addEventListener('touchmove', ev => {
+    const box = ev.target?.closest?.('.snap-chat-preview-box');
+    if (!box || box.scrollHeight <= box.clientHeight + 1) return;
+    const curY = ev.touches?.[0]?.clientY || 0;
+    const dy = chatPreviewTouchY - curY;
+    chatPreviewTouchY = curY;
+    ev.stopPropagation();
+    const atTop = box.scrollTop <= 0 && dy < 0;
+    const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 1 && dy > 0;
+    if (atTop || atBottom) ev.preventDefault();
+  }, { passive: false, signal: ac.signal });
 
   bindPaginationEvents(shell.elSubpage, {
     signal: ac.signal,
@@ -741,6 +1027,12 @@ function initExtension() {
   }
 
   function buildLiveTokenParts() {
+    const roleBooks = new Set([
+      state.charWorldbooks?.primary,
+      ...(state.charWorldbooks?.additional || []),
+    ].filter(Boolean));
+    const org = getOrganizerSettings();
+    const charNameMap = buildCombinedCharNameMap(org);
     const mounted = Array.from(new Set([
       ...(state.globalWorldbooks || []),
       state.charWorldbooks?.primary,
@@ -748,17 +1040,31 @@ function initExtension() {
       state.chatWorldbook,
       state.currentPersona?.lorebook,
     ].filter(Boolean)));
-    const wbEntries = [];
+    const charWbEntries = [];
+    const otherWbEntries = [];
     for (const bk of mounted) {
       const cached = getCachedBookEntries(bk);
-      if (Array.isArray(cached) && cached.length) wbEntries.push(...cached);
+      if (!Array.isArray(cached) || !cached.length) continue;
+      if (roleBooks.has(bk) || charNameMap.has(bk)) charWbEntries.push(...cached);
+      else otherWbEntries.push(...cached);
     }
-    const { constantText, greenEntryCount } = collectWorldbookTokensSplit(wbEntries);
+    const charSplit = collectWorldbookTokensSplit(charWbEntries);
+    const otherSplit = collectWorldbookTokensSplit(otherWbEntries);
     const presetText = collectPresetTokensText((state.currentPresetNorm || state.livePresetNorm)?.prompts || []);
     const charDetails = state.charInfo?.id && state.chatId ? Host.getCharacterDetails(state.charInfo.id) : null;
     const characterText = collectCharacterTokensText(charDetails);
     const personaText = String(state.currentPersona?.description || '');
-    return { preset: presetText, worldbook: constantText, character: characterText, persona: personaText, greenEntryCount };
+    return {
+      preset: presetText,
+      charWorldbook: charSplit.constantText,
+      otherWorldbook: otherSplit.constantText,
+      character: characterText,
+      persona: personaText,
+      charWorldbookGreen: charSplit.greenText,
+      otherWorldbookGreen: otherSplit.greenText,
+      charGreenCount: charSplit.greenEntryCount,
+      otherGreenCount: otherSplit.greenEntryCount,
+    };
   }
 
   function patchLiveTokenBarInPlace() {
@@ -838,6 +1144,9 @@ function initExtension() {
       else if (state.tab === 'preset') renderPresetTab(shell, state);
       else if (state.tab === 'regex') renderRegexTab(shell, state);
     }, { reset: isRouteSwitch });
+    if (state.tab === 'snapshots' && typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(syncHomeGroupOverflow);
+    }
   }
 
   function getSubpageScrollKey(d) {
@@ -2154,7 +2463,7 @@ function initExtension() {
           d.scope.avatars = true;
           persistStore(state.store);
           renderSubpage();
-          shell.toast(`已保存${slot === 'char' ? ' Char ' : ' User '}专属头像至衣橱`, 'success');
+          shell.toast(`已设置${slot === 'char' ? '角色' : '用户'}专属临时头像`, 'success');
         } catch (err) {
           shell.toast(`头像裁剪失败：${err?.message || err}`, 'error');
         }
@@ -2386,7 +2695,7 @@ function initExtension() {
             const targetEntry = cached.find(e => String(e.uid) === String(entryUid));
             if (targetEntry) targetEntry.enabled = isOn;
             const onCnt = cached.filter(e => e.enabled !== false).length;
-            const label = `${onCnt}/${cached.length}`;
+            const label = `已开 ${onCnt}/${cached.length}`;
             shell.elSubBody.querySelectorAll('[data-ss-wb-book-wrap]').forEach(wrap => {
               if (wrap.dataset.ssWbBookWrap !== bk) return;
               const cntSpan = wrap.querySelector('.snap-ss-wb-count');
@@ -2499,6 +2808,10 @@ function initExtension() {
       }
       const vsTab = t.closest('[data-vs-tab]');
       if (vsTab) { d.subTab = vsTab.dataset.vsTab; renderSubpage(); return; }
+      if (t.closest('[data-vs-open-avatar-modal]')) {
+        openTempAvatarModal({ mode: 'scheme', draftSubpage: d });
+        return;
+      }
       const dimToggle = t.closest('[data-vs-dim-toggle]');
       if (dimToggle) {
         const dim = dimToggle.dataset.vsDimToggle;
@@ -2515,7 +2828,7 @@ function initExtension() {
             d.dirty = true;
             renderSubpage();
           } else {
-            shell.toast('可在保存方案或衣橱中配置专属头像', 'info');
+            openTempAvatarModal({ mode: 'scheme', draftSubpage: d });
           }
           return;
         }
@@ -3265,6 +3578,7 @@ function initExtension() {
   }
 
   eventSource.on(event_types.CHAT_CHANGED, () => {
+    void syncStandaloneTempAvatars();
     avatarOverlay.syncForHostContext();
     scheduleAutoApply();
   });

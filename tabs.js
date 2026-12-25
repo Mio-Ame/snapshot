@@ -253,12 +253,17 @@ export function renderHomeGroupPopoverGrid(shell, state) {
   if (grid) grid.innerHTML = buildHomeGroupPopoverGridHtml(state);
 }
 
+export function shouldRenderHomeFilterBtn(snapsCount, groupCount) {
+  return Number(snapsCount) > 1 && Number(groupCount) > 0;
+}
+
 export function renderSnapshotsTab(shell, state) {
   const snaps = state.store.snapshots;
   const { groups } = sortHomeGroups(snaps, state.charInfo?.name || '');
   if (state.snapGroup && !groups.includes(state.snapGroup)) state.snapGroup = '';
   const autoOn = !!state.store.settings.autoApplyBindings;
-  const popOpen = !!state.groupPopoverOpen && groups.length > 0;
+  const showFilterBtn = shouldRenderHomeFilterBtn(snaps.length, groups.length);
+  const popOpen = !!state.groupPopoverOpen && showFilterBtn;
 
   shell.elToolbar.innerHTML = `
     ${renderDashboard(state)}
@@ -281,8 +286,8 @@ export function renderSnapshotsTab(shell, state) {
         <button type="button" class="snap-chip ${state.snapGroup === '' ? 'active' : ''}" data-snap-group="">全部 ${snaps.length}</button>
         ${groups.map(g => `<button type="button" class="snap-chip ${state.snapGroup === g ? 'active' : ''}" data-snap-group="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('')}
       </div>
-      ${groups.length ? `
-        <button type="button" class="snap-icon-btn snap-group-expand-btn ${popOpen ? 'active' : ''}" id="snap-group-expand-btn" aria-expanded="${popOpen}" aria-label="展开全部分组" title="展开全部分组">${ICONS.chevron}</button>
+      ${showFilterBtn ? `
+        <button type="button" class="snap-icon-btn snap-group-expand-btn ${popOpen ? 'active' : ''}" id="snap-group-expand-btn" aria-expanded="${popOpen}" aria-label="筛选维度与全部分组" title="筛选维度与全部分组">${ICONS.filter}</button>
       ` : ''}
       ${popOpen ? `
         <div class="snap-group-popover" role="dialog" aria-label="全部分组">

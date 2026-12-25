@@ -50,7 +50,7 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   background: var(--snap-cta-bg);
   color: var(--snap-cta-ink);
   border-color: var(--snap-cta-border);
-  box-shadow: 0 2px 8px rgba(78, 110, 129, 0.20);
+  box-shadow: none;
 }
 .snap-btn.primary {
   background: var(--snap-cta-bg);
@@ -841,7 +841,7 @@ input[type="checkbox"] {
   background: var(--snap-cta-bg);
   color: var(--snap-cta-ink);
   border-color: var(--snap-cta-border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 3px 10px rgba(52, 72, 82, 0.14);
+  box-shadow: 0 2px 8px rgba(var(--chrono-accent-rgb), 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 /* List box inside subpages */

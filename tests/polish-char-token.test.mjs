@@ -59,33 +59,49 @@ test('token-stats estimates CJK/Latin text, caches host counts, splits WB blue/g
 
   const syncStats = computeTokenBreakdown({
     preset: 'System prompt',
-    worldbook: wb.constantText,
+    charWorldbook: wb.constantText,
+    otherWorldbook: '',
     character: 'Character desc',
     persona: 'User bio',
-    greenEntryCount: wb.greenEntryCount,
+    charGreenCount: wb.greenEntryCount,
+    charWorldbookGreen: wb.greenText,
   });
   assert.equal(syncStats.approx, true);
   assert.equal(syncStats.greenEntryCount, 1);
-  assert.equal(syncStats.items.length, 4);
+  assert.equal(syncStats.items.length, 5);
+  assert.equal(syncStats.greenItems.length, 2);
   assert.ok(syncStats.total > 0);
 
   const asyncStats = await computeTokenBreakdownAsync({
     preset: 'abcd',
-    worldbook: 'ef',
+    charWorldbook: 'ef',
+    otherWorldbook: '',
     character: '',
     persona: '',
-    greenEntryCount: 3,
+    charGreenCount: 2,
+    charWorldbookGreen: 'gh',
+    otherGreenCount: 1,
+    otherWorldbookGreen: 'ij',
   }, counter);
   assert.equal(asyncStats.approx, false);
   assert.equal(asyncStats.total, 12);
   assert.equal(asyncStats.greenEntryCount, 3);
+  assert.equal(asyncStats.greenTotalTokens, 8);
 
   const collapsedHtml = renderTokenMicroBar(asyncStats, false);
   assert.match(collapsedHtml, /当前常驻 12 Token/);
   assert.doesNotMatch(collapsedHtml, /snap-token-bar-body/);
   const expandedHtml = renderTokenMicroBar(asyncStats, true);
   assert.match(expandedHtml, /snap-token-bar-body/);
-  assert.match(expandedHtml, /另有 3 条绿灯按词触发/);
+  assert.match(expandedHtml, /预设提示词/);
+  assert.match(expandedHtml, /角色世界书 · 蓝灯/);
+  assert.match(expandedHtml, /其他世界书 · 蓝灯/);
+  assert.match(expandedHtml, /角色设定/);
+  assert.match(expandedHtml, /用户人设/);
+  assert.match(expandedHtml, /角色世界书 · 绿灯/);
+  assert.match(expandedHtml, /其他世界书 · 绿灯/);
+  assert.match(expandedHtml, /2 条 · 4 Token/);
+  assert.doesNotMatch(expandedHtml, /另有 .* 绿灯按词触发/);
 });
 
 test('Appearance and Settings have clean boundaries without Custom CSS library or redundant Done button', () => {

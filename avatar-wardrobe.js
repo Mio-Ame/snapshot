@@ -178,6 +178,29 @@ export function createAvatarOverlayController({ getHostContext, loadBlob } = {})
     }
   }
 
+  async function setSlotOverride(slot, blobKey, targetId) {
+    if (slot !== 'char' && slot !== 'user') return;
+    if (!blobKey || !targetId || typeof loadBlob !== 'function') {
+      clearOverride(slot);
+      return;
+    }
+    const blob = await loadBlob(blobKey).catch(() => null);
+    if (!blob) {
+      clearOverride(slot);
+      return;
+    }
+    clearOverride(slot);
+    if (slot === 'char') {
+      active.charUrl = URL.createObjectURL(blob);
+      active.charId = targetId;
+    } else {
+      active.userUrl = URL.createObjectURL(blob);
+      active.userId = targetId;
+    }
+    paintDom();
+    ensureObserver();
+  }
+
   function syncForHostContext() {
     if (!active.charUrl && !active.userUrl) return;
     paintDom();
@@ -185,6 +208,7 @@ export function createAvatarOverlayController({ getHostContext, loadBlob } = {})
 
   return {
     applySchemeAvatars,
+    setSlotOverride,
     clearOverride,
     syncForHostContext,
     hasActive: () => !!(active.charUrl || active.userUrl),
