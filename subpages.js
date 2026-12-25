@@ -996,7 +996,6 @@ export function renderAppearanceSubpage(shell, state, d) {
   const activeProfile = profiles.find(p => p.id === (d.editingProfileId || skin.activeCssProfileId)) || null;
   const draftName = d.cssDraftName !== undefined ? d.cssDraftName : (activeProfile?.name || '我的样式');
   const draftCss = d.cssDraftText !== undefined ? d.cssDraftText : (activeProfile?.css || '');
-  const bgClearArmed = shell.isConfirmArmed('clear-bg-img');
   const cssDelArmed = shell.isConfirmArmed('del-css-profile');
 
   shell.elSubHead.innerHTML = subHeadHtml('外观 / DIY 皮肤');
@@ -1072,25 +1071,6 @@ export function renderAppearanceSubpage(shell, state, d) {
         <div class="snap-slider-head"><span>毛玻璃模糊度</span><strong id="snap-skin-blur-val">${skin.blur}px</strong></div>
         <input type="range" id="snap-skin-blur" min="0" max="40" step="1" value="${skin.blur}" />
       </div>
-    </div>
-
-    <div class="snap-card">
-      <div class="snap-section-title">
-        <span>面板背景图</span>
-        <span class="snap-badge">${skin.hasBgImage ? '已设置' : '未设置'}</span>
-      </div>
-      <div class="snap-note">上传后会在本地离屏压缩并存入浏览器 IndexedDB，不占用酒馆配置文件体积。</div>
-      <input type="file" id="snap-bg-file-input" accept="image/*" hidden />
-      <div class="snap-row">
-        <button type="button" class="snap-btn compact soft" id="snap-bg-upload-btn">${ICONS.upload}<span>上传背景图</span></button>
-        <button type="button" class="snap-btn compact danger ${bgClearArmed ? 'armed' : ''}" id="snap-bg-clear-btn" ${skin.hasBgImage ? '' : 'disabled'}>${bgClearArmed ? '再点确认清除' : '清除背景图'}</button>
-      </div>
-      ${skin.hasBgImage ? `
-        <div class="snap-slider-row">
-          <div class="snap-slider-head"><span>背景图压暗</span><strong id="snap-skin-bgdim-val">${skin.bgDim}%</strong></div>
-          <input type="range" id="snap-skin-bgdim" min="0" max="80" step="1" value="${skin.bgDim}" />
-        </div>
-      ` : ''}
     </div>
 
     <div class="snap-card">

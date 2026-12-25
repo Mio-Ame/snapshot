@@ -48,9 +48,9 @@ export const DRAWER_BASE_STYLE = `:host {
   --snap-glass: rgba(248, 249, 252, 0.58);
   --snap-glass-glow: none;
   --snap-solid: #f7f8f6;
-  --snap-menu-bg: rgba(255, 255, 255, 0.92);
-  --snap-menu-border: rgba(255, 255, 255, 0.95);
-  --snap-menu-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+  --snap-menu-bg: rgba(255, 255, 255, 0.82);
+  --snap-menu-border: rgba(255, 255, 255, 0.92);
+  --snap-menu-shadow: 0 14px 36px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff;
   --snap-ink: #1f2429;
   --snap-muted: #5f6772;
   --snap-fine: #8a929e;
@@ -80,8 +80,6 @@ export const DRAWER_BASE_STYLE = `:host {
   --snap-switch-on: #526d77;
   --snap-blur: 36px;
   --snap-backdrop-alpha: 0;
-  --snap-bg-dim: 0.24;
-  --snap-bg-image: none;
   --snap-ok: #3b6950;
   --snap-ok-soft: rgba(74, 124, 96, 0.12);
   --snap-warn: #7c5624;
@@ -312,26 +310,13 @@ export const DRAWER_BASE_STYLE = `:host {
   cursor: default;
 }
 
-/* Optional User Background Image Layer */
-.snap-drawer-bg {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
+/* Hide underlying views when glass selector / cropper shares the outer drawer shell */
+.snap-drawer.has-selector > .snap-drawer-main,
+.snap-drawer.has-selector > .snap-subpage,
+.snap-drawer.has-cropper > .snap-drawer-main,
+.snap-drawer.has-cropper > .snap-subpage {
+  visibility: hidden;
   pointer-events: none;
-  background-image: var(--snap-bg-image);
-  background-size: cover;
-  background-position: center;
-  opacity: 0;
-  transition: opacity 0.25s ease;
-}
-.snap-root.has-bg-image .snap-drawer-bg {
-  opacity: 1;
-}
-.snap-drawer-bg::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: rgba(10, 14, 22, var(--snap-bg-dim, 0.24));
 }
 
 .snap-drawer-main {

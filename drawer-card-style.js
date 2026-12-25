@@ -210,12 +210,12 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   gap: 5px;
   width: min(258px, 78vw);
   padding: 7px;
-  border: 1px solid var(--snap-menu-border, rgba(255, 255, 255, 0.95));
-  border-radius: 12px;
-  background: var(--snap-menu-bg, rgba(255, 255, 255, 0.92));
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  box-shadow: var(--snap-menu-shadow, 0 12px 32px rgba(15, 23, 42, 0.14));
+  border: 1px solid var(--snap-menu-border, rgba(255, 255, 255, 0.92));
+  border-radius: 14px;
+  background: var(--snap-menu-bg, rgba(255, 255, 255, 0.82));
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  box-shadow: var(--snap-menu-shadow, 0 14px 36px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff);
   isolation: isolate;
 }
 .snap-tag-create-pop .snap-input {
@@ -304,11 +304,11 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   gap: 8px;
   padding: 11px 12px;
   border-radius: 16px;
-  border: 1px solid var(--snap-menu-border, rgba(255, 255, 255, 0.95));
-  background: var(--snap-menu-bg, rgba(255, 255, 255, 0.92));
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  box-shadow: var(--snap-menu-shadow, 0 12px 32px rgba(15, 23, 42, 0.14));
+  border: 1px solid var(--snap-menu-border, rgba(255, 255, 255, 0.92));
+  background: var(--snap-menu-bg, rgba(255, 255, 255, 0.82));
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  box-shadow: var(--snap-menu-shadow, 0 14px 36px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff);
   isolation: isolate;
 }
 .snap-batch-tag-list {
@@ -726,6 +726,10 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   display: flex;
   flex-direction: column;
   gap: 6px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 .snap-migration-arrow {
   display: flex;

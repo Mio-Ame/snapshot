@@ -193,9 +193,10 @@ export const DRAWER_DESKTOP_STYLE = `
 .snap-migration-reference:hover { text-decoration: underline; }
 .snap-batch-strip { flex-wrap: wrap; }
 .snap-batch-strip > .snap-row-nowrap { margin-inline-start: auto; }
-.snap-migration-step { display: grid; gap: 8px; }
-.snap-migration-step h3 { display: flex; align-items: center; justify-content: space-between; margin: 0; font-size: 14.5px; font-weight: 650; }
+.snap-migration-step { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; overflow: hidden; }
+.snap-migration-step h3 { display: flex; align-items: center; justify-content: space-between; margin: 0; font-size: 14.5px; font-weight: 650; min-width: 0; }
 .snap-migration-step p { margin: 0; font-size: 12.5px; }
+.snap-migration-step .snap-field { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
 .snap-migration-versions { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 7px; align-items: end; }
 .snap-migration-versions > span { align-self: end; padding-bottom: 4px; color: var(--snap-muted); }
 .snap-migration-versions select { width: 100%; }

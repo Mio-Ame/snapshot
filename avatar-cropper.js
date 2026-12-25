@@ -141,6 +141,7 @@ export async function openAvatarCropper(shell, fileOrBlob, {
       </div>
     `;
     shell.elDrawer.appendChild(overlay);
+    shell.elDrawer.classList?.add('has-cropper');
 
     const frame = overlay.querySelector('#snap-crop-frame');
     const canvas = overlay.querySelector('#snap-crop-canvas');
@@ -183,6 +184,7 @@ export async function openAvatarCropper(shell, fileOrBlob, {
       ac.abort();
       if (signal) signal.removeEventListener('abort', linkedAbort);
       overlay.remove();
+      shell.elDrawer.classList?.remove('has-cropper');
       if (objectUrl) try { URL.revokeObjectURL(objectUrl); } catch (_) {}
       resolve(result);
     }

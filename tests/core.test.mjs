@@ -1259,7 +1259,7 @@ test('skin.js presets, sanitization, CSS vars & profile JSON round-trip', () => 
   assert.equal(lightVars['--snap-tile'], 'rgba(255, 255, 255, 0.76)');
   assert.equal(lightVars['--snap-tile-border'], 'rgba(255, 255, 255, 0.9)');
   assert.equal(lightVars['--snap-line'], 'rgba(34, 49, 59, 0.085)');
-  assert.equal(lightVars['--snap-menu-bg'], 'rgba(255, 255, 255, 0.92)');
+  assert.equal(lightVars['--snap-menu-bg'], 'rgba(255, 255, 255, 0.82)');
 
   const migratedDefaults = sanitizeSkinSettings({
     preset: 'liquid', panelColor: '#f4f7fc', opacity: 72, blur: 32, backdropOpacity: 36,

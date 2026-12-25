@@ -4,6 +4,7 @@ import { ICONS } from './drawer.js';
 import { loadMediaBlob } from './skin.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
 import { buildCharacterSelectorItems, buildPresetSelectorItems } from './selector-model.js';
+import { withPreservedScroll } from './scroll-preserve.js';
 import {
   applyMigration,
   characterVersionLabels,
@@ -93,6 +94,12 @@ function describeTriggerItem(items, selectedId, placeholder, isInPlace = false) 
 }
 
 export function renderVersionMigration(shell, state, page) {
+  withPreservedScroll(shell.elSubpage, () => {
+    renderVersionMigrationInner(shell, state, page);
+  });
+}
+
+function renderVersionMigrationInner(shell, state, page) {
   const view = preview(state, page);
   const sourceItems = buildVersionItems(state, page, { includeSources: true, cachedThumbUrls: page.cachedThumbUrls });
   const targetItems = buildVersionItems(state, page, { includeSources: false, excludeId: page.source });

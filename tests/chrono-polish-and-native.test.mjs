@@ -159,12 +159,12 @@ test('native-tavern-ui pure tag/category filtering helpers never touch native ta
   assert.equal(matchesNativeCharTag('c2.png', cMeta, '__ungrouped__'), true);
 });
 
-test('UI & CSS guards: 0.92 opaque popovers, no Home footer, picker 14px/11.5px, clean native bar', () => {
+test('UI & CSS guards: Liquid Glass popovers, no Home footer, picker 14px/11.5px, clean native bar', () => {
   const lightVars = buildSkinCssVars(createDefaultSkinSettings()).vars;
   const darkVars = buildSkinCssVars(SKIN_PRESETS.find(p => p.isDark)).vars;
-  assert.equal(lightVars['--snap-menu-bg'], 'rgba(255, 255, 255, 0.92)');
-  assert.equal(darkVars['--snap-menu-bg'], 'rgba(26, 28, 34, 0.92)');
-  assert.match(DRAWER_CONTROL_STYLE, /\.snap-more-menu \{[\s\S]*?blur\(24px\) saturate\(160%\)/);
+  assert.equal(lightVars['--snap-menu-bg'], 'rgba(255, 255, 255, 0.82)');
+  assert.equal(darkVars['--snap-menu-bg'], 'rgba(24, 27, 34, 0.84)');
+  assert.match(DRAWER_CONTROL_STYLE, /\.snap-more-menu \{[\s\S]*?blur\(28px\) saturate\(185%\)/);
   assert.match(DRAWER_CARD_STYLE, /\.snap-tb-row:has\(\.snap-more\[open\]\)/);
 
   const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');

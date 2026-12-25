@@ -12,6 +12,7 @@ import {
 } from './core.js';
 import { ICONS } from './drawer.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
+import { withPreservedScroll } from './scroll-preserve.js';
 
 function avatarInitial(name) {
   const s = String(name || '?').trim();
@@ -249,6 +250,10 @@ function renderCharCardHtml(shell, state, c) {
 }
 
 export function renderCharBody(shell, state) {
+  withPreservedScroll(shell.elBody, () => renderCharBodyInner(shell, state));
+}
+
+function renderCharBodyInner(shell, state) {
   const activeCharId = state.charInfo?.id || '';
   const view = groupCharactersForView(
     state.characters,
@@ -421,19 +426,21 @@ function renderPersonaCardHtml(shell, state, p) {
           ${selected ? `<details class="snap-more">
             <summary aria-label="${escapeHtml(p.name)} 更多操作">${ICONS.more}</summary>
             <div class="snap-more-menu">
-              <button type="button" data-p-full-edit="${aid}">完整编辑</button>
+              <button type="button" data-p-full-edit="${aid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.edit}</span><span>完整编辑</span></button>
               ${p.isActive ? `
-                <button type="button" id="snap-p-rename-btn">快速改名</button>
-                <button type="button" id="snap-p-edit-btn">编辑正文</button>
-                <button type="button" id="snap-p-savever-btn">存为版本</button>
-                <button type="button" id="snap-p-diff-btn" ${pVersions.length ? '' : 'disabled'}>对比版本</button>
+                <button type="button" id="snap-p-rename-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.edit}</span><span>快速改名</span></button>
+                <button type="button" id="snap-p-edit-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.code}</span><span>编辑正文</span></button>
+                <button type="button" id="snap-p-savever-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.save}</span><span>存为版本</span></button>
+                <button type="button" id="snap-p-diff-btn" ${pVersions.length ? '' : 'disabled'}><span class="snap-menu-ico" aria-hidden="true">${ICONS.diff}</span><span>对比版本</span></button>
               ` : `
+                <div class="snap-more-sep" role="separator"></div>
                 <button type="button" class="danger" data-p-trash-prompt="${aid}" ${p.locked ? 'disabled title="已锁定，请先解锁后再删除"' : ''}>
-                  删除此人设
+                  <span class="snap-menu-ico" aria-hidden="true">${ICONS.trash}</span><span>删除此人设</span>
                 </button>
               `}
-              <button type="button" data-user-view="merge">整理分身</button>
-              <button type="button" data-user-view="trash">回收站</button>
+              <div class="snap-more-sep" role="separator"></div>
+              <button type="button" data-user-view="merge"><span class="snap-menu-ico" aria-hidden="true">${ICONS.merge}</span><span>整理分身</span></button>
+              <button type="button" data-user-view="trash"><span class="snap-menu-ico" aria-hidden="true">${ICONS.archive}</span><span>回收站</span></button>
             </div>
           </details>` : ''}
         </div>`}
@@ -542,6 +549,10 @@ function renderPersonaCardHtml(shell, state, p) {
 }
 
 export function renderUserBody(shell, state) {
+  withPreservedScroll(shell.elBody, () => renderUserBodyInner(shell, state));
+}
+
+function renderUserBodyInner(shell, state) {
   const curP = state.currentPersona;
   const activeId = curP?.avatar_id || '';
   const pMeta = state.store.personaMeta || {};
@@ -699,8 +710,8 @@ export function renderUserTab(shell, state) {
       ${selectedCardVisible ? '' : `<details class="snap-more">
         <summary aria-label="User 更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
-          <button type="button" data-user-view="merge">整理分身${dupGroups.length ? ` · ${dupGroups.length}` : ''}</button>
-          <button type="button" data-user-view="trash">回收站 · ${trash.length}</button>
+          <button type="button" data-user-view="merge"><span class="snap-menu-ico" aria-hidden="true">${ICONS.merge}</span><span>整理分身${dupGroups.length ? ` · ${dupGroups.length}` : ''}</span></button>
+          <button type="button" data-user-view="trash"><span class="snap-menu-ico" aria-hidden="true">${ICONS.archive}</span><span>回收站 · ${trash.length}</span></button>
         </div>
       </details>`}
     </div>

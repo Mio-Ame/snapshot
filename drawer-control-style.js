@@ -152,40 +152,67 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   z-index: 60;
   isolation: isolate;
   contain: layout style;
-  min-width: 164px;
+  min-width: 168px;
   max-width: min(250px, 78vw);
   display: none;
   flex-direction: column;
   gap: 2px;
-  padding: 5px;
-  border: 1px solid var(--snap-menu-border, rgba(255, 255, 255, 0.95));
+  padding: 6px;
+  border: 1px solid var(--snap-menu-border, rgba(255, 255, 255, 0.92));
   border-radius: 14px;
-  background: var(--snap-menu-bg, rgba(255, 255, 255, 0.92));
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  box-shadow: var(--snap-menu-shadow, 0 12px 32px rgba(15, 23, 42, 0.14));
+  background: var(--snap-menu-bg, rgba(255, 255, 255, 0.82));
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  box-shadow: var(--snap-menu-shadow, 0 14px 36px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff);
 }
 .snap-more[open] .snap-more-menu {
   display: flex;
 }
 .snap-more-menu button {
   appearance: none;
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
-  min-height: 34px;
-  padding: 7px 9px;
+  min-height: 33px;
+  padding: 7px 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   color: var(--snap-ink);
   font: inherit;
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: 12.5px;
+  line-height: 1.4;
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.12s ease;
 }
 .snap-more-menu button:is(:hover, :focus-visible):not(:disabled) {
-  background: var(--snap-inset);
+  background: color-mix(in srgb, var(--snap-accent) 12%, transparent);
+}
+.snap-more-menu button.danger:is(:hover, :focus-visible):not(:disabled) {
+  background: rgba(220, 38, 38, 0.10);
+}
+.snap-menu-ico {
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 14px;
+  opacity: 0.78;
+}
+.snap-menu-ico svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+.snap-more-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--snap-line);
+  border: 0;
+  flex-shrink: 0;
 }
 .snap-more-menu button :is(span, strong, small, div) {
   background: transparent;
@@ -816,7 +843,10 @@ input[type="checkbox"] {
   align-items: center;
   gap: 8px;
   width: 100%;
+  max-width: 100%;
   min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
   min-height: 36px;
   padding: 5px 9px 5px 10px;
   border-radius: 11px;
@@ -869,8 +899,9 @@ input[type="checkbox"] {
 }
 .snap-picker-copy {
   display: flex;
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
+  overflow: hidden;
   flex-direction: column;
   gap: 1px;
   line-height: 1.28;
@@ -878,10 +909,15 @@ input[type="checkbox"] {
 .snap-picker-main {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 .snap-picker-main strong {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -890,6 +926,9 @@ input[type="checkbox"] {
   color: var(--snap-ink);
 }
 .snap-picker-copy small {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -908,9 +947,9 @@ input[type="checkbox"] {
   z-index: 60;
   display: flex;
   flex-direction: column;
-  background: color-mix(in srgb, var(--snap-solid) 62%, transparent);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   padding: 0;
 }
 .snap-selector-sheet {
@@ -920,8 +959,8 @@ input[type="checkbox"] {
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  background: var(--snap-glass);
-  background-image: var(--snap-glass-glow);
+  background: transparent;
+  background-image: none;
 }
 .snap-selector-head {
   display: flex;

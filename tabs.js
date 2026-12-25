@@ -27,6 +27,7 @@ import { buildMountedWorldbookChips } from './worldbook-groups.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
 import { renderCardBatchFooter, renderCharTab, renderUserTab } from './card-tabs.js';
 import { findBrokenSnapshotReferences } from './version-migration.js';
+import { withPreservedScroll } from './scroll-preserve.js';
 
 export const MAIN_TABS = Object.freeze([
   { id: 'snapshots', label: '快照' },
@@ -116,6 +117,10 @@ export function renderFooter(shell, state) {
 // =========================
 
 export function renderSnapshotsBody(shell, state) {
+  withPreservedScroll(shell.elBody, () => renderSnapshotsBodyInner(shell, state));
+}
+
+function renderSnapshotsBodyInner(shell, state) {
   const snaps = state.store.snapshots;
   const broken = findBrokenSnapshotReferences(state.store, state.presets, state.characters);
   const firstBroken = broken.values().next().value?.[0];
@@ -203,10 +208,11 @@ export function renderSnapshotsBody(shell, state) {
             <details class="snap-more">
               <summary aria-label="${escapeHtml(s.name)} 更多操作">${ICONS.more}</summary>
               <div class="snap-more-menu">
-                <button type="button" data-snap-edit="${sid}">改名与备注</button>
-                <button type="button" class="${ovArmed ? 'armed' : ''}" data-snap-overwrite="${sid}">${ovArmed ? '确认覆盖' : '覆盖当前状态'}</button>
-                <button type="button" data-snap-bind="${sid}">绑定角色或聊天</button>
-                <button type="button" class="danger ${delArmed ? 'armed' : ''}" data-snap-del="${sid}">${delArmed ? '确认删除' : '删除快照'}</button>
+                <button type="button" data-snap-edit="${sid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.edit}</span><span>改名与备注</span></button>
+                <button type="button" class="${ovArmed ? 'armed' : ''}" data-snap-overwrite="${sid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.refresh}</span><span>${ovArmed ? '确认覆盖' : '覆盖当前状态'}</span></button>
+                <button type="button" data-snap-bind="${sid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.link}</span><span>绑定角色或聊天</span></button>
+                <div class="snap-more-sep" role="separator"></div>
+                <button type="button" class="danger ${delArmed ? 'armed' : ''}" data-snap-del="${sid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.trash}</span><span>${delArmed ? '确认删除' : '删除方案'}</span></button>
               </div>
             </details>
           </div>
@@ -235,8 +241,8 @@ export function renderSnapshotsTab(shell, state) {
       <details class="snap-more">
         <summary aria-label="方案更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
-          <button type="button" id="snap-auto-bind-chip">自动切换：${autoOn ? '开' : '关'}</button>
-          ${snaps.length && !state.snapBatchMode ? '<button type="button" id="snap-batch-btn">批量管理</button>' : ''}
+          <button type="button" id="snap-auto-bind-chip"><span class="snap-menu-ico" aria-hidden="true">${ICONS.spark}</span><span>自动切换：${autoOn ? '开' : '关'}</span></button>
+          ${snaps.length && !state.snapBatchMode ? `<button type="button" id="snap-batch-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.layers}</span><span>批量管理</span></button>` : ''}
         </div>
       </details>
     </div>
@@ -299,6 +305,10 @@ export function buildWorldbookInlinePanelHtml(e, warnList, uidKey) {
 }
 
 export function renderWorldbookBody(shell, state, entries = []) {
+  withPreservedScroll(shell.elBody, () => renderWorldbookBodyInner(shell, state, entries));
+}
+
+function renderWorldbookBodyInner(shell, state, entries = []) {
   const activeBook = state.activeBook;
   if (!activeBook) {
     shell.elBody.innerHTML = '<div class="snap-empty">酒馆中暂无世界书</div>';
@@ -404,12 +414,13 @@ export function renderWorldbookTab(shell, state, entries = []) {
       <details class="snap-more">
         <summary aria-label="世界书更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
-          ${isCharBook && isGlobal ? '<button type="button" id="snap-wb-global-btn">取消全局挂载</button>' : ''}
-          <button type="button" id="snap-pin-book-btn" ${activeBook ? '' : 'disabled'}>${isPinned ? '取消置顶' : '置顶常用'}</button>
-          ${hasOrg ? '<button type="button" id="snap-open-wbo-btn">整理分组</button>' : ''}
-          <button type="button" id="snap-wb-new-btn" ${activeBook ? '' : 'disabled'}>新建条目</button>
-          <button type="button" id="snap-wb-copy-btn" ${activeBook ? '' : 'disabled'}>复制已开条目</button>
-          <button type="button" class="danger ${allOffArmed ? 'armed' : ''}" id="snap-wb-alloff-btn" ${activeBook ? '' : 'disabled'}>${allOffArmed ? '确认全部关闭' : '全部关闭'}</button>
+          ${isCharBook && isGlobal ? `<button type="button" id="snap-wb-global-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.globe}</span><span>取消全局挂载</span></button>` : ''}
+          <button type="button" id="snap-pin-book-btn" ${activeBook ? '' : 'disabled'}><span class="snap-menu-ico" aria-hidden="true">${isPinned ? ICONS.starFill : ICONS.star}</span><span>${isPinned ? '取消置顶' : '置顶常用'}</span></button>
+          ${hasOrg ? `<button type="button" id="snap-open-wbo-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.layers}</span><span>整理分组</span></button>` : ''}
+          <button type="button" id="snap-wb-new-btn" ${activeBook ? '' : 'disabled'}><span class="snap-menu-ico" aria-hidden="true">${ICONS.plus}</span><span>新建条目</span></button>
+          <button type="button" id="snap-wb-copy-btn" ${activeBook ? '' : 'disabled'}><span class="snap-menu-ico" aria-hidden="true">${ICONS.copy}</span><span>复制已开条目</span></button>
+          <div class="snap-more-sep" role="separator"></div>
+          <button type="button" class="danger ${allOffArmed ? 'armed' : ''}" id="snap-wb-alloff-btn" ${activeBook ? '' : 'disabled'}><span class="snap-menu-ico" aria-hidden="true">${ICONS.close}</span><span>${allOffArmed ? '确认全部关闭' : '全部关闭'}</span></button>
         </div>
       </details>
     </div>
@@ -480,6 +491,10 @@ function renderPresetPromptRowHtml(state, p) {
 }
 
 export function renderPresetBody(shell, state) {
+  withPreservedScroll(shell.elBody, () => renderPresetBodyInner(shell, state));
+}
+
+function renderPresetBodyInner(shell, state) {
   const foreign = isViewingForeignPreset(state);
   const { nodes } = buildPresetRenderNodes(state.livePresetNorm, {
     search: state.presetSearch,
@@ -531,10 +546,10 @@ export function renderPresetTab(shell, state) {
       <details class="snap-more">
         <summary aria-label="预设更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
-          <button type="button" class="${saveArmed ? 'danger armed' : ''}" id="snap-pr-save-disk-btn" ${foreign ? 'disabled' : ''}>${saveArmed ? '确认写入文件' : '保存预设文件'}</button>
-          ${groupNodes.length ? `<button type="button" id="snap-pr-fold-all-btn">${anyExpanded ? '全部折叠' : '全部展开'}</button>` : ''}
-          ${groupNodes.length ? `<button type="button" id="snap-pr-def-fold-btn">默认折叠：${defFoldOn ? '开' : '关'}</button>` : ''}
-          ${foreign ? '<button type="button" id="snap-pr-back-cur-btn">看回当前预设</button>' : ''}
+          <button type="button" class="${saveArmed ? 'danger armed' : ''}" id="snap-pr-save-disk-btn" ${foreign ? 'disabled' : ''}><span class="snap-menu-ico" aria-hidden="true">${ICONS.save}</span><span>${saveArmed ? '确认写入文件' : '保存预设文件'}</span></button>
+          ${groupNodes.length ? `<button type="button" id="snap-pr-fold-all-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.layers}</span><span>${anyExpanded ? '全部折叠' : '全部展开'}</span></button>` : ''}
+          ${groupNodes.length ? `<button type="button" id="snap-pr-def-fold-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.settings}</span><span>默认折叠：${defFoldOn ? '开' : '关'}</span></button>` : ''}
+          ${foreign ? `<button type="button" id="snap-pr-back-cur-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.undo}</span><span>看回当前预设</span></button>` : ''}
         </div>
       </details>
     </div>
@@ -556,6 +571,10 @@ export function renderPresetTab(shell, state) {
 // =========================
 
 export function renderRegexBody(shell, state) {
+  withPreservedScroll(shell.elBody, () => renderRegexBodyInner(shell, state));
+}
+
+function renderRegexBodyInner(shell, state) {
   const rgEnabled = isRegexModuleEnabled();
   const rgEngine = getRegexEngineState();
   const list = state.regexList || [];

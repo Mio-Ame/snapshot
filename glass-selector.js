@@ -218,12 +218,14 @@ export function createGlassSelector(shell, { signal } = {}) {
 
     el.hidden = false;
     el.setAttribute('aria-hidden', 'false');
+    shell.elDrawer?.classList?.add('has-selector');
     renderList();
   }
 
   function close() {
     searchCtrl?.cancelAll?.();
     active = null;
+    shell.elDrawer?.classList?.remove('has-selector');
     if (overlay) {
       overlay.hidden = true;
       overlay.setAttribute('aria-hidden', 'true');

@@ -130,6 +130,49 @@ function activeBatchMode(state) {
   return '';
 }
 
+function syncBatchSelectionInPlace(shell, state, mode, changedId = null) {
+  const isChar = mode === 'char';
+  const selected = isChar ? state.charSelectedIds : state.userSelectedIds;
+  const checkAttr = isChar ? 'data-char-batch-check' : 'data-user-batch-check';
+  const barRow = shell.elFooter?.querySelector?.('.snap-batch-bar-row');
+  if (!barRow) return false;
+
+  const updateCheckbox = cb => {
+    const id = cb.getAttribute(checkAttr);
+    const isChecked = selected.has(id);
+    if (cb.checked !== isChecked) cb.checked = isChecked;
+    const card = cb.closest?.('.snap-item-card');
+    if (card) card.classList.toggle('is-selected', isChecked);
+  };
+
+  if (changedId !== null) {
+    for (const cb of shell.elBody.querySelectorAll(`input[${checkAttr}]`)) {
+      if (cb.getAttribute(checkAttr) === changedId) {
+        updateCheckbox(cb);
+        break;
+      }
+    }
+  } else {
+    shell.elBody.querySelectorAll(`input[${checkAttr}]`).forEach(updateCheckbox);
+  }
+
+  const selCount = selected.size;
+  const countEl = barRow.querySelector('.snap-batch-count strong');
+  if (countEl) countEl.textContent = String(selCount);
+  const visible = isChar ? getVisibleCharIds(state) : getVisiblePersonaIds(state);
+  const allSel = visible.length > 0 && visible.every(id => selected.has(id));
+  const selAllBtn = barRow.querySelector('#snap-batch-select-all');
+  if (selAllBtn) selAllBtn.textContent = allSel ? '取消全选' : '全选';
+  const addBtn = barRow.querySelector('#snap-batch-open-add');
+  const remBtn = barRow.querySelector('#snap-batch-open-remove');
+  if (addBtn) addBtn.disabled = !selCount;
+  if (remBtn) remBtn.disabled = !selCount;
+
+  const pop = isChar ? (state.charBatchPopover || '') : (state.userBatchPopover || '');
+  if (pop) renderCardBatchFooter(shell, state, mode);
+  return true;
+}
+
 export function bindCardTabEvents(shell, state, services, signal) {
   const { Host, applySnapshotLive, persistStore, refreshAll, glassSelector } = services;
 
@@ -206,8 +249,10 @@ export function bindCardTabEvents(shell, state, services, signal) {
       const allSel = visible.length > 0 && visible.every(id => selected.has(id));
       if (allSel) visible.forEach(id => selected.delete(id));
       else visible.forEach(id => selected.add(id));
-      if (isChar) { renderCharBody(shell, state); renderCardBatchFooter(shell, state, 'char'); }
-      else { renderUserBody(shell, state); renderCardBatchFooter(shell, state, 'user'); }
+      if (!syncBatchSelectionInPlace(shell, state, mode)) {
+        if (isChar) { renderCharBody(shell, state); renderCardBatchFooter(shell, state, 'char'); }
+        else { renderUserBody(shell, state); renderCardBatchFooter(shell, state, 'user'); }
+      }
       return;
     }
     if (target.closest('#snap-batch-open-add')) {
@@ -400,16 +445,20 @@ export function bindCardTabEvents(shell, state, services, signal) {
       const id = input.dataset.charBatchCheck;
       if (input.checked) state.charSelectedIds.add(id);
       else state.charSelectedIds.delete(id);
-      renderCharBody(shell, state);
-      renderCardBatchFooter(shell, state, 'char');
+      if (!syncBatchSelectionInPlace(shell, state, 'char', id)) {
+        renderCharBody(shell, state);
+        renderCardBatchFooter(shell, state, 'char');
+      }
       return;
     }
     if (input.dataset?.userBatchCheck) {
       const id = input.dataset.userBatchCheck;
       if (input.checked) state.userSelectedIds.add(id);
       else state.userSelectedIds.delete(id);
-      renderUserBody(shell, state);
-      renderCardBatchFooter(shell, state, 'user');
+      if (!syncBatchSelectionInPlace(shell, state, 'user', id)) {
+        renderUserBody(shell, state);
+        renderCardBatchFooter(shell, state, 'user');
+      }
       return;
     }
     if (input.matches('[data-char-bind-snap]')) {
@@ -485,8 +534,10 @@ export function bindCardTabEvents(shell, state, services, signal) {
         if (state.charBatchMode) {
           if (state.charSelectedIds.has(cid)) state.charSelectedIds.delete(cid);
           else state.charSelectedIds.add(cid);
-          renderCharBody(shell, state);
-          renderCardBatchFooter(shell, state, 'char');
+          if (!syncBatchSelectionInPlace(shell, state, 'char', cid)) {
+            renderCharBody(shell, state);
+            renderCardBatchFooter(shell, state, 'char');
+          }
           return;
         }
         state.selectedCharId = cid;
@@ -593,8 +644,10 @@ export function bindCardTabEvents(shell, state, services, signal) {
         if (state.userBatchMode) {
           if (state.userSelectedIds.has(aid)) state.userSelectedIds.delete(aid);
           else state.userSelectedIds.add(aid);
-          renderUserBody(shell, state);
-          renderCardBatchFooter(shell, state, 'user');
+          if (!syncBatchSelectionInPlace(shell, state, 'user', aid)) {
+            renderUserBody(shell, state);
+            renderCardBatchFooter(shell, state, 'user');
+          }
           return;
         }
         // WHY: clicking the already-open card must collapse its preview without changing the active host persona.

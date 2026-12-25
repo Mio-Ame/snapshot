@@ -337,9 +337,11 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
         ? 'linear-gradient(142deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.015) 36%, transparent 64%, rgba(124, 152, 162, 0.06) 100%), radial-gradient(circle at 12% 8%, rgba(187, 205, 209, 0.09) 0%, transparent 45%)'
          : 'none',
       '--snap-solid': isDark ? '#1a1e22' : '#f7f8f6',
-      '--snap-menu-bg': isDark ? 'rgba(26, 28, 34, 0.92)' : 'rgba(255, 255, 255, 0.92)',
-      '--snap-menu-border': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.95)',
-      '--snap-menu-shadow': isDark ? '0 14px 36px rgba(0, 0, 0, 0.42)' : '0 12px 32px rgba(15, 23, 42, 0.14)',
+      '--snap-menu-bg': isDark ? 'rgba(24, 27, 34, 0.84)' : 'rgba(255, 255, 255, 0.82)',
+      '--snap-menu-border': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.92)',
+      '--snap-menu-shadow': isDark
+        ? '0 16px 40px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.12)'
+        : '0 14px 36px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff',
       '--snap-ink': inkHex,
       '--snap-muted': mutedColor,
       '--snap-card': isDark ? 'rgba(255, 255, 255, 0.065)' : 'rgba(255, 255, 255, 0.76)',

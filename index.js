@@ -66,18 +66,16 @@ import {
 } from './api.js';
 import { getWorldbookDisplayMode, resolveWorldbookDisplayLabel } from './worldbook-display.js';
 import { normalizeLauncherMode } from './floating-panel.js';
+import { withPreservedScroll } from './scroll-preserve.js';
 
 import {
   CUSTOM_CSS_TEMPLATE,
   applyPresetToSkin,
   applySkinToShadow,
-  clearBgImage,
   exportCssProfilesJson,
-  loadBgImageUrl,
   loadMediaBlob,
   parseCssProfilesJson,
   sanitizeSkinSettings,
-  saveBgImage,
   saveMediaBlob,
 } from './skin.js';
 
@@ -223,16 +221,15 @@ function initExtension() {
     regexSearch: '',
     regexOnlyOn: false,
     expandedRegexIds: new Set(),
-
-    // Skin runtime
-    bgObjectUrl: '',
   };
 
   let shell = null;
+  let lastRenderedTabKey = '';
+  let lastRenderedSubpageKey = '';
 
   function applySkinNow() {
     if (!shell) return;
-    applySkinToShadow(shell.root, shell.customStyle, state.store.settings.skin, state.bgObjectUrl);
+    applySkinToShadow(shell.root, shell.customStyle, state.store.settings.skin);
   }
 
   function updateHandleConfig() {
@@ -607,40 +604,61 @@ function initExtension() {
   }
 
   function renderActiveBodyOnly() {
-    if (state.tab === 'snapshots') renderSnapshotsBody(shell, state);
-    else if (state.tab === 'worldbook') renderWorldbookBody(shell, state, getCachedBookEntries(state.activeBook) || []);
-    else if (state.tab === 'preset') renderPresetBody(shell, state);
-    else if (state.tab === 'regex') renderRegexBody(shell, state);
+    withPreservedScroll(shell.elBody, () => {
+      if (state.tab === 'snapshots') renderSnapshotsBody(shell, state);
+      else if (state.tab === 'worldbook') renderWorldbookBody(shell, state, getCachedBookEntries(state.activeBook) || []);
+      else if (state.tab === 'preset') renderPresetBody(shell, state);
+      else if (state.tab === 'regex') renderRegexBody(shell, state);
+    });
   }
 
   function renderActiveTab() {
-    if (state.tab === 'snapshots') renderSnapshotsTab(shell, state);
-    else if (state.tab === 'char') renderCharTab(shell, state);
-    else if (state.tab === 'user') renderUserTab(shell, state);
-    else if (state.tab === 'worldbook') renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
-    else if (state.tab === 'preset') renderPresetTab(shell, state);
-    else if (state.tab === 'regex') renderRegexTab(shell, state);
+    const isRouteSwitch = lastRenderedTabKey !== state.tab;
+    lastRenderedTabKey = state.tab;
+    withPreservedScroll(shell.elDrawer, () => {
+      if (state.tab === 'snapshots') renderSnapshotsTab(shell, state);
+      else if (state.tab === 'char') renderCharTab(shell, state);
+      else if (state.tab === 'user') renderUserTab(shell, state);
+      else if (state.tab === 'worldbook') renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
+      else if (state.tab === 'preset') renderPresetTab(shell, state);
+      else if (state.tab === 'regex') renderRegexTab(shell, state);
+    }, { reset: isRouteSwitch });
+  }
+
+  function getSubpageScrollKey(d) {
+    if (!d) return '';
+    const entity = d.snapshotId || d.snapshot?.id || d.personaId || d.charKey || '';
+    const sub = d.subTab || d.mode || '';
+    return `${d.type}:${sub}:${entity}`;
   }
 
   function renderSubpage() {
     const d = shell.getSubpage();
-    if (!d) return;
+    if (!d) {
+      lastRenderedSubpageKey = '';
+      return;
+    }
+    const nextKey = getSubpageScrollKey(d);
+    const isSubpageSwitch = lastRenderedSubpageKey !== nextKey;
+    lastRenderedSubpageKey = nextKey;
     popoverManager.closeAll();
-    shell.elSubpage.classList.remove('is-book-picker');
-    shell.elSubFoot.hidden = false;
-    if (d.type === 'viewSnapshot') renderViewSnapshotSubpage(shell, state, d);
-    else if (d.type === 'personaDiff') renderPersonaDiffSubpage(shell, state, d);
-    else if (d.type === 'editPersona') renderPersonaEditorSubpage(shell, state, d);
-    else if (d.type === 'saveSnapshot') renderSaveSnapshotSubpage(shell, state, d);
-    else if (d.type === 'editSnapshotMeta') renderEditSnapshotMetaSubpage(shell, d);
-    else if (d.type === 'bindSnapshot') renderBindSnapshotSubpage(shell, state, d);
-    else if (d.type === 'versionMigration') renderVersionMigration(shell, state, d);
-    else if (d.type === 'missingAudit') renderMissingAuditSubpage(shell, state, d);
-    else if (d.type === 'globalBooksConfirm') renderGlobalBooksConfirmSubpage(shell, d);
-    else if (d.type === 'bindingsConfirm') renderBindingsConfirmSubpage(shell, d);
-    else if (d.type === 'bookPicker') renderBookPickerSubpage(shell, state, d);
-    else if (d.type === 'appearance') renderAppearanceSubpage(shell, state, d);
-    else if (d.type === 'settings') renderSettingsSubpage(shell, state);
+    withPreservedScroll(shell.elSubpage, () => {
+      shell.elSubpage.classList.remove('is-book-picker');
+      shell.elSubFoot.hidden = false;
+      if (d.type === 'viewSnapshot') renderViewSnapshotSubpage(shell, state, d);
+      else if (d.type === 'personaDiff') renderPersonaDiffSubpage(shell, state, d);
+      else if (d.type === 'editPersona') renderPersonaEditorSubpage(shell, state, d);
+      else if (d.type === 'saveSnapshot') renderSaveSnapshotSubpage(shell, state, d);
+      else if (d.type === 'editSnapshotMeta') renderEditSnapshotMetaSubpage(shell, d);
+      else if (d.type === 'bindSnapshot') renderBindSnapshotSubpage(shell, state, d);
+      else if (d.type === 'versionMigration') renderVersionMigration(shell, state, d);
+      else if (d.type === 'missingAudit') renderMissingAuditSubpage(shell, state, d);
+      else if (d.type === 'globalBooksConfirm') renderGlobalBooksConfirmSubpage(shell, d);
+      else if (d.type === 'bindingsConfirm') renderBindingsConfirmSubpage(shell, d);
+      else if (d.type === 'bookPicker') renderBookPickerSubpage(shell, state, d);
+      else if (d.type === 'appearance') renderAppearanceSubpage(shell, state, d);
+      else if (d.type === 'settings') renderSettingsSubpage(shell, state);
+    }, { reset: isSubpageSwitch });
   }
 
   function renderAll() {
@@ -1780,11 +1798,6 @@ function initExtension() {
         const lbl = shell.shadow.getElementById('snap-skin-blur-val');
         if (lbl) lbl.textContent = `${el.value}px`;
         changed = true;
-      } else if (el.id === 'snap-skin-bgdim') {
-        skin.bgDim = Number(el.value);
-        const lbl = shell.shadow.getElementById('snap-skin-bgdim-val');
-        if (lbl) lbl.textContent = `${el.value}%`;
-        changed = true;
       } else {
         syncSubpageDraftText(el);
       }
@@ -1874,23 +1887,6 @@ function initExtension() {
     }
 
     if (d.type === 'appearance') {
-      if (el.id === 'snap-bg-file-input' && el.files?.[0]) {
-        try {
-          if (state.bgObjectUrl) URL.revokeObjectURL(state.bgObjectUrl);
-          state.bgObjectUrl = await saveBgImage(el.files[0]);
-          const skin = sanitizeSkinSettings(state.store.settings.skin);
-          skin.hasBgImage = true;
-          state.store.settings.skin = skin;
-          persistStore(state.store);
-          applySkinNow();
-          renderSubpage();
-          shell.toast('已压缩并保存背景图到 IndexedDB', 'success');
-        } catch (err) {
-          shell.toast(`背景图上传失败：${err?.message || err}`, 'error');
-        }
-        el.value = '';
-        return;
-      }
       if (el.id === 'snap-css-profile-sel') {
         const skin = sanitizeSkinSettings(state.store.settings.skin);
         skin.activeCssProfileId = el.value;
@@ -2668,28 +2664,6 @@ function initExtension() {
         shell.toast('已恢复当前材质默认参数', 'info');
         return;
       }
-      if (t.closest('#snap-bg-upload-btn')) {
-        shell.shadow.getElementById('snap-bg-file-input')?.click();
-        return;
-      }
-      if (t.closest('#snap-bg-clear-btn')) {
-        if (!shell.isConfirmArmed('clear-bg-img')) {
-          shell.armConfirm('clear-bg-img');
-          renderSubpage();
-          return;
-        }
-        shell.clearConfirm('clear-bg-img');
-        await clearBgImage();
-        if (state.bgObjectUrl) { URL.revokeObjectURL(state.bgObjectUrl); state.bgObjectUrl = ''; }
-        const skin = sanitizeSkinSettings(state.store.settings.skin);
-        skin.hasBgImage = false;
-        state.store.settings.skin = skin;
-        persistStore(state.store);
-        applySkinNow();
-        renderSubpage();
-        shell.toast('已清除面板背景图', 'success');
-        return;
-      }
       if (t.closest('#snap-css-enable-sw')) {
         const skin = sanitizeSkinSettings(state.store.settings.skin);
         skin.customCssEnabled = !skin.customCssEnabled;
@@ -3006,20 +2980,6 @@ function initExtension() {
   mountWandMenu();
   syncNativePersonaBar();
 
-  loadBgImageUrl().then(url => {
-    if (!url || ac.signal.aborted) {
-      if (url) URL.revokeObjectURL(url);
-      return;
-    }
-    state.bgObjectUrl = url;
-    const skin = sanitizeSkinSettings(state.store.settings.skin);
-    if (!skin.hasBgImage) {
-      skin.hasBgImage = true;
-      state.store.settings.skin = skin;
-    }
-    applySkinNow();
-  }).catch(() => {});
-
   function onAppReady() {
     mountWandMenu();
     syncNativePersonaBar();
@@ -3033,7 +2993,6 @@ function initExtension() {
     state.open = false;
     if (autoTimer) { window.clearTimeout(autoTimer); autoTimer = null; }
     if (themeTimer) { window.clearTimeout(themeTimer); themeTimer = null; }
-    if (state.bgObjectUrl) { URL.revokeObjectURL(state.bgObjectUrl); state.bgObjectUrl = ''; }
     document.getElementById(MENU_ENTRY_ID)?.remove();
     nativeTavernUi.teardown();
     avatarOverlay.clearOverride('all');

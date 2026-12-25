@@ -155,9 +155,9 @@ export const CHRONO_POLISH_STYLE = `
   z-index: 70;
   display: flex;
   flex-direction: column;
-  background: var(--snap-menu-bg, rgba(255, 255, 255, 0.92));
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 .snap-cropper-sheet {
   display: flex;

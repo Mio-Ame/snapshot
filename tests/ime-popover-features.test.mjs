@@ -234,7 +234,9 @@ test('Char and User batch tagging renders checkboxes, action bar, and hides bare
   assert.equal(shell.elFooter.hidden, true);
   assert.match(shell.elBody.innerHTML, /data-p-full-edit="p2"/);
   assert.match(shell.elBody.innerHTML, /data-p-trash-prompt="p2"/);
-  assert.doesNotMatch(shell.elBody.innerHTML, /ICONS\.trash|<polyline points="3 6 5 6 21 6"/);
+  // Trash icon may appear inside the collapsed .snap-more-menu popover, never bare on the outer card row.
+  const withoutMoreMenus = shell.elBody.innerHTML.replace(/<div class="snap-more-menu">[\s\S]*?<\/div>\s*<\/details>/g, '');
+  assert.doesNotMatch(withoutMoreMenus, /ICONS\.trash|<polyline points="3 6 5 6 21 6"/);
 
   state.userConfirmDeleteId = 'p2';
   renderUserTab(shell, state);
@@ -258,7 +260,7 @@ test('visual cohesion guards: zero solid black CTA, refractive glass, transparen
 
   assert.match(DRAWER_BASE_STYLE, /rgba\(248, 249, 252, 0\.58\)/);
   assert.match(DRAWER_BASE_STYLE, /--snap-cta-bg:\s*#4E6E81/i);
-  assert.match(DRAWER_BASE_STYLE, /--snap-menu-bg:\s*rgba\(255, 255, 255, 0\.92\)/);
+  assert.match(DRAWER_BASE_STYLE, /--snap-menu-bg:\s*rgba\(255, 255, 255, 0\.82\)/);
   assert.match(DRAWER_CARD_STYLE, /\.snap-subpage \{[\s\S]*?background: transparent;[\s\S]*?backdrop-filter: none;/);
   assert.match(DRAWER_CARD_STYLE, /\.snap-sub-foot \{[\s\S]*?padding: 11px 14px calc\(15px \+ env\(safe-area-inset-bottom, 0px\)\)/);
   assert.match(DRAWER_CONTROL_STYLE, /\.snap-more \{[\s\S]*?isolation: isolate;/);
