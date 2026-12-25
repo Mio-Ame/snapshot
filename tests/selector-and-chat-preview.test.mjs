@@ -81,7 +81,7 @@ test('selector-model disambiguates duplicate character names and filters by sync
   // Deleted legacy source prepended with 已失效 badge
   assert.equal(items[0].id, 'legacy-id');
   assert.equal(items[0].deleted, true);
-  assert.ok(items[0].badges.some(b => b.label === '已失效'));
+  assert.ok(items[0].badges.some(b => b.label === '酒馆已删除'));
 
   const c1 = items.find(i => i.id === 'c1');
   const c2 = items.find(i => i.id === 'c2');
@@ -147,11 +147,21 @@ test('core preserves snap.regex.names and resolves readable regex script names w
   );
   assert.deepEqual(
     resolveSnapshotRegexDisplay('uuid-2', liveMap, store.snapshots[0].regex.names.global),
-    { name: '已删中文名2', deleted: true },
+    { name: '已删中文名2', deleted: true, fallbackId: 'uuid-2' },
   );
   const missing = resolveSnapshotRegexDisplay('uuid-3', liveMap, store.snapshots[0].regex.names.global);
-  assert.equal(missing.name, '已删除正则');
+  assert.equal(missing.name, '未命名正则');
   assert.equal(missing.deleted, true);
+
+  // When catalog is unconfirmed (null), cached name must NOT be falsely marked deleted.
+  const unconfirmed = resolveSnapshotRegexDisplay('uuid-2', null, store.snapshots[0].regex.names.global);
+  assert.equal(unconfirmed.name, '已删中文名2');
+  assert.equal(unconfirmed.deleted, false);
+
+  // When script exists in liveMap with empty name, it must NOT be falsely marked deleted.
+  const emptyNamedLive = resolveSnapshotRegexDisplay('uuid-empty', new Map([['uuid-empty', '']]), {});
+  assert.equal(emptyNamedLive.name, '未命名正则');
+  assert.equal(emptyNamedLive.deleted, false);
 });
 
 test('UI guards: brand header, streamlined picker, zero long-list native selects, zero 免进聊天, zero #1d1d1f', () => {

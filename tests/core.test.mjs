@@ -1246,37 +1246,38 @@ test('skin.js presets, sanitization, CSS vars & profile JSON round-trip', () => 
 
   const def = createDefaultSkinSettings();
   assert.equal(def.preset, 'liquid');
-  assert.equal(def.panelColor, '#f4f5f2');
-  assert.equal(def.inkColor, '#293238');
-  assert.equal(def.accentColor, '#526d77');
-  assert.equal(def.opacity, 42);
-  assert.equal(def.blur, 28);
+  assert.equal(def.panelColor, '#f8f9fc');
+  assert.equal(def.inkColor, '#1f2429');
+  assert.equal(def.accentColor, '#4e6e81');
+  assert.equal(def.opacity, 58);
+  assert.equal(def.blur, 36);
   const lightVars = buildSkinCssVars(def).vars;
-  assert.equal(lightVars['--snap-glass'], 'rgba(244, 245, 242, 0.42)');
-  assert.equal(lightVars['--snap-glass-filter'], 'blur(28px) saturate(165%)');
-  assert.equal(lightVars['--snap-cta-bg'], 'rgba(82, 109, 119, 0.82)');
+  assert.equal(lightVars['--snap-glass'], 'rgba(248, 249, 252, 0.58)');
+  assert.equal(lightVars['--snap-glass-filter'], 'blur(36px) saturate(185%)');
+  assert.equal(lightVars['--snap-cta-bg'], 'rgba(78, 110, 129, 1)');
   assert.equal(lightVars['--snap-cta-ink'], '#ffffff');
-  assert.equal(lightVars['--snap-tile'], 'rgba(255, 255, 255, 0.56)');
-  assert.equal(lightVars['--snap-tile-border'], 'rgba(34, 49, 59, 0.085)');
+  assert.equal(lightVars['--snap-tile'], 'rgba(255, 255, 255, 0.76)');
+  assert.equal(lightVars['--snap-tile-border'], 'rgba(255, 255, 255, 0.9)');
   assert.equal(lightVars['--snap-line'], 'rgba(34, 49, 59, 0.085)');
+  assert.equal(lightVars['--snap-menu-bg'], 'rgba(255, 255, 255, 0.92)');
 
   const migratedDefaults = sanitizeSkinSettings({
     preset: 'liquid', panelColor: '#f4f7fc', opacity: 72, blur: 32, backdropOpacity: 36,
   });
-  assert.equal(migratedDefaults.panelColor, '#f4f5f2');
-  assert.equal(migratedDefaults.opacity, 42);
-  assert.equal(migratedDefaults.blur, 28);
+  assert.equal(migratedDefaults.panelColor, '#f8f9fc');
+  assert.equal(migratedDefaults.opacity, 58);
+  assert.equal(migratedDefaults.blur, 36);
   const migratedPreviousDefaults = sanitizeSkinSettings({
     preset: 'liquid', panelColor: '#ffffff', opacity: 46, blur: 28, accentColor: '#2f6fed',
   });
-  assert.equal(migratedPreviousDefaults.panelColor, '#f4f5f2');
-  assert.equal(migratedPreviousDefaults.accentColor, '#526d77');
-  assert.equal(migratedPreviousDefaults.opacity, 42);
-  assert.equal(migratedPreviousDefaults.blur, 28);
+  assert.equal(migratedPreviousDefaults.panelColor, '#f8f9fc');
+  assert.equal(migratedPreviousDefaults.accentColor, '#4e6e81');
+  assert.equal(migratedPreviousDefaults.opacity, 58);
+  assert.equal(migratedPreviousDefaults.blur, 36);
   const migratedSixtyFour = sanitizeSkinSettings({
     preset: 'liquid', panelColor: '#f4f5f2', opacity: 64, blur: 28, accentColor: '#526d77',
   });
-  assert.equal(migratedSixtyFour.opacity, 42);
+  assert.equal(migratedSixtyFour.opacity, 58);
   const customSkin = sanitizeSkinSettings({
     preset: 'liquid', panelColor: '#f4f7fc', opacity: 74, blur: 30, backdropOpacity: 36,
   });

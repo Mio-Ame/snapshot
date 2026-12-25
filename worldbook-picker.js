@@ -26,9 +26,9 @@ function subHeadHtml(title) {
 
 export function renderWorldbookPickerList(shell, state, d) {
   const { filters, allItems, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned } = computePickerModel(state, d);
-  const countEl = shell.elSubBody.querySelector?.('.snap-bp-count');
+  const allChip = shell.elSubBody.querySelector?.('[data-bp-grp=""]');
+  if (allChip) allChip.textContent = `全部 ${allItems.length}`;
   const listEl = shell.elSubBody.querySelector?.('.snap-bp-list');
-  if (countEl) countEl.textContent = `${allItems.length} 本世界书`;
   if (listEl) listEl.innerHTML = buildPickerListHtml(state, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned);
   return { filters, allItems };
 }
@@ -65,7 +65,7 @@ function computePickerModel(state, d) {
     : normalSections;
   const allItems = displaySections.flatMap(section => section.items);
   const filters = [
-    { id: '', name: '全部' },
+    { id: '', name: `全部 ${allItems.length}` },
     { id: '__favorites__', name: `收藏${pinned.length ? ` ${pinned.length}` : ''}` },
     { id: '__mounted__', name: '已挂载' },
     { id: '__recent__', name: '最近使用' },
@@ -107,7 +107,8 @@ function buildPickerListHtml(state, shownSections, org, charNameMap, favoriteSet
       const favoriteTitle = isOrganizerFavorite ? '已收藏 · 由分组数据维护' : (isLocalFavorite ? '取消收藏' : '收藏常用世界书');
       // Unified 2-line display: role name primary + original worldbook name subtitle (unbound shows original name).
       const display = resolveWorldbookDisplayLabel(item.name, charNameMap, 'role', org);
-      return `<div class="snap-bp-item ${isCur ? 'is-current' : ''}"><button type="button" class="snap-bp-pick" data-bp-pick="${escapeHtml(item.name)}"><span class="snap-bp-name"><span class="snap-bp-primary">${escapeHtml(display.primary || item.name)}</span>${display.subtitle ? `<small>${escapeHtml(display.subtitle)}</small>` : ''}</span>${isCur ? '<span class="snap-badge ok">当前</span>' : ''}</button><button type="button" class="snap-bp-favorite ${isFavorite ? 'is-favorite' : ''}" ${favoriteAction} ${isOrganizerFavorite ? 'disabled' : ''} title="${favoriteTitle}" aria-label="${favoriteTitle}">${isFavorite ? ICONS.starFill : ICONS.star}</button></div>`;
+      const nameClass = display.isCharLabel ? 'is-bound-book' : 'is-unbound-book';
+      return `<div class="snap-bp-item ${isCur ? 'is-current' : ''}"><button type="button" class="snap-bp-pick" data-bp-pick="${escapeHtml(item.name)}"><span class="snap-bp-name ${nameClass}"><span class="snap-bp-primary">${escapeHtml(display.primary || item.name)}</span>${display.subtitle ? `<small>${escapeHtml(display.subtitle)}</small>` : ''}</span>${isCur ? '<span class="snap-badge ok">当前</span>' : ''}</button><button type="button" class="snap-bp-favorite ${isFavorite ? 'is-favorite' : ''}" ${favoriteAction} ${isOrganizerFavorite ? 'disabled' : ''} title="${favoriteTitle}" aria-label="${favoriteTitle}">${isFavorite ? ICONS.starFill : ICONS.star}</button></div>`;
     }).join('')}</div></section>`;
   }).join('') || '<div class="snap-empty">没有匹配的世界书</div>';
 }
@@ -121,7 +122,6 @@ export function renderWorldbookPickerSubpage(shell, state, d) {
     <div class="snap-bp-fixed">
       <div class="snap-input-wrap">${ICONS.search}<input type="text" id="snap-bp-search" spellcheck="false" placeholder="搜索世界书或角色名…" value="${escapeHtml(d.query || '')}" /></div>
       <div class="snap-chip-strip snap-bp-filters">${filters.map(filter => `<button type="button" class="snap-chip ${activeFilter === filter.id ? 'active' : ''}" data-bp-grp="${escapeHtml(filter.id)}">${escapeHtml(filter.name)}</button>`).join('')}</div>
-      <div class="snap-bp-count">${allItems.length} 本世界书</div>
     </div>
     <div class="snap-bp-list">
       ${buildPickerListHtml(state, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned)}

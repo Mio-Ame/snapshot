@@ -26,7 +26,7 @@ test('dashboard summarizes effective status and deduplicates mounted worldbooks'
   });
   assert.deepEqual(rows.map(row => row.id), ['char', 'user', 'worldbook', 'preset', 'regex']);
   assert.equal(rows[2].value, '5 本');
-  assert.equal(rows[3].value, '2 条已开');
+  assert.equal(rows[3].value, '2 条');
   assert.equal(rows[3].detail, 'Current Preset');
   assert.equal(rows[4].value, '4 条');
   assert.doesNotMatch(rows[2].detail, /已启用/);
@@ -69,12 +69,12 @@ test('worldbook display mode gives bound role names a subtitle and preserves ori
 
 test('floating glass skin keeps requested defaults and honors DIY opacity and blur', () => {
   const defaults = createDefaultSkinSettings();
-  assert.equal(defaults.opacity, 42);
-  assert.equal(defaults.blur, 28);
+  assert.equal(defaults.opacity, 58);
+  assert.equal(defaults.blur, 36);
   const custom = sanitizeSkinSettings({ ...defaults, opacity: 73, blur: 13 });
   const vars = buildSkinCssVars(custom).vars;
-  assert.equal(vars['--snap-glass'], 'rgba(244, 245, 242, 0.73)');
-  assert.equal(vars['--snap-glass-filter'], 'blur(13px) saturate(165%)');
+  assert.equal(vars['--snap-glass'], 'rgba(248, 249, 252, 0.73)');
+  assert.equal(vars['--snap-glass-filter'], 'blur(13px) saturate(185%)');
 });
 
 test('light and dark presets meet WCAG AA contrast ratios for primary text, accent and translucent slate CTA', () => {
@@ -203,7 +203,7 @@ test('desktop floating panel sets 480px default width, readable type and indepen
   assert.match(baseSrc, /min-height: 460px/);
   assert.match(baseSrc, /max-width: 90vw/);
   assert.match(baseSrc, /max-height: 90vh/);
-  assert.match(baseSrc, /border-radius: 26px/);
+  assert.match(baseSrc, /border-radius: 22px/);
   assert.match(baseSrc, /container-type: inline-size/);
   assert.match(DRAWER_DESKTOP_STYLE, /font-size: 17px/);
   assert.match(DRAWER_DESKTOP_STYLE, /font-size: 14\.5px/);

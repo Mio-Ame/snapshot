@@ -68,3 +68,30 @@ export function buildSaveSnapshotWorldbookGroups({
     totalMatched: enriched.length,
   };
 }
+
+export function buildMountedWorldbookChips({
+  charPrimary = '',
+  charAdditional = [],
+  globalBooks = [],
+  chatBook = '',
+  personaBook = '',
+  charNameMap = new Map(),
+  organizerSettings = null,
+} = {}) {
+  const safeCharMap = charNameMap instanceof Map ? charNameMap : new Map();
+  const seen = new Set();
+  const out = [];
+  const push = (rawName, kind, tag) => {
+    const name = String(rawName || '').trim();
+    if (!name || seen.has(name)) return;
+    seen.add(name);
+    const display = resolveWorldbookDisplayLabel(name, safeCharMap, 'role', organizerSettings);
+    out.push({ name, kind, tag, display });
+  };
+  push(charPrimary, 'char-primary', '角色');
+  (Array.isArray(charAdditional) ? charAdditional : []).forEach(b => push(b, 'char-extra', '附加'));
+  (Array.isArray(globalBooks) ? globalBooks : []).forEach(b => push(b, 'global', '全局'));
+  push(chatBook, 'chat', '聊天');
+  push(personaBook, 'persona', '人设');
+  return out;
+}

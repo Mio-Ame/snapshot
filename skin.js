@@ -9,11 +9,11 @@ export const SKIN_PRESETS = Object.freeze([
     id: 'liquid',
     label: '冷雾玻璃',
     desc: '冰透冷雾 · 折射液态玻璃',
-    panelColor: '#f4f5f2',
-    inkColor: '#293238',
-    accentColor: '#526d77',
-    opacity: 42,
-    blur: 28,
+    panelColor: '#f8f9fc',
+    inkColor: '#1f2429',
+    accentColor: '#4e6e81',
+    opacity: 58,
+    blur: 36,
     backdropOpacity: 0,
     isDark: false,
   }),
@@ -182,6 +182,7 @@ export function sanitizeSkinSettings(raw) {
       { panelColor: '#ffffff', opacity: 62, blur: 26 },
       { panelColor: '#ffffff', opacity: 46, blur: 28 },
       { panelColor: '#f4f5f2', opacity: 64, blur: 28 },
+      { panelColor: '#f4f5f2', opacity: 42, blur: 28 },
     ],
     frost: [
       { panelColor: '#eaf3fb', opacity: 60, blur: 36 },
@@ -206,7 +207,7 @@ export function sanitizeSkinSettings(raw) {
   const rawPanel = migrateLegacyDefaults ? preset.panelColor : raw.panelColor;
   const rawInk = migrateLegacyDefaults ? preset.inkColor : raw.inkColor;
   const rawAccentNorm = normalizeHexColor(raw.accentColor, '');
-  const rawAccent = (migrateLegacyDefaults || legacyBlueAccents.has(rawAccentNorm)) ? preset.accentColor : raw.accentColor;
+  const rawAccent = (migrateLegacyDefaults || (legacyBlueAccents.has(rawAccentNorm) || rawAccentNorm === '#636566')) ? preset.accentColor : raw.accentColor;
 
   base.preset = presetId;
   base.panelColor = isLegacyHost
@@ -314,15 +315,15 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
   const aRgb = hexToRgb(accentHex, isDark ? { r: 187, g: 205, b: 209 } : { r: 82, g: 109, b: 119 });
   const accentInk = isDarkHex(accentHex) ? '#ffffff' : '#131619';
   const alpha = (skin.opacity / 100).toFixed(2);
-  const isDefaultLightInk = !isDark && inkHex === '#293238';
+  const isDefaultLightInk = !isDark && inkHex === '#1f2429';
   const isDefaultDarkInk = isDark && inkHex === '#f0f0ed';
   const mutedColor = isDefaultLightInk
-    ? '#5c676c'
+    ? '#5f6772'
     : (isDefaultDarkInk ? '#9ca5aa' : `rgba(${iRgb.r}, ${iRgb.g}, ${iRgb.b}, ${isDark ? '0.68' : '0.66'})`);
 
   const darkCtaRgb = isDarkHex(accentHex) ? aRgb : { r: 92, g: 122, b: 134 };
   const ctaRgb = isDark ? darkCtaRgb : aRgb;
-  const ctaAlpha = isDark ? '0.84' : '0.82';
+  const ctaAlpha = isDark ? '0.84' : '1';
   const ctaHoverAlpha = isDark ? '0.94' : '0.92';
 
   return {
@@ -334,37 +335,41 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-glass': `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, ${alpha})`,
       '--snap-glass-glow': isDark
         ? 'linear-gradient(142deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.015) 36%, transparent 64%, rgba(124, 152, 162, 0.06) 100%), radial-gradient(circle at 12% 8%, rgba(187, 205, 209, 0.09) 0%, transparent 45%)'
-        : 'linear-gradient(142deg, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0.14) 36%, rgba(255, 255, 255, 0.02) 64%, rgba(210, 222, 228, 0.16) 100%), radial-gradient(circle at 10% 6%, rgba(255, 255, 255, 0.56) 0%, transparent 44%)',
+         : 'none',
       '--snap-solid': isDark ? '#1a1e22' : '#f7f8f6',
-      '--snap-menu-bg': isDark ? 'rgba(24, 28, 33, 0.94)' : 'rgba(248, 249, 247, 0.94)',
+      '--snap-menu-bg': isDark ? 'rgba(26, 28, 34, 0.92)' : 'rgba(255, 255, 255, 0.92)',
+      '--snap-menu-border': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.95)',
+      '--snap-menu-shadow': isDark ? '0 14px 36px rgba(0, 0, 0, 0.42)' : '0 12px 32px rgba(15, 23, 42, 0.14)',
       '--snap-ink': inkHex,
       '--snap-muted': mutedColor,
-      '--snap-card': isDark ? 'rgba(255, 255, 255, 0.065)' : 'rgba(255, 255, 255, 0.56)',
-      '--snap-tile': isDark ? 'rgba(255, 255, 255, 0.065)' : 'rgba(255, 255, 255, 0.56)',
-      '--snap-tile-hover': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.74)',
-      '--snap-tile-border': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(34, 49, 59, 0.085)',
+      '--snap-card': isDark ? 'rgba(255, 255, 255, 0.065)' : 'rgba(255, 255, 255, 0.76)',
+      '--snap-tile': isDark ? 'rgba(255, 255, 255, 0.065)' : 'rgba(255, 255, 255, 0.76)',
+      '--snap-tile-hover': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.89)',
+      '--snap-tile-border': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.9)',
       '--snap-tile-shadow': isDark
         ? '0 4px 14px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.10)'
-        : '0 2px 10px rgba(24, 34, 42, 0.045), inset 0 1px 0 rgba(255, 255, 255, 0.80)',
+        : '0 2px 10px rgba(15, 23, 42, 0.03), inset 0 1px 0 #ffffff',
       '--snap-row-bg': isDark ? 'rgba(255, 255, 255, 0.045)' : 'rgba(255, 255, 255, 0.44)',
       '--snap-card-strong': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.76)',
       '--snap-inset': isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(34, 49, 59, 0.045)',
       '--snap-line': isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(34, 49, 59, 0.085)',
       '--snap-specular': isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.86)',
-      '--snap-glass-border': isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.62)',
+      '--snap-glass-border': isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.78)',
       '--snap-glass-filter': isDark
         ? `blur(${skin.blur}px) saturate(165%) brightness(0.92)`
-        : `blur(${skin.blur}px) saturate(165%)`,
+        : `blur(${skin.blur}px) saturate(185%)`,
       '--snap-glass-shadow': isDark
         ? '0 0 0 1px rgba(0, 0, 0, 0.34), 0 22px 54px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 0.8px rgba(255, 255, 255, 0.08)'
-        : '0 0 0 1px rgba(34, 49, 59, 0.08), 0 22px 54px rgba(24, 34, 42, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.88), inset 0 0 0 0.8px rgba(255, 255, 255, 0.45)',
+        : '0 20px 50px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92)',
+      '--snap-fine': isDark ? '#a3aab2' : '#8a929e',
+      '--snap-micro': isDark ? '#a4acb6' : '#9aa1ac',
       '--snap-cta-bg': `rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, ${ctaAlpha})`,
-      '--snap-cta-bg-hover': `rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, ${ctaHoverAlpha})`,
+      '--snap-cta-bg-hover': !isDark && accentHex === '#4e6e81' ? '#426072' : `rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, ${ctaHoverAlpha})`,
       '--snap-cta-ink': '#ffffff',
       '--snap-cta-border': isDark ? 'rgba(255, 255, 255, 0.24)' : 'rgba(255, 255, 255, 0.35)',
       '--snap-cta-shadow': isDark
         ? 'inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 6px 18px rgba(0, 0, 0, 0.28)'
-        : 'inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 18px rgba(52, 72, 82, 0.16)',
+        : 'inset 0 1px 0 rgba(255, 255, 255, 0.32)',
       '--snap-accent': accentHex,
       '--snap-accent-soft': `rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, ${isDark ? '0.15' : '0.12'})`,
       '--snap-accent-ink': accentInk,

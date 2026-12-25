@@ -1,4 +1,5 @@
 import { analyzePresetMigration, applyPresetMigrationToSnapshots } from './core.js';
+import { calibrateCharacterSnapshot } from './character-calibration.js';
 
 export function findBrokenSnapshotReferences(store, presets = [], characters = []) {
   const presetNames = new Set(presets);
@@ -71,12 +72,49 @@ export function planPresetUpgrade(snapshot, sourcePreset, targetName, targetPres
   };
 }
 
-export function planCharacterUpgrade(store, selected, source, target) {
+export function countSourceReferences(store, mode, source) {
+  if (!source) return 0;
+  const ids = new Set();
+  if (mode === 'character') {
+    for (const snap of store.snapshots || []) {
+      if (snap?.charId === source) ids.add(snap.id);
+    }
+    const defaultId = store.bindings?.characters?.[source];
+    if (defaultId && (store.snapshots || []).some(s => s.id === defaultId)) ids.add(defaultId);
+    const chatChars = store.bindings?.chatChars || {};
+    const chats = store.bindings?.chats || {};
+    for (const [chatId, snapId] of Object.entries(chats)) {
+      if (chatChars[chatId] === source && (store.snapshots || []).some(s => s.id === snapId)) {
+        ids.add(snapId);
+      }
+    }
+  } else {
+    for (const snap of store.snapshots || []) {
+      if (snap?.scope?.preset && snap.preset?.name === source) ids.add(snap.id);
+    }
+  }
+  return ids.size;
+}
+
+export function planCharacterUpgrade(store, selected, source, target, catalog = null) {
+  const isSameChar = source === target.id;
   const defaultId = store.bindings.characters[source];
-  const moveDefault = selected.some(snap => snap.id === defaultId);
-  const updated = selected.map(snap => snap.charId === source
-    ? { ...snap, charId: target.id, charName: target.name, updatedAt: Date.now() }
-    : snap);
+  const moveDefault = !isSameChar && selected.some(snap => snap.id === defaultId);
+  const updated = selected.map(snap => {
+    let next = snap.charId === source
+      ? {
+          ...snap,
+          charId: target.id,
+          charName: target.name,
+          ...(target.avatar ? { charAvatar: target.avatar } : {}),
+          updatedAt: Date.now(),
+        }
+      : { ...snap, updatedAt: Date.now() };
+    if (catalog) {
+      next = calibrateCharacterSnapshot(next, catalog);
+    }
+    return next;
+  });
   const bindings = moveDefault ? [
     { charId: source, before: defaultId, after: '' },
     { charId: target.id, before: store.bindings.characters[target.id] || '', after: defaultId },
@@ -108,9 +146,15 @@ function setDefaultBinding(store, charId, snapshotId) {
 }
 
 function sameReference(mode, a, b) {
-  return mode === 'character'
-    ? a.charId === b.charId && a.charName === b.charName
-    : a.scope.preset === b.scope.preset && JSON.stringify(a.preset) === JSON.stringify(b.preset);
+  if (mode === 'character') {
+    return a.charId === b.charId
+      && a.charName === b.charName
+      && (a.charAvatar || '') === (b.charAvatar || '')
+      && JSON.stringify(a.regex?.character || null) === JSON.stringify(b.regex?.character || null)
+      && JSON.stringify(a.worldbooks?.char || null) === JSON.stringify(b.worldbooks?.char || null)
+      && JSON.stringify(a.worldbooks?.entries || null) === JSON.stringify(b.worldbooks?.entries || null);
+  }
+  return a.scope.preset === b.scope.preset && JSON.stringify(a.preset) === JSON.stringify(b.preset);
 }
 
 export function undoMigration(store) {
@@ -127,9 +171,41 @@ export function undoMigration(store) {
       continue;
     }
     // WHY: undo only migration-owned fields so later name, notes and other edits survive.
-    updated.set(live.id, backup.mode === 'character'
-      ? { ...live, charId: before.charId, charName: before.charName, updatedAt: Date.now() }
-      : { ...live, preset: before.preset, updatedAt: Date.now() });
+    if (backup.mode === 'character') {
+      const nextRegex = live.regex ? {
+        ...live.regex,
+        character: structuredClone(before.regex?.character ?? live.regex.character),
+        ...(before.regex?.names?.character || live.regex.names?.character ? {
+          names: {
+            ...(live.regex.names || {}),
+            character: structuredClone(before.regex?.names?.character ?? {}),
+          },
+        } : {}),
+      } : before.regex;
+      const nextWb = live.worldbooks && before.worldbooks ? {
+        ...live.worldbooks,
+        char: structuredClone(before.worldbooks.char),
+        entries: structuredClone(before.worldbooks.entries),
+        ...(before.worldbooks.entryNames ? { entryNames: structuredClone(before.worldbooks.entryNames) } : {}),
+        ...(before.worldbooks.strategies ? { strategies: structuredClone(before.worldbooks.strategies) } : {}),
+        deletedBooks: structuredClone(before.worldbooks.deletedBooks || []),
+      } : before.worldbooks;
+      if (nextWb && !before.worldbooks?.entryNames) delete nextWb.entryNames;
+      if (nextWb && !before.worldbooks?.strategies) delete nextWb.strategies;
+      const nextSnap = {
+        ...live,
+        charId: before.charId,
+        charName: before.charName,
+        updatedAt: Date.now(),
+      };
+      if (before.charAvatar) nextSnap.charAvatar = before.charAvatar;
+      else delete nextSnap.charAvatar;
+      if (nextRegex !== undefined) nextSnap.regex = nextRegex;
+      if (nextWb !== undefined) nextSnap.worldbooks = nextWb;
+      updated.set(live.id, nextSnap);
+    } else {
+      updated.set(live.id, { ...live, preset: before.preset, updatedAt: Date.now() });
+    }
   }
   const validBindings = backup.bindings.every(change =>
     (store.bindings.characters[change.charId] || '') === change.after

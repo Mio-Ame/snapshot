@@ -219,9 +219,6 @@ export function createGlassSelector(shell, { signal } = {}) {
     el.hidden = false;
     el.setAttribute('aria-hidden', 'false');
     renderList();
-    if (showSearch) {
-      queueMicrotask(() => el.querySelector('#snap-gs-search')?.focus?.({ preventScroll: true }));
-    }
   }
 
   function close() {

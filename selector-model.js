@@ -16,6 +16,9 @@ export function buildCharacterSelectorItems(characters, charMeta = {}, {
   snapshots = [],
   activeCharId = '',
   extraSources = null,
+  sourceCounts = null,
+  cachedThumbUrls = null,
+  sameIdTarget = '',
 } = {}) {
   const list = Array.isArray(characters) ? characters : [];
   const metaMap = charMeta && typeof charMeta === 'object' ? charMeta : {};
@@ -44,6 +47,7 @@ export function buildCharacterSelectorItems(characters, charMeta = {}, {
     const tags = Array.isArray(meta.tags) ? meta.tags.filter(Boolean).map(String) : [];
 
     const badges = [];
+    if (sameIdTarget && c.id === sameIdTarget) badges.push({ label: '原地校准', tone: 'accent' });
     if (c.id === activeCharId) badges.push({ label: '当前对话', tone: 'ok' });
     if (versionLabel) badges.push({ label: versionLabel, tone: 'accent' });
     if (series) badges.push({ label: series, tone: '' });
@@ -93,29 +97,37 @@ export function buildCharacterSelectorItems(characters, charMeta = {}, {
   });
 
   if (extraSources instanceof Map) {
+    const deletedItems = [];
     for (const [id, label] of extraSources.entries()) {
       if (!id || seenIds.has(id)) continue;
       const cleanLabel = String(label || id);
-      items.unshift({
+      const count = sourceCounts instanceof Map ? (sourceCounts.get(id) || 0) : 0;
+      const thumbUrl = cachedThumbUrls instanceof Map ? (cachedThumbUrls.get(id) || '') : '';
+      const subText = count > 0 ? `酒馆已删除 · 关联 ${count} 份方案` : '酒馆已删除';
+      deletedItems.push({
         id,
         avatar: '',
         name: cleanLabel,
-        avatarUrl: '',
+        avatarUrl: thumbUrl,
         initial: cleanLabel.slice(0, 1).toUpperCase() || '?',
         series: '',
         versionLabel: '',
         note: '',
         tags: [],
         filterTags: [],
-        badges: [{ label: '已失效', tone: 'warn' }],
-        subtitle: `原引用: ${id}`,
-        disambig: `原引用: ${id}`,
+        badges: [{ label: '酒馆已删除', tone: 'warn' }],
+        subtitle: subText,
+        disambig: subText,
+        refCount: count,
         isDuplicateName: false,
         isActive: false,
         isBound: false,
         deleted: true,
-        searchText: normalizeText(`${cleanLabel} ${id} 已失效`),
+        searchText: normalizeText(`${cleanLabel} ${id} 酒馆已删除 已失效`),
       });
+    }
+    if (deletedItems.length) {
+      items.unshift(...deletedItems);
     }
   }
 
@@ -157,6 +169,7 @@ export function buildPersonaSelectorItems(personas, personaMeta = {}, {
 export function buildPresetSelectorItems(presets, {
   loadedPresetName = '',
   extraSources = null,
+  sourceCounts = null,
 } = {}) {
   const list = Array.isArray(presets) ? presets : [];
   const seen = new Set();
@@ -180,23 +193,28 @@ export function buildPresetSelectorItems(presets, {
   });
 
   if (extraSources instanceof Map) {
+    const deletedItems = [];
     for (const [id, label] of extraSources.entries()) {
       if (!id || seen.has(id)) continue;
       const cleanLabel = String(label || id);
-      items.unshift({
+      const count = sourceCounts instanceof Map ? (sourceCounts.get(id) || 0) : 0;
+      const subText = count > 0 ? `酒馆已删除 · 关联 ${count} 份方案` : '酒馆中已找不到该预设';
+      deletedItems.push({
         id,
         name: cleanLabel,
         avatarUrl: '',
         initial: '!',
-        tags: ['已失效'],
-        filterTags: ['已失效'],
-        badges: [{ label: '已失效', tone: 'warn' }],
-        subtitle: '酒馆中已找不到该预设',
+        tags: ['酒馆已删除'],
+        filterTags: ['酒馆已删除'],
+        badges: [{ label: '酒馆已删除', tone: 'warn' }],
+        subtitle: subText,
+        refCount: count,
         isActive: false,
         deleted: true,
-        searchText: normalizeText(`${cleanLabel} ${id} 已失效`),
+        searchText: normalizeText(`${cleanLabel} ${id} 酒馆已删除 已失效`),
       });
     }
+    if (deletedItems.length) items.unshift(...deletedItems);
   }
 
   return items;

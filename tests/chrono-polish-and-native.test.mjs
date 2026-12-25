@@ -1,0 +1,184 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import { buildMountedWorldbookChips } from '../worldbook-groups.js';
+import { calibrateCharacterSnapshot } from '../character-calibration.js';
+import { applyMigration, countSourceReferences, planCharacterUpgrade, undoMigration } from '../version-migration.js';
+import { buildCharacterSelectorItems } from '../selector-model.js';
+import { parseBackgroundUrl } from '../tavern-background.js';
+import { clampCropState, computeCropSourceRect } from '../avatar-cropper.js';
+import { sanitizeSnapshotAvatars, sanitizeWardrobeList } from '../avatar-wardrobe.js';
+import {
+  collectNativeCharCategories,
+  matchesNativeCharTag,
+  matchesNativePersonaTag,
+} from '../native-tavern-ui.js';
+import { buildSkinCssVars, createDefaultSkinSettings, SKIN_PRESETS } from '../skin.js';
+import { CHRONO_POLISH_STYLE } from '../chrono-polish-style.js';
+import { DRAWER_CONTROL_STYLE } from '../drawer-control-style.js';
+import { DRAWER_CARD_STYLE } from '../drawer-card-style.js';
+
+test('buildMountedWorldbookChips orders role -> extra -> global -> chat -> persona and deduplicates', () => {
+  const chips = buildMountedWorldbookChips({
+    charPrimary: 'char_main',
+    charAdditional: ['extra_1', 'char_main'],
+    globalBooks: ['global_1', 'extra_1'],
+    chatBook: 'chat_1',
+    personaBook: 'persona_1',
+    charNameMap: new Map([['char_main', ['宁为瑜']]]),
+  });
+  assert.deepEqual(
+    chips.map(c => [c.tag, c.name, c.display.primary]),
+    [
+      ['角色', 'char_main', '宁为瑜'],
+      ['附加', 'extra_1', 'extra_1'],
+      ['全局', 'global_1', 'global_1'],
+      ['聊天', 'chat_1', 'chat_1'],
+      ['人设', 'persona_1', 'persona_1'],
+    ],
+  );
+});
+
+test('in-place character calibration remaps regex/worldbook entries, preserves shared books, and undoes cleanly', () => {
+  const snap = {
+    id: 's1',
+    name: '原方案',
+    charId: 'c1.png',
+    charName: '旧角色',
+    scope: { persona: false, worldbooks: true, preset: false, regex: true, api: false },
+    regex: {
+      global: {},
+      character: { r_old: true, r_removed: false },
+      preset: {},
+      names: { character: { r_old: '状态栏', r_removed: '废除脚本' } },
+    },
+    worldbooks: {
+      global: ['shared_book'],
+      char: { primary: 'wb_old', additional: [] },
+      chat: null,
+      entries: {
+        wb_old: { '1': true, '2': false },
+        shared_book: { '10': true },
+      },
+      entryNames: {
+        wb_old: { '1': '主线设定', '2': '旧条目' },
+      },
+      deletedBooks: [],
+    },
+  };
+  const catalog = {
+    regex: [{ id: 'r_new', name: '状态栏' }],
+    worldbooks: { primary: 'wb_new', additional: [] },
+    entries: new Map([['wb_new', [{ id: '99', name: '主线设定' }]]]),
+  };
+  const calibrated = calibrateCharacterSnapshot(snap, catalog);
+  assert.deepEqual(calibrated.regex.character, { r_new: true });
+  assert.deepEqual(calibrated.worldbooks.char, { primary: 'wb_new', additional: [] });
+  assert.deepEqual(calibrated.worldbooks.entries.wb_new, { '99': true });
+  assert.deepEqual(calibrated.worldbooks.entries.shared_book, { '10': true });
+  assert.equal(calibrated.worldbooks.entries.wb_old, undefined);
+
+  const store = {
+    snapshots: [snap],
+    bindings: { chats: { ch1: 's1' }, chatChars: { ch1: 'c1.png' }, characters: { 'c1.png': 's1' } },
+    migrationBackup: null,
+  };
+  assert.equal(countSourceReferences(store, 'character', 'c1.png'), 1);
+
+  const plan = planCharacterUpgrade(store, [snap], 'c1.png', { id: 'c1.png', name: '旧角色' }, catalog);
+  assert.equal(plan.bindings.length, 0);
+  applyMigration(store, 'character', [snap], plan.updated, plan.bindings);
+  assert.deepEqual(store.snapshots[0].regex.character, { r_new: true });
+
+  // User edits name after migration; undo must preserve the new name while restoring regex/worldbook
+  store.snapshots[0].name = '改名后方案';
+  const undone = undoMigration(store);
+  assert.equal(undone.restored, 1);
+  assert.equal(store.snapshots[0].name, '改名后方案');
+  assert.deepEqual(store.snapshots[0].regex.character, { r_old: true, r_removed: false });
+  assert.deepEqual(store.snapshots[0].worldbooks.char, { primary: 'wb_old', additional: [] });
+});
+
+test('selector puts deleted characters first with reference count subtitle', () => {
+  const items = buildCharacterSelectorItems(
+    [{ id: 'live.png', name: '存活角色', avatar: 'live.png' }],
+    {},
+    {
+      extraSources: new Map([['gone.png', '已删角色']]),
+      sourceCounts: new Map([['gone.png', 3]]),
+    },
+  );
+  assert.equal(items[0].id, 'gone.png');
+  assert.equal(items[0].deleted, true);
+  assert.match(items[0].subtitle, /酒馆已删除 · 关联 3 份方案/);
+});
+
+test('tavern-background, avatar-cropper math, and avatar-wardrobe sanitizers', () => {
+  assert.equal(
+    parseBackgroundUrl('url("https://example.com/backgrounds/room.png")', 'https://example.com'),
+    '/backgrounds/room.png',
+  );
+  assert.equal(parseBackgroundUrl('url("https://evil.com/a.png")', 'https://example.com'), '');
+
+  const clamped = clampCropState({ zoom: 0.5, offsetX: 999, offsetY: -999 }, 1000, 500, 200, 200);
+  assert.equal(clamped.zoom, 1);
+  assert.equal(clamped.offsetX, 100);
+  assert.equal(clamped.offsetY, 0);
+
+  const rect = computeCropSourceRect({ zoom: 1, offsetX: 100, offsetY: 0 }, 1000, 500, 200, 200);
+  assert.deepEqual(rect, { sx: 0, sy: 0, sw: 500, sh: 500 });
+
+  const wardrobe = sanitizeWardrobeList([
+    { id: 'w1', target: 'char', name: '礼服', blobKey: 'wardrobe:w1', createdAt: 1 },
+    { id: 'bad', target: 'invalid', name: '跳过', blobKey: '' },
+  ]);
+  assert.equal(wardrobe.length, 1);
+  assert.equal(sanitizeSnapshotAvatars({ char: { blobKey: 'wardrobe:w1', name: '礼服' } }).char.name, '礼服');
+});
+
+test('native-tavern-ui pure tag/category filtering helpers never touch native tag_map', () => {
+  const pMeta = { 'a.png': { tags: ['现代'] }, 'b.png': { tags: [] } };
+  assert.equal(matchesNativePersonaTag('a.png', pMeta, ''), true);
+  assert.equal(matchesNativePersonaTag('a.png', pMeta, '现代'), true);
+  assert.equal(matchesNativePersonaTag('b.png', pMeta, '现代'), false);
+  assert.equal(matchesNativePersonaTag('b.png', pMeta, '__uncategorized__'), true);
+
+  const cMeta = { 'c1.png': { tags: ['甜宠'], series: '宁家' }, 'c2.png': { tags: [], series: '' } };
+  const cats = collectNativeCharCategories(['古风'], cMeta);
+  assert.deepEqual(cats.sort(), ['古风', '宁家', '甜宠'].sort());
+  assert.equal(matchesNativeCharTag('c1.png', cMeta, '宁家'), true);
+  assert.equal(matchesNativeCharTag('c1.png', cMeta, '甜宠'), true);
+  assert.equal(matchesNativeCharTag('c2.png', cMeta, '__ungrouped__'), true);
+});
+
+test('UI & CSS guards: 0.92 opaque popovers, no Home footer, picker 14px/11.5px, clean native bar', () => {
+  const lightVars = buildSkinCssVars(createDefaultSkinSettings()).vars;
+  const darkVars = buildSkinCssVars(SKIN_PRESETS.find(p => p.isDark)).vars;
+  assert.equal(lightVars['--snap-menu-bg'], 'rgba(255, 255, 255, 0.92)');
+  assert.equal(darkVars['--snap-menu-bg'], 'rgba(26, 28, 34, 0.92)');
+  assert.match(DRAWER_CONTROL_STYLE, /\.snap-more-menu \{[\s\S]*?blur\(24px\) saturate\(160%\)/);
+  assert.match(DRAWER_CARD_STYLE, /\.snap-tb-row:has\(\.snap-more\[open\]\)/);
+
+  const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
+  const footerFn = tabsSrc.match(/export function renderFooter[\s\S]*?\n\}/)?.[0] || '';
+  assert.doesNotMatch(footerFn, /snap-save-new-btn/);
+  assert.doesNotMatch(footerFn, /snap-migration-open/);
+  assert.match(tabsSrc, /id="snap-open-migration-btn"/);
+  assert.match(tabsSrc, /snap-home-save-btn/);
+  assert.match(tabsSrc, /data-wb-quick-pick=/);
+
+  const pickerSrc = readFileSync(new URL('../worldbook-picker.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(pickerSrc, /snap-bp-count/);
+  assert.match(pickerSrc, /全部 \$\{allItems\.length\}/);
+  assert.match(CHRONO_POLISH_STYLE, /font-size: 14px !important;[\s\S]*?font-weight: 600 !important;/);
+  assert.match(CHRONO_POLISH_STYLE, /font-size: 11\.5px !important;[\s\S]*?font-weight: 400 !important;/);
+
+  const nativeSrc = readFileSync(new URL('../native-tavern-ui.js', import.meta.url), 'utf8');
+  const nativeCode = nativeSrc.replace(/\/\/.*$/gm, '');
+  assert.doesNotMatch(nativeCode, /放回原生/);
+  assert.doesNotMatch(nativeCode, /tag_map/);
+  assert.match(nativeSrc, /Chrono 版本/);
+  assert.match(nativeSrc, /Chrono 分类/);
+  assert.match(nativeSrc, /版本管理/);
+});

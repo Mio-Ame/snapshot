@@ -114,7 +114,7 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   flex-shrink: 0;
 }
 .snap-more[open] {
-  z-index: 40;
+  z-index: 55;
 }
 .snap-more > summary {
   list-style: none;
@@ -149,7 +149,7 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   position: absolute;
   top: calc(100% + 5px);
   right: 0;
-  z-index: 45;
+  z-index: 60;
   isolation: isolate;
   contain: layout style;
   min-width: 164px;
@@ -158,10 +158,12 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   flex-direction: column;
   gap: 2px;
   padding: 5px;
-  border: 1px solid var(--snap-glass-border);
+  border: 1px solid var(--snap-menu-border, rgba(255, 255, 255, 0.95));
   border-radius: 14px;
-  background: var(--snap-menu-bg, var(--snap-solid));
-  box-shadow: 0 14px 32px rgba(18, 28, 36, 0.18), inset 0 1px 0 var(--snap-specular);
+  background: var(--snap-menu-bg, rgba(255, 255, 255, 0.92));
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: var(--snap-menu-shadow, 0 12px 32px rgba(15, 23, 42, 0.14));
 }
 .snap-more[open] .snap-more-menu {
   display: flex;
@@ -568,7 +570,7 @@ input[type="checkbox"] {
 
 .snap-role-tag {
   font-size: 9.5px;
-  font-weight: 700;
+  font-weight: 600;
   padding: 1px 4px;
   border-radius: 4px;
   background: var(--snap-accent-soft);
@@ -705,7 +707,7 @@ input[type="checkbox"] {
 }
 .snap-preset-name {
   font-size: 12.5px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .snap-preset-desc {
   font-size: 10.5px;
@@ -863,7 +865,7 @@ input[type="checkbox"] {
   color: var(--snap-accent);
   border: 1px solid var(--snap-line);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .snap-picker-copy {
   display: flex;
@@ -992,7 +994,7 @@ input[type="checkbox"] {
   color: var(--snap-accent);
   border: 1px solid var(--snap-line);
   font-size: 13.5px;
-  font-weight: 700;
+  font-weight: 600;
   user-select: none;
 }
 .snap-selector-copy {

@@ -3,6 +3,7 @@
 
 import { presetGroupLayout } from './group-compat.js';
 import { normalizeLauncherMode } from './floating-panel.js';
+import { sanitizeSnapshotAvatars, sanitizeWardrobeList } from './avatar-wardrobe.js';
 
 export const APP_VERSION = '1.0.0';
 
@@ -71,9 +72,11 @@ export function createEmptyStore() {
     charTags: [],
     charMeta: {},
     snapshots: [],
+    avatarWardrobe: [],
     migrationBackup: null,
     bindings: {
       chats: {},
+      chatChars: {},
       characters: {},
     },
   };
@@ -146,10 +149,13 @@ export function sanitizeStore(raw) {
     api: ds.api !== false,
     reasoning: ds.reasoning !== false,
     ...(ds.theme === true ? { theme: true } : {}),
+    ...(ds.background === true ? { background: true } : {}),
     ...(ds.greeting === true ? { greeting: true } : {}),
     ...(ds.worldbookBindings === true ? { worldbookBindings: true } : {}),
     ...(ds.worldbookStrategies === true ? { worldbookStrategies: true } : {}),
   };
+  base.settings.defaultApply = Object.fromEntries(['switchCharacter', 'worldbookBindings', 'worldbookStrategies']
+    .filter(key => typeof st.defaultApply?.[key] === 'boolean').map(key => [key, st.defaultApply[key]]));
   base.settings.globalBooksMode = ['ask', 'merge', 'replace'].includes(st.globalBooksMode) ? st.globalBooksMode : 'ask';
   base.settings.bindingRestoreMode = ['ask', 'restore', 'keep'].includes(st.bindingRestoreMode) ? st.bindingRestoreMode : 'ask';
   base.settings.pinnedWorldbooks = Array.isArray(st.pinnedWorldbooks)
@@ -240,6 +246,8 @@ export function sanitizeStore(raw) {
               : null,
             chat: typeof wbRaw.chat === 'string' ? wbRaw.chat : null,
             entries: entriesOut,
+            ...(wbRaw.entryNames ? { entryNames: Object.fromEntries(Object.entries(sanitizePlainMap(wbRaw.entryNames))
+              .map(([book, names]) => [book, sanitizeStringMap(names, 140)])) } : {}),
             ...(typeof wbRaw.persona?.avatarId === 'string' && typeof wbRaw.persona?.book === 'string'
               ? { persona: { avatarId: wbRaw.persona.avatarId, book: wbRaw.persona.book } }
               : {}),
@@ -259,6 +267,11 @@ export function sanitizeStore(raw) {
         const apiRaw = s.api && typeof s.api === 'object' ? s.api : null;
         const reasoning = typeof s.reasoning === 'string' ? s.reasoning.trim().slice(0, 200) : '';
         const theme = typeof s.theme === 'string' ? s.theme.trim().slice(0, 200) : '';
+        const bg = s.background;
+        const background = typeof bg?.name === 'string' && bg.name && ['global', 'chat'].includes(bg.kind)
+          ? { kind: bg.kind, name: bg.name.slice(0, 250), ...(bg.kind === 'chat' && typeof bg.path === 'string' ? { path: bg.path.slice(0, 700) } : {}) }
+          : null;
+        const avatars = sanitizeSnapshotAvatars(s.avatars);
         const greeting = Number.isInteger(s.greeting) && s.greeting >= 0 ? s.greeting : null;
         return {
           id: String(s.id || uid('snap')),
@@ -267,6 +280,7 @@ export function sanitizeStore(raw) {
           note: String(s.note || '').trim().slice(0, 120),
           charId: String(s.charId || '').trim().slice(0, 120),
           charName: String(s.charName || '').trim().slice(0, 80),
+          ...(s.charAvatar ? { charAvatar: String(s.charAvatar).slice(0, 200) } : {}),
           updatedAt: Number(s.updatedAt) || Date.now(),
           scope: {
             persona: sc.persona !== false && !!psRaw,
@@ -276,12 +290,16 @@ export function sanitizeStore(raw) {
             api: sc.api !== false && !!apiRaw,
             ...(reasoning ? { reasoning: sc.reasoning !== false } : {}),
             ...(theme ? { theme: sc.theme !== false } : {}),
+            ...(background ? { background: sc.background !== false } : {}),
+            ...(avatars ? { avatars: sc.avatars !== false } : {}),
             ...(greeting !== null ? { greeting: sc.greeting !== false } : {}),
             ...(cleanWb && sc.worldbookBindings === true ? { worldbookBindings: true } : {}),
             ...(cleanWb && sc.worldbookStrategies === true ? { worldbookStrategies: true } : {}),
           },
           ...(reasoning ? { reasoning } : {}),
           ...(theme ? { theme } : {}),
+          ...(background ? { background } : {}),
+          ...(avatars ? { avatars } : {}),
           ...(greeting !== null ? { greeting } : {}),
           persona: psRaw
             ? {
@@ -332,12 +350,19 @@ export function sanitizeStore(raw) {
       });
   }
 
+  base.avatarWardrobe = sanitizeWardrobeList(raw.avatarWardrobe);
+
   const bd = raw.bindings && typeof raw.bindings === 'object' ? raw.bindings : {};
   const validIds = new Set(base.snapshots.map(s => s.id));
   const chatsMap = sanitizePlainMap(bd.chats);
   Object.keys(chatsMap).forEach(k => {
     const v = String(chatsMap[k] || '');
     if (v && validIds.has(v)) base.bindings.chats[k] = v;
+  });
+  const chatCharsMap = sanitizePlainMap(bd.chatChars);
+  Object.keys(chatCharsMap).forEach(k => {
+    const v = String(chatCharsMap[k] || '').trim().slice(0, 120);
+    if (v && base.bindings.chats[k]) base.bindings.chatChars[k] = v;
   });
   const charsMap = sanitizePlainMap(bd.characters);
   Object.keys(charsMap).forEach(k => {
@@ -2262,19 +2287,28 @@ export function updatePersonaConnections(existingConnections, charAvatar, should
 
 export function resolveSnapshotRegexDisplay(id, liveMap = null, cachedNames = null) {
   const key = String(id || '');
-  let liveName = '';
-  if (liveMap instanceof Map) {
-    liveName = String(liveMap.get(key) || '').trim();
-  } else if (liveMap && typeof liveMap === 'object' && Object.prototype.hasOwnProperty.call(liveMap, key)) {
-    liveName = String(liveMap[key] || '').trim();
-  }
-  if (liveName) return { name: liveName, deleted: false };
-
   let cachedName = '';
   if (cachedNames && typeof cachedNames === 'object' && Object.prototype.hasOwnProperty.call(cachedNames, key)) {
     cachedName = String(cachedNames[key] || '').trim();
   }
-  if (cachedName) return { name: cachedName, deleted: true };
 
-  return { name: '已删除正则', deleted: true, fallbackId: key };
+  if (liveMap instanceof Map) {
+    if (liveMap.has(key)) {
+      const liveName = String(liveMap.get(key) || '').trim();
+      return { name: liveName || cachedName || '未命名正则', deleted: false };
+    }
+    // Confirmed missing from live catalog
+    return { name: cachedName || '未命名正则', deleted: true, fallbackId: key };
+  }
+
+  if (liveMap && typeof liveMap === 'object') {
+    if (Object.prototype.hasOwnProperty.call(liveMap, key)) {
+      const liveName = String(liveMap[key] || '').trim();
+      return { name: liveName || cachedName || '未命名正则', deleted: false };
+    }
+    return { name: cachedName || '未命名正则', deleted: true, fallbackId: key };
+  }
+
+  // Catalog unconfirmed (null / undefined): never falsely mark as removed.
+  return { name: cachedName || '未命名正则', deleted: false, fallbackId: key };
 }

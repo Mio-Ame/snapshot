@@ -5,9 +5,9 @@ function formatRegexSub(state, totalCount) {
   const b = state.dashboardRegexBreakdown;
   if (b && typeof b === 'object') {
     const parts = [];
-    if (Number(b.global) > 0) parts.push(`全局 ${Number(b.global)}`);
-    if (Number(b.character) > 0) parts.push(`角色 ${Number(b.character)}`);
-    if (Number(b.preset) > 0) parts.push(`预设 ${Number(b.preset)}`);
+    if (Number(b.global) > 0) parts.push(`全局${Number(b.global)}`);
+    if (Number(b.character) > 0) parts.push(`角色${Number(b.character)}`);
+    if (Number(b.preset) > 0) parts.push(`预设${Number(b.preset)}`);
     if (parts.length) return parts.join(' · ');
     return totalCount > 0 ? `${totalCount} 条` : '全局 0 · 角色 0';
   }
@@ -36,7 +36,7 @@ export function getDashboardRows(state) {
     { id: 'char', label: '角色', value: hasConversation ? state.charInfo.name : '未选择角色', detail: hasConversation ? '当前对话' : '点击查看角色卡' },
     { id: 'user', label: 'User', value: state.currentPersona?.name || '未选择 User', detail: state.currentPersona?.name ? '当前人设' : '点击查看人设' },
     { id: 'worldbook', label: '世界书', value: `${rawNames.length} 本`, detail: wbSub, count: rawNames.length },
-    { id: 'preset', label: '预设', value: `${enabledPrompts} 条已开`, detail: presetSub, count: enabledPrompts },
+    { id: 'preset', label: '预设', value: `${enabledPrompts} 条`, detail: presetSub, count: enabledPrompts },
     { id: 'regex', label: '正则', value: `${regexCount} 条`, detail: regexSub, count: regexCount },
   ];
 }
@@ -58,12 +58,12 @@ export function renderDashboard(state) {
   const avatarTile = (id, label, title, status, avatar, icon, current, showDot = current) => `
     <button type="button" class="snap-dashboard-persona snap-dashboard-tile" data-dashboard-tab="${id}" aria-label="查看${escapeHtml(label)}：${escapeHtml(title)}">
       <span class="snap-dashboard-avatar">${avatar ? `<img class="snap-thumb-img" src="${escapeHtml(avatar)}" alt="" loading="lazy" decoding="async" />` : icon}</span>
-      <span class="snap-dashboard-persona-copy"><strong>${escapeHtml(title)}</strong><small class="${current ? 'is-current' : ''}">${current && showDot ? '<i aria-hidden="true"></i>' : ''}${escapeHtml(status)}</small></span>
+      <span class="snap-dashboard-persona-copy"><strong title="${escapeHtml(title)}">${escapeHtml(title)}</strong><small>${current && showDot ? '<i aria-hidden="true"></i>' : ''}${escapeHtml(status)}</small></span>
     </button>`;
-  const statTile = (id, title, metric, sub, icon) => `
+  const statTile = (id, title, count, unit, sub, icon) => `
     <button type="button" class="snap-dashboard-stat snap-dashboard-tile" data-dashboard-tab="${id}" aria-label="查看${escapeHtml(title)}">
       <span class="snap-dashboard-stat-eyebrow">${icon}<span>${escapeHtml(title)}</span></span>
-      <strong class="snap-dashboard-stat-value">${escapeHtml(metric)}</strong>
+      <span class="snap-dashboard-stat-value"><strong>${count}</strong><span>${unit}</span></span>
       <small class="snap-dashboard-stat-sub" title="${escapeHtml(sub)}">${escapeHtml(sub)}</small>
     </button>`;
   return `
@@ -73,9 +73,9 @@ export function renderDashboard(state) {
         ${avatarTile('user', 'User', user.value, state.currentPersona ? '当前人设' : user.detail, userAvatar, ICONS.user, !!state.currentPersona, false)}
       </div>
       <div class="snap-dashboard-stats">
-        ${statTile('worldbook', '世界书', worldbook.value, worldbook.detail, ICONS.book)}
-        ${statTile('preset', '预设', preset.value, preset.detail, ICONS.layers)}
-        ${statTile('regex', '正则', regex.value, regex.detail, ICONS.code)}
+        ${statTile('worldbook', '世界书', worldbook.count, '本', worldbook.detail, ICONS.book)}
+        ${statTile('preset', '预设', preset.count, '条', preset.detail, ICONS.layers)}
+        ${statTile('regex', '正则', regex.count, '条', regex.detail, ICONS.code)}
       </div>
     </section>
   `;

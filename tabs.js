@@ -22,6 +22,7 @@ import { renderDashboard } from './dashboard.js';
 import { getRegexGroupDefinition } from './regex-groups.js';
 import { groupRegexScripts } from './regex-group-model.js';
 import { resolveWorldbookDisplayLabel } from './worldbook-display.js';
+import { buildMountedWorldbookChips } from './worldbook-groups.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
 import { renderCardBatchFooter, renderCharTab, renderUserTab } from './card-tabs.js';
 import { findBrokenSnapshotReferences } from './version-migration.js';
@@ -82,6 +83,8 @@ export function renderHeader(shell, state) {
       ` : `<div class="snap-title">${escapeHtml(MAIN_TABS.find(tab => tab.id === state.tab)?.label || '时匣')}</div>`}
     </div>
     <div class="snap-head-actions">
+      <button type="button" class="snap-btn compact snap-mobile-size" id="snap-mobile-size" aria-label="切换半屏或全屏">半屏</button>
+      ${onHome ? `<button type="button" class="snap-icon-btn" id="snap-open-migration-btn" data-open-migration="" title="版本升级迁移" aria-label="版本升级迁移">${ICONS.migrate}</button>` : ''}
       <button type="button" class="snap-icon-btn" id="snap-open-skin-btn" title="外观 / DIY 皮肤">${ICONS.palette}</button>
       <button type="button" class="snap-icon-btn" id="snap-open-settings-btn" title="设置与备份">${ICONS.settings}</button>
       <button type="button" class="snap-icon-btn" id="snap-close-btn" title="收起面板">${ICONS.close}</button>
@@ -95,14 +98,6 @@ export function renderTabs(shell, state) {
 }
 
 export function renderFooter(shell, state) {
-  if (state.tab === 'snapshots') {
-    shell.elFooter.hidden = false;
-    shell.elFooter.classList?.remove('is-batch-bar');
-    shell.elFooter.innerHTML = `
-      <button type="button" class="snap-btn snap-migration-open" data-open-migration="">${ICONS.migrate}<span>版本迁移</span></button>
-      <button type="button" class="snap-btn primary" id="snap-save-new-btn">${ICONS.camera}<span>保存快照</span></button>`;
-    return;
-  }
   if (state.tab === 'char' && state.charBatchMode) {
     renderCardBatchFooter(shell, state, 'char');
     return;
@@ -133,7 +128,7 @@ export function renderSnapshotsBody(shell, state) {
 
   let html = firstBroken ? `
     <button type="button" class="snap-strip is-warn snap-migration-notice" ${migrationLink(firstBroken)}>
-      <span>${ICONS.warn} ${broken.size} 份快照的预设或角色卡已失效</span><span>去迁移 ${ICONS.chevron}</span>
+      <span>${ICONS.warn} ${broken.size} 份方案的预设或角色卡已失效</span><span>去迁移 ${ICONS.chevron}</span>
     </button>` : '';
   if (state.snapBatchMode) {
     const shownIds = filtered.map(s => s.id);
@@ -155,7 +150,7 @@ export function renderSnapshotsBody(shell, state) {
   if (!filtered.length) {
     html += `
       <div class="snap-empty">
-        <span>${snaps.length ? '没有匹配的快照' : '暂无快照，点击右下角「保存快照」记录当前方案'}</span>
+        <span>${snaps.length ? '没有匹配的方案' : '暂无方案，点击上方「+ 保存」记录当前配置'}</span>
       </div>
     `;
     shell.elBody.innerHTML = html;
@@ -163,21 +158,21 @@ export function renderSnapshotsBody(shell, state) {
   }
 
   html += filtered.map(s => {
-    const badges = [];
+    const summary = [];
     if (s.scope.persona && s.persona) {
       const pv = s.persona.versionName ? `${s.persona.name}·${s.persona.versionName}` : s.persona.name;
-      badges.push(`<span class="snap-badge accent">User: ${escapeHtml(pv)}</span>`);
+      summary.push(pv);
     }
     if (s.scope.worldbooks && s.worldbooks) {
       const n = Object.keys(s.worldbooks.entries || {}).length;
-      badges.push(`<span class="snap-badge">世界书 ${n}</span>`);
+      summary.push(`${n} 本书`);
       if (Array.isArray(s.worldbooks.deletedBooks) && s.worldbooks.deletedBooks.length) {
-        badges.push(`<span class="snap-badge warn">已删书 ${s.worldbooks.deletedBooks.length}</span>`);
+        summary.push(`缺少 ${s.worldbooks.deletedBooks.length} 本书`);
       }
     }
-    if (s.scope.preset && s.preset) badges.push(`<span class="snap-badge">预设: ${escapeHtml(s.preset.name || '当前')}</span>`);
-    if (s.scope.api && s.api) badges.push(`<span class="snap-badge">API: ${escapeHtml(s.api.profileName || s.api.model || s.api.source || 'API')}</span>`);
-    if (s.scope.regex && s.regex) badges.push('<span class="snap-badge">正则</span>');
+    if (s.scope.preset && s.preset) summary.push('预设');
+    if (s.scope.regex && s.regex) summary.push('正则');
+    if (s.scope.api && s.api) summary.push(s.api.model || s.api.profileName || s.api.source || 'API');
 
     const isChatBound = state.chatId && state.store.bindings.chats[state.chatId] === s.id;
     const isCharBound = state.charInfo.id && state.store.bindings.characters[state.charInfo.id] === s.id;
@@ -185,26 +180,26 @@ export function renderSnapshotsBody(shell, state) {
     const delArmed = shell.isConfirmArmed(`snap-del:${s.id}`);
     const ovArmed = shell.isConfirmArmed(`snap-ov:${s.id}`);
     const sid = escapeHtml(s.id);
+    if (isChatBound) summary.push('已绑定聊天');
+    if (isCharBound) summary.push('已绑定角色');
+    const summaryText = escapeHtml(summary.join(' · '));
 
     return `
-      <div class="snap-card ${state.snapBatchMode && checked ? 'is-selected' : ''}">
+      <div class="snap-card snap-plan-card ${state.snapBatchMode && checked ? 'is-selected' : ''}">
         <div class="snap-card-head">
           <div class="snap-row ${state.snapBatchMode ? 'snap-check-row' : ''}">
             ${state.snapBatchMode ? `<input type="checkbox" data-snap-check="${sid}" ${checked ? 'checked' : ''} style="accent-color:var(--snap-accent);cursor:pointer;" />` : ''}
             <span class="snap-card-title">${escapeHtml(s.name)}</span>
-            ${s.group ? `<span class="snap-badge">${escapeHtml(s.group)}</span>` : ''}
-            ${isChatBound ? '<span class="snap-badge ok">聊天</span>' : ''}
-            ${isCharBound ? '<span class="snap-badge ok">角色</span>' : ''}
           </div>
-          <span class="snap-badge">${formatTimeShort(s.updatedAt)}</span>
+          <time class="snap-plan-time">${formatTimeShort(s.updatedAt)}</time>
         </div>
-        <div class="snap-card-meta">${badges.join('')}</div>
+        ${s.group || summaryText ? `<div class="snap-plan-meta">${s.group ? `<span class="snap-plan-group" title="${escapeHtml(s.group)}">${escapeHtml(s.group)}</span>` : ''}${summaryText ? `<span class="snap-plan-summary" title="${summaryText}">${summaryText}</span>` : ''}</div>` : ''}
         ${(broken.get(s.id) || []).map(ref => `<button type="button" class="snap-migration-reference" ${migrationLink(ref)}>${ICONS.warn}<span>${ref.label} · 去迁移</span></button>`).join('')}
         ${s.note ? `<div class="snap-note">${escapeHtml(s.note)}</div>` : ''}
         ${state.snapBatchMode ? '' : `
           <div class="snap-card-actions">
-            <button type="button" class="snap-btn compact soft" data-snap-apply="${sid}">${ICONS.play}<span>应用</span></button>
-            <button type="button" class="snap-btn compact" data-snap-view="${sid}">${ICONS.eye}<span>详情</span></button>
+            <button type="button" class="snap-btn compact" data-snap-view="${sid}">详情</button>
+            <button type="button" class="snap-btn compact primary" data-snap-apply="${sid}">应用</button>
             <details class="snap-more">
               <summary aria-label="${escapeHtml(s.name)} 更多操作">${ICONS.more}</summary>
               <div class="snap-more-menu">
@@ -234,10 +229,11 @@ export function renderSnapshotsTab(shell, state) {
     <div class="snap-tb-row">
       <div class="snap-input-wrap">
         ${ICONS.search}
-        <input type="text" id="snap-search-input" spellcheck="false" placeholder="搜索快照名称、分组或备注…" value="${escapeHtml(state.snapSearch)}" />
+        <input type="text" id="snap-search-input" spellcheck="false" placeholder="搜索方案名称、分组或备注…" value="${escapeHtml(state.snapSearch)}" />
       </div>
+      <button type="button" class="snap-btn primary snap-home-save-btn" id="snap-save-new-btn" title="保存当前配置为方案">${ICONS.plus}<span>保存</span></button>
       <details class="snap-more">
-        <summary aria-label="快照更多操作">${ICONS.more}</summary>
+        <summary aria-label="方案更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
           <button type="button" id="snap-auto-bind-chip">自动切换：${autoOn ? '开' : '关'}</button>
           ${snaps.length && !state.snapBatchMode ? '<button type="button" id="snap-batch-btn">批量管理</button>' : ''}
@@ -386,10 +382,19 @@ export function renderWorldbookTab(shell, state, entries = []) {
   const allOffArmed = shell.isConfirmArmed('wb-all-off');
 
   const onCount = entries.filter(e => e.enabled).length;
+  const mountedChips = buildMountedWorldbookChips({
+    charPrimary: state.charWorldbooks?.primary,
+    charAdditional: state.charWorldbooks?.additional,
+    globalBooks: state.globalWorldbooks,
+    chatBook: state.chatWorldbook,
+    personaBook: state.currentPersona?.lorebook,
+    charNameMap,
+    organizerSettings: org,
+  });
 
   shell.elToolbar.innerHTML = `
     <div class="snap-tb-row">
-      <button type="button" class="snap-btn" id="snap-book-picker-btn" style="flex:1;justify-content:space-between;min-width:0;">
+      <button type="button" class="snap-btn snap-wb-selector-btn" id="snap-book-picker-btn" style="flex:1;justify-content:space-between;min-width:0;">
         <span class="snap-wb-active-label"><strong>${escapeHtml(label)}</strong>${fmt?.subtitle ? `<small>${escapeHtml(fmt.subtitle)}</small>` : ''}</span>
         ${ICONS.chevron}
       </button>
@@ -408,6 +413,16 @@ export function renderWorldbookTab(shell, state, entries = []) {
         </div>
       </details>
     </div>
+    ${mountedChips.length >= 2 ? `
+      <div class="snap-chip-strip snap-wb-mounted-strip" aria-label="已挂载世界书快捷切换">
+        ${mountedChips.map(c => `
+          <button type="button" class="snap-chip snap-wb-mounted-chip ${c.name === activeBook ? 'active' : ''}" data-wb-quick-pick="${escapeHtml(c.name)}" title="${escapeHtml(c.name)}">
+            <span class="snap-wb-chip-tag">${escapeHtml(c.tag)}</span>
+            <span class="snap-wb-chip-name">${escapeHtml(c.display.primary || c.name)}</span>
+          </button>
+        `).join('')}
+      </div>
+    ` : ''}
     <div class="snap-tb-row">
       <div class="snap-input-wrap">
         ${ICONS.search}

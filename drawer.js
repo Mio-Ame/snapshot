@@ -8,6 +8,7 @@ import {
   clampPanelRect,
   clearPanelGeometry,
   computeDefaultPanelRect,
+  computeMobilePanelRect,
   computeResizedPanelRect,
   isMobileViewport,
   loadPanelGeometry,
@@ -69,8 +70,9 @@ import { DRAWER_BASE_STYLE } from './drawer-base-style.js';
 import { DRAWER_CARD_STYLE } from './drawer-card-style.js';
 import { DRAWER_CONTROL_STYLE } from './drawer-control-style.js';
 import { DRAWER_DESKTOP_STYLE } from './drawer-desktop-style.js';
+import { CHRONO_POLISH_STYLE } from './chrono-polish-style.js';
 
-const DRAWER_BASE_CSS = DRAWER_BASE_STYLE + DRAWER_CARD_STYLE + DRAWER_CONTROL_STYLE + DRAWER_DESKTOP_STYLE;
+const DRAWER_BASE_CSS = DRAWER_BASE_STYLE + DRAWER_CARD_STYLE + DRAWER_CONTROL_STYLE + DRAWER_DESKTOP_STYLE + CHRONO_POLISH_STYLE;
 const DRAG_IGNORE_SELECTOR = 'button, a, input, select, textarea, summary, label, [role="button"]';
 
 export function createDrawerShell({
@@ -149,6 +151,7 @@ export function createDrawerShell({
   let drawerOpen = false;
   let handleCfg = { showHandle: true, launcherMode: 'edge', handleSide: 'left', handleY: 0.38 };
   let panelRect = loadPanelGeometry();
+  let mobileMode = false;
   const subpageStack = [];
   const confirmTimers = new Map();
 
@@ -212,17 +215,13 @@ export function createDrawerShell({
     const m = getViewportMetrics();
     const mobile = isMobileViewport(m);
     elDrawer.classList.toggle('is-mobile-sheet', mobile);
-    if (mobile) {
-      elDrawer.style.left = '';
-      elDrawer.style.top = '';
-      elDrawer.style.width = '';
-      elDrawer.style.height = '';
-      return;
+    if (mobile !== mobileMode) {
+      mobileMode = mobile;
+      panelRect = loadPanelGeometry(undefined, mobile);
     }
     const rect = panelRect
       ? clampPanelRect(panelRect, m)
       : computeDefaultPanelRect(m, handleCfg.handleSide);
-    if (panelRect) panelRect = rect;
     elDrawer.style.left = `${rect.x}px`;
     elDrawer.style.top = `${rect.y}px`;
     elDrawer.style.width = `${rect.width}px`;
@@ -230,11 +229,23 @@ export function createDrawerShell({
   }
 
   function resetPanelGeometry({ notify = true } = {}) {
-    clearPanelGeometry();
+    clearPanelGeometry(undefined, mobileMode);
     panelRect = null;
     applyPanelGeometry();
     if (notify) toast('已复位悬浮面板位置与尺寸', 'info');
   }
+
+  elHeader.addEventListener('click', event => {
+    const button = event.target.closest('#snap-mobile-size');
+    if (!button || !mobileMode) return;
+    const viewport = getViewportMetrics();
+    const rect = clampPanelRect(panelRect || computeMobilePanelRect(viewport), viewport);
+    const half = rect.height > viewport.height * 0.75;
+    panelRect = computeMobilePanelRect(viewport, null, half);
+    savePanelGeometry(panelRect, undefined, true);
+    applyPanelGeometry();
+    button.textContent = half ? '全屏' : '半屏';
+  }, { signal });
 
   function syncViewport() {
     const m = getViewportMetrics();
@@ -363,7 +374,6 @@ export function createDrawerShell({
     headerEl.addEventListener('pointerdown', ev => {
       if (ev.button !== 0 && ev.pointerType === 'mouse') return;
       const m = getViewportMetrics();
-      if (isMobileViewport(m)) return;
       if (ev.target?.closest?.(DRAG_IGNORE_SELECTOR)) return;
       const startRect = panelRect
         ? clampPanelRect(panelRect, m)
@@ -402,14 +412,13 @@ export function createDrawerShell({
       elDrawer.classList.remove('is-dragging-panel');
       try { finished.captureEl?.releasePointerCapture?.(ev.pointerId); } catch (_) {}
       if (finished.moved && panelRect) {
-        savePanelGeometry(panelRect);
+        savePanelGeometry(panelRect, undefined, mobileMode);
       }
     }
     headerEl.addEventListener('pointerup', finishPanelDrag, { signal });
     headerEl.addEventListener('pointercancel', finishPanelDrag, { signal });
 
     headerEl.addEventListener('dblclick', ev => {
-      if (isMobileViewport(getViewportMetrics())) return;
       if (ev.target?.closest?.(DRAG_IGNORE_SELECTOR)) return;
       resetPanelGeometry({ notify: true });
     }, { signal });
@@ -424,7 +433,7 @@ export function createDrawerShell({
     if (!handle) return;
     if (ev.button !== 0 && ev.pointerType === 'mouse') return;
     const m = getViewportMetrics();
-    if (isMobileViewport(m)) return;
+    if (isMobileViewport(m) && handle.dataset.resizeEdge !== 'bottom-right') return;
     ev.preventDefault();
     ev.stopPropagation();
     const startRect = panelRect
@@ -459,7 +468,7 @@ export function createDrawerShell({
     elDrawer.classList.remove('is-resizing-panel');
     try { finished.handle?.releasePointerCapture?.(ev.pointerId); } catch (_) {}
     if (finished.moved && panelRect) {
-      savePanelGeometry(panelRect);
+      savePanelGeometry(panelRect, undefined, mobileMode);
     }
   }
   elDrawer.addEventListener('pointerup', finishPanelResize, { signal });

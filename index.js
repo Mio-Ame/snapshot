@@ -17,6 +17,7 @@ import {
   nameWithSnapshotRoute,
   parseImportJson,
   resolveBindingForContext,
+  resolveSnapshotTargetCharId,
   restorePersonaMergeVersions,
   splitSnapshotRoute,
   suggestSnapshotNames,
@@ -33,6 +34,9 @@ import { bindImeSearchRoot, isEventComposing } from './ime-search.js';
 import { createPopoverManager } from './popover-manager.js';
 import { createGlassSelector } from './glass-selector.js';
 import { buildCharacterSelectorItems, buildPersonaSelectorItems, buildPresetSelectorItems } from './selector-model.js';
+import { openAvatarCropper } from './avatar-cropper.js';
+import { createAvatarOverlayController } from './avatar-wardrobe.js';
+import { createNativeTavernUiController } from './native-tavern-ui.js';
 
 import {
   Host,
@@ -53,6 +57,7 @@ import {
   readCurrentChatId,
   startSnapshotGreetingChat,
   setApplyConfirmHooks,
+  setAvatarOverlayHook,
   setToastHandler,
   getIsApplyingSnapshot,
 } from './api.js';
@@ -66,9 +71,11 @@ import {
   clearBgImage,
   exportCssProfilesJson,
   loadBgImageUrl,
+  loadMediaBlob,
   parseCssProfilesJson,
   sanitizeSkinSettings,
   saveBgImage,
+  saveMediaBlob,
 } from './skin.js';
 
 import {
@@ -282,6 +289,44 @@ function initExtension() {
   });
 
   const glassSelector = createGlassSelector(shell, { signal: ac.signal });
+  const avatarOverlay = createAvatarOverlayController({
+    getHostContext: () => ({
+      charId: readCurrentCharInfo().id || '',
+      userId: Host.getCurrentPersona()?.avatar_id || '',
+    }),
+    loadBlob: loadMediaBlob,
+  });
+  setAvatarOverlayHook((avatars, ctx) => avatarOverlay.applySchemeAvatars(avatars, ctx));
+
+  const nativeTavernUi = createNativeTavernUiController({
+    isEnabled: () => isNativePersonaBarEnabled(),
+    getStore: () => state.store,
+    getCurrentPersona: () => Host.getCurrentPersona(),
+    getCharacters: () => Host.listAllCharacters(),
+    signal: ac.signal,
+    onSwitchVersion: async vid => {
+      const p = Host.getCurrentPersona();
+      const ver = p ? (state.store.personaVersions?.[p.avatar_id] || []).find(v => v.id === vid) : null;
+      if (!p || !ver) return;
+      autoBackupPersonaBeforeOverwrite(state.store, p);
+      persistStore(state.store);
+      if (ver.displayName && ver.displayName !== p.name) {
+        await Host.renamePersonaInPlace(p.avatar_id, ver.displayName);
+      }
+      await Host.updatePersonaInPlace(p.avatar_id, ver.description, ver.lorebook || undefined);
+      nativeTavernUi.sync();
+      if (state.open) await refreshAll(false);
+      shell.toast(`已切换至版本「${ver.name}」`, 'success');
+    },
+    onOpenUserTab: async () => {
+      state.tab = 'user';
+      state.userView = 'main';
+      const curP = Host.getCurrentPersona();
+      if (curP) state.selectedPersonaId = curP.avatar_id;
+      if (!state.open) await openDrawer();
+      else renderAll();
+    },
+  });
 
   bindCardTabEvents(shell, state, {
     Host,
@@ -635,6 +680,8 @@ function initExtension() {
 
   function openSaveSnapshotSubpage() {
     const scope = { ...state.store.settings.defaultSnapshotScope };
+    if (state.store.settings.defaultApply?.worldbookBindings === true) scope.worldbookBindings = true;
+    if (state.store.settings.defaultApply?.worldbookStrategies === true) scope.worldbookStrategies = true;
     const suggested = suggestSnapshotNames({
       charName: state.charInfo?.name,
       personaName: state.currentPersona?.name,
@@ -648,6 +695,7 @@ function initExtension() {
       group: state.charInfo?.name || '',
       note: '',
       scope,
+      avatars: null,
       selectedBooks: getDefaultSnapshotBooks(state.store),
       bookQuery: '',
       bookFilter: '',
@@ -665,9 +713,9 @@ function initExtension() {
       subTab: 'overview',
       foldMap: {},
       wbDetails: {},
-      liveRegexNames: { global: new Map(), character: new Map(), preset: new Map() },
+      liveRegexNames: {},
       query: '',
-      switchChar: false,
+      switchChar: null,
       switchCharId: '',
     };
     shell.openSubpage(d);
@@ -678,23 +726,29 @@ function initExtension() {
       }
     }
     try {
-      const [gList, cList, pList] = await Promise.all([
-        Host.getRegexes('global'),
-        Host.getRegexes('character'),
-        Host.getRegexes('preset'),
-      ]);
-      const toMap = list => new Map((list || []).filter(r => r?.id).map(r => [r.id, String(r.script_name || r.scriptName || '').trim()]));
+      const gList = await Host.getRegexes('global');
+      const charId = draft.charId || draft.charAvatar || resolveSnapshotTargetCharId(draft, state.store.bindings);
+      const toMap = list => list === null ? null : new Map(list.map(r => [r.id, String(r.name || r.script_name || '').trim()]));
       d.liveRegexNames = {
         global: toMap(gList),
-        character: toMap(cList),
-        preset: toMap(pList),
+        character: toMap(Host.getCharacterRegexCatalog(charId)),
+        preset: toMap(Host.getPresetRegexCatalog(draft.preset?.name)),
       };
     } catch (_) {}
     if (shell.getSubpage() === d) renderSubpage();
   }
 
-  async function requestApplySnapshot(snap, switchCharacterId = '') {
+  async function requestApplySnapshot(snap, switchOverride) {
     if (!snap) return;
+    const targetCharId = resolveSnapshotTargetCharId(snap, state.store.bindings);
+    let effectiveSwitchCharId = '';
+    if (switchOverride === false) {
+      effectiveSwitchCharId = '';
+    } else if (typeof switchOverride === 'string' && switchOverride) {
+      effectiveSwitchCharId = switchOverride;
+    } else if (switchOverride === undefined && state.store.settings.defaultApply?.switchCharacter === true && targetCharId && targetCharId !== state.charInfo?.id) {
+      effectiveSwitchCharId = targetCharId;
+    }
     const health = inspectSnapshotHealth(snap, {
       personas: state.personas,
       worldbooks: state.worldbooks,
@@ -707,12 +761,12 @@ function initExtension() {
         snapshot: snap,
         altPreset: '',
         altPersona: '',
-        switchChar: !!switchCharacterId,
-        switchCharId: switchCharacterId,
+        switchChar: switchOverride === false ? false : (effectiveSwitchCharId ? true : null),
+        switchCharId: effectiveSwitchCharId,
       });
       return;
     }
-    await applySnapshotLive(snap, state.store, '已应用快照', { interactive: true, switchCharacterId });
+    await applySnapshotLive(snap, state.store, '已应用方案', { interactive: true, switchCharacterId: effectiveSwitchCharId });
     await refreshAll(true);
   }
 
@@ -888,6 +942,10 @@ function initExtension() {
     }
 
     // Snapshots toolbar
+    if (t.closest('#snap-save-new-btn')) {
+      openSaveSnapshotSubpage();
+      return;
+    }
     if (t.closest('#snap-auto-bind-chip')) {
       state.store.settings.autoApplyBindings = !state.store.settings.autoApplyBindings;
       persistStore(state.store);
@@ -909,6 +967,19 @@ function initExtension() {
     }
 
     // Worldbook toolbar
+    const wbQuickBtn = t.closest('[data-wb-quick-pick]');
+    if (wbQuickBtn) {
+      const nextBook = wbQuickBtn.dataset.wbQuickPick || '';
+      if (nextBook && nextBook !== state.activeBook) {
+        state.activeBook = nextBook;
+        state.wbManualSelectedBook = nextBook;
+        state.expandedWbUids.clear();
+        recordRecentWorldbook(nextBook);
+        const entries = await ensureBookEntries(nextBook, false);
+        renderWorldbookTab(shell, state, entries);
+      }
+      return;
+    }
     if (t.closest('#snap-book-picker-btn')) {
       shell.openSubpage({ type: 'bookPicker', query: '', groupFilter: '' });
       return;
@@ -1085,12 +1156,17 @@ function initExtension() {
       shell.clearConfirm('snap-batch-del');
       const delSet = new Set(state.snapSelectedIds);
       state.store.snapshots = state.store.snapshots.filter(s => !delSet.has(s.id));
-      Object.keys(state.store.bindings.chats).forEach(k => { if (delSet.has(state.store.bindings.chats[k])) delete state.store.bindings.chats[k]; });
+      Object.keys(state.store.bindings.chats).forEach(k => {
+        if (delSet.has(state.store.bindings.chats[k])) {
+          delete state.store.bindings.chats[k];
+          if (state.store.bindings.chatChars) delete state.store.bindings.chatChars[k];
+        }
+      });
       Object.keys(state.store.bindings.characters).forEach(k => { if (delSet.has(state.store.bindings.characters[k])) delete state.store.bindings.characters[k]; });
       state.snapSelectedIds.clear();
       state.snapBatchMode = false;
       persistStore(state.store);
-      shell.toast(`已删除 ${delSet.size} 份快照`, 'success');
+      shell.toast(`已删除 ${delSet.size} 份方案`, 'success');
       renderSnapshotsTab(shell, state);
       renderFooter(shell, state);
       return;
@@ -1169,8 +1245,17 @@ function initExtension() {
       }
       shell.clearConfirm(key);
       state.store.snapshots = state.store.snapshots.filter(s => s.id !== sid);
+      Object.keys(state.store.bindings.chats).forEach(k => {
+        if (state.store.bindings.chats[k] === sid) {
+          delete state.store.bindings.chats[k];
+          if (state.store.bindings.chatChars) delete state.store.bindings.chatChars[k];
+        }
+      });
+      Object.keys(state.store.bindings.characters).forEach(k => {
+        if (state.store.bindings.characters[k] === sid) delete state.store.bindings.characters[k];
+      });
       persistStore(state.store);
-      shell.toast('已删除快照', 'success');
+      shell.toast('已删除方案', 'success');
       renderSnapshotsTab(shell, state);
       renderFooter(shell, state);
       return;
@@ -1690,13 +1775,36 @@ function initExtension() {
     const d = shell.getSubpage();
     if (!d) return;
 
-    if (el.id === 'snap-vs-switch-char' || el.id === 'snap-ma-switch-char') {
-      d.switchChar = !!el.checked;
-      d.switchCharId = el.dataset.charId || '';
-      return;
-    }
-
     if (d.type === 'saveSnapshot') {
+      if (el.id === 'snap-ss-avatar-char-file' || el.id === 'snap-ss-avatar-user-file') {
+        const slot = el.id === 'snap-ss-avatar-char-file' ? 'char' : 'user';
+        const file = el.files?.[0];
+        el.value = '';
+        if (!file) return;
+        try {
+          const blob = await openAvatarCropper(shell, file, {
+            aspect: slot === 'char' ? '2:3' : '1:1',
+            allowAspectSwitch: true,
+            title: slot === 'char' ? '裁剪 Char 专属头像' : '裁剪 User 专属头像',
+            signal: ac.signal,
+          });
+          if (!blob || shell.getSubpage() !== d) return;
+          const wid = uid('aw');
+          const blobKey = `wardrobe:${wid}`;
+          await saveMediaBlob(blobKey, blob);
+          const name = String(file.name || (slot === 'char' ? 'Char 头像' : 'User 头像')).replace(/\.[^/.]+$/, '').slice(0, 40);
+          state.store.avatarWardrobe = state.store.avatarWardrobe || [];
+          state.store.avatarWardrobe.unshift({ id: wid, target: slot, name, blobKey, createdAt: Date.now() });
+          d.avatars = { ...(d.avatars || {}), [slot]: { wardrobeId: wid, blobKey, name } };
+          d.scope.avatars = true;
+          persistStore(state.store);
+          renderSubpage();
+          shell.toast(`已保存${slot === 'char' ? ' Char ' : ' User '}专属头像至衣橱`, 'success');
+        } catch (err) {
+          shell.toast(`头像裁剪失败：${err?.message || err}`, 'error');
+        }
+        return;
+      }
       if (el.dataset.ssScope) {
         const key = el.dataset.ssScope;
         d.scope[key] = !!el.checked;
@@ -1907,8 +2015,28 @@ function initExtension() {
         }
         return;
       }
+      if (t.closest('#snap-ss-avatar-char-btn')) {
+        shell.shadow.getElementById('snap-ss-avatar-char-file')?.click();
+        return;
+      }
+      if (t.closest('#snap-ss-avatar-user-btn')) {
+        shell.shadow.getElementById('snap-ss-avatar-user-file')?.click();
+        return;
+      }
+      if (t.closest('#snap-ss-avatar-char-clear')) {
+        if (d.avatars) delete d.avatars.char;
+        if (!d.avatars?.user) { d.avatars = null; delete d.scope.avatars; }
+        renderSubpage();
+        return;
+      }
+      if (t.closest('#snap-ss-avatar-user-clear')) {
+        if (d.avatars) delete d.avatars.user;
+        if (!d.avatars?.char) { d.avatars = null; delete d.scope.avatars; }
+        renderSubpage();
+        return;
+      }
       if (t.closest('#snap-ss-confirm-btn')) {
-        const name = (shell.shadow.getElementById('snap-ss-name')?.value || d.name || '').trim() || '未命名快照';
+        const name = (shell.shadow.getElementById('snap-ss-name')?.value || d.name || '').trim() || '未命名方案';
         const group = (shell.shadow.getElementById('snap-ss-group')?.value || '').trim();
         const note = (shell.shadow.getElementById('snap-ss-note')?.value || '').trim();
         state.store.settings.defaultSnapshotScope = { ...d.scope };
@@ -1917,12 +2045,13 @@ function initExtension() {
           group,
           note,
           scope: d.scope,
+          avatars: d.avatars || null,
           selectedBooks: d.selectedBooks,
         }, state.store);
         state.store.snapshots.unshift(snap);
         persistStore(state.store);
         shell.closeSubpage();
-        shell.toast(`已保存快照「${snap.name}」`, 'success');
+        shell.toast(`已保存方案「${snap.name}」`, 'success');
         renderSnapshotsTab(shell, state);
         renderFooter(shell, state);
         return;
@@ -1936,8 +2065,9 @@ function initExtension() {
         target.name = (shell.shadow.getElementById('snap-em-name')?.value || target.name).trim().slice(0, 60) || target.name;
         target.group = (shell.shadow.getElementById('snap-em-group')?.value || '').trim().slice(0, 30);
         target.note = (shell.shadow.getElementById('snap-em-note')?.value || '').trim().slice(0, 120);
-        ['persona', 'worldbooks', 'preset', 'regex', 'api', 'reasoning', 'theme', 'greeting'].forEach(k => {
-          target.scope[k] = !!d.scope[k] && target[k] != null;
+        ['persona', 'worldbooks', 'preset', 'regex', 'api', 'reasoning', 'theme', 'background', 'avatars', 'greeting'].forEach(k => {
+          const exists = k === 'greeting' ? Number.isInteger(target.greeting) : target[k] != null;
+          target.scope[k] = !!d.scope[k] && exists;
           if (!target.scope[k]) target[k] = null;
         });
         target.scope.worldbookBindings = !!target.scope.worldbooks && !!d.scope.worldbookBindings;
@@ -2053,8 +2183,21 @@ function initExtension() {
         }
         return;
       }
+      const applyRoleBtn = t.closest('[data-apply-role]');
+      if (applyRoleBtn) {
+        const cur = d.switchChar === null || d.switchChar === undefined
+          ? state.store.settings.defaultApply?.switchCharacter === true
+          : d.switchChar === true;
+        d.switchChar = !cur;
+        d.switchCharId = applyRoleBtn.dataset.applyRole || '';
+        applyRoleBtn.setAttribute('aria-checked', String(d.switchChar));
+        return;
+      }
       if (t.closest('#snap-vs-apply-btn')) {
-        await requestApplySnapshot(d.draft, d.switchChar ? d.switchCharId : '');
+        const override = d.switchChar === false
+          ? false
+          : (d.switchChar === true ? (d.switchCharId || resolveSnapshotTargetCharId(d.draft, state.store.bindings)) : undefined);
+        await requestApplySnapshot(d.draft, override);
         return;
       }
     }
@@ -2145,8 +2288,15 @@ function initExtension() {
       const bindChatBtn = t.closest('[data-bind-chat]');
       if (bindChatBtn) {
         const chatId = bindChatBtn.dataset.bindChat;
-        if (state.store.bindings.chats[chatId] === d.snapshot.id) delete state.store.bindings.chats[chatId];
-        else state.store.bindings.chats[chatId] = d.snapshot.id;
+        state.store.bindings.chatChars = state.store.bindings.chatChars || {};
+        if (state.store.bindings.chats[chatId] === d.snapshot.id) {
+          delete state.store.bindings.chats[chatId];
+          delete state.store.bindings.chatChars[chatId];
+        } else {
+          state.store.bindings.chats[chatId] = d.snapshot.id;
+          const charObj = Host.listAllCharacters().find(c => c.avatar === d.selectedCharAvatar);
+          if (charObj?.id) state.store.bindings.chatChars[chatId] = charObj.id;
+        }
         persistStore(state.store);
         renderBindSnapshotChatList(shell, state, d);
         renderSnapshotsTab(shell, state);
@@ -2195,6 +2345,16 @@ function initExtension() {
         });
         return;
       }
+      const applyRoleBtn = t.closest('[data-apply-role]');
+      if (applyRoleBtn) {
+        const cur = d.switchChar === null || d.switchChar === undefined
+          ? state.store.settings.defaultApply?.switchCharacter === true
+          : d.switchChar === true;
+        d.switchChar = !cur;
+        d.switchCharId = applyRoleBtn.dataset.applyRole || '';
+        applyRoleBtn.setAttribute('aria-checked', String(d.switchChar));
+        return;
+      }
       if (t.closest('#snap-ma-apply-btn')) {
         const altPreset = d.altPreset || '';
         const altPersona = d.altPersona || '';
@@ -2207,10 +2367,16 @@ function initExtension() {
             patched.persona.name = pObj.name;
           }
         }
+        const targetCharId = d.switchCharId || resolveSnapshotTargetCharId(patched, state.store.bindings);
+        const effSwitch = d.switchChar === false
+          ? ''
+          : (d.switchChar === true || (d.switchChar == null && state.store.settings.defaultApply?.switchCharacter === true)
+            ? (targetCharId && targetCharId !== state.charInfo?.id ? targetCharId : '')
+            : '');
         shell.closeSubpage();
-        await applySnapshotLive(patched, state.store, '已应用快照', {
+        await applySnapshotLive(patched, state.store, '已应用方案', {
           interactive: true,
-          switchCharacterId: d.switchChar ? d.switchCharId : '',
+          switchCharacterId: effSwitch,
         });
         await refreshAll(true);
         return;
@@ -2415,6 +2581,15 @@ function initExtension() {
 
     // Settings subpage
     if (d.type === 'settings') {
+      const defBtn = t.closest('[data-apply-default]');
+      if (defBtn) {
+        const key = defBtn.dataset.applyDefault;
+        state.store.settings.defaultApply = state.store.settings.defaultApply || {};
+        state.store.settings.defaultApply[key] = !(state.store.settings.defaultApply[key] === true);
+        persistStore(state.store);
+        renderSubpage();
+        return;
+      }
       if (t.closest('#snap-set-reset-panel-btn')) {
         shell.resetPanelGeometry({ notify: true });
         return;
@@ -2540,12 +2715,15 @@ function initExtension() {
       const snap = state.store.snapshots.find(s => s.id === bound.snapshotId);
       if (!snap) return;
       lastAutoKey = key;
-      await applySnapshotLive(snap, state.store, '已自动切回快照');
+      await applySnapshotLive(snap, state.store, '已自动应用绑定方案');
       if (state.open) await refreshAll(true);
     }, 350);
   }
 
-  eventSource.on(event_types.CHAT_CHANGED, scheduleAutoApply);
+  eventSource.on(event_types.CHAT_CHANGED, () => {
+    avatarOverlay.syncForHostContext();
+    scheduleAutoApply();
+  });
 
   // Decoupled worldbook-organizer CustomEvent bridge
   window.addEventListener('wbo:worldbook-renamed', ev => {
@@ -2612,69 +2790,7 @@ function initExtension() {
   }
 
   function syncNativePersonaBar() {
-    if (typeof document === 'undefined') return;
-    const existing = document.getElementById(NATIVE_PERSONA_BAR_ID);
-    if (!isNativePersonaBarEnabled()) {
-      existing?.remove();
-      return;
-    }
-    const block = document.querySelector('#persona_management .persona_controls_buttons_block')
-      || document.querySelector('.persona_controls_buttons_block');
-    if (!block) {
-      existing?.remove();
-      return;
-    }
-    const curP = Host.getCurrentPersona();
-    const versions = curP ? (state.store.personaVersions?.[curP.avatar_id] || []) : [];
-    let bar = existing;
-    if (!bar || bar.parentElement !== block) {
-      existing?.remove();
-      bar = document.createElement('div');
-      bar.id = NATIVE_PERSONA_BAR_ID;
-      bar.className = 'snap-native-persona-bar';
-      const stopNative = ev => ev.stopPropagation();
-      bar.addEventListener('mousedown', stopNative, { signal: ac.signal });
-      bar.addEventListener('pointerdown', stopNative, { signal: ac.signal });
-      bar.addEventListener('touchstart', stopNative, { signal: ac.signal, passive: true });
-      bar.addEventListener('click', async ev => {
-        ev.stopPropagation();
-        const p = Host.getCurrentPersona();
-        const vid = bar.querySelector('#snap-native-ver-sel')?.value || '';
-        const ver = p ? (state.store.personaVersions?.[p.avatar_id] || []).find(v => v.id === vid) : null;
-        if (!p || !ver) return;
-        if (ev.target.closest('#snap-native-apply-ver-btn')) {
-          autoBackupPersonaBeforeOverwrite(state.store, p);
-          persistStore(state.store);
-          if (ver.displayName && ver.displayName !== p.name) {
-            await Host.renamePersonaInPlace(p.avatar_id, ver.displayName);
-          }
-          await Host.updatePersonaInPlace(p.avatar_id, ver.description, ver.lorebook || undefined);
-          syncNativePersonaBar();
-          if (state.open) await refreshAll(false);
-          shell.toast(`已切换至版本「${ver.name}」`, 'success');
-        } else if (ev.target.closest('#snap-native-release-ver-btn')) {
-          try {
-            const payload = buildReleaseVersionToNativePayload(ver, Host.listPersonas());
-            const avatarBlob = await Host.fetchPersonaAvatarBlob(p.avatar_id);
-            await Host.createNativePersona({ ...payload, avatarBlob });
-            syncNativePersonaBar();
-            if (state.open) await refreshAll(false);
-            shell.toast(`已放回原生列表：${payload.name}`, 'success');
-          } catch (err) {
-            shell.toast(`放回原生失败：${err?.message || err}`, 'error');
-          }
-        }
-      }, { signal: ac.signal });
-      block.appendChild(bar);
-    }
-
-    bar.innerHTML = versions.length ? `
-      <select class="snap-native-select" id="snap-native-ver-sel" title="当前 User 的内部版本">
-        ${versions.map(v => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.name)}${v.displayName ? ` (${escapeHtml(v.displayName)})` : ''}</option>`).join('')}
-      </select>
-      <button type="button" class="menu_button snap-native-btn" id="snap-native-apply-ver-btn">切版本</button>
-      <button type="button" class="menu_button snap-native-btn" id="snap-native-release-ver-btn">放回原生</button>
-    ` : '';
+    nativeTavernUi.sync();
   }
 
   // Mount Shadow DOM host & load IndexedDB background asynchronously
@@ -2713,7 +2829,8 @@ function initExtension() {
     if (themeTimer) { window.clearTimeout(themeTimer); themeTimer = null; }
     if (state.bgObjectUrl) { URL.revokeObjectURL(state.bgObjectUrl); state.bgObjectUrl = ''; }
     document.getElementById(MENU_ENTRY_ID)?.remove();
-    document.getElementById(NATIVE_PERSONA_BAR_ID)?.remove();
+    nativeTavernUi.teardown();
+    avatarOverlay.clearOverride('all');
     shell.destroy();
     try {
       eventSource.removeListener?.(event_types.CHAT_CHANGED, scheduleAutoApply);

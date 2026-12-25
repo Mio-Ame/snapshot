@@ -148,10 +148,10 @@ test('unified collapse chevrons, simplified regex expansion, and 3-band Bento ti
   });
   assert.equal(rows[2].value, '1 本');
   assert.equal(rows[2].detail, '角色-景溯四季');
-  assert.equal(rows[3].value, '81 条已开');
+  assert.equal(rows[3].value, '81 条');
   assert.equal(rows[3].detail, '【宝宝我是妈妈】v0.5');
   assert.equal(rows[4].value, '36 条');
-  assert.equal(rows[4].detail, '全局 24 · 角色 12');
+  assert.equal(rows[4].detail, '全局24 · 角色12');
 
   const dashHtml = renderDashboard({ dashboardRegexCount: 4, dashboardRegexBreakdown: { global: 4, character: 0, preset: 0 } });
   assert.match(dashHtml, /snap-dashboard-stat-eyebrow/);

@@ -30,6 +30,7 @@ function getViewportBounds(viewport) {
 }
 
 export function computeDefaultPanelRect(viewport, side = 'left') {
+  if (isMobileViewport(viewport)) return computeMobilePanelRect(viewport);
   const { vw, vh, offsetTop, maxW, maxH } = getViewportBounds(viewport);
   const width = Math.min(maxW, Math.max(MIN_PANEL_WIDTH, DEFAULT_PANEL_WIDTH));
   const height = Math.min(maxH, Math.max(MIN_PANEL_HEIGHT, vh - 28));
@@ -39,6 +40,7 @@ export function computeDefaultPanelRect(viewport, side = 'left') {
 }
 
 export function clampPanelRect(rect, viewport) {
+  if (isMobileViewport(viewport)) return computeMobilePanelRect(viewport, rect);
   const { vw, vh, offsetTop, maxW, maxH } = getViewportBounds(viewport);
   const rawW = Number(rect?.width);
   const rawH = Number(rect?.height);
@@ -60,6 +62,9 @@ export function clampPanelRect(rect, viewport) {
 }
 
 export function computeResizedPanelRect(startRect, edge, dx, dy, viewport) {
+  if (isMobileViewport(viewport)) {
+    return computeMobilePanelRect(viewport, { ...startRect, width: startRect.width + dx, height: startRect.height + dy });
+  }
   const { maxW, maxH } = getViewportBounds(viewport);
   const base = {
     x: Number(startRect?.x) || 0,
@@ -86,10 +91,24 @@ export function computeResizedPanelRect(startRect, edge, dx, dy, viewport) {
   return clampPanelRect({ x, y, width, height }, viewport);
 }
 
-export function loadPanelGeometry(storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+export function computeMobilePanelRect(viewport, rect = null, half = false) {
+  const maxW = Math.max(1, viewport.width - 16);
+  const maxH = Math.max(1, viewport.height - 16);
+  const top = (viewport.offsetTop || 0) + 8;
+  const clamp = (value, min, max) => Math.round(Math.max(min, Math.min(max, value)));
+  const width = clamp(rect?.width ?? maxW, Math.min(260, maxW), maxW);
+  const height = clamp(rect?.height ?? (half ? maxH * 0.54 : maxH), Math.min(260, maxH), maxH);
+  return {
+    x: clamp(rect?.x ?? 8, 8, viewport.width - width - 8),
+    y: clamp(rect?.y ?? (half ? top + maxH - height : top), top, top + maxH - height),
+    width, height,
+  };
+}
+
+export function loadPanelGeometry(storage = (typeof localStorage !== 'undefined' ? localStorage : null), mobile = false) {
   if (!storage || typeof storage.getItem !== 'function') return null;
   try {
-    const raw = storage.getItem(PANEL_GEO_STORAGE_KEY);
+    const raw = storage.getItem(mobile ? `${PANEL_GEO_STORAGE_KEY}.mobile` : PANEL_GEO_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return null;
@@ -106,10 +125,10 @@ export function loadPanelGeometry(storage = (typeof localStorage !== 'undefined'
   }
 }
 
-export function savePanelGeometry(rect, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+export function savePanelGeometry(rect, storage = (typeof localStorage !== 'undefined' ? localStorage : null), mobile = false) {
   if (!storage || typeof storage.setItem !== 'function' || !rect) return false;
   try {
-    storage.setItem(PANEL_GEO_STORAGE_KEY, JSON.stringify({
+    storage.setItem(mobile ? `${PANEL_GEO_STORAGE_KEY}.mobile` : PANEL_GEO_STORAGE_KEY, JSON.stringify({
       x: Math.round(Number(rect.x) || 0),
       y: Math.round(Number(rect.y) || 0),
       width: Math.round(Number(rect.width) || DEFAULT_PANEL_WIDTH),
@@ -121,10 +140,10 @@ export function savePanelGeometry(rect, storage = (typeof localStorage !== 'unde
   }
 }
 
-export function clearPanelGeometry(storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+export function clearPanelGeometry(storage = (typeof localStorage !== 'undefined' ? localStorage : null), mobile = false) {
   if (!storage || typeof storage.removeItem !== 'function') return false;
   try {
-    storage.removeItem(PANEL_GEO_STORAGE_KEY);
+    storage.removeItem(mobile ? `${PANEL_GEO_STORAGE_KEY}.mobile` : PANEL_GEO_STORAGE_KEY);
     return true;
   } catch (_) {
     return false;

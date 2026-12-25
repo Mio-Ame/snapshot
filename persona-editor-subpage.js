@@ -10,6 +10,7 @@ import { movePersonaToTrash } from './card-actions.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
 import { buildWorldbookSelectorItems } from './selector-model.js';
 import { resolveWorldbookDisplayLabel } from './worldbook-display.js';
+import { openAvatarCropper } from './avatar-cropper.js';
 
 function revokePreviewUrl(d) {
   if (d?.previewAvatarUrl) {
@@ -234,11 +235,22 @@ export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll
     } else if (el.id === 'snap-pe-lorebook') {
       d.lorebook = el.value;
     } else if (el.id === 'snap-pe-avatar-file' && el.files?.[0]) {
-      revokePreviewUrl(d);
-      d.pendingAvatarFile = el.files[0];
-      try { d.previewAvatarUrl = URL.createObjectURL(el.files[0]); } catch (_) {}
+      const file = el.files[0];
       el.value = '';
-      renderPersonaEditorSubpage(shell, state, d);
+      openAvatarCropper(shell, file, {
+        aspect: '1:1',
+        allowAspectSwitch: true,
+        title: '裁剪 User 头像',
+        signal,
+      }).then(croppedBlob => {
+        if (!croppedBlob || shell.getSubpage() !== d) return;
+        revokePreviewUrl(d);
+        d.pendingAvatarFile = croppedBlob;
+        try { d.previewAvatarUrl = URL.createObjectURL(croppedBlob); } catch (_) {}
+        renderPersonaEditorSubpage(shell, state, d);
+      }).catch(err => {
+        shell.toast?.(`头像裁剪失败：${err?.message || err}`, 'error');
+      });
     }
   }, { signal });
 

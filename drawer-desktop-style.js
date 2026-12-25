@@ -72,7 +72,7 @@ export const DRAWER_DESKTOP_STYLE = `
   color: var(--snap-ink);
   font-size: 18px;
   line-height: 1.2;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
@@ -162,7 +162,6 @@ export const DRAWER_DESKTOP_STYLE = `
 .snap-item-card:not(.is-locked) .snap-lock-button { opacity: .34; }
 .snap-item-card:not(.is-locked):hover .snap-lock-button, .snap-item-card:not(.is-locked):focus-within .snap-lock-button { opacity: 1; }
 .snap-item-card.is-locked .snap-lock-button { opacity: 1; }
-.snap-root .snap-bp-name small { font-size: 12.5px !important; }
 .snap-subpage.is-book-picker .snap-sub-body { display: flex; flex-direction: column; overflow: hidden; }
 .snap-chip-strip.snap-name-suggestions { flex-wrap: wrap; overflow: visible; }
 .snap-name-suggestions > .snap-chip { display: block; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

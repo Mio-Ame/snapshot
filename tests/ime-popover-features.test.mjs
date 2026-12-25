@@ -256,9 +256,9 @@ test('visual cohesion guards: zero solid black CTA, refractive glass, transparen
   assert.doesNotMatch(DRAWER_CONTROL_STYLE, /#1d1d1f/i);
   assert.doesNotMatch(indexSrc, /keepSearchFocus|restoreInputFocus/);
 
-  assert.match(DRAWER_BASE_STYLE, /rgba\(244, 245, 242, 0\.42\)/);
-  assert.match(DRAWER_BASE_STYLE, /rgba\(82, 109, 119, 0\.82\)/);
-  assert.match(DRAWER_BASE_STYLE, /inset 0 0 0 0\.8px rgba\(255, 255, 255, 0\.45\)/);
+  assert.match(DRAWER_BASE_STYLE, /rgba\(248, 249, 252, 0\.58\)/);
+  assert.match(DRAWER_BASE_STYLE, /--snap-cta-bg:\s*#4E6E81/i);
+  assert.match(DRAWER_BASE_STYLE, /--snap-menu-bg:\s*rgba\(255, 255, 255, 0\.92\)/);
   assert.match(DRAWER_CARD_STYLE, /\.snap-subpage \{[\s\S]*?background: transparent;[\s\S]*?backdrop-filter: none;/);
   assert.match(DRAWER_CARD_STYLE, /\.snap-sub-foot \{[\s\S]*?padding: 11px 14px calc\(15px \+ env\(safe-area-inset-bottom, 0px\)\)/);
   assert.match(DRAWER_CONTROL_STYLE, /\.snap-more \{[\s\S]*?isolation: isolate;/);

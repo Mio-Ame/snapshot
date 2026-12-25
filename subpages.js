@@ -27,7 +27,6 @@ import {
   SKIN_PRESETS,
   sanitizeSkinSettings,
 } from './skin.js';
-import { renderSnapshotCharSwitchOption } from './snapshot-char-switch.js';
 import { renderWorldbookPickerSubpage as renderPickerPage } from './worldbook-picker.js';
 import { getWorldbookDisplayMode } from './worldbook-display.js';
 import { buildSaveSnapshotWorldbookGroups } from './worldbook-groups.js';
@@ -41,6 +40,14 @@ function subHeadHtml(title, rightHtml = '') {
     <div class="snap-sub-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
     ${rightHtml}
   `;
+}
+
+function renderAdvancedRoleOption(target, id, value) {
+  if (!target) return '';
+  return `<details class="snap-apply-advanced"><summary>高级选项</summary>
+    <div class="snap-option-line"><span>切换到 ${escapeHtml(target.name)}</span>
+    <button type="button" class="snap-switch" role="switch" id="${id}" data-apply-role="${escapeHtml(target.id)}" aria-label="同时切换角色" aria-checked="${value === true}"></button></div>
+  </details>`;
 }
 
 function greetingLabel(index) {
@@ -182,7 +189,9 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         <div class="snap-note">分组：${escapeHtml(snap.group || '无')} · 备注：${escapeHtml(snap.note || '无')}</div>
         ${snap.scope.reasoning && snap.reasoning ? `<div class="snap-note">推理格式 · ${escapeHtml(snap.reasoning)}</div>` : ''}
         ${snap.scope.theme && snap.theme ? `<div class="snap-note">主题美化 · ${escapeHtml(snap.theme)}</div>` : ''}
+        ${snap.scope.background && snap.background ? `<div class="snap-note">酒馆背景 · ${escapeHtml(snap.background.name)}</div>` : ''}
         ${snap.scope.greeting ? `<div class="snap-note">开场白 · ${greetingLabel(snap.greeting)}</div>` : ''}
+        ${snap.scope.avatars && snap.avatars ? `<div class="snap-note">专属头像 · ${[snap.avatars.char ? 'Char' : '', snap.avatars.user ? 'User' : ''].filter(Boolean).join(' / ')}</div>` : ''}
         <div class="snap-row">
           <button type="button" class="snap-btn compact" id="snap-vs-edit-meta">${ICONS.edit}<span>改名 / 范围</span></button>
           <button type="button" class="snap-btn compact" id="snap-vs-bind-btn">${ICONS.link}<span>远程绑定</span></button>
@@ -300,7 +309,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
                   <div class="snap-entry-text">
                     <div class="snap-entry-name snap-rg-resolved-name" title="${escapeHtml(tip)}">
                       <span>${escapeHtml(info.name)}</span>
-                      ${info.deleted ? '<span class="snap-badge warn">已删除</span>' : ''}
+                      ${info.deleted ? '<span class="snap-removed-mark">已移除</span>' : ''}
                     </div>
                   </div>
                   <button type="button" class="snap-switch" role="switch" aria-checked="${!!map[id]}" data-vs-rg-toggle="${sc}::${escapeHtml(id)}"></button>
@@ -331,7 +340,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
   const targetChar = targetCharId && targetCharId !== state.charInfo?.id
     ? (state.characters || []).find(c => c.id === targetCharId)
     : null;
-  body += renderSnapshotCharSwitchOption(targetChar, 'snap-vs-switch-char', d.switchChar);
+  body += renderAdvancedRoleOption(targetChar, 'snap-vs-switch-char', d.switchChar ?? state.store.settings.defaultApply?.switchCharacter);
   shell.elSubBody.innerHTML = body;
   shell.elSubFoot.innerHTML = `
     <button type="button" class="snap-btn" id="snap-vs-save-btn" ${d.dirty ? '' : 'disabled'}>${ICONS.save}<span>保存修改</span></button>
@@ -418,6 +427,7 @@ const SCOPE_ITEMS = [
   ['api', 'API 配置', 'cpu'],
   ['reasoning', '推理格式', 'spark'],
   ['theme', '酒馆主题', 'globe'],
+  ['background', '酒馆背景', 'camera'],
 ];
 
 export function renderSaveSnapshotSubpage(shell, state, d) {
@@ -433,9 +443,7 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
   const names = suggested.suggestions.filter(name => normalizeText(name) !== normalizeText(routeSplit.base));
   const selected = new Set(d.selectedBooks || []);
   const greeting = getCurrentGreetingIndex();
-  const scopeEntries = greeting === null
-    ? SCOPE_ITEMS
-    : [...SCOPE_ITEMS, ['greeting', `开场白·${greetingLabel(greeting)}`, 'message']];
+  const scopeEntries = SCOPE_ITEMS;
   const wbModel = d.scope.worldbooks ? computeSaveSnapshotWbModel(state, d) : null;
   const wbFilter = d.bookFilter || '';
   const wbFilters = wbModel ? [
@@ -493,6 +501,26 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
           `;
         }).join('')}
       </div>
+      ${greeting !== null ? `
+        <div class="snap-ss-opt-row" style="margin-top:4px;">
+          <label class="snap-micro-chip ${d.scope.greeting ? 'active' : ''}">
+            <input type="checkbox" class="snap-sr-only" data-ss-scope="greeting" ${d.scope.greeting ? 'checked' : ''} />
+            收录开场白（${escapeHtml(greetingLabel(greeting))}）
+          </label>
+        </div>
+      ` : ''}
+      <details class="snap-details snap-apply-advanced" style="margin-top:4px;">
+        <summary>方案专属头像 / 衣橱（只读覆盖）</summary>
+        <div class="snap-row" style="margin-top:6px;">
+          <input type="file" id="snap-ss-avatar-char-file" accept="image/*" hidden />
+          <input type="file" id="snap-ss-avatar-user-file" accept="image/*" hidden />
+          <button type="button" class="snap-btn compact ${d.avatars?.char ? 'soft' : ''}" id="snap-ss-avatar-char-btn">${d.avatars?.char ? '更换 Char 头像' : '设 Char 专属头像'}</button>
+          ${d.avatars?.char ? '<button type="button" class="snap-btn compact" id="snap-ss-avatar-char-clear">清除</button>' : ''}
+          <button type="button" class="snap-btn compact ${d.avatars?.user ? 'soft' : ''}" id="snap-ss-avatar-user-btn">${d.avatars?.user ? '更换 User 头像' : '设 User 专属头像'}</button>
+          ${d.avatars?.user ? '<button type="button" class="snap-btn compact" id="snap-ss-avatar-user-clear">清除</button>' : ''}
+        </div>
+        <div class="snap-note" style="margin-top:4px;">仅在显示层覆盖头像，不修改角色卡 PNG 或 User 原文件。</div>
+      </details>
     </div>
 
     ${d.scope.worldbooks ? `
@@ -500,16 +528,6 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
         <div class="snap-section-title">
           <span>收录世界书条目开关</span>
           <span class="snap-badge accent" id="snap-ss-book-count">已选 ${selected.size}</span>
-        </div>
-        <div class="snap-ss-opt-row">
-          <label class="snap-micro-chip ${d.scope.worldbookBindings ? 'active' : ''}">
-            <input type="checkbox" class="snap-sr-only" data-ss-scope="worldbookBindings" ${d.scope.worldbookBindings ? 'checked' : ''} />
-            恢复挂载关系
-          </label>
-          <label class="snap-micro-chip ${d.scope.worldbookStrategies ? 'active' : ''}">
-            <input type="checkbox" class="snap-sr-only" data-ss-scope="worldbookStrategies" ${d.scope.worldbookStrategies ? 'checked' : ''} />
-            记录触发模式
-          </label>
         </div>
         <div class="snap-input-wrap">
           ${ICONS.search}
@@ -554,9 +572,8 @@ export function renderEditSnapshotMetaSubpage(shell, d) {
         ['api', 'API 配置', !!d.snapshot.api],
         ['reasoning', '推理格式', !!d.snapshot.reasoning],
         ['theme', '酒馆主题美化', !!d.snapshot.theme],
+        ['background', '酒馆背景', !!d.snapshot.background],
         ['greeting', '开场白', Number.isInteger(d.snapshot.greeting)],
-        ['worldbookBindings', '恢复世界书挂载关系', !!d.snapshot.worldbooks],
-        ['worldbookStrategies', '世界书触发模式', !!d.snapshot.worldbooks?.strategies],
       ].filter(([, , hasData]) => hasData).map(([k, lbl]) => `
         <label class="snap-check-item">
           <input type="checkbox" data-em-scope="${k}" ${d.scope[k] ? 'checked' : ''} />
@@ -758,7 +775,11 @@ export function renderMissingAuditSubpage(shell, state, d) {
   const targetChar = targetCharId && targetCharId !== state.charInfo?.id
     ? (state.characters || []).find(c => c.id === targetCharId)
     : null;
-  const switchCharHtml = renderSnapshotCharSwitchOption(targetChar, 'snap-ma-switch-char', d.switchChar);
+  const switchCharHtml = renderAdvancedRoleOption(
+    targetChar,
+    'snap-ma-switch-char',
+    d.switchChar ?? state.store.settings.defaultApply?.switchCharacter,
+  );
 
   const altPersonaObj = d.altPersona ? state.personas.find(p => p.avatar_id === d.altPersona) : null;
   shell.elSubBody.innerHTML = (issues.length ? issues.map(it => `
@@ -1014,13 +1035,15 @@ export function renderSettingsSubpage(shell, state) {
       </div>
       <div class="snap-note">桌面端可拖动顶部标题栏移动面板、拖动边缘/底角缩放，双击标题栏空白处快速复位。快捷键：<strong>Alt + S</strong> 显隐 · <strong>Alt + Shift + R</strong> 紧急关闭自定义 CSS。</div>
       <div class="snap-row" style="justify-content:space-between;">
-        <span>原生 User 界面显示内部版本栏</span>
+        <span>在酒馆原生界面显示 Chrono 版本条与独立分类栏</span>
         <button type="button" class="snap-switch" id="snap-set-native-bar" role="switch" aria-checked="${st.showNativePersonaBar !== false}"></button>
       </div>
     </div>
 
     <div class="snap-card">
-      <div class="snap-section-title">快照应用策略</div>
+      <div class="snap-section-title">默认应用行为</div>
+      ${[['switchCharacter','应用方案时自动切换角色'], ['worldbookBindings','同步恢复世界书挂载'], ['worldbookStrategies','同时记录蓝/绿灯触发模式']].map(([key, label]) =>
+        `<div class="snap-option-line"><span>${label}</span><button type="button" class="snap-switch" role="switch" data-apply-default="${key}" aria-label="${label}" aria-checked="${st.defaultApply?.[key] === true}"></button></div>`).join('')}
       <div class="snap-row" style="justify-content:space-between;">
         <span>切聊天/角色自动应用绑定快照</span>
         <button type="button" class="snap-switch" id="snap-set-auto-apply" role="switch" aria-checked="${st.autoApplyBindings !== false}"></button>

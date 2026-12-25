@@ -47,10 +47,11 @@ import {
   uid,
   updatePersonaConnections,
 } from './core.js';
-import { sanitizeSkinSettings } from './skin.js';
+import { sanitizeSkinSettings, saveMediaBlob } from './skin.js';
 import { getActiveReasoningTemplate, restoreReasoningTemplate } from './reasoning-format.js';
 import { getGreetingSwipe, hasGreetingIndex, readGreetingIndex, restoreHostTheme } from './host-snapshot-options.js';
 import { applyEntryState, captureEntryState } from './worldbook-snapshot-state.js';
+import { applyTavernBackground, captureTavernBackground } from './tavern-background.js';
 import { cleanChatDisplayName, cleanChatSnippetText, extractChatPreviewData } from './chat-preview.js';
 
 export { eventSource, event_types };
@@ -69,8 +70,13 @@ const FALLBACK_1PX_PNG_BYTES = new Uint8Array([
 let toastHandler = null;
 let confirmGlobalBooksHook = null;
 let confirmBindingsHook = null;
+let avatarOverlayHook = null;
 let isApplyingSnapshot = false;
 let regexEngine = null;
+
+export function setAvatarOverlayHook(fn) {
+  avatarOverlayHook = typeof fn === 'function' ? fn : null;
+}
 
 export function setToastHandler(fn) {
   toastHandler = typeof fn === 'function' ? fn : null;
@@ -243,6 +249,7 @@ export function loadStore() {
     raw.personaTrash = clean.personaTrash;
     raw.charTags = clean.charTags;
     raw.charMeta = clean.charMeta;
+    raw.avatarWardrobe = clean.avatarWardrobe;
     raw.bindings = clean.bindings;
     return raw;
   }
@@ -266,6 +273,7 @@ export function persistStore(store) {
     store.personaTrash = clean.personaTrash;
     store.charTags = clean.charTags;
     store.charMeta = clean.charMeta;
+    store.avatarWardrobe = clean.avatarWardrobe;
     store.bindings = clean.bindings;
     try { saveSettingsDebounced(); } catch (_) {}
     return store;
@@ -1257,6 +1265,51 @@ export const Host = {
   },
 
   // --- Regex (Native ST regex extension via dynamic import) ---
+  getCharacterRegexCatalog(charId) {
+    const card = characters.find(ch => ch && [ch.avatar, ch.id, ch.name].some(value => value && String(value) === charId));
+    if (!card || !card.data || typeof card.data.extensions !== 'object' || !card.data.extensions) return null;
+    const scripts = card.data.extensions.regex_scripts;
+    if (scripts !== undefined && !Array.isArray(scripts)) return null;
+    return (Array.isArray(scripts) ? scripts : []).filter(r => r?.id).map(r => ({
+      id: String(r.id), name: String(r.scriptName || r.script_name || ''),
+    }));
+  },
+
+  getPresetRegexCatalog(name) {
+    if (!name) return null;
+    try {
+      const manager = getPresetManager('openai');
+      const preset = manager?.getCompletionPresetByName?.(name);
+      const scripts = manager?.readPresetExtensionField?.({ name, path: 'regex_scripts' }) ?? preset?.extensions?.regex_scripts;
+      if (!Array.isArray(scripts)) return preset || this.listPresets().includes(name) ? [] : null;
+      return scripts.filter(r => r?.id).map(r => ({ id: String(r.id), name: String(r.scriptName || r.script_name || '') }));
+    } catch (_) { return null; }
+  },
+
+  async getCharacterCalibration(charId) {
+    const card = characters.find(ch => ch && String(ch.avatar || ch.name) === charId);
+    if (!card) throw new Error('目标角色卡已不存在');
+    const primary = card.data?.extensions?.world || null;
+    const lore = getWorldInfoSettings()?.world_info?.charLore;
+    const additional = [...new Set(lore?.find(item => item.name === getCharaFileNameSafe(card))?.extraBooks || [])];
+    const entries = new Map();
+    await runWithConcurrency([...new Set([primary, ...additional].filter(Boolean))], 2, async book => {
+      const data = await this.fetchWorldInfoUncached(book);
+      if (!data?.entries) {
+        if (this.listWorldbooks().includes(book)) throw new Error(`暂时无法读取世界书「${book}」`);
+        return;
+      }
+      entries.set(book, Object.values(data.entries).filter(entry => entry?.uid != null).map(entry => ({
+        id: String(entry.uid), name: String(entry.comment || ''),
+      })));
+    });
+    return {
+      worldbooks: { primary: entries.has(primary) ? primary : null, additional: additional.filter(book => entries.has(book)) },
+      entries,
+      regex: this.getCharacterRegexCatalog(charId) || [],
+    };
+  },
+
   async getRegexes(scope) {
     if (!isRegexModuleEnabled()) return [];
     const eng = await ensureRegexEngine();
@@ -1529,6 +1582,7 @@ export async function captureLiveSnapshot(opts, store) {
     note: String(opts.note || '').trim().slice(0, 120),
     charId: curChar.id || '',
     charName: curChar.name || '',
+    charAvatar: curChar.avatar || '',
     updatedAt: Date.now(),
     scope,
     persona: null,
@@ -1547,6 +1601,24 @@ export async function captureLiveSnapshot(opts, store) {
   if (opts.scope.theme && typeof power_user?.theme === 'string' && power_user.theme.trim()) {
     snap.scope.theme = true;
     snap.theme = power_user.theme;
+  }
+  if (opts.scope.background) {
+    const background = await captureTavernBackground(chat_metadata);
+    if (background) { snap.scope.background = true; snap.background = background; }
+  }
+  if (opts.avatars && (opts.avatars.char || opts.avatars.user)) {
+    snap.scope.avatars = opts.scope.avatars !== false;
+    snap.avatars = opts.avatars;
+  }
+  if (curChar.avatar && curChar.id && typeof fetch === 'function') {
+    fetch(`/thumbnail?type=avatar&file=${encodeURIComponent(curChar.avatar)}`, { cache: 'force-cache' })
+      .then(resp => (resp && resp.ok ? resp.blob() : null))
+      .then(blob => {
+        if (blob && blob.size > 0 && blob.size < 450 * 1024) {
+          void saveMediaBlob(`char_thumb:${curChar.id}`, blob);
+        }
+      })
+      .catch(() => {});
   }
   if (opts.scope.greeting) {
     const greeting = getCurrentGreetingIndex();
@@ -1588,9 +1660,15 @@ export async function captureLiveSnapshot(opts, store) {
     };
     await runWithConcurrency(booksToCapture, 2, async bk => {
       const data = await Host.fetchWorldInfoUncached(bk);
-      if (data?.entries) books.set(bk, captureEntryState(data.entries, captureStrategy));
+      if (data?.entries) {
+        const state = captureEntryState(data.entries, captureStrategy);
+        state.names = Object.fromEntries(Object.values(data.entries).filter(entry => entry?.uid != null && entry.comment)
+          .map(entry => [String(entry.uid), String(entry.comment).slice(0, 140)]));
+        books.set(bk, state);
+      }
     });
     snap.worldbooks.entries = Object.fromEntries([...books].map(([book, entry]) => [book, entry.toggles]));
+    snap.worldbooks.entryNames = Object.fromEntries([...books].map(([book, entry]) => [book, entry.names]));
     if (captureStrategy) snap.worldbooks.strategies = Object.fromEntries([...books].map(([book, entry]) => [book, entry.strategies]));
   }
 
@@ -1765,7 +1843,8 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       await new Promise(r => window.setTimeout(r, 120));
     }
 
-    const restoreMounts = snap.scope?.worldbooks && snap.scope?.worldbookBindings;
+    const restoreMounts = snap.scope?.worldbooks
+      && (store.settings?.defaultApply?.worldbookBindings ?? snap.scope?.worldbookBindings);
     let globalDecision = 'replace';
     let globalDiff = null;
     if (restoreMounts && Array.isArray(snap.worldbooks?.global)) {
@@ -1883,6 +1962,11 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
     if (snap.scope.theme && snap.theme) {
       restoreHostTheme(snap.theme, power_user, document, saveSettingsDebounced);
     }
+    if (snap.scope.background && snap.background) {
+      await applyTavernBackground(snap.background, {
+        currentChat: readCurrentChatId, getMetadata: () => chat_metadata, saveMetadata, eventSource, eventTypes: event_types,
+      });
+    }
 
     if (snap.scope.reasoning && snap.reasoning) {
       restoreReasoningTemplate(snap.reasoning, power_user?.reasoning, document.getElementById('reasoning_select'));
@@ -1901,6 +1985,16 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       try { await reloadCurrentChat?.(); } catch (_) {}
     }
     if (snap.scope.greeting && opts.interactive) await restoreSnapshotGreeting(snap);
+
+    if (avatarOverlayHook) {
+      const targetCharId = readCurrentCharInfo().id || '';
+      const targetUserId = Host.getCurrentPersona()?.avatar_id || '';
+      if (snap.scope.avatars && snap.avatars) {
+        await avatarOverlayHook(snap.avatars, { charId: targetCharId, userId: targetUserId });
+      } else {
+        await avatarOverlayHook(null, { charId: targetCharId, userId: targetUserId });
+      }
+    }
 
     const prefix = silentPrefix || '已应用快照';
     notify(totalSkipped > 0
