@@ -196,7 +196,7 @@ test('Quick Switcher UI wiring across settings, header, launcher, and styles', (
   assert.match(tabsSrc, /buildEntryGuideBarHtml/);
 
   const qsSrc = readFileSync(new URL('../quick-switcher.js', import.meta.url), 'utf8');
-  assert.match(qsSrc, /ICONS\.maximize/);
+  assert.match(qsSrc, /snap-qs-full-chev/);
   assert.match(qsSrc, /完整面板/);
   assert.match(qsSrc, /\+ 保存当前方案/);
   assert.match(qsSrc, /pointerdown.*mousedown.*touchstart.*click/);
@@ -292,7 +292,7 @@ test('editorial typography toggle, serif masthead, frameless 16x16 icons & ambie
   assert.match(polishCss, /\.snap-head-actions \.snap-icon-btn[\s\S]*?border:\s*0;[\s\S]*?background:\s*transparent;/);
   assert.match(polishCss, /\.snap-qs-icon-btn[\s\S]*?border:\s*0;[\s\S]*?background:\s*transparent;/);
   assert.match(polishCss, /\.snap-qs-head[\s\S]*?background:\s*var\(--snap-head-bg\);/);
-  assert.match(polishCss, /\.snap-qs-full-btn[\s\S]*?border:\s*0;[\s\S]*?background:\s*transparent;/);
+  assert.match(polishCss, /\.snap-qs-full-btn[\s\S]*?background:\s*var\(--snap-btn-bg\);[\s\S]*?border:\s*1px solid var\(--snap-btn-border\);/);
   assert.match(polishCss, /\.snap-qs-panel\.is-dragging[\s\S]*?will-change:\s*transform;/);
 });
 
