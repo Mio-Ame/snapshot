@@ -1758,8 +1758,8 @@ export function renderSettingsSubpage(shell, state) {
       <div class="snap-field">
         <span>收起后的唤起入口</span>
         <div class="snap-seg">
-          <button type="button" data-launcher-mode="edge" class="${launcherMode === 'edge' ? 'active' : ''}">侧边贴边条</button>
           <button type="button" data-launcher-mode="ball" class="${launcherMode === 'ball' ? 'active' : ''}">悬浮球</button>
+          <button type="button" data-launcher-mode="edge" class="${launcherMode === 'edge' ? 'active' : ''}">侧边贴边条</button>
           <button type="button" data-launcher-mode="hidden" class="${launcherMode === 'hidden' ? 'active' : ''}">隐藏入口</button>
         </div>
       </div>

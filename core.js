@@ -50,7 +50,7 @@ export function createEmptyStore() {
     settings: {
       autoApplyBindings: true,
       showHandle: true,
-      launcherMode: 'edge',
+      launcherMode: 'ball',
       defaultOpenMode: 'remember',
       lastPanelMode: '',
       entryPrefGuided: false,

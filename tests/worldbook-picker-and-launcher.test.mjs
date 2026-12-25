@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const pickerSrc = readFileSync(new URL('../worldbook-picker.js', import.meta.url), 'utf8');
+const polishSrc = readFileSync(new URL('../chrono-polish-style.js', import.meta.url), 'utf8');
+const drawerSrc = readFileSync(new URL('../drawer.js', import.meta.url), 'utf8');
+const subpagesSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
+
+test('worldbook-picker orders filters and default sections Mounted > Favorites > Character > Other without double counting', () => {
+  // Filter order: 全部 -> 已挂载 -> 已收藏 -> 最近使用 -> 角色世界书
+  const idxAll = pickerSrc.indexOf("{ id: '', name: `全部 ${allItems.length}` }");
+  const idxMountedFilter = pickerSrc.indexOf("{ id: '__mounted__', name: `已挂载${mountedItems.length");
+  const idxFavFilter = pickerSrc.indexOf("{ id: '__favorites__', name: `已收藏${favoriteItems.length");
+  const idxRecentFilter = pickerSrc.indexOf("{ id: '__recent__', name: '最近使用' }");
+  const idxCharFilter = pickerSrc.indexOf("{ id: '__character_books__', name: '角色世界书' }");
+  assert.ok(idxAll > 0 && idxAll < idxMountedFilter);
+  assert.ok(idxMountedFilter < idxFavFilter);
+  assert.ok(idxFavFilter < idxRecentFilter);
+  assert.ok(idxRecentFilter < idxCharFilter);
+
+  // Deduplicated allItems comes from baseSections (before prepending mounted/favorites)
+  assert.match(pickerSrc, /const allItems = baseSections\.flatMap\(section => section\.items\);/);
+
+  // displaySections prepends __mounted__ then __favorites__ before ...baseSections
+  const secStart = pickerSrc.indexOf('const displaySections = [');
+  const secBlock = pickerSrc.slice(secStart, secStart + 280);
+  const posMounted = secBlock.indexOf("id: '__mounted__'");
+  const posFav = secBlock.indexOf("id: '__favorites__'");
+  const posBase = secBlock.indexOf('...baseSections');
+  assert.ok(posMounted >= 0 && posMounted < posFav && posFav < posBase);
+});
+
+test('chrono-polish-style guards section title and fold head hover behind (hover: hover) and (pointer: fine)', () => {
+  assert.match(polishSrc, /@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.snap-bp-section-title:hover/);
+  assert.match(polishSrc, /@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.snap-root\.is-dark \.snap-bp-section-title:hover/);
+  assert.match(polishSrc, /\.snap-bp-section-title:active\s*\{/);
+  assert.match(polishSrc, /\.snap-bp-section-title:focus:not\(:focus-visible\)\s*\{/);
+  assert.match(polishSrc, /@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.snap-char-fold-head:hover/);
+});
+
+test('default launcher UI uses floating ball first in drawer and settings', () => {
+  assert.match(drawerSrc, /launcherMode:\s*'ball'/);
+  assert.match(drawerSrc, /class="snap-ear is-mode-ball"/);
+  const ballBtnIdx = subpagesSrc.indexOf('data-launcher-mode="ball"');
+  const edgeBtnIdx = subpagesSrc.indexOf('data-launcher-mode="edge"');
+  const hiddenBtnIdx = subpagesSrc.indexOf('data-launcher-mode="hidden"');
+  assert.ok(ballBtnIdx > 0 && ballBtnIdx < edgeBtnIdx && edgeBtnIdx < hiddenBtnIdx);
+});

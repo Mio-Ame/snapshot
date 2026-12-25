@@ -15,7 +15,7 @@ export const LAUNCHER_MODES = Object.freeze(['edge', 'ball', 'hidden']);
 
 export function normalizeLauncherMode(raw, legacyShowHandle = true) {
   if (raw === 'edge' || raw === 'ball' || raw === 'hidden') return raw;
-  return legacyShowHandle === false ? 'hidden' : 'edge';
+  return legacyShowHandle === false ? 'hidden' : 'ball';
 }
 
 export function isMobileViewport(viewport) {

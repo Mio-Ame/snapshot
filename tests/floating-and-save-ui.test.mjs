@@ -79,15 +79,20 @@ test('3-way launcherMode sanitizes properly with backwards compatibility for sho
   assert.equal(normalizeLauncherMode('ball'), 'ball');
   assert.equal(normalizeLauncherMode('hidden'), 'hidden');
   assert.equal(normalizeLauncherMode(undefined, false), 'hidden');
-  assert.equal(normalizeLauncherMode(undefined, true), 'edge');
+  assert.equal(normalizeLauncherMode(undefined, true), 'ball');
+  assert.equal(normalizeLauncherMode('invalid', true), 'ball');
 
   const empty = createEmptyStore();
-  assert.equal(empty.settings.launcherMode, 'edge');
+  assert.equal(empty.settings.launcherMode, 'ball');
   assert.equal(empty.settings.showHandle, true);
 
   const ball = sanitizeStore({ settings: { launcherMode: 'ball', showHandle: false } });
   assert.equal(ball.settings.launcherMode, 'ball');
   assert.equal(ball.settings.showHandle, true);
+
+  const edge = sanitizeStore({ settings: { launcherMode: 'edge', showHandle: true } });
+  assert.equal(edge.settings.launcherMode, 'edge');
+  assert.equal(edge.settings.showHandle, true);
 
   const legacyHidden = sanitizeStore({ settings: { showHandle: false } });
   assert.equal(legacyHidden.settings.launcherMode, 'hidden');

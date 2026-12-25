@@ -99,7 +99,7 @@ export function createDrawerShell({
   const root = document.createElement('div');
   root.className = 'snap-root';
   root.innerHTML = `
-    <button type="button" class="snap-ear is-mode-edge" id="snap-ear" title="打开时匣 · Curio（可拖动）" aria-label="打开时匣 · Curio">
+    <button type="button" class="snap-ear is-mode-ball" id="snap-ear" title="打开时匣 · Curio（可拖动）" aria-label="打开时匣 · Curio">
       ${ICONS.earGrip}
     </button>
     <aside class="snap-drawer" id="snap-drawer" role="dialog" aria-modal="false" aria-label="时匣 · Curio" tabindex="-1">
@@ -166,7 +166,7 @@ export function createDrawerShell({
   }, { capture: true, signal });
 
   let drawerOpen = false;
-  let handleCfg = { showHandle: true, launcherMode: 'edge', handleSide: 'left', handleY: 0.38 };
+  let handleCfg = { showHandle: true, launcherMode: 'ball', handleSide: 'left', handleY: 0.38 };
   let panelRect = loadPanelGeometry();
   let mobileMode = false;
   const subpageStack = [];

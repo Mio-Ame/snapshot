@@ -40,16 +40,16 @@ export function renderWorldbookPickerList(shell, state, d) {
   return { filters, allItems };
 }
 
-function computePickerModel(state, d) {
+export function computePickerModel(state, d = {}) {
   const org = getEffectiveOrganizerSettings(state.store?.settings?.ecosystem);
-  const pinned = [...new Set([...(state.store.settings.pinnedWorldbooks || []), ...(Array.isArray(org?.pinnedBooks) ? org.pinnedBooks : [])])];
-  const localPinned = new Set(state.store.settings.pinnedWorldbooks || []);
+  const pinned = [...new Set([...(state.store?.settings?.pinnedWorldbooks || []), ...(Array.isArray(org?.pinnedBooks) ? org.pinnedBooks : [])])];
+  const localPinned = new Set(state.store?.settings?.pinnedWorldbooks || []);
   const organizerPinned = new Set(Array.isArray(org?.pinnedBooks) ? org.pinnedBooks : []);
   const recent = getRecentWorldbooks();
   const charNameMap = buildCombinedCharNameMap(org);
-  const grouped = groupWorldbooksByOrganizer(state.worldbooks, org, {
+  const grouped = groupWorldbooksByOrganizer(state.worldbooks || [], org, {
     pinned,
-    globalBooks: state.globalWorldbooks,
+    globalBooks: state.globalWorldbooks || [],
     charBooks: [state.charWorldbooks?.primary, ...(state.charWorldbooks?.additional || [])].filter(Boolean),
     chatBook: state.chatWorldbook,
     charNameMap,
@@ -69,14 +69,35 @@ function computePickerModel(state, d) {
     const renamed = (rawName === '全部世界书' || rawName === '全部') && characterItems.length >= 0 ? '其他世界书' : section.name;
     return { ...section, name: renamed, items };
   }).filter(section => section.items.length);
-  const displaySections = characterItems.length
+
+  const baseSections = characterItems.length
     ? [{ id: '__character_books__', name: '角色世界书', items: characterItems }, ...normalSections]
     : normalSections;
-  const allItems = displaySections.flatMap(section => section.items);
+  const allItems = baseSections.flatMap(section => section.items);
+
+  const favoriteSet = new Set(pinned);
+  const recentSet = new Set(recent);
+  const mountedSet = new Set([
+    ...(Array.isArray(state.globalWorldbooks) ? state.globalWorldbooks : []),
+    state.charWorldbooks?.primary,
+    ...(Array.isArray(state.charWorldbooks?.additional) ? state.charWorldbooks.additional : []),
+    state.chatWorldbook,
+    state.currentPersona?.lorebook,
+  ].filter(Boolean));
+
+  const mountedItems = allItems.filter(item => mountedSet.has(item.name));
+  const favoriteItems = allItems.filter(item => favoriteSet.has(item.name));
+
+  const displaySections = [
+    ...(mountedItems.length ? [{ id: '__mounted__', name: '已挂载', items: mountedItems }] : []),
+    ...(favoriteItems.length ? [{ id: '__favorites__', name: '已收藏', items: favoriteItems }] : []),
+    ...baseSections,
+  ];
+
   const filters = [
     { id: '', name: `全部 ${allItems.length}` },
-    { id: '__favorites__', name: `收藏${pinned.length ? ` ${pinned.length}` : ''}` },
-    { id: '__mounted__', name: '已挂载' },
+    { id: '__mounted__', name: `已挂载${mountedItems.length ? ` ${mountedItems.length}` : ''}` },
+    { id: '__favorites__', name: `已收藏${favoriteItems.length ? ` ${favoriteItems.length}` : ''}` },
     { id: '__recent__', name: '最近使用' },
     ...(characterItems.length ? [{ id: '__character_books__', name: '角色世界书' }] : []),
     ...normalSections
@@ -87,20 +108,19 @@ function computePickerModel(state, d) {
       .map(section => ({ id: section.id, name: section.name || section.id })),
   ];
   const activeFilter = d.groupFilter || '';
-  const favoriteSet = new Set(pinned);
-  const recentSet = new Set(recent);
   let shownSections = displaySections;
   if (activeFilter === '__favorites__' || activeFilter === '__recent__' || activeFilter === '__mounted__') {
-    const allowed = activeFilter === '__favorites__' ? favoriteSet
-      : activeFilter === '__recent__' ? recentSet
-        : new Set([...state.globalWorldbooks, state.charWorldbooks?.primary, ...(state.charWorldbooks?.additional || []), state.chatWorldbook, state.currentPersona?.lorebook].filter(Boolean));
-    const selected = allItems.filter(item => allowed.has(item.name));
-    if (activeFilter === '__recent__') selected.sort((a, b) => recent.indexOf(a.name) - recent.indexOf(b.name));
-    shownSections = selected.length ? [{ id: activeFilter, name: filters.find(filter => filter.id === activeFilter)?.name, items: selected }] : [];
+    const selected = activeFilter === '__favorites__'
+      ? favoriteItems
+      : activeFilter === '__mounted__'
+        ? mountedItems
+        : allItems.filter(item => recentSet.has(item.name)).sort((a, b) => recent.indexOf(a.name) - recent.indexOf(b.name));
+    const filterLabel = activeFilter === '__favorites__' ? '已收藏' : activeFilter === '__mounted__' ? '已挂载' : '最近使用';
+    shownSections = selected.length ? [{ id: activeFilter, name: filterLabel, items: selected }] : [];
   } else if (activeFilter) {
-    shownSections = displaySections.filter(section => section.id === activeFilter);
+    shownSections = baseSections.filter(section => section.id === activeFilter);
   }
-  return { org, charNameMap, favoriteSet, localPinned, organizerPinned, filters, activeFilter, allItems, shownSections };
+  return { org, charNameMap, favoriteSet, localPinned, organizerPinned, filters, activeFilter, allItems, displaySections, shownSections };
 }
 
 function buildPickerListHtml(state, d, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned) {
