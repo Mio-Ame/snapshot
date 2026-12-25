@@ -2975,7 +2975,6 @@ export const CHRONO_POLISH_STYLE = `
   overflow-y: auto;
   overscroll-behavior: contain;
   margin-top: 2px;
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
 }
 @media (max-height: 480px) {
   .snap-drawer-main[data-tab="snapshots"] .snap-home-sticky-tools {
@@ -3000,8 +2999,10 @@ export const CHRONO_POLISH_STYLE = `
   flex: 0 0 26px;
   padding: 0;
 }
-.snap-group-expand-btn.active svg {
-  transform: rotate(180deg);
+.snap-group-expand-btn.active {
+  background: var(--snap-cta-bg);
+  border-color: var(--snap-cta-border);
+  color: var(--snap-cta-ink, #ffffff);
 }
 .snap-group-popover {
   position: absolute;
@@ -3045,6 +3046,22 @@ export const CHRONO_POLISH_STYLE = `
 .snap-root.is-dark .snap-group-popover .snap-chip:not(.active) {
   background: rgba(255, 255, 255, 0.06);
   border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: none;
+}
+.snap-group-popover.is-inline,
+.snap-root.is-dark .snap-group-popover.is-inline {
+  background: var(--snap-tile);
+  border: 1px solid var(--snap-tile-border);
+  box-shadow: var(--snap-tile-shadow);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+}
+.snap-group-popover.is-inline .snap-input-wrap,
+.snap-root.is-dark .snap-group-popover.is-inline .snap-input-wrap,
+.snap-group-popover.is-inline .snap-chip:not(.active),
+.snap-root.is-dark .snap-group-popover.is-inline .snap-chip:not(.active) {
+  background: var(--snap-inset);
+  border-color: var(--snap-line);
   box-shadow: none;
 }
 .snap-group-pop-grid {
