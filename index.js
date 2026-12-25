@@ -16,6 +16,7 @@ import {
   detectProliferatedPersonas,
   duplicateSnapshot,
   escapeHtml,
+  findCharacterByAvatarOrId,
   formatUserError,
   exportStoreJson,
   getBoundTargetsForSnapshot,
@@ -1199,33 +1200,6 @@ function initExtension() {
     ac.signal.addEventListener('abort', () => ro.disconnect(), { once: true });
     syncCharWideSplit();
   }
-
-  // Isolate wheel & touch scroll inside Bind Chat preview boxes so scrolling never chains to the outer subpage.
-  let chatPreviewTouchY = 0;
-  shell.elSubpage.addEventListener('wheel', ev => {
-    const box = ev.target?.closest?.('.snap-chat-preview-box');
-    if (!box || box.scrollHeight <= box.clientHeight + 1) return;
-    ev.stopPropagation();
-    const atTop = box.scrollTop <= 0 && ev.deltaY < 0;
-    const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 1 && ev.deltaY > 0;
-    if (atTop || atBottom) ev.preventDefault();
-  }, { passive: false, signal: ac.signal });
-  shell.elSubpage.addEventListener('touchstart', ev => {
-    const box = ev.target?.closest?.('.snap-chat-preview-box');
-    if (!box) return;
-    chatPreviewTouchY = ev.touches?.[0]?.clientY || 0;
-  }, { passive: true, signal: ac.signal });
-  shell.elSubpage.addEventListener('touchmove', ev => {
-    const box = ev.target?.closest?.('.snap-chat-preview-box');
-    if (!box || box.scrollHeight <= box.clientHeight + 1) return;
-    const curY = ev.touches?.[0]?.clientY || 0;
-    const dy = chatPreviewTouchY - curY;
-    chatPreviewTouchY = curY;
-    ev.stopPropagation();
-    const atTop = box.scrollTop <= 0 && dy < 0;
-    const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 1 && dy > 0;
-    if (atTop || atBottom) ev.preventDefault();
-  }, { passive: false, signal: ac.signal });
 
   bindPaginationEvents(shell.elSubpage, {
     signal: ac.signal,
@@ -5652,6 +5626,18 @@ function initExtension() {
         }
         return;
       }
+      const bindTabBtn = t.closest('[data-bind-tab]');
+      if (bindTabBtn) {
+        const nextTab = bindTabBtn.dataset.bindTab === 'chat' ? 'chat' : 'char';
+        if (d.activeBindTab !== nextTab) {
+          d.activeBindTab = nextTab;
+          renderSubpage();
+          if (nextTab === 'chat' && d.selectedCharAvatar && !d.scanning && !(Array.isArray(d.chats) && d.chats.length)) {
+            void loadBindSnapshotChats(d);
+          }
+        }
+        return;
+      }
       if (t.closest('#snap-bind-chat-char-btn')) {
         const chars = Host.listAllCharacters();
         const items = buildCharacterSelectorItems(chars, state.store.charMeta, {
@@ -5659,7 +5645,7 @@ function initExtension() {
           snapshots: state.store.snapshots,
           activeCharId: state.charInfo?.id || '',
         });
-        const selectedChar = items.find(c => c.avatar === d.selectedCharAvatar);
+        const selectedChar = findCharacterByAvatarOrId(items, d.selectedCharAvatar);
         glassSelector.open({
           title: '选择角色查看聊天档',
           items,
@@ -5701,14 +5687,7 @@ function initExtension() {
           const targetAvatar = d.selectedCharAvatar;
           const targetStem = String(targetAvatar || '').replace(/\.[^.]+$/, '');
           const chatObj = (Array.isArray(d.chats) ? d.chats : []).find(ch => ch && ch.chatId === chatId) || null;
-          const charObj = Host.listAllCharacters().find(c =>
-            c && (
-              c.avatar === targetAvatar
-              || c.id === targetAvatar
-              || (targetStem && String(c.avatar || '').replace(/\.[^.]+$/, '') === targetStem)
-              || (targetStem && String(c.name || '') === targetStem)
-            ),
-          );
+          const charObj = findCharacterByAvatarOrId(Host.listAllCharacters(), targetAvatar);
           const resolvedCharName = String(charObj?.name || state.charInfo?.name || targetStem || '').trim();
           d.chatPreviews[chatId] = { loading: true };
           renderBindSnapshotChatList(shell, state, d);
@@ -5721,6 +5700,18 @@ function initExtension() {
         }
         if (shell.getSubpage() === d && d.expandedChatId === chatId) {
           renderBindSnapshotChatList(shell, state, d);
+          const cardEl = shell.elSubBody?.querySelector?.(`[data-chat-card-id="${CSS.escape(chatId)}"]`);
+          const scroller = shell.elSubBody;
+          if (cardEl && scroller && typeof cardEl.getBoundingClientRect === 'function' && typeof scroller.getBoundingClientRect === 'function') {
+            const cRect = cardEl.getBoundingClientRect();
+            const sRect = scroller.getBoundingClientRect();
+            if (cRect.bottom > sRect.bottom) {
+              const delta = Math.min(cRect.bottom - sRect.bottom + 8, Math.max(0, cRect.top - sRect.top));
+              if (delta > 0) scroller.scrollTo?.({ top: (scroller.scrollTop || 0) + delta, behavior: 'smooth' });
+            } else if (cRect.top < sRect.top) {
+              scroller.scrollTo?.({ top: Math.max(0, (scroller.scrollTop || 0) - (sRect.top - cRect.top) - 8), behavior: 'smooth' });
+            }
+          }
         }
         return;
       }
@@ -5728,7 +5719,7 @@ function initExtension() {
       if (bindChatBtn) {
         const chatId = bindChatBtn.dataset.bindChat;
         const isUnbind = state.store.bindings.chats[chatId] === d.snapshot.id;
-        const charObj = Host.listAllCharacters().find(c => c.avatar === d.selectedCharAvatar);
+        const charObj = findCharacterByAvatarOrId(Host.listAllCharacters(), d.selectedCharAvatar);
         const res = assignChatBinding(state.store.bindings, chatId, isUnbind ? '' : d.snapshot.id, charObj?.id || '', state.store.snapshots);
         persistStore(state.store);
         renderSubpage();

@@ -981,10 +981,8 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   display: flex;
   flex-direction: column;
   gap: 7px;
-  max-height: 220px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
+  max-height: none;
+  overflow: visible;
 }
 .snap-chat-msg {
   padding: 6px 9px;

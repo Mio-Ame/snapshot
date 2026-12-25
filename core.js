@@ -3217,3 +3217,16 @@ export function formatUserError(err, fallback = '操作失败，请稍后重试'
   if (/[\u4e00-\u9fff]/.test(raw) && raw.length <= 120) return raw;
   return fallback;
 }
+
+export function findCharacterByAvatarOrId(chars, target) {
+  const key = String(target ?? '').trim();
+  if (!key || !Array.isArray(chars)) return null;
+  const exactAvatar = chars.find(c => c && String(c.avatar || '') === key);
+  if (exactAvatar) return exactAvatar;
+  const exactId = chars.find(c => c && String(c.id || '') === key);
+  if (exactId) return exactId;
+  const norm = v => String(v || '').trim().replace(/\.png$/i, '').toLowerCase();
+  const keyNorm = norm(key);
+  if (!keyNorm) return null;
+  return chars.find(c => c && (norm(c.avatar) === keyNorm || norm(c.id) === keyNorm)) || null;
+}

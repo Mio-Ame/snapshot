@@ -101,15 +101,15 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   color: #eab308;
 }
 .snap-btn.compact {
-  height: 25px;
-  padding: 0 7px;
+  height: 27px;
+  padding: 0 11px;
   font-size: 12px;
-  border-radius: 8px;
+  border-radius: 999px;
 }
 .snap-icon-btn.compact {
-  width: 25px;
-  height: 25px;
-  border-radius: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
 }
 .snap-more {
   position: relative;
@@ -616,9 +616,8 @@ input[type="checkbox"] {
   font-size: 12px;
   white-space: pre-wrap;
   word-break: break-word;
-  max-height: 210px;
+  max-height: min(48vh, 360px);
   overflow: auto;
-  overscroll-behavior: contain;
 }
 
 /* Strategy Dot & Role Tag (refined muted dots) */
@@ -924,6 +923,10 @@ input[type="checkbox"] {
   max-height: 250px;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+.snap-sub-body .snap-scroll-list {
+  max-height: none;
+  overflow: visible;
 }
 .snap-sub-tabs {
   display: flex;

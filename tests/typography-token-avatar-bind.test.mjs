@@ -40,7 +40,7 @@ test('formatChatTimestampShort converts ISO dates and Bind Chat enforces anti-co
 
   assert.match(DRAWER_CARD_STYLE, /\.snap-chat-top-row\s*\{[^}]*align-items:\s*center;[^}]*justify-content:\s*space-between;/);
   assert.match(DRAWER_CARD_STYLE, /\.snap-bind-action-btn[\s\S]*?\{[^}]*flex-shrink:\s*0;[^}]*white-space:\s*nowrap;[^}]*border-radius:\s*999px;/);
-  assert.match(DRAWER_CARD_STYLE, /\.snap-chat-preview-box\s*\{[^}]*max-height:\s*220px;[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;/);
+  assert.match(DRAWER_CARD_STYLE, /\.snap-chat-preview-box\s*\{[^}]*max-height:\s*none;[^}]*overflow:\s*visible;/);
 
   const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
   const bindFn = subSrc.match(/export function renderBindSnapshotSubpage[\s\S]*?\n\}/)?.[0] || '';

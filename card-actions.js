@@ -706,6 +706,12 @@ export function bindCardTabEvents(shell, state, services, signal) {
     }
     const charMetaId = input.dataset?.charSeries || input.dataset?.charVer || input.dataset?.charNote;
     if (charMetaId) {
+      if (input.dataset?.charSeries) {
+        const val = input.value.trim();
+        shell.elBody.querySelectorAll(`[data-char-pick-series][data-char-id="${CSS.escape(charMetaId)}"]`).forEach(btn => {
+          btn.classList.toggle('active', !!val && btn.dataset.charPickSeries === val);
+        });
+      }
       saveCharMetaFields(charMetaId, false);
     }
   }, { signal });
@@ -858,6 +864,23 @@ export function bindCardTabEvents(shell, state, services, signal) {
       }
       if (target.closest('.snap-char-fold-body') && (target.closest('button') || target.closest('input') || target.closest('textarea'))) {
         event.stopPropagation();
+      }
+      const pickSeriesBtn = target.closest('[data-char-pick-series]');
+      if (pickSeriesBtn) {
+        event.stopPropagation();
+        const charId = pickSeriesBtn.dataset.charId || '';
+        const picked = pickSeriesBtn.dataset.charPickSeries || '';
+        if (!charId) return;
+        const old = state.store.charMeta[charId] || {};
+        const nextSeries = String(old.series || '').trim() === picked ? '' : picked;
+        state.store.charMeta[charId] = { ...old, series: nextSeries };
+        const inp = [...shell.elBody.querySelectorAll('[data-char-series]')].find(el => el.dataset.charSeries === charId);
+        if (inp) inp.value = nextSeries;
+        shell.elBody.querySelectorAll(`[data-char-pick-series][data-char-id="${CSS.escape(charId)}"]`).forEach(btn => {
+          btn.classList.toggle('active', !!nextSeries && btn.dataset.charPickSeries === nextSeries);
+        });
+        persistStore(state.store);
+        return;
       }
       const charTag = target.closest('[data-char-toggle-tag]');
       if (charTag) {

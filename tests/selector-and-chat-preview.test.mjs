@@ -16,7 +16,7 @@ import {
   buildWorldbookSelectorItems,
   filterSelectorItems,
 } from '../selector-model.js';
-import { resolveSnapshotRegexDisplay, sanitizeStore } from '../core.js';
+import { findCharacterByAvatarOrId, resolveSnapshotRegexDisplay, sanitizeStore } from '../core.js';
 
 test('chat-preview cleans .jsonl suffix, strips hidden/thinking/status blocks, and extracts opening + recent messages', () => {
   assert.equal(cleanChatDisplayName('江敛之 - 2026-12-01.jsonl'), '江敛之 - 2026-12-01');
@@ -227,4 +227,18 @@ test('UI guards: brand header, streamlined picker, zero long-list native selects
 
   // Zero solid pure-black #1d1d1f buttons anywhere in style modules
   assert.doesNotMatch(baseStyle + cardStyle + ctrlStyle, /#1d1d1f/i);
+});
+
+test('findCharacterByAvatarOrId matches exact avatar, id, and case-insensitive .png stem', () => {
+  const chars = [
+    { id: 'c1', name: '江敛之', avatar: 'Jiang_Modern.png' },
+    { id: 'char-2', name: '沈清河', avatar: 'shen.PNG' },
+  ];
+  assert.equal(findCharacterByAvatarOrId(chars, 'Jiang_Modern.png')?.id, 'c1');
+  assert.equal(findCharacterByAvatarOrId(chars, 'char-2')?.name, '沈清河');
+  assert.equal(findCharacterByAvatarOrId(chars, 'jiang_modern')?.id, 'c1');
+  assert.equal(findCharacterByAvatarOrId(chars, 'SHEN.png')?.id, 'char-2');
+  assert.equal(findCharacterByAvatarOrId(chars, 'missing.png'), null);
+  assert.equal(findCharacterByAvatarOrId(chars, ''), null);
+  assert.equal(findCharacterByAvatarOrId(null, 'c1'), null);
 });

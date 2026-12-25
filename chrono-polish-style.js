@@ -762,7 +762,7 @@ export const CHRONO_POLISH_STYLE = `
   flex-shrink: 0;
 }
 .snap-char-preview-pre {
-  max-height: 180px;
+  max-height: min(48vh, 360px);
   font-size: 12.5px;
   line-height: 1.55;
   margin: 0;
@@ -1789,9 +1789,8 @@ export const CHRONO_POLISH_STYLE = `
 }
 .snap-user-preview-pre {
   padding: 10px 12px;
-  max-height: 200px;
+  max-height: min(48vh, 360px);
   overflow-y: auto;
-  overscroll-behavior: contain;
   line-height: 1.55;
   margin: 2px 0 0;
 }
@@ -3485,7 +3484,7 @@ export const CHRONO_POLISH_STYLE = `
 }
 .snap-vs-wb-entry-pre {
   margin: 0;
-  max-height: 180px;
+  max-height: min(48vh, 360px);
   font-size: 12px;
   line-height: 1.5;
   white-space: pre-wrap;
@@ -3602,9 +3601,8 @@ export const CHRONO_POLISH_STYLE = `
   max-width: 100%;
 }
 .snap-char-greet-rendered {
-  max-height: 220px;
+  max-height: min(52vh, 380px);
   overflow-y: auto;
-  overscroll-behavior: contain;
   padding: 9px 11px;
   border-radius: 10px;
   background: rgba(15, 23, 42, 0.035);

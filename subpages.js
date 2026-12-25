@@ -8,6 +8,7 @@ import {
   buildSnapshotPresetInspectModel,
   collectQuickSnapshotGroups,
   escapeHtml,
+  findCharacterByAvatarOrId,
   formatApiSourceLabel,
   formatSnapshotPersonaSummary,
   formatWorldbookDisplay,
@@ -1272,7 +1273,7 @@ function buildBindSnapshotChatListHtml(state, d) {
     }
 
     return `
-      <div class="snap-chat-card ${isOpen ? 'is-expanded' : ''} ${isMine ? 'is-bound' : ''}">
+      <div class="snap-chat-card ${isOpen ? 'is-expanded' : ''} ${isMine ? 'is-bound' : ''}" data-chat-card-id="${cidEsc}">
         <div class="snap-chat-card-head">
           <div class="snap-chat-top-row">
             <button type="button" class="snap-chat-toggle" data-bind-chat-preview="${cidEsc}" aria-expanded="${isOpen}">
@@ -1306,34 +1307,16 @@ export function renderBindSnapshotChatList(shell, state, d) {
 
 export function renderBindSnapshotSubpage(shell, state, d) {
   const snap = d.snapshot;
+  const activeBindTab = d.activeBindTab === 'chat' ? 'chat' : 'char';
   shell.elSubHead.innerHTML = subHeadHtml(`绑定 · ${snap.name}`);
   const allCharItems = getBindCharItems(state);
-  const selectedChar = allCharItems.find(c => c.avatar === d.selectedCharAvatar) || null;
+  const selectedChar = findCharacterByAvatarOrId(allCharItems, d.selectedCharAvatar);
   const charTags = Array.isArray(state.store.charTags) ? state.store.charTags : [];
   const activeTag = d.charTag || '';
   const { boundChars, boundChats } = getBoundTargetsForSnapshot(state.store?.bindings, snap.id);
   const charNameById = new Map(allCharItems.map(c => [c.id, c.name || c.id]));
 
-  shell.elSubBody.innerHTML = `
-    <div class="snap-card">
-      <div class="snap-section-title">
-        <span>当前已绑定</span>
-        <span class="snap-badge">角色 ${boundChars.length} · 聊天 ${boundChats.length}</span>
-      </div>
-      ${(boundChars.length || boundChats.length) ? `
-        <div class="snap-bound-chips">
-          ${boundChars.map(cid => {
-            const label = charNameById.get(cid) || cid;
-            return `<span class="snap-bound-chip" title="角色：${escapeHtml(label)}"><span>角色 · ${escapeHtml(label)}</span><button type="button" data-bind-unbind-char="${escapeHtml(cid)}" aria-label="解除角色绑定">×</button></span>`;
-          }).join('')}
-          ${boundChats.map(chatId => {
-            const clean = String(chatId || '').replace(/\.jsonl$/i, '');
-            return `<span class="snap-bound-chip" title="聊天：${escapeHtml(clean)}"><span>聊天 · ${escapeHtml(clean)}</span><button type="button" data-bind-unbind-chat="${escapeHtml(chatId)}" aria-label="解除聊天绑定">×</button></span>`;
-          }).join('')}
-        </div>
-      ` : '<div class="snap-note">暂未绑定角色或聊天档（优先级：聊天档 > 角色卡）。</div>'}
-    </div>
-
+  const charCardHtml = `
     <div class="snap-card">
       <div class="snap-section-title">绑定到角色</div>
       <div class="snap-input-wrap">
@@ -1347,11 +1330,13 @@ export function renderBindSnapshotSubpage(shell, state, d) {
           ${charTags.map(tg => `<button type="button" class="snap-chip ${activeTag === tg ? 'active' : ''}" data-bind-char-tag="${escapeHtml(tg)}">${escapeHtml(tg)}</button>`).join('')}
         </div>
       ` : ''}
-      <div class="snap-scroll-list snap-bind-char-list" id="snap-bind-char-list" style="max-height:220px;">
+      <div class="snap-scroll-list snap-bind-char-list" id="snap-bind-char-list">
         ${buildBindSnapshotCharListHtml(state, d)}
       </div>
     </div>
+  `;
 
+  const chatCardHtml = `
     <div class="snap-card">
       <div class="snap-section-title">
         <span>绑定到聊天档</span>
@@ -1374,6 +1359,34 @@ export function renderBindSnapshotSubpage(shell, state, d) {
         ${buildBindSnapshotChatListHtml(state, d)}
       </div>
     </div>
+  `;
+
+  shell.elSubBody.innerHTML = `
+    <div class="snap-card">
+      <div class="snap-section-title">
+        <span>当前已绑定</span>
+        <span class="snap-badge">角色 ${boundChars.length} · 聊天 ${boundChats.length}</span>
+      </div>
+      ${(boundChars.length || boundChats.length) ? `
+        <div class="snap-bound-chips">
+          ${boundChars.map(cid => {
+            const label = charNameById.get(cid) || cid;
+            return `<span class="snap-bound-chip" title="角色：${escapeHtml(label)}"><span>角色 · ${escapeHtml(label)}</span><button type="button" data-bind-unbind-char="${escapeHtml(cid)}" aria-label="解除角色绑定">×</button></span>`;
+          }).join('')}
+          ${boundChats.map(chatId => {
+            const clean = String(chatId || '').replace(/\.jsonl$/i, '');
+            return `<span class="snap-bound-chip" title="聊天：${escapeHtml(clean)}"><span>聊天 · ${escapeHtml(clean)}</span><button type="button" data-bind-unbind-chat="${escapeHtml(chatId)}" aria-label="解除聊天绑定">×</button></span>`;
+          }).join('')}
+        </div>
+      ` : '<div class="snap-note">暂未绑定角色或聊天档（优先级：聊天档 > 角色卡）。</div>'}
+    </div>
+
+    <div class="snap-seg" role="tablist" aria-label="绑定类型">
+      <button type="button" role="tab" aria-selected="${activeBindTab === 'char'}" class="${activeBindTab === 'char' ? 'active' : ''}" data-bind-tab="char">绑定到角色</button>
+      <button type="button" role="tab" aria-selected="${activeBindTab === 'chat'}" class="${activeBindTab === 'chat' ? 'active' : ''}" data-bind-tab="chat">绑定到聊天档${selectedChar && d.chats?.length ? ` (${d.chats.length})` : ''}</button>
+    </div>
+
+    ${activeBindTab === 'chat' ? chatCardHtml : charCardHtml}
   `;
   shell.elSubFoot.hidden = true;
   shell.elSubFoot.innerHTML = '';

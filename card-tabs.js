@@ -461,6 +461,20 @@ function renderCharDetailSectionsHtml(shell, state, c) {
       </button>
       <div class="snap-char-fold-body">
         <input type="text" class="snap-input" spellcheck="false" data-char-series="${cid}" value="${escapeHtml(c.series)}" placeholder="系列分组（可选）" />
+        ${(() => {
+          const seriesList = Array.from(new Set(
+            Object.values(state.store?.charMeta || {})
+              .map(m => String(m?.series || '').trim())
+              .filter(Boolean),
+          )).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+          if (!seriesList.length) return '';
+          const curSeries = String(c.series || '').trim();
+          return `
+            <div class="snap-chip-strip snap-micro-strip" role="group" aria-label="已有系列">
+              ${seriesList.map(s => `<button type="button" class="snap-chip snap-micro-chip ${curSeries === s ? 'active' : ''}" data-char-pick-series="${escapeHtml(s)}" data-char-id="${cid}">${escapeHtml(s)}</button>`).join('')}
+            </div>
+          `;
+        })()}
         <input type="text" class="snap-input" spellcheck="false" data-char-note="${cid}" value="${escapeHtml(c.note)}" placeholder="添加备注..." />
         ${allTags.length ? `
           <div class="snap-tag-row">
