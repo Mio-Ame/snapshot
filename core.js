@@ -4,6 +4,8 @@
 import { presetGroupLayout } from './group-compat.js';
 import { normalizeLauncherMode } from './floating-panel.js';
 import { sanitizeSnapshotAvatars, sanitizeWardrobeList } from './avatar-wardrobe.js';
+import { sanitizeActiveCharVersionsMap, sanitizeCharVersionsMap } from './char-versions.js';
+import { sanitizeHelperScriptsPayload } from './tavern-helper-scripts.js';
 
 export const APP_VERSION = '1.0.0';
 
@@ -71,6 +73,8 @@ export function createEmptyStore() {
     personaTrash: [],
     charTags: [],
     charMeta: {},
+    charVersions: {},
+    activeCharVersions: {},
     snapshots: [],
     avatarWardrobe: [],
     migrationBackup: null,
@@ -209,6 +213,8 @@ export function sanitizeStore(raw) {
   }
 
   base.charTags = sanitizeTagList(raw.charTags, 40, 24);
+  base.charVersions = sanitizeCharVersionsMap(raw.charVersions);
+  base.activeCharVersions = sanitizeActiveCharVersionsMap(raw.activeCharVersions);
   const cMetaRaw = sanitizePlainMap(raw.charMeta);
   Object.keys(cMetaRaw).forEach(cid => {
     const m = cMetaRaw[cid];
@@ -272,6 +278,10 @@ export function sanitizeStore(raw) {
           ? { kind: bg.kind, name: bg.name.slice(0, 250), ...(bg.kind === 'chat' && typeof bg.path === 'string' ? { path: bg.path.slice(0, 700) } : {}) }
           : null;
         const avatars = sanitizeSnapshotAvatars(s.avatars);
+        const charVersion = s.charVersion && typeof s.charVersion === 'object' && s.charVersion.id
+          ? { id: String(s.charVersion.id).slice(0, 64), name: String(s.charVersion.name || '').slice(0, 48) }
+          : null;
+        const helperScripts = sanitizeHelperScriptsPayload(s.helperScripts);
         const greeting = Number.isInteger(s.greeting) && s.greeting >= 0 ? s.greeting : null;
         return {
           id: String(s.id || uid('snap')),
@@ -292,6 +302,7 @@ export function sanitizeStore(raw) {
             ...(theme ? { theme: sc.theme !== false } : {}),
             ...(background ? { background: sc.background !== false } : {}),
             ...(avatars ? { avatars: sc.avatars !== false } : {}),
+            ...(helperScripts ? { helperScripts: sc.helperScripts !== false } : {}),
             ...(greeting !== null ? { greeting: sc.greeting !== false } : {}),
             ...(cleanWb && sc.worldbookBindings === true ? { worldbookBindings: true } : {}),
             ...(cleanWb && sc.worldbookStrategies === true ? { worldbookStrategies: true } : {}),
@@ -300,6 +311,8 @@ export function sanitizeStore(raw) {
           ...(theme ? { theme } : {}),
           ...(background ? { background } : {}),
           ...(avatars ? { avatars } : {}),
+          ...(charVersion ? { charVersion } : {}),
+          ...(helperScripts ? { helperScripts } : {}),
           ...(greeting !== null ? { greeting } : {}),
           persona: psRaw
             ? {
@@ -2466,7 +2479,38 @@ export function buildSchemeManifestRows(snap) {
       included: avatarsOn,
       tab: '',
     },
+    ...(sc.helperScripts || snap.helperScripts ? [{
+      id: 'helperScripts',
+      label: '酒馆助手脚本',
+      value: (() => {
+        if (!(sc.helperScripts && snap.helperScripts)) return '未包含';
+        const gVals = Object.values(snap.helperScripts.global || {});
+        const lVals = Object.values(snap.helperScripts.local || {});
+        const on = gVals.filter(Boolean).length + lVals.filter(Boolean).length;
+        const total = gVals.length + lVals.length;
+        return `${on}/${total} 个已开`;
+      })(),
+      included: !!(sc.helperScripts && snap.helperScripts),
+      tab: 'scripts',
+    }] : []),
   ];
+}
+
+export function duplicateSnapshot(snap, existingNames = []) {
+  if (!snap || typeof snap !== 'object') return null;
+  const copy = structuredClone(snap);
+  const existingSet = new Set((Array.isArray(existingNames) ? existingNames : []).map(n => String(n || '').trim()));
+  const baseName = String(snap.name || '未命名方案').trim().slice(0, 52);
+  let candidate = `${baseName} · 副本`;
+  let idx = 2;
+  while (existingSet.has(candidate)) {
+    candidate = `${baseName} · 副本 ${idx}`;
+    idx += 1;
+  }
+  copy.id = uid('snap');
+  copy.name = candidate.slice(0, 60);
+  copy.updatedAt = Date.now();
+  return copy;
 }
 
 export function toggleDraftDimensionOff(draft, dim) {
@@ -2480,6 +2524,8 @@ export function toggleDraftDimensionOff(draft, dim) {
   } else if (['reasoning', 'theme', 'background', 'greeting', 'avatars'].includes(dim)) {
     delete draft[dim];
     delete draft.scope[dim];
+  } else if (dim === 'helperScripts') {
+    draft.helperScripts = null;
   } else {
     draft[dim] = null;
   }

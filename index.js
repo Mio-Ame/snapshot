@@ -8,6 +8,7 @@ import {
   buildReleaseVersionToNativePayload,
   clampHandleY,
   detectProliferatedPersonas,
+  duplicateSnapshot,
   escapeHtml,
   exportStoreJson,
   inspectSnapshotHealth,
@@ -28,6 +29,7 @@ import {
 import { createCardTabState, bindCardTabEvents, movePersonaToTrash, restorePersonaFromTrash } from './card-actions.js';
 import { bindListTabEvents } from './list-tab-actions.js';
 import { bindVersionMigrationEvents, renderVersionMigration } from './version-migration-view.js';
+import { planPresetUpgrade } from './version-migration.js';
 import { createLiveHostSync } from './live-host-sync.js';
 import { bindPersonaDiffSubpageEvents, renderPersonaDiffSubpage } from './persona-diff-subpage.js';
 import { bindPersonaEditorEvents, renderPersonaEditorSubpage } from './persona-editor-subpage.js';
@@ -99,6 +101,7 @@ import {
 import {
   renderFooter,
   renderHeader,
+  renderHomeGroupPopoverGrid,
   renderPresetBody,
   renderPresetTab,
   renderRegexBody,
@@ -121,6 +124,7 @@ import { isRegexScriptInGroup } from './regex-group-model.js';
 import {
   buildSnapshotTokenParts,
   renderAppearanceSubpage,
+  renderCharDiffSubpage,
   renderBindSnapshotCharList,
   renderBindSnapshotChatList,
   renderBindSnapshotSubpage,
@@ -206,6 +210,9 @@ function initExtension() {
     // Snapshots tab
     snapGroup: '',
     snapSearch: '',
+    snapPage: 1,
+    groupPopoverOpen: false,
+    groupPopoverQuery: '',
     snapBatchMode: false,
     snapSelectedIds: new Set(),
 
@@ -365,6 +372,9 @@ function initExtension() {
       await ensureBookEntries(bookName, false);
       renderAll();
     },
+    openCharDiff: (charId, leftId, rightId) => {
+      shell.openSubpage({ type: 'charDiff', charId, leftId, rightId });
+    },
   }, ac.signal);
   const listSearchCtrl = bindListTabEvents(shell, state, {
     Host,
@@ -384,16 +394,30 @@ function initExtension() {
     root: shell.root,
     shadow: shell.shadow,
     signal: ac.signal,
-    hasCustomOpen: () => !!(state.charCreatingTag || state.userCreatingTag || state.charBatchPopover || state.userBatchPopover),
-    onDismissCustom: () => dismissTagPopoversInPlace(shell, state),
+    hasCustomOpen: () => !!(state.charCreatingTag || state.userCreatingTag || state.charBatchPopover || state.userBatchPopover || state.groupPopoverOpen),
+    onDismissCustom: () => {
+      let closed = dismissTagPopoversInPlace(shell, state);
+      if (state.groupPopoverOpen) {
+        state.groupPopoverOpen = false;
+        state.groupPopoverQuery = '';
+        if (state.tab === 'snapshots') renderSnapshotsTab(shell, state);
+        closed = true;
+      }
+      return closed;
+    },
   });
 
-  // IME-safe non-destructive search binding for Home Snapshots search input.
+  // IME-safe non-destructive search binding for Home Snapshots search input & group popover search.
   const snapSearchCtrl = bindImeSearchRoot(shell.elToolbar, {
     debounceMs: 120,
     signal: ac.signal,
-    matchInput: el => el?.id === 'snap-search-input',
-    onFilter: (_el, val) => {
+    matchInput: el => el?.id === 'snap-search-input' || el?.id === 'snap-group-pop-search',
+    onFilter: (el, val) => {
+      if (el?.id === 'snap-group-pop-search') {
+        state.groupPopoverQuery = val;
+        renderHomeGroupPopoverGrid(shell, state);
+        return;
+      }
       state.snapSearch = val;
       state.snapPage = 1;
       renderSnapshotsBody(shell, state);
@@ -787,7 +811,8 @@ function initExtension() {
     withPreservedScroll(shell.elSubpage, () => {
       shell.elSubpage.classList.remove('is-book-picker');
       shell.elSubFoot.hidden = false;
-      if (d.type === 'viewSnapshot') {
+      if (d.type === 'charDiff') renderCharDiffSubpage(shell, state, d);
+    else if (d.type === 'viewSnapshot') {
       if (!d.tokenStats) refreshSnapshotTokenStats(d);
       renderViewSnapshotSubpage(shell, state, d);
     }
@@ -1164,10 +1189,27 @@ function initExtension() {
       renderSnapshotsBody(shell, state);
       return;
     }
+    if (t.closest('#snap-group-expand-btn')) {
+      state.groupPopoverOpen = !state.groupPopoverOpen;
+      state.groupPopoverQuery = '';
+      renderSnapshotsTab(shell, state);
+      if (state.groupPopoverOpen) shell.shadow.getElementById('snap-group-pop-search')?.focus();
+      return;
+    }
     const grpBtn = t.closest('[data-snap-group]');
     if (grpBtn) {
       state.snapGroup = grpBtn.dataset.snapGroup || '';
       state.snapPage = 1;
+      if (grpBtn.dataset.fromGroupPop || state.groupPopoverOpen) {
+        state.groupPopoverOpen = false;
+        state.groupPopoverQuery = '';
+        shell.elToolbar.querySelector('.snap-group-popover')?.remove();
+        const expBtn = shell.elToolbar.querySelector('#snap-group-expand-btn');
+        if (expBtn) {
+          expBtn.classList.remove('active');
+          expBtn.setAttribute('aria-expanded', 'false');
+        }
+      }
       shell.elToolbar.querySelectorAll('[data-snap-group]').forEach(btn => {
         btn.classList.toggle('active', (btn.dataset.snapGroup || '') === state.snapGroup);
       });
@@ -1418,6 +1460,19 @@ function initExtension() {
     if (viewBtn) {
       const snap = state.store.snapshots.find(s => s.id === viewBtn.dataset.snapView);
       if (snap) await openViewSnapshotSubpage(snap);
+      return;
+    }
+    const dupBtn = t.closest('[data-snap-dup]');
+    if (dupBtn) {
+      const orig = state.store.snapshots.find(s => s.id === dupBtn.dataset.snapDup);
+      if (orig) {
+        const copy = duplicateSnapshot(orig, state.store.snapshots.map(s => s.name));
+        state.store.snapshots.unshift(copy);
+        persistStore(state.store);
+        renderSnapshotsTab(shell, state);
+        shell.toast(`已复制为新方案「${copy.name}」`, 'success');
+        await openViewSnapshotSubpage(copy);
+      }
       return;
     }
     const editBtn = t.closest('[data-snap-edit]');
@@ -2054,6 +2109,10 @@ function initExtension() {
       return;
     }
 
+    if (d.type === 'charDiff') {
+      if (el.id === 'snap-cd-left') { d.leftId = el.value; renderSubpage(); return; }
+      if (el.id === 'snap-cd-right') { d.rightId = el.value; renderSubpage(); return; }
+    }
     if (d.type === 'settings') {
       if (el.id === 'snap-set-global-mode') {
         state.store.settings.globalBooksMode = el.value;
@@ -2268,7 +2327,8 @@ function initExtension() {
     }
 
     // Snapshot detail subpage
-    if (d.type === 'viewSnapshot') {
+    if (d.type === 'charDiff') renderCharDiffSubpage(shell, state, d);
+    else if (d.type === 'viewSnapshot') {
       const newGreeting = t.closest('#snap-vs-greeting-chat');
       if (newGreeting) {
         newGreeting.disabled = true;
@@ -2529,6 +2589,60 @@ function initExtension() {
         d.draft.regex[sc][id] = rgSw.getAttribute('aria-checked') !== 'true';
         d.dirty = true;
         renderSubpage();
+        return;
+      }
+      const hsSw = t.closest('[data-vs-hs-toggle]');
+      if (hsSw && d.draft.helperScripts) {
+        const [sc, id] = hsSw.dataset.vsHsToggle.split('::');
+        if (!d.draft.helperScripts[sc]) d.draft.helperScripts[sc] = {};
+        d.draft.helperScripts[sc][id] = hsSw.getAttribute('aria-checked') !== 'true';
+        d.dirty = true;
+        renderSubpage();
+        return;
+      }
+      if (t.closest('#snap-vs-change-preset-btn') && glassSelector) {
+        state.presets = Host.listPresets();
+        glassSelector.open({
+          title: '更换方案预设',
+          items: buildPresetSelectorItems(state.presets, { loadedPresetName: d.draft.preset?.name || state.loadedPresetName }),
+          selectedId: d.draft.preset?.name || '',
+          showAvatar: false,
+          alwaysSearch: true,
+          allowEmpty: false,
+          placeholder: '搜索要切换的预设…',
+          onSelect: item => {
+            if (!item?.id) return;
+            const newNorm = Host.getPresetByNameNormalized(item.id, { disk: true });
+            if (!newNorm) {
+              shell.toast('未能读取所选预设文件', 'error');
+              return;
+            }
+            const oldName = d.draft.preset?.name || '';
+            const oldNorm = oldName && state.presets.includes(oldName)
+              ? Host.getPresetByNameNormalized(oldName, { disk: true })
+              : null;
+            const plan = planPresetUpgrade(d.draft, oldNorm, item.id, newNorm);
+            d.draft.preset = plan.updated.preset;
+            d.draft.scope.preset = true;
+            d.dirty = true;
+            d.tokenStats = null;
+            d.foldMap = {};
+            renderSubpage();
+            shell.toast(`已切换方案预设为「${item.id}」（保存后生效）`, 'info');
+          },
+        });
+        return;
+      }
+      if (t.closest('#snap-vs-save-as-btn')) {
+        const copy = duplicateSnapshot(d.draft, state.store.snapshots.map(s => s.name));
+        state.store.snapshots.unshift(copy);
+        d.snapshot = copy;
+        d.draft = structuredClone(copy);
+        d.dirty = false;
+        persistStore(state.store);
+        renderSnapshotsTab(shell, state);
+        renderSubpage();
+        shell.toast(`已另存为新方案「${copy.name}」`, 'success');
         return;
       }
       if (t.closest('#snap-vs-save-btn')) {
@@ -2856,6 +2970,10 @@ function initExtension() {
     }
 
     // Settings subpage
+    if (d.type === 'charDiff') {
+      if (el.id === 'snap-cd-left') { d.leftId = el.value; renderSubpage(); return; }
+      if (el.id === 'snap-cd-right') { d.rightId = el.value; renderSubpage(); return; }
+    }
     if (d.type === 'settings') {
       const defBtn = t.closest('[data-apply-default]');
       if (defBtn) {

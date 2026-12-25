@@ -53,6 +53,13 @@ import { getGreetingSwipe, hasGreetingIndex, readGreetingIndex, restoreHostTheme
 import { applyEntryState, captureEntryState } from './worldbook-snapshot-state.js';
 import { applyTavernBackground, captureTavernBackground } from './tavern-background.js';
 import { cleanChatDisplayName, cleanChatSnippetText, extractChatPreviewData } from './chat-preview.js';
+import { pickCharVersionFields } from './char-versions.js';
+import {
+  applyHelperScriptStatesToList,
+  captureHelperScriptStates,
+  detectTavernHelperRuntime,
+  extractHelperScriptsFromSettings,
+} from './tavern-helper-scripts.js';
 
 export { eventSource, event_types };
 
@@ -249,6 +256,8 @@ export function loadStore() {
     raw.personaTrash = clean.personaTrash;
     raw.charTags = clean.charTags;
     raw.charMeta = clean.charMeta;
+    raw.charVersions = clean.charVersions;
+    raw.activeCharVersions = clean.activeCharVersions;
     raw.avatarWardrobe = clean.avatarWardrobe;
     raw.bindings = clean.bindings;
     return raw;
@@ -812,11 +821,106 @@ export const Host = {
       description: String(d.description ?? ch.description ?? ''),
       personality: String(d.personality ?? ch.personality ?? ''),
       scenario: String(d.scenario ?? ch.scenario ?? ''),
+      system_prompt: String(d.system_prompt ?? ch.system_prompt ?? ''),
+      post_history_instructions: String(d.post_history_instructions ?? ch.post_history_instructions ?? ''),
       creatorNotes: String(d.creator_notes ?? ch.creatorcomment ?? ''),
       firstMes: String(d.first_mes ?? ch.first_mes ?? ''),
       alternateGreetings: altRaw.map(g => String(g || '')),
       primaryWorldbook: String(d?.extensions?.world || ''),
     };
+  },
+  async updateCharacterTextFieldsInPlace(charIdOrAvatar, rawFields = {}) {
+    const target = String(charIdOrAvatar || '').trim();
+    if (!target || !Array.isArray(characters)) throw new Error('未找到目标角色卡');
+    const chid = characters.findIndex(ch => ch && (String(ch.avatar || ch.name) === target || String(ch.avatar) === target));
+    if (chid < 0) throw new Error('未找到目标角色卡');
+    const ch = characters[chid];
+    const fields = pickCharVersionFields(rawFields);
+    if (!ch.data || typeof ch.data !== 'object') ch.data = {};
+    // Strictly update ONLY the 5 text fields; NEVER touch greetings, worldbooks, or regexes.
+    ch.description = fields.description;
+    ch.personality = fields.personality;
+    ch.scenario = fields.scenario;
+    ch.data.description = fields.description;
+    ch.data.personality = fields.personality;
+    ch.data.scenario = fields.scenario;
+    ch.data.system_prompt = fields.system_prompt;
+    ch.data.post_history_instructions = fields.post_history_instructions;
+
+    const resp = await fetch('/api/characters/merge-attributes', {
+      method: 'POST',
+      headers: getRequestHeaders(),
+      body: JSON.stringify({
+        avatar: ch.avatar,
+        description: fields.description,
+        personality: fields.personality,
+        scenario: fields.scenario,
+        data: {
+          description: fields.description,
+          personality: fields.personality,
+          scenario: fields.scenario,
+          system_prompt: fields.system_prompt,
+          post_history_instructions: fields.post_history_instructions,
+        },
+      }),
+    });
+    if (!resp.ok) throw new Error(`保存角色文本字段失败 (${resp.status})`);
+
+    if (chid === this_chid && typeof document !== 'undefined') {
+      const domMap = [
+        ['description_textarea', fields.description],
+        ['personality_textarea', fields.personality],
+        ['scenario_pole', fields.scenario],
+        ['system_prompt_textarea', fields.system_prompt],
+        ['post_history_instructions_textarea', fields.post_history_instructions],
+      ];
+      for (const [id, val] of domMap) {
+        const el = document.getElementById(id);
+        if (el) el.value = val;
+      }
+    }
+    return true;
+  },
+  isTavernHelperAvailable() {
+    return detectTavernHelperRuntime(
+      typeof window !== 'undefined' ? window : null,
+      getContext()?.extensionSettings || extension_settings,
+    );
+  },
+  listTavernHelperScripts() {
+    const ext = getContext()?.extensionSettings || extension_settings;
+    const curChar = this_chid >= 0 && Array.isArray(characters) ? characters[this_chid] : null;
+    const presetName = Host.getLoadedPresetName();
+    let presetRaw = null;
+    if (presetName) {
+      try {
+        const pm = getPresetManager('openai');
+        presetRaw = pm?.getCompletionPresetByName?.(presetName) || null;
+      } catch (_) {}
+    }
+    return extractHelperScriptsFromSettings(ext, curChar, presetRaw);
+  },
+  async applyTavernHelperScripts(savedStates) {
+    if (!savedStates || !Host.isTavernHelperAvailable()) return { changed: 0, skipped: 0 };
+    const ext = getContext()?.extensionSettings || extension_settings;
+    const th = ext?.tavern_helper || ext?.['JS-Slash-Runner'];
+    let changed = 0;
+    let skipped = 0;
+    if (th && savedStates.global && typeof savedStates.global === 'object') {
+      changed += applyHelperScriptStatesToList(th.script?.scripts, savedStates.global);
+      changed += applyHelperScriptStatesToList(th.scripts, savedStates.global);
+    }
+    const curChar = this_chid >= 0 && Array.isArray(characters) ? characters[this_chid] : null;
+    const charTh = curChar?.data?.extensions?.tavern_helper || curChar?.extensions?.tavern_helper;
+    if (charTh && savedStates.local && typeof savedStates.local === 'object') {
+      changed += applyHelperScriptStatesToList(charTh.scripts || charTh.script?.scripts, savedStates.local);
+    }
+    if (changed > 0) {
+      try { saveSettingsDebounced?.(); } catch (_) {}
+      try { window?.TavernHelper?.reloadScripts?.(); } catch (_) {}
+      try { eventSource.emit?.('tavern_helper_scripts_updated'); } catch (_) {}
+    }
+    return { changed, skipped };
   },
   async countTokens(text) {
     const s = String(text || '');
@@ -1723,6 +1827,15 @@ export async function captureLiveSnapshot(opts, store) {
       snap.greeting = greeting;
     }
   }
+  if (curChar.id && store?.activeCharVersions?.[curChar.id]) {
+    const verId = store.activeCharVersions[curChar.id];
+    const ver = (store.charVersions?.[curChar.id] || []).find(v => v.id === verId);
+    if (ver) snap.charVersion = { id: ver.id, name: ver.name };
+  }
+  if (opts.scope.helperScripts && Host.isTavernHelperAvailable()) {
+    snap.scope.helperScripts = true;
+    snap.helperScripts = captureHelperScriptStates(Host.listTavernHelperScripts());
+  }
 
   if (scope.persona) {
     const p = Host.getCurrentPersona();
@@ -2082,6 +2195,26 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
     }
     if (snap.scope.greeting && opts.interactive) await restoreSnapshotGreeting(snap);
 
+    if (snap.charVersion?.id) {
+      const targetCharId = readCurrentCharInfo().id || '';
+      const ver = targetCharId ? (store.charVersions?.[targetCharId] || []).find(v => v.id === snap.charVersion.id) : null;
+      if (ver) {
+        try {
+          await Host.updateCharacterTextFieldsInPlace(targetCharId, ver);
+          if (!store.activeCharVersions) store.activeCharVersions = {};
+          store.activeCharVersions[targetCharId] = ver.id;
+          persistStore(store);
+        } catch (_) {
+          totalSkipped++;
+        }
+      }
+    }
+
+    if (snap.scope.helperScripts && snap.helperScripts && Host.isTavernHelperAvailable()) {
+      const hsRes = await Host.applyTavernHelperScripts(snap.helperScripts);
+      totalSkipped += hsRes.skipped || 0;
+    }
+
     if (avatarOverlayHook) {
       const targetCharId = readCurrentCharInfo().id || '';
       const targetUserId = Host.getCurrentPersona()?.avatar_id || '';
@@ -2128,6 +2261,7 @@ export async function captureSingleDimension(dim, store) {
       theme: '当前未检测到酒馆主题名',
       background: '当前未检测到酒馆背景',
       greeting: '当前对话无法读取开场白索引',
+      helperScripts: '未检测到酒馆助手（TavernHelper）',
     };
     return { ok: false, reason: reasons[dim] || '当前酒馆无此项可收录状态' };
   }

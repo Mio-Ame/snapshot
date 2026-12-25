@@ -177,6 +177,11 @@ function renderCharCardHtml(shell, state, c) {
     ? state.store.snapshots.find(s => s.id === c.defaultSnapshotId)
     : null;
   const allTags = Array.isArray(state.store.charTags) ? state.store.charTags : [];
+  const charVersions = Array.isArray(state.store.charVersions?.[c.id]) ? state.store.charVersions[c.id] : [];
+  const activeCharVerId = state.store.activeCharVersions?.[c.id] || charVersions[0]?.id || '';
+  const expandedCvIds = state.expandedCharVerIds instanceof Set ? state.expandedCharVerIds : new Set();
+  const isCreatingCv = state.charVerCreatingId === c.id;
+  const conflict = state.charVerConflict?.charId === c.id ? state.charVerConflict : null;
   const details = selected ? (c.details || (typeof state.getCharacterDetails === 'function' ? state.getCharacterDetails(c.id) : null)) : null;
   const greetings = details
     ? [details.firstMes, ...(Array.isArray(details.alternateGreetings) ? details.alternateGreetings : [])]
@@ -263,6 +268,74 @@ function renderCharCardHtml(shell, state, c) {
               placeholder: '未绑定默认方案',
             })}
           </div>
+          <details class="snap-details" ${isCreatingCv || conflict || expandedCvIds.size ? 'open' : ''}>
+            <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>角色版本${charVersions.length ? ` (${charVersions.length})` : ''}</span></summary>
+            <div class="snap-field" style="gap:6px;">
+              <div class="snap-row">
+                <button type="button" class="snap-btn compact soft" data-cv-new="${cid}">${ICONS.plus}<span>新建版本</span></button>
+                <button type="button" class="snap-btn compact" data-cv-diff="${cid}" ${charVersions.length >= 2 ? '' : 'disabled'}>${ICONS.diff}<span>对比版本</span></button>
+              </div>
+              ${conflict ? `
+                <div class="snap-strip is-warn snap-confirm-box" role="alert">
+                  <span>检测到你在酒馆原生编辑器修改过角色设定，请选择处理方式：</span>
+                  <div class="snap-row" style="gap:5px;">
+                    <button type="button" class="snap-btn compact soft" data-cv-conflict="update" data-cv-char="${cid}">更新到当前版本</button>
+                    <button type="button" class="snap-btn compact" data-cv-conflict="save-new" data-cv-char="${cid}">另存为新版本</button>
+                    <button type="button" class="snap-btn compact danger" data-cv-conflict="discard" data-cv-char="${cid}">放弃原生改动并切换</button>
+                  </div>
+                </div>
+              ` : ''}
+              ${isCreatingCv ? `
+                <div class="snap-inline-panel" style="border-radius:10px;border:1px solid var(--snap-line);">
+                  <input type="text" class="snap-input" id="snap-cv-new-name" spellcheck="false" placeholder="版本名称（如：黑化线 / AU）" />
+                  <input type="text" class="snap-input" id="snap-cv-new-note" spellcheck="false" placeholder="备注（可选）" />
+                  <div class="snap-inline-foot">
+                    <button type="button" class="snap-btn compact" data-cv-new-cancel="${cid}">取消</button>
+                    <button type="button" class="snap-btn compact primary" data-cv-new-save="${cid}">保存为新版本</button>
+                  </div>
+                </div>
+              ` : ''}
+              ${charVersions.length ? `
+                <div class="snap-entry-list">
+                  ${charVersions.map(v => {
+                    const vid = escapeHtml(v.id);
+                    const isActiveVer = v.id === activeCharVerId;
+                    const isExp = expandedCvIds.has(v.id);
+                    const delArmed = shell.isConfirmArmed(`cv-del:${c.id}:${v.id}`);
+                    return `
+                      <div class="snap-entry-wrap ${isExp ? 'is-expanded' : ''}">
+                        <div class="snap-entry-row ${isActiveVer ? 'is-on' : ''}">
+                          <button type="button" class="snap-entry-main" data-cv-toggle="${vid}" data-cv-char="${cid}">
+                            <span class="snap-entry-chev" aria-hidden="true">${ICONS.chevron}</span>
+                            <div class="snap-entry-text">
+                              <div class="snap-entry-name">${escapeHtml(v.name)} ${isActiveVer ? '<span class="snap-badge accent">使用中</span>' : ''}</div>
+                              ${v.note ? `<div class="snap-entry-preview">${escapeHtml(v.note)}</div>` : ''}
+                            </div>
+                          </button>
+                          <button type="button" class="snap-btn compact ${isActiveVer ? '' : 'soft'}" data-cv-apply="${vid}" data-cv-char="${cid}" ${isActiveVer ? 'disabled' : ''}>${isActiveVer ? '当前' : '切换'}</button>
+                        </div>
+                        ${isExp ? `
+                          <div class="snap-inline-panel">
+                            <input type="text" class="snap-input" spellcheck="false" data-cv-field="name" data-cv-ver="${vid}" value="${escapeHtml(v.name)}" placeholder="版本名" />
+                            <input type="text" class="snap-input" spellcheck="false" data-cv-field="note" data-cv-ver="${vid}" value="${escapeHtml(v.note || '')}" placeholder="备注（可选）" />
+                            <label class="snap-field"><span>角色描述</span><textarea class="snap-textarea" spellcheck="false" data-cv-field="description" data-cv-ver="${vid}">${escapeHtml(v.description || '')}</textarea></label>
+                            <label class="snap-field"><span>性格</span><textarea class="snap-textarea" style="min-height:64px;" spellcheck="false" data-cv-field="personality" data-cv-ver="${vid}">${escapeHtml(v.personality || '')}</textarea></label>
+                            <label class="snap-field"><span>场景</span><textarea class="snap-textarea" style="min-height:64px;" spellcheck="false" data-cv-field="scenario" data-cv-ver="${vid}">${escapeHtml(v.scenario || '')}</textarea></label>
+                            <label class="snap-field"><span>系统提示词</span><textarea class="snap-textarea" style="min-height:64px;" spellcheck="false" data-cv-field="system_prompt" data-cv-ver="${vid}">${escapeHtml(v.system_prompt || '')}</textarea></label>
+                            <label class="snap-field"><span>历史后指令</span><textarea class="snap-textarea" style="min-height:64px;" spellcheck="false" data-cv-field="post_history_instructions" data-cv-ver="${vid}">${escapeHtml(v.post_history_instructions || '')}</textarea></label>
+                            <div class="snap-inline-foot">
+                              <button type="button" class="snap-btn compact danger ${delArmed ? 'armed' : ''}" data-cv-del="${vid}" data-cv-char="${cid}" style="margin-right:auto;">${delArmed ? '确认删除' : '删除版本'}</button>
+                              <button type="button" class="snap-btn compact soft" data-cv-save="${vid}" data-cv-char="${cid}">${isActiveVer ? '保存并同步' : '静默保存'}</button>
+                            </div>
+                          </div>
+                        ` : ''}
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              ` : '<div class="snap-note">首次创建新版本时会自动留底「默认原版」，不会修改开场白、世界书与正则。</div>'}
+            </div>
+          </details>
           <details class="snap-details">
             <summary><span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span><span>版本分组、备注与标签</span></summary>
             <div class="snap-field" style="gap:6px;">

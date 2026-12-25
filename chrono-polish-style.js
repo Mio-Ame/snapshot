@@ -988,6 +988,63 @@ export const CHRONO_POLISH_STYLE = `
 .snap-vm-row-badge.is-added { background: var(--snap-ok-soft); color: var(--snap-ok); }
 .snap-vm-row-badge.is-removed { background: var(--snap-warn-soft); color: var(--snap-warn); }
 
+/* Home group bar with pinned expand button & Liquid Glass all-groups popover */
+.snap-group-bar-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.snap-group-bar-wrap > .snap-chip-strip {
+  flex: 1;
+  min-width: 0;
+  padding-right: 4px;
+  mask-image: linear-gradient(to right, #000 0%, #000 90%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 90%, transparent 100%);
+}
+.snap-group-expand-btn {
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  border-radius: 50%;
+  flex: 0 0 26px;
+  padding: 0;
+}
+.snap-group-expand-btn.active svg {
+  transform: rotate(180deg);
+}
+.snap-group-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 62;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--snap-menu-border, rgba(255, 255, 255, 0.92));
+  background: var(--snap-menu-bg, rgba(255, 255, 255, 0.82));
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  box-shadow: var(--snap-menu-shadow, 0 14px 36px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff);
+}
+.snap-group-pop-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+.snap-group-pop-grid .snap-chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @media (max-width: 639px) {
   .snap-root :is(input[type="text"], input[type="search"], input[type="number"], select, textarea:not(.is-code)) { font-size: 13.5px !important; }
   /* Keep the computed iOS input size at 16px and scale its visual size down. */

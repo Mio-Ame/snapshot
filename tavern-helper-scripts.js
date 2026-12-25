@@ -1,0 +1,158 @@
+// Pure TavernHelper (酒馆助手 / JS-Slash-Runner) script toggle helpers for 时匣 · Chrono.
+// Strictly records ONLY { id, name, enabled } — NEVER stores script source code.
+
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export function detectTavernHelperRuntime(win = null, extSettings = null) {
+  try {
+    if (win && typeof win === 'object' && win.TavernHelper && typeof win.TavernHelper === 'object') {
+      return true;
+    }
+    if (extSettings && typeof extSettings === 'object') {
+      if (extSettings.tavern_helper && typeof extSettings.tavern_helper === 'object') return true;
+      if (extSettings['JS-Slash-Runner'] && typeof extSettings['JS-Slash-Runner'] === 'object') return true;
+    }
+    return false;
+  } catch (_) {
+    return false;
+  }
+}
+
+function flattenScriptNodes(nodes, out = []) {
+  if (!Array.isArray(nodes)) return out;
+  for (const node of nodes) {
+    if (!node || typeof node !== 'object') continue;
+    if (node.type === 'folder' && Array.isArray(node.scripts)) {
+      flattenScriptNodes(node.scripts, out);
+      continue;
+    }
+    if (Array.isArray(node.children)) {
+      flattenScriptNodes(node.children, out);
+    }
+    const id = String(node.id || node.uid || '').trim();
+    if (!id || UNSAFE_KEYS.has(id)) continue;
+    const name = String(node.name || node.title || id).trim().slice(0, 120);
+    const enabled = node.enabled !== undefined ? !!node.enabled : (node.disabled !== undefined ? !node.disabled : true);
+    out.push({ id, name, enabled });
+  }
+  return out;
+}
+
+function dedupeScripts(list) {
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    if (!item || !item.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+    out.push(item);
+  }
+  return out;
+}
+
+export function extractHelperScriptsFromSettings(extSettings = null, charRaw = null, presetRaw = null) {
+  const globalRaw = [];
+  const localRaw = [];
+
+  if (extSettings && typeof extSettings === 'object') {
+    const th = extSettings.tavern_helper || extSettings['JS-Slash-Runner'];
+    if (th && typeof th === 'object') {
+      flattenScriptNodes(th.script?.scripts, globalRaw);
+      flattenScriptNodes(th.scripts, globalRaw);
+    }
+  }
+
+  const charTh = charRaw?.data?.extensions?.tavern_helper || charRaw?.extensions?.tavern_helper;
+  if (charTh && typeof charTh === 'object') {
+    flattenScriptNodes(charTh.scripts || charTh.script?.scripts, localRaw);
+  }
+
+  const presetTh = presetRaw?.extensions?.tavern_helper || presetRaw?.extensions?.['JS-Slash-Runner'];
+  if (presetTh && typeof presetTh === 'object') {
+    flattenScriptNodes(presetTh.scripts || presetTh.script?.scripts, localRaw);
+  }
+
+  return {
+    global: dedupeScripts(globalRaw),
+    local: dedupeScripts(localRaw),
+  };
+}
+
+export function captureHelperScriptStates(catalog = null) {
+  const cat = catalog && typeof catalog === 'object' ? catalog : { global: [], local: [] };
+  const result = {
+    global: {},
+    local: {},
+    names: { global: {}, local: {} },
+  };
+  for (const scope of ['global', 'local']) {
+    const arr = Array.isArray(cat[scope]) ? cat[scope] : [];
+    for (const item of arr) {
+      if (!item || !item.id || UNSAFE_KEYS.has(item.id)) continue;
+      const id = String(item.id);
+      result[scope][id] = !!item.enabled;
+      result.names[scope][id] = String(item.name || id).slice(0, 120);
+    }
+  }
+  return result;
+}
+
+export function sanitizeHelperScriptsPayload(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = { global: {}, local: {}, names: { global: {}, local: {} } };
+  for (const scope of ['global', 'local']) {
+    const map = raw[scope];
+    if (map && typeof map === 'object' && !Array.isArray(map)) {
+      for (const [id, enabled] of Object.entries(map)) {
+        if (!id || UNSAFE_KEYS.has(id)) continue;
+        out[scope][id] = !!enabled;
+      }
+    }
+    const nameMap = raw.names?.[scope];
+    if (nameMap && typeof nameMap === 'object' && !Array.isArray(nameMap)) {
+      for (const [id, name] of Object.entries(nameMap)) {
+        if (!id || UNSAFE_KEYS.has(id) || typeof name !== 'string') continue;
+        out.names[scope][id] = name.slice(0, 120);
+      }
+    }
+  }
+  return out;
+}
+
+export function resolveHelperScriptDisplayList(savedScopeMap = {}, savedNameMap = {}, liveList = []) {
+  const liveMap = new Map((Array.isArray(liveList) ? liveList : []).map(it => [String(it.id), it]));
+  const ids = Object.keys(savedScopeMap || {});
+  return ids.map(id => {
+    const live = liveMap.get(id);
+    const deleted = !live;
+    const name = live?.name || savedNameMap?.[id] || id;
+    return {
+      id,
+      name,
+      enabled: !!savedScopeMap[id],
+      deleted,
+    };
+  });
+}
+
+export function applyHelperScriptStatesToList(scriptList, stateMap) {
+  if (!Array.isArray(scriptList) || !stateMap || typeof stateMap !== 'object') return 0;
+  let changed = 0;
+  for (const node of scriptList) {
+    if (!node || typeof node !== 'object') continue;
+    if (node.type === 'folder' && Array.isArray(node.scripts)) {
+      changed += applyHelperScriptStatesToList(node.scripts, stateMap);
+      continue;
+    }
+    if (Array.isArray(node.children)) {
+      changed += applyHelperScriptStatesToList(node.children, stateMap);
+    }
+    const id = String(node.id || node.uid || '').trim();
+    if (!id || !Object.prototype.hasOwnProperty.call(stateMap, id)) continue;
+    const nextEnabled = !!stateMap[id];
+    if (Boolean(node.enabled) !== nextEnabled) {
+      node.enabled = nextEnabled;
+      changed += 1;
+    }
+  }
+  return changed;
+}

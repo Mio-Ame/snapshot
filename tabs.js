@@ -213,6 +213,7 @@ function renderSnapshotsBodyInner(shell, state) {
               <summary aria-label="${escapeHtml(s.name)} 更多操作">${ICONS.more}</summary>
               <div class="snap-more-menu">
                 <button type="button" data-snap-edit="${sid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.edit}</span><span>改名与备注</span></button>
+                <button type="button" data-snap-dup="${sid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.copy}</span><span>复制为新方案</span></button>
                 <button type="button" class="${ovArmed ? 'armed' : ''}" data-snap-overwrite="${sid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.refresh}</span><span>${ovArmed ? '确认覆盖' : '覆盖当前状态'}</span></button>
                 <button type="button" data-snap-bind="${sid}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.link}</span><span>绑定角色或聊天</span></button>
                 <div class="snap-more-sep" role="separator"></div>
@@ -235,11 +236,47 @@ function renderSnapshotsBodyInner(shell, state) {
   shell.elBody.innerHTML = html;
 }
 
+function sortHomeGroups(snaps, activeCharName = '') {
+  const counts = new Map();
+  for (const s of snaps || []) {
+    if (!s?.group) continue;
+    counts.set(s.group, (counts.get(s.group) || 0) + 1);
+  }
+  const activeKey = normalizeText(activeCharName);
+  const groups = Array.from(counts.keys()).sort((a, b) => {
+    const aMatch = activeKey && normalizeText(a) === activeKey ? 0 : 1;
+    const bMatch = activeKey && normalizeText(b) === activeKey ? 0 : 1;
+    if (aMatch !== bMatch) return aMatch - bMatch;
+    return a.localeCompare(b, 'zh-CN');
+  });
+  return { groups, counts };
+}
+
+function buildHomeGroupPopoverGridHtml(state) {
+  const snaps = state.store.snapshots || [];
+  const { groups, counts } = sortHomeGroups(snaps, state.charInfo?.name || '');
+  const q = normalizeText(state.groupPopoverQuery || '');
+  const filtered = q ? groups.filter(g => normalizeText(g).includes(q)) : groups;
+  const allBtn = (!q || '全部'.includes(q))
+    ? `<button type="button" class="snap-chip ${state.snapGroup === '' ? 'active' : ''}" data-snap-group="" data-from-group-pop="1">全部 ${snaps.length}</button>`
+    : '';
+  const itemsHtml = filtered.map(g =>
+    `<button type="button" class="snap-chip ${state.snapGroup === g ? 'active' : ''}" data-snap-group="${escapeHtml(g)}" data-from-group-pop="1" title="${escapeHtml(g)}">${escapeHtml(g)} · ${counts.get(g) || 0}</button>`,
+  ).join('');
+  return allBtn + itemsHtml || '<span class="snap-note">无匹配分组</span>';
+}
+
+export function renderHomeGroupPopoverGrid(shell, state) {
+  const grid = shell.shadow?.getElementById?.('snap-group-pop-grid');
+  if (grid) grid.innerHTML = buildHomeGroupPopoverGridHtml(state);
+}
+
 export function renderSnapshotsTab(shell, state) {
   const snaps = state.store.snapshots;
-  const groups = Array.from(new Set(snaps.map(s => s.group).filter(Boolean)));
+  const { groups } = sortHomeGroups(snaps, state.charInfo?.name || '');
   if (state.snapGroup && !groups.includes(state.snapGroup)) state.snapGroup = '';
   const autoOn = !!state.store.settings.autoApplyBindings;
+  const popOpen = !!state.groupPopoverOpen && groups.length > 0;
 
   shell.elToolbar.innerHTML = `
     ${renderDashboard(state)}
@@ -257,9 +294,25 @@ export function renderSnapshotsTab(shell, state) {
         </div>
       </details>
     </div>
-    <div class="snap-chip-strip">
-      <button type="button" class="snap-chip ${state.snapGroup === '' ? 'active' : ''}" data-snap-group="">全部 ${snaps.length}</button>
-      ${groups.map(g => `<button type="button" class="snap-chip ${state.snapGroup === g ? 'active' : ''}" data-snap-group="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('')}
+    <div class="snap-group-bar-wrap">
+      <div class="snap-chip-strip">
+        <button type="button" class="snap-chip ${state.snapGroup === '' ? 'active' : ''}" data-snap-group="">全部 ${snaps.length}</button>
+        ${groups.map(g => `<button type="button" class="snap-chip ${state.snapGroup === g ? 'active' : ''}" data-snap-group="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('')}
+      </div>
+      ${groups.length ? `
+        <button type="button" class="snap-icon-btn snap-group-expand-btn ${popOpen ? 'active' : ''}" id="snap-group-expand-btn" aria-expanded="${popOpen}" aria-label="展开全部分组" title="展开全部分组">${ICONS.chevron}</button>
+      ` : ''}
+      ${popOpen ? `
+        <div class="snap-group-popover" role="dialog" aria-label="全部分组">
+          <div class="snap-input-wrap">
+            ${ICONS.search}
+            <input type="text" id="snap-group-pop-search" spellcheck="false" placeholder="搜索分组…" value="${escapeHtml(state.groupPopoverQuery || '')}" />
+          </div>
+          <div class="snap-group-pop-grid" id="snap-group-pop-grid">
+            ${buildHomeGroupPopoverGridHtml(state)}
+          </div>
+        </div>
+      ` : ''}
     </div>
   `;
 

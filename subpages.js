@@ -43,6 +43,8 @@ import { renderGlassSelectTrigger } from './glass-selector.js';
 import { buildCharacterSelectorItems, filterSelectorItems } from './selector-model.js';
 import { renderTokenBreakdownRows } from './dashboard.js';
 import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
+import { diffCharVersionFields } from './char-versions.js';
+import { resolveHelperScriptDisplayList } from './tavern-helper-scripts.js';
 import {
   collectCharacterTokensText,
   collectPresetTokensText,
@@ -196,11 +198,13 @@ export function renderViewSnapshotSubpage(shell, state, d) {
   const dirtyBadge = d.dirty ? '<span class="snap-badge warn">未保存</span>' : '';
   shell.elSubHead.innerHTML = subHeadHtml(snap.name, dirtyBadge);
 
+  const showScriptsTab = !!(Host.isTavernHelperAvailable?.() || snap.scope?.helperScripts || snap.helperScripts);
   const subTabs = [
     { id: 'overview', label: '概览' },
     { id: 'worldbooks', label: '世界书' },
     { id: 'preset', label: '预设' },
     { id: 'regex', label: '正则' },
+    ...(showScriptsTab ? [{ id: 'scripts', label: '脚本' }] : []),
     { id: 'api', label: 'API' },
   ];
   const curTab = d.subTab || 'overview';
@@ -383,6 +387,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
             <div class="snap-section-title" style="min-width:0;flex:1;">
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(snap.preset.name || '当前预设')}</span>
               <span class="snap-badge accent">${model.effectiveOnTotal}/${model.totalPrompts}</span>
+              <button type="button" class="snap-btn compact soft" id="snap-vs-change-preset-btn" title="更换为任意其他预设">更换预设</button>
             </div>
             <label class="snap-vs-dim-toggle-label">
               <span>包含预设</span>
@@ -486,13 +491,78 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         ` : '<div class="snap-note">当前方案不控制 API，应用时将保持酒馆现有连接不变。</div>'}
       </div>
     `;
+  } else if (curTab === 'scripts') {
+    const hsOn = !!(snap.scope?.helperScripts && snap.helperScripts);
+    const liveCat = Host.isTavernHelperAvailable?.() ? (Host.listTavernHelperScripts?.() || { global: [], local: [] }) : { global: [], local: [] };
+    body += `
+      <div class="snap-card ${hsOn ? '' : 'snap-vs-dim-off-card'}">
+        <div class="snap-vs-dim-head">
+          <div class="snap-section-title">酒馆助手脚本</div>
+          <label class="snap-vs-dim-toggle-label">
+            <span>包含脚本</span>
+            <button type="button" class="snap-switch" role="switch" aria-checked="${hsOn}" data-vs-dim-toggle="helperScripts" aria-label="包含酒馆助手脚本"></button>
+          </label>
+        </div>
+        ${hsOn ? '' : '<div class="snap-note">当前方案不控制酒馆助手脚本开关，应用时将保持酒馆现有状态不变。</div>'}
+      </div>
+    `;
+    if (hsOn) {
+      body += [['global', '全局脚本'], ['local', '角色 / 预设局部脚本']].map(([sc, label]) => {
+        const list = resolveHelperScriptDisplayList(snap.helperScripts[sc] || {}, snap.helperScripts.names?.[sc] || {}, liveCat[sc] || []);
+        const onCnt = list.filter(x => x.enabled).length;
+        return `
+          <div class="snap-card">
+            <div class="snap-section-title"><span>${label}</span><span class="snap-badge">${onCnt}/${list.length}</span></div>
+            ${list.length ? list.map(item => `
+              <div class="snap-entry-row ${item.enabled ? 'is-on' : ''}">
+                <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(item.name)}${item.deleted ? ' <span class="snap-removed-mark">已删除</span>' : ''}</div></div>
+                <button type="button" class="snap-switch" role="switch" aria-checked="${item.enabled}" data-vs-hs-toggle="${sc}::${escapeHtml(item.id)}"></button>
+              </div>
+            `).join('') : '<div class="snap-vs-regex-empty">无记录</div>'}
+          </div>
+        `;
+      }).join('');
+    }
   }
 
   shell.elSubBody.innerHTML = body;
   shell.elSubFoot.innerHTML = `
+    <button type="button" class="snap-btn soft" id="snap-vs-save-as-btn">${ICONS.copy}<span>另存为新方案</span></button>
     <button type="button" class="snap-btn" id="snap-vs-save-btn" ${d.dirty ? '' : 'disabled'}>${ICONS.save}<span>保存修改</span></button>
     <button type="button" class="snap-btn primary" id="snap-vs-apply-btn">${ICONS.play}<span>应用方案</span></button>
   `;
+}
+
+export function renderCharDiffSubpage(shell, state, d) {
+  const list = Array.isArray(state.store.charVersions?.[d.charId]) ? state.store.charVersions[d.charId] : [];
+  const left = list.find(v => v.id === d.leftId) || list[0] || null;
+  const right = list.find(v => v.id === d.rightId) || list[1] || left;
+  shell.elSubHead.innerHTML = subHeadHtml('角色版本对比');
+  if (!left || !right) {
+    shell.elSubBody.innerHTML = '<div class="snap-empty">至少需要 2 个角色版本才能对比</div>';
+    shell.elSubFoot.hidden = true;
+    return;
+  }
+  const fields = diffCharVersionFields(left, right);
+  shell.elSubBody.innerHTML = `
+    <div class="snap-card">
+      <div class="snap-row">
+        <select class="snap-select" id="snap-cd-left" style="flex:1;">${list.map(v => `<option value="${escapeHtml(v.id)}" ${v.id === left.id ? 'selected' : ''}>${escapeHtml(v.name)}</option>`).join('')}</select>
+        <span style="color:var(--snap-muted);">→</span>
+        <select class="snap-select" id="snap-cd-right" style="flex:1;">${list.map(v => `<option value="${escapeHtml(v.id)}" ${v.id === right.id ? 'selected' : ''}>${escapeHtml(v.name)}</option>`).join('')}</select>
+      </div>
+    </div>
+    ${fields.map(f => `
+      <div class="snap-card">
+        <div class="snap-section-title"><span>${escapeHtml(f.label)}</span><span class="snap-badge ${f.changed ? 'warn' : ''}">${f.changed ? '有差异' : '一致'}</span></div>
+        ${f.changed ? `
+          <div class="snap-diff-box">${f.lines.slice(0, 120).map(ln => `<div class="snap-diff-line is-${ln.type}">${escapeHtml((ln.type === 'add' ? '+ ' : (ln.type === 'del' ? '- ' : '  ')) + ln.text)}</div>`).join('')}</div>
+        ` : '<div class="snap-note">两版本此项完全相同</div>'}
+      </div>
+    `).join('')}
+  `;
+  shell.elSubFoot.hidden = true;
+  shell.elSubFoot.innerHTML = '';
 }
 
 // =========================
@@ -665,7 +735,9 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
   const greeting = getCurrentGreetingIndex();
   const greetingCount = getCurrentCharacterGreetingCount();
   const showGreetingOpt = greeting !== null && greetingCount > 1;
-  const scopeEntries = SCOPE_ITEMS;
+  const scopeEntries = Host.isTavernHelperAvailable?.()
+    ? [...SCOPE_ITEMS, ['helperScripts', '酒馆助手脚本', 'code']]
+    : SCOPE_ITEMS;
   const wbModel = d.scope.worldbooks ? computeSaveSnapshotWbModel(state, d) : null;
   const wbFilter = d.bookFilter || '';
   const wbFilters = wbModel ? [

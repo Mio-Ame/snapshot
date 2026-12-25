@@ -1,6 +1,13 @@
 import { autoBackupPersonaBeforeOverwrite } from './api.js';
 import { applyBatchTagsToMeta, sanitizeTagList, uid } from './core.js';
 import {
+  createCharVersionEntry,
+  deleteCharVersionEntry,
+  detectCharNativeConflict,
+  ensureDefaultCharVersion,
+  updateCharVersionEntry,
+} from './char-versions.js';
+import {
   getVisibleCharIds,
   getVisiblePersonaIds,
   renderCardBatchFooter,
@@ -24,6 +31,9 @@ export function createCardTabState() {
     charCreatingTag: false,
     charSwitchApplySnap: false,
     charGreetingIdx: {},
+    expandedCharVerIds: new Set(),
+    charVerCreatingId: '',
+    charVerConflict: null,
     charBatchMode: false,
     charSelectedIds: new Set(),
     charBatchPopover: '',
@@ -625,6 +635,155 @@ export function bindCardTabEvents(shell, state, services, signal) {
           shell.elBody.querySelectorAll(`[data-char-greet-char="${cid}"]`).forEach(btn => {
             btn.classList.toggle('active', Number(btn.dataset.charGreetIdx) === idx);
           });
+        }
+        return;
+      }
+      const cvNew = target.closest('[data-cv-new]');
+      if (cvNew) {
+        state.charVerCreatingId = cvNew.dataset.cvNew;
+        renderCharBody(shell, state);
+        shell.shadow.getElementById('snap-cv-new-name')?.focus();
+        return;
+      }
+      if (target.closest('[data-cv-new-cancel]')) {
+        state.charVerCreatingId = '';
+        renderCharBody(shell, state);
+        return;
+      }
+      const cvNewSave = target.closest('[data-cv-new-save]');
+      if (cvNewSave) {
+        const charId = cvNewSave.dataset.cvNewSave;
+        const name = (shell.shadow.getElementById('snap-cv-new-name')?.value || '').trim();
+        const note = (shell.shadow.getElementById('snap-cv-new-note')?.value || '').trim();
+        if (!name) { shell.toast('请先填写版本名称', 'warning'); return; }
+        const live = Host.getCharacterDetails(charId);
+        if (!live) { shell.toast('未读取到角色卡设定', 'error'); return; }
+        ensureDefaultCharVersion(state.store, charId, live);
+        const entry = createCharVersionEntry(name, live, note);
+        state.store.charVersions[charId].unshift(entry);
+        state.store.activeCharVersions[charId] = entry.id;
+        state.charVerCreatingId = '';
+        state.charVerConflict = null;
+        persistStore(state.store);
+        renderCharBody(shell, state);
+        shell.toast(`已创建角色版本「${entry.name}」`, 'success');
+        return;
+      }
+      const cvToggle = target.closest('[data-cv-toggle]');
+      if (cvToggle) {
+        const vid = cvToggle.dataset.cvToggle;
+        if (!(state.expandedCharVerIds instanceof Set)) state.expandedCharVerIds = new Set();
+        if (state.expandedCharVerIds.has(vid)) state.expandedCharVerIds.delete(vid);
+        else state.expandedCharVerIds.add(vid);
+        renderCharBody(shell, state);
+        return;
+      }
+      const cvApply = target.closest('[data-cv-apply]');
+      if (cvApply) {
+        const charId = cvApply.dataset.cvChar;
+        const vid = cvApply.dataset.cvApply;
+        const list = state.store.charVersions?.[charId] || [];
+        const ver = list.find(v => v.id === vid);
+        if (!ver) return;
+        const live = Host.getCharacterDetails(charId);
+        const check = detectCharNativeConflict(state.store, charId, live || {});
+        if (check.hasConflict) {
+          state.charVerConflict = { charId, targetVersionId: vid, activeVersionId: check.activeVersion.id, liveFields: check.liveFields };
+          renderCharBody(shell, state);
+          return;
+        }
+        await Host.updateCharacterTextFieldsInPlace(charId, ver);
+        if (!state.store.activeCharVersions) state.store.activeCharVersions = {};
+        state.store.activeCharVersions[charId] = ver.id;
+        persistStore(state.store);
+        renderCharBody(shell, state);
+        shell.toast(`已切换到角色版本「${ver.name}」`, 'success');
+        return;
+      }
+      const cvConflict = target.closest('[data-cv-conflict]');
+      if (cvConflict && state.charVerConflict) {
+        const action = cvConflict.dataset.cvConflict;
+        const { charId, targetVersionId, activeVersionId, liveFields } = state.charVerConflict;
+        const list = state.store.charVersions?.[charId] || [];
+        const targetVer = list.find(v => v.id === targetVersionId);
+        if (action === 'update') {
+          state.store.charVersions[charId] = updateCharVersionEntry(list, activeVersionId, liveFields);
+          if (targetVer) {
+            await Host.updateCharacterTextFieldsInPlace(charId, targetVer);
+            state.store.activeCharVersions[charId] = targetVer.id;
+          }
+          shell.toast('已将原生改动更新到原版本并完成切换', 'success');
+        } else if (action === 'save-new') {
+          const saved = createCharVersionEntry(`原生改动 · ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`, liveFields, '切换前自动另存');
+          state.store.charVersions[charId] = [saved, ...list];
+          if (targetVer) {
+            await Host.updateCharacterTextFieldsInPlace(charId, targetVer);
+            state.store.activeCharVersions[charId] = targetVer.id;
+          }
+          shell.toast(`已另存为「${saved.name}」并完成切换`, 'success');
+        } else if (action === 'discard' && targetVer) {
+          await Host.updateCharacterTextFieldsInPlace(charId, targetVer);
+          state.store.activeCharVersions[charId] = targetVer.id;
+          shell.toast(`已放弃原生改动并切换至「${targetVer.name}」`, 'info');
+        }
+        state.charVerConflict = null;
+        persistStore(state.store);
+        renderCharBody(shell, state);
+        return;
+      }
+      const cvSave = target.closest('[data-cv-save]');
+      if (cvSave) {
+        const charId = cvSave.dataset.cvChar;
+        const vid = cvSave.dataset.cvSave;
+        const list = state.store.charVersions?.[charId] || [];
+        const patch = {};
+        shell.elBody.querySelectorAll(`[data-cv-ver="${vid}"][data-cv-field]`).forEach(el => {
+          patch[el.dataset.cvField] = el.value;
+        });
+        const nextList = updateCharVersionEntry(list, vid, patch);
+        state.store.charVersions[charId] = nextList;
+        persistStore(state.store);
+        const isActiveVer = state.store.activeCharVersions?.[charId] === vid;
+        if (isActiveVer) {
+          const updated = nextList.find(v => v.id === vid);
+          if (updated) await Host.updateCharacterTextFieldsInPlace(charId, updated);
+          shell.toast('已保存并同步到酒馆当前角色', 'success');
+        } else {
+          // Silent update for non-active versions — never disturbs active chat.
+          shell.toast('已静默保存该版本（不影响当前对话）', 'success');
+        }
+        renderCharBody(shell, state);
+        return;
+      }
+      const cvDel = target.closest('[data-cv-del]');
+      if (cvDel) {
+        const charId = cvDel.dataset.cvChar;
+        const vid = cvDel.dataset.cvDel;
+        const key = `cv-del:${charId}:${vid}`;
+        if (!shell.isConfirmArmed(key)) {
+          shell.armConfirm(key);
+          renderCharBody(shell, state);
+          return;
+        }
+        shell.clearConfirm(key);
+        const nextList = deleteCharVersionEntry(state.store.charVersions?.[charId] || [], vid);
+        state.store.charVersions[charId] = nextList;
+        if (state.store.activeCharVersions?.[charId] === vid) {
+          if (nextList[0]) state.store.activeCharVersions[charId] = nextList[0].id;
+          else delete state.store.activeCharVersions[charId];
+        }
+        state.expandedCharVerIds?.delete?.(vid);
+        persistStore(state.store);
+        renderCharBody(shell, state);
+        shell.toast('已删除角色版本', 'success');
+        return;
+      }
+      const cvDiff = target.closest('[data-cv-diff]');
+      if (cvDiff) {
+        const charId = cvDiff.dataset.cvDiff;
+        const list = state.store.charVersions?.[charId] || [];
+        if (list.length >= 2 && typeof services.openCharDiff === 'function') {
+          services.openCharDiff(charId, list[0].id, list[1].id);
         }
         return;
       }
