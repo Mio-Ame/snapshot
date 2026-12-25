@@ -2325,3 +2325,163 @@ export function formatSnapshotPersonaSummary(persona) {
   }
   return `${name}·${ver}`;
 }
+
+const API_SOURCE_LABELS = Object.freeze({
+  custom: '自定义反代',
+  openai: 'OpenAI',
+  claude: 'Claude',
+  makersuite: 'Google AI Studio',
+  vertexai: 'Vertex AI',
+  openrouter: 'OpenRouter',
+  deepseek: 'DeepSeek',
+  xai: 'xAI',
+  moonshot: 'Moonshot',
+  siliconflow: '硅基流动',
+  groq: 'Groq',
+  mistralai: 'Mistral',
+  cohere: 'Cohere',
+  minimax: 'MiniMax',
+  fireworks: 'Fireworks',
+  zai: '智谱 AI',
+});
+
+export function formatApiSourceLabel(source) {
+  const raw = String(source || '').trim();
+  if (!raw) return '未指定';
+  return API_SOURCE_LABELS[raw.toLowerCase()] || raw;
+}
+
+export function maskApiEndpoint(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return '';
+  try {
+    const parsed = new URL(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(raw) ? raw : `https://${raw}`);
+    if (parsed.host) return parsed.host;
+  } catch (_) {}
+  const stripped = raw.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, '');
+  return stripped.split('/')[0].slice(0, 40) || raw.slice(0, 40);
+}
+
+export function buildSchemeManifestRows(snap) {
+  if (!snap || typeof snap !== 'object') return [];
+  const sc = snap.scope && typeof snap.scope === 'object' ? snap.scope : {};
+
+  const pOn = !!(sc.persona && snap.persona);
+  const wbOn = !!(sc.worldbooks && snap.worldbooks);
+  const wbEntries = wbOn ? (snap.worldbooks.entries || {}) : {};
+  const wbBookKeys = Object.keys(wbEntries);
+  const wbOnCount = wbBookKeys.reduce((sum, bk) => sum + Object.values(wbEntries[bk] || {}).filter(Boolean).length, 0);
+
+  const prOn = !!(sc.preset && snap.preset);
+  const prPrompts = prOn ? Object.values(snap.preset.prompts || {}) : [];
+  const prOnCount = prPrompts.filter(Boolean).length;
+
+  const rgOn = !!(sc.regex && snap.regex);
+  let rgOnCount = 0;
+  let rgTotalCount = 0;
+  if (rgOn) {
+    ['global', 'character', 'preset'].forEach(k => {
+      const vals = Object.values(snap.regex[k] || {});
+      rgTotalCount += vals.length;
+      rgOnCount += vals.filter(Boolean).length;
+    });
+  }
+
+  const apiOn = !!(sc.api && snap.api);
+  const apiVal = apiOn
+    ? (snap.api.model || snap.api.profileName || formatApiSourceLabel(snap.api.source))
+    : '未包含';
+
+  const greetingOn = !!(sc.greeting && Number.isInteger(snap.greeting));
+  const avatarsOn = !!(sc.avatars && snap.avatars && (snap.avatars.char || snap.avatars.user));
+
+  return [
+    {
+      id: 'persona',
+      label: 'User 人设',
+      value: pOn ? (formatSnapshotPersonaSummary(snap.persona) || '已包含') : '未包含',
+      included: pOn,
+      tab: '',
+    },
+    {
+      id: 'worldbooks',
+      label: '世界书',
+      value: wbOn ? `${wbBookKeys.length} 本 · ${wbOnCount} 条已开` : '未包含',
+      included: wbOn,
+      tab: 'worldbooks',
+    },
+    {
+      id: 'preset',
+      label: '预设',
+      value: prOn ? `${snap.preset.name || '当前预设'} · ${prOnCount}/${prPrompts.length}` : '未包含',
+      included: prOn,
+      tab: 'preset',
+    },
+    {
+      id: 'regex',
+      label: '正则',
+      value: rgOn ? `共 ${rgOnCount}/${rgTotalCount} 条已开` : '未包含',
+      included: rgOn,
+      tab: 'regex',
+    },
+    {
+      id: 'api',
+      label: 'API 配置',
+      value: apiVal,
+      included: apiOn,
+      tab: 'api',
+    },
+    {
+      id: 'reasoning',
+      label: '推理格式',
+      value: sc.reasoning && snap.reasoning ? String(snap.reasoning) : '未包含',
+      included: !!(sc.reasoning && snap.reasoning),
+      tab: '',
+    },
+    {
+      id: 'theme',
+      label: '酒馆主题',
+      value: sc.theme && snap.theme ? String(snap.theme) : '未包含',
+      included: !!(sc.theme && snap.theme),
+      tab: '',
+    },
+    {
+      id: 'background',
+      label: '酒馆背景',
+      value: sc.background && snap.background?.name ? String(snap.background.name) : '未包含',
+      included: !!(sc.background && snap.background?.name),
+      tab: '',
+    },
+    {
+      id: 'greeting',
+      label: '开场白',
+      value: greetingOn ? (snap.greeting === 0 ? '主开场白' : `备选开场白 ${snap.greeting}`) : '未包含',
+      included: greetingOn,
+      tab: '',
+    },
+    {
+      id: 'avatars',
+      label: '专属头像',
+      value: avatarsOn ? [snap.avatars.char ? 'Char' : '', snap.avatars.user ? 'User' : ''].filter(Boolean).join(' / ') : '未包含',
+      included: avatarsOn,
+      tab: '',
+    },
+  ];
+}
+
+export function toggleDraftDimensionOff(draft, dim) {
+  if (!draft || typeof draft !== 'object') return draft;
+  draft.scope = draft.scope && typeof draft.scope === 'object' ? draft.scope : {};
+  draft.scope[dim] = false;
+  if (dim === 'worldbooks') {
+    draft.scope.worldbookBindings = false;
+    draft.scope.worldbookStrategies = false;
+    draft.worldbooks = null;
+  } else if (['reasoning', 'theme', 'background', 'greeting', 'avatars'].includes(dim)) {
+    delete draft[dim];
+    delete draft.scope[dim];
+  } else {
+    draft[dim] = null;
+  }
+  return draft;
+}

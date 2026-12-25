@@ -4,11 +4,15 @@
 
 import {
   SNAPSHOT_ROUTES,
+  buildSchemeManifestRows,
   buildSnapshotPresetInspectModel,
   escapeHtml,
+  formatApiSourceLabel,
+  formatSnapshotPersonaSummary,
   formatWorldbookDisplay,
   groupWorldbooksByOrganizer,
   inspectSnapshotHealth,
+  maskApiEndpoint,
   normalizeText,
   resolveSnapshotRegexDisplay,
   resolveSnapshotTargetCharId,
@@ -42,12 +46,24 @@ function subHeadHtml(title, rightHtml = '') {
   `;
 }
 
-function renderAdvancedRoleOption(target, id, value) {
+function renderAdvancedRoleOption(target, id, value, open = false) {
   if (!target) return '';
-  return `<details class="snap-apply-advanced"><summary>高级选项</summary>
-    <div class="snap-option-line"><span>切换到 ${escapeHtml(target.name)}</span>
-    <button type="button" class="snap-switch" role="switch" id="${id}" data-apply-role="${escapeHtml(target.id)}" aria-label="同时切换角色" aria-checked="${value === true}"></button></div>
-  </details>`;
+  return `
+    <div class="snap-group-box snap-vs-adv-card ${open ? '' : 'is-collapsed'}">
+      <div class="snap-group-head">
+        <button type="button" class="snap-group-toggle" data-vs-adv-fold="" aria-expanded="${!!open}">
+          <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
+          <span class="snap-group-name">高级选项</span>
+        </button>
+      </div>
+      <div class="snap-group-items">
+        <div class="snap-option-line" style="padding:2px 4px;">
+          <span>应用时同时切换角色至「${escapeHtml(target.name)}」</span>
+          <button type="button" class="snap-switch" role="switch" id="${id}" data-apply-role="${escapeHtml(target.id)}" aria-label="同时切换角色" aria-checked="${value === true}"></button>
+        </div>
+      </div>
+    </div>
+  `;
 }
 
 function greetingLabel(index) {
@@ -94,6 +110,32 @@ function healthIssueList(health) {
 function buildViewSnapshotPresetNodesHtml(snap, state, d) {
   const norm = Host.getPresetByNameNormalized(snap.preset.name) || state.livePresetNorm;
   const model = buildSnapshotPresetInspectModel(snap.preset, norm, { search: d.query || '' });
+  const expandedSet = d.expandedPrIds instanceof Set ? d.expandedPrIds : new Set();
+
+  const renderPromptRow = (it, wrapped = false) => {
+    const pid = escapeHtml(it.id);
+    const selfOn = !!it.selfOn;
+    const isExp = expandedSet.has(it.id);
+    const contentText = String(it.content || '').trim()
+      || (it.marker ? '（系统占位符，无静态提示词正文）' : '（此条目无正文内容）');
+    return `
+      <div class="snap-entry-wrap ${isExp ? 'is-expanded' : ''}" ${wrapped ? '' : 'style="border-radius:10px;"'}>
+        <div class="snap-entry-row ${selfOn ? 'is-on' : ''}">
+          <button type="button" class="snap-entry-main" data-vs-pr-expand="${pid}" aria-expanded="${isExp}">
+            <span class="snap-entry-chev" aria-hidden="true">${ICONS.chevron}</span>
+            <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(it.name || it.id)}</div></div>
+          </button>
+          <button type="button" class="snap-switch" role="switch" aria-checked="${selfOn}" data-vs-pr-toggle="${pid}"></button>
+        </div>
+        ${isExp ? `
+          <div class="snap-inline-panel">
+            <pre class="snap-pre snap-vs-pr-content">${escapeHtml(contentText)}</pre>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  };
+
   const listHtml = model.nodes.length ? model.nodes.map(node => {
     if (node.type === 'group') {
       const g = node.group;
@@ -110,29 +152,12 @@ function buildViewSnapshotPresetNodesHtml(snap, state, d) {
             <button type="button" class="snap-switch" role="switch" aria-checked="${!!g.enabled}" data-vs-prg-toggle="${gid}"></button>
           </div>
           <div class="snap-group-items">
-            ${node.items.map(it => {
-              const pid = escapeHtml(it.id);
-              const selfOn = !!it.selfOn;
-              return `
-                <div class="snap-entry-row ${selfOn ? 'is-on' : ''}">
-                  <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(it.name || it.id)}</div></div>
-                  <button type="button" class="snap-switch" role="switch" aria-checked="${selfOn}" data-vs-pr-toggle="${pid}"></button>
-                </div>
-              `;
-            }).join('')}
+            ${node.items.map(it => renderPromptRow(it, true)).join('')}
           </div>
         </div>
       `;
     }
-    const it = node.prompt;
-    const pid = escapeHtml(it.id);
-    const selfOn = !!it.selfOn;
-    return `
-      <div class="snap-entry-row ${selfOn ? 'is-on' : ''}" style="background:var(--snap-card);border-radius:9px;border:1px solid var(--snap-line);">
-        <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(it.name || it.id)}</div></div>
-        <button type="button" class="snap-switch" role="switch" aria-checked="${selfOn}" data-vs-pr-toggle="${pid}"></button>
-      </div>
-    `;
+    return renderPromptRow(node.prompt, false);
   }).join('') : '<div class="snap-empty">没有匹配的预设条目</div>';
   return { model, listHtml };
 }
@@ -181,56 +206,95 @@ export function renderViewSnapshotSubpage(shell, state, d) {
     `;
   }
 
+  const targetCharId = resolveSnapshotTargetCharId(snap, state.store.bindings);
+  const targetChar = targetCharId && targetCharId !== state.charInfo?.id
+    ? (state.characters || []).find(c => c.id === targetCharId)
+    : null;
+
   if (curTab === 'overview') {
+    const manifestRows = buildSchemeManifestRows(snap);
     const p = snap.scope.persona && snap.persona ? snap.persona : null;
     body += `
       <div class="snap-card">
-        <div class="snap-section-title">快照信息</div>
+        <div class="snap-section-title">方案信息</div>
         <div class="snap-note">分组：${escapeHtml(snap.group || '无')} · 备注：${escapeHtml(snap.note || '无')}</div>
-        ${snap.scope.reasoning && snap.reasoning ? `<div class="snap-note">推理格式 · ${escapeHtml(snap.reasoning)}</div>` : ''}
-        ${snap.scope.theme && snap.theme ? `<div class="snap-note">主题美化 · ${escapeHtml(snap.theme)}</div>` : ''}
-        ${snap.scope.background && snap.background ? `<div class="snap-note">酒馆背景 · ${escapeHtml(snap.background.name)}</div>` : ''}
-        ${snap.scope.greeting ? `<div class="snap-note">开场白 · ${greetingLabel(snap.greeting)}</div>` : ''}
-        ${snap.scope.avatars && snap.avatars ? `<div class="snap-note">专属头像 · ${[snap.avatars.char ? 'Char' : '', snap.avatars.user ? 'User' : ''].filter(Boolean).join(' / ')}</div>` : ''}
         <div class="snap-row">
-          <button type="button" class="snap-btn compact" id="snap-vs-edit-meta">${ICONS.edit}<span>改名 / 范围</span></button>
-          <button type="button" class="snap-btn compact" id="snap-vs-bind-btn">${ICONS.link}<span>远程绑定</span></button>
+          <button type="button" class="snap-btn compact" id="snap-vs-edit-meta">${ICONS.edit}<span>编辑信息</span></button>
+          <button type="button" class="snap-btn compact" id="snap-vs-bind-btn">${ICONS.link}<span>绑定角色/聊天</span></button>
           ${canStartGreetingChat(snap) ? '<button type="button" class="snap-btn compact" id="snap-vs-greeting-chat">用此开场白新建对话</button>' : ''}
         </div>
       </div>
-      <div class="snap-card">
-        <div class="snap-section-title"><span>User 人设</span><span class="snap-badge ${p ? 'accent' : ''}">${p ? '已包含' : '未包含'}</span></div>
-        ${p ? `
-          <div class="snap-note"><strong>${escapeHtml(p.name)}</strong>${p.versionName ? ` · 版本: ${escapeHtml(p.versionName)}` : ''}</div>
-          <pre class="snap-pre">${escapeHtml(p.description || '空正文')}</pre>
-        ` : '<div class="snap-note">此快照未包含 User 人设。</div>'}
+
+      <div class="snap-card snap-vs-manifest-card">
+        <div class="snap-section-title">方案清单总览</div>
+        <div class="snap-vs-manifest-list">
+          <div class="snap-vs-manifest-row">
+            <div class="snap-vs-manifest-main">
+              <span class="snap-vs-manifest-label">关联角色</span>
+              <span class="snap-vs-manifest-val"><span>${escapeHtml(snap.charName || '未关联角色')}</span></span>
+            </div>
+          </div>
+          ${manifestRows.map(row => {
+            const canJump = !!row.tab && row.included;
+            return `
+              <div class="snap-vs-manifest-row ${row.included ? '' : 'is-off'}">
+                <button type="button" class="snap-vs-manifest-main" ${canJump ? `data-vs-tab="${row.tab}"` : 'disabled'}>
+                  <span class="snap-vs-manifest-label">${escapeHtml(row.label)}</span>
+                  <span class="snap-vs-manifest-val" title="${escapeHtml(row.value)}">
+                    <span>${escapeHtml(row.value)}</span>
+                    ${canJump ? `<span class="snap-vs-manifest-chev" aria-hidden="true">${ICONS.chevron}</span>` : ''}
+                  </span>
+                </button>
+                <button type="button" class="snap-switch" role="switch" aria-checked="${row.included}" data-vs-dim-toggle="${row.id}" aria-label="包含${escapeHtml(row.label)}"></button>
+              </div>
+            `;
+          }).join('')}
+        </div>
       </div>
+
+      ${p ? `
+        <div class="snap-card">
+          <div class="snap-section-title"><span>User 人设正文</span><span class="snap-badge accent">${escapeHtml(formatSnapshotPersonaSummary(p) || p.name)}</span></div>
+          <pre class="snap-pre" style="max-height:140px;">${escapeHtml(p.description || '空正文')}</pre>
+        </div>
+      ` : ''}
+
+      ${renderAdvancedRoleOption(targetChar, 'snap-vs-switch-char', d.switchChar ?? state.store.settings.defaultApply?.switchCharacter, !!d.advOpen)}
     `;
   } else if (curTab === 'worldbooks') {
-    const wb = snap.scope.worldbooks && snap.worldbooks ? snap.worldbooks : null;
-    if (!wb) {
-      body += '<div class="snap-empty">此快照未包含世界书</div>';
-    } else {
-      const globalList = Array.isArray(wb.global) ? wb.global : [];
-      body += `
-        <div class="snap-card">
-          <div class="snap-section-title">收录来源</div>
-          <div class="snap-note">全局：${globalList.length ? escapeHtml(globalList.join('、')) : '无'}</div>
-          <div class="snap-note">角色主书：${escapeHtml(wb.char?.primary || '无')}</div>
-          <div class="snap-note">角色附加书：${(wb.char?.additional || []).length ? escapeHtml(wb.char.additional.join('、')) : '无'}</div>
-          <div class="snap-note">User：${escapeHtml(wb.persona?.book || '无')}</div>
-          <div class="snap-note">聊天书：${escapeHtml(wb.chat || '无')}</div>
+    const wbOn = !!(snap.scope.worldbooks && snap.worldbooks);
+    const wb = wbOn ? snap.worldbooks : null;
+    const books = wb ? Object.keys(wb.entries || {}) : [];
+    body += `
+      <div class="snap-card ${wbOn ? '' : 'snap-vs-dim-off-card'}">
+        <div class="snap-vs-dim-head">
+          <div class="snap-section-title">
+            <span>世界书配置</span>
+            ${wbOn ? `<span class="snap-badge accent">${books.length} 本</span>` : ''}
+          </div>
+          <label class="snap-vs-dim-toggle-label">
+            <span>包含世界书</span>
+            <button type="button" class="snap-switch" role="switch" aria-checked="${wbOn}" data-vs-dim-toggle="worldbooks" aria-label="包含世界书"></button>
+          </label>
         </div>
-      `;
-      const books = Object.keys(wb.entries || {});
+        ${wbOn ? `
+          <div class="snap-row" style="justify-content:space-between;">
+            <span class="snap-note">主书：${escapeHtml(wb.char?.primary || '无')} · 全局：${(wb.global || []).length} 本</span>
+            <button type="button" class="snap-btn compact soft" id="snap-vs-wb-add-btn">${ICONS.plus}<span>添加世界书</span></button>
+          </div>
+        ` : '<div class="snap-note">当前方案不控制世界书，应用时将保持酒馆现有世界书状态不变。</div>'}
+      </div>
+    `;
+    if (wbOn) {
       if (!books.length) {
-        body += '<div class="snap-note">未记录具体条目开关状态</div>';
+        body += '<div class="snap-note" style="padding:8px 4px;">暂未收录具体世界书条目，点击上方「+ 添加世界书」添加。</div>';
       } else {
         body += books.map(bk => {
           const bkEsc = escapeHtml(bk);
           const map = wb.entries[bk] || {};
           const keys = Object.keys(map);
           const onCnt = keys.filter(k => map[k]).length;
+          const allOn = keys.length > 0 && onCnt === keys.length;
           const deleted = !state.worldbooks.includes(bk);
           const foldKey = `wb::${bk}`;
           const collapsed = d.foldMap[foldKey] !== false;
@@ -240,9 +304,13 @@ export function renderViewSnapshotSubpage(shell, state, d) {
               <div class="snap-group-head">
                 <button type="button" class="snap-group-toggle" data-vs-wb-fold="${bkEsc}">
                   <span class="snap-group-chev">${ICONS.chevron}</span>
-                  <span class="snap-group-name">${escapeHtml(bk)}</span>
+                  <span class="snap-group-name" title="${bkEsc}">${escapeHtml(bk)}</span>
                   ${deleted ? '<span class="snap-badge danger">已删</span>' : `<span class="snap-badge accent">${onCnt}/${keys.length}</span>`}
                 </button>
+                <div class="snap-vs-wb-tools">
+                  ${keys.length ? `<button type="button" class="snap-switch" role="switch" aria-checked="${allOn}" data-vs-wb-book-toggle="${bkEsc}" title="整本全开/全关" aria-label="整本开关 ${bkEsc}"></button>` : ''}
+                  <button type="button" class="snap-icon-btn compact danger" data-vs-wb-remove="${bkEsc}" title="从方案移除此世界书" aria-label="从方案移除 ${bkEsc}">${ICONS.trash}</button>
+                </div>
               </div>
               <div class="snap-group-items">
                 ${details.length ? details.map(e => {
@@ -269,15 +337,33 @@ export function renderViewSnapshotSubpage(shell, state, d) {
       }
     }
   } else if (curTab === 'preset') {
-    if (!snap.scope.preset || !snap.preset) {
-      body += '<div class="snap-empty">此快照未包含预设</div>';
+    const prOn = !!(snap.scope.preset && snap.preset);
+    if (!prOn) {
+      body += `
+        <div class="snap-card snap-vs-dim-off-card">
+          <div class="snap-vs-dim-head">
+            <div class="snap-section-title">预设配置</div>
+            <label class="snap-vs-dim-toggle-label">
+              <span>包含预设</span>
+              <button type="button" class="snap-switch" role="switch" aria-checked="false" data-vs-dim-toggle="preset" aria-label="包含预设"></button>
+            </label>
+          </div>
+          <div class="snap-note">当前方案不控制预设，应用时将保持酒馆现有预设不变。</div>
+        </div>
+      `;
     } else {
       const { model, listHtml } = buildViewSnapshotPresetNodesHtml(snap, state, d);
       body += `
         <div class="snap-card">
-          <div class="snap-section-title">
-            <span>预设：${escapeHtml(snap.preset.name || '当前')}</span>
-            <span class="snap-badge accent">${model.effectiveOnTotal}/${model.totalPrompts}</span>
+          <div class="snap-vs-dim-head">
+            <div class="snap-section-title" style="min-width:0;flex:1;">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(snap.preset.name || '当前预设')}</span>
+              <span class="snap-badge accent">${model.effectiveOnTotal}/${model.totalPrompts}</span>
+            </div>
+            <label class="snap-vs-dim-toggle-label">
+              <span>包含预设</span>
+              <button type="button" class="snap-switch" role="switch" aria-checked="true" data-vs-dim-toggle="preset" aria-label="包含预设"></button>
+            </label>
           </div>
           <div class="snap-input-wrap">
             ${ICONS.search}
@@ -288,18 +374,29 @@ export function renderViewSnapshotSubpage(shell, state, d) {
       `;
     }
   } else if (curTab === 'regex') {
-    if (!snap.scope.regex || !snap.regex) {
-      body += '<div class="snap-empty">此快照未包含正则开关</div>';
-    } else {
+    const rgOn = !!(snap.scope.regex && snap.regex);
+    body += `
+      <div class="snap-card ${rgOn ? '' : 'snap-vs-dim-off-card'}">
+        <div class="snap-vs-dim-head">
+          <div class="snap-section-title">正则开关</div>
+          <label class="snap-vs-dim-toggle-label">
+            <span>包含正则</span>
+            <button type="button" class="snap-switch" role="switch" aria-checked="${rgOn}" data-vs-dim-toggle="regex" aria-label="包含正则"></button>
+          </label>
+        </div>
+        ${rgOn ? '' : '<div class="snap-note">当前方案不控制正则，应用时将保持酒馆现有正则开关不变。</div>'}
+      </div>
+    `;
+    if (rgOn) {
       body += ['global', 'character', 'preset'].map(sc => {
         const label = sc === 'global' ? '全局' : sc === 'character' ? '角色' : '预设';
         const map = snap.regex[sc] || {};
         const ids = Object.keys(map);
         const onCnt = ids.filter(k => map[k]).length;
-        const liveMap = d.liveRegexNames?.[sc] || null;
+        const liveMap = d.liveRegexNames?.[sc] ?? null;
         const cachedNames = snap.regex?.names?.[sc] || null;
         return `
-          <div class="snap-card">
+          <div class="snap-card snap-vs-regex-card">
             <div class="snap-section-title"><span>${label}正则</span><span class="snap-badge">${onCnt}/${ids.length}</span></div>
             ${ids.length ? ids.map(id => {
               const info = resolveSnapshotRegexDisplay(id, liveMap, cachedNames);
@@ -315,36 +412,62 @@ export function renderViewSnapshotSubpage(shell, state, d) {
                   <button type="button" class="snap-switch" role="switch" aria-checked="${!!map[id]}" data-vs-rg-toggle="${sc}::${escapeHtml(id)}"></button>
                 </div>
               `;
-            }).join('') : '<div class="snap-note">无记录</div>'}
+            }).join('') : '<div class="snap-vs-regex-empty">无记录</div>'}
           </div>
         `;
       }).join('');
     }
   } else if (curTab === 'api') {
-    if (!snap.scope.api || !snap.api) {
-      body += '<div class="snap-empty">此快照未包含 API 配置</div>';
-    } else {
-      body += `
-        <div class="snap-card">
-          <div class="snap-section-title">API 连接信息</div>
-          <div class="snap-note">连接配置：${escapeHtml(snap.api.profileName || '未绑定配置名')}</div>
-          <div class="snap-note">来源：${escapeHtml(snap.api.source || '未知')}</div>
-          <div class="snap-note">模型：${escapeHtml(snap.api.model || '未指定')}</div>
-          ${snap.api.customUrl ? `<div class="snap-note">端点：${escapeHtml(snap.api.customUrl)}</div>` : ''}
+    const apiOn = !!(snap.scope.api && snap.api);
+    const maskedUrl = apiOn && snap.api.customUrl ? maskApiEndpoint(snap.api.customUrl) : '';
+    const displayUrl = apiOn && snap.api.customUrl
+      ? (d.revealApiUrl ? snap.api.customUrl : maskedUrl)
+      : '';
+    body += `
+      <div class="snap-card snap-vs-api-card ${apiOn ? '' : 'is-dimmed'}">
+        <div class="snap-vs-dim-head">
+          <div class="snap-section-title">API 连接配置</div>
+          <label class="snap-vs-dim-toggle-label">
+            <span>包含 API</span>
+            <button type="button" class="snap-switch" role="switch" aria-checked="${apiOn}" data-vs-dim-toggle="api" aria-label="包含 API"></button>
+          </label>
         </div>
-      `;
-    }
+        ${apiOn ? `
+          <div class="snap-vs-kv-list">
+            <div class="snap-vs-kv-row">
+              <span class="snap-vs-kv-label">连接配置</span>
+              <button type="button" class="snap-vs-kv-picker" id="snap-vs-api-profile-btn" title="点击切换已保存的连接配置">
+                <span>${escapeHtml(snap.api.profileName || '自定义配置')}</span>
+                <span aria-hidden="true">${ICONS.chevron}</span>
+              </button>
+            </div>
+            <div class="snap-vs-kv-row">
+              <span class="snap-vs-kv-label">来源</span>
+              <span class="snap-vs-kv-value">${escapeHtml(formatApiSourceLabel(snap.api.source))}</span>
+            </div>
+            <div class="snap-vs-kv-row">
+              <span class="snap-vs-kv-label">模型</span>
+              <span class="snap-vs-kv-value" title="${escapeHtml(snap.api.model || '')}">${escapeHtml(snap.api.model || '未指定')}</span>
+            </div>
+            ${snap.api.customUrl ? `
+              <div class="snap-vs-kv-row">
+                <span class="snap-vs-kv-label">端点</span>
+                <span class="snap-vs-url-wrap ${d.revealApiUrl ? 'is-revealed' : ''}">
+                  <span class="snap-vs-kv-value" title="${escapeHtml(d.revealApiUrl ? snap.api.customUrl : maskedUrl)}">${escapeHtml(displayUrl)}</span>
+                  <button type="button" class="snap-icon-btn compact" id="snap-vs-api-url-toggle" title="${d.revealApiUrl ? '隐藏完整地址' : '显示完整地址'}" aria-label="${d.revealApiUrl ? '隐藏完整地址' : '显示完整地址'}">${ICONS.eye}</button>
+                </span>
+              </div>
+            ` : ''}
+          </div>
+        ` : '<div class="snap-note">当前方案不控制 API，应用时将保持酒馆现有连接不变。</div>'}
+      </div>
+    `;
   }
 
-  const targetCharId = resolveSnapshotTargetCharId(snap, state.store.bindings);
-  const targetChar = targetCharId && targetCharId !== state.charInfo?.id
-    ? (state.characters || []).find(c => c.id === targetCharId)
-    : null;
-  body += renderAdvancedRoleOption(targetChar, 'snap-vs-switch-char', d.switchChar ?? state.store.settings.defaultApply?.switchCharacter);
   shell.elSubBody.innerHTML = body;
   shell.elSubFoot.innerHTML = `
     <button type="button" class="snap-btn" id="snap-vs-save-btn" ${d.dirty ? '' : 'disabled'}>${ICONS.save}<span>保存修改</span></button>
-    <button type="button" class="snap-btn primary" id="snap-vs-apply-btn">${ICONS.play}<span>应用快照</span></button>
+    <button type="button" class="snap-btn primary" id="snap-vs-apply-btn">${ICONS.play}<span>应用方案</span></button>
   `;
 }
 

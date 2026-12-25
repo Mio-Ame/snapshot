@@ -197,6 +197,214 @@ export const CHRONO_POLISH_STYLE = `
   border-top: 1px solid var(--snap-line);
 }
 
+/* Scheme Detail (viewSnapshot) 5-tab polish */
+.snap-vs-manifest-list {
+  display: flex;
+  flex-direction: column;
+}
+.snap-vs-manifest-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--snap-line);
+  min-width: 0;
+}
+.snap-vs-manifest-row:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+.snap-vs-manifest-row.is-off .snap-vs-manifest-val {
+  color: var(--snap-muted);
+  font-weight: 400;
+}
+.snap-vs-manifest-main {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.snap-vs-manifest-main:disabled {
+  cursor: default;
+}
+.snap-vs-manifest-label {
+  font-size: 12px;
+  color: var(--snap-muted);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.snap-vs-manifest-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--snap-ink);
+  text-align: right;
+}
+.snap-vs-manifest-val > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-vs-manifest-chev {
+  display: inline-flex;
+  color: var(--snap-muted);
+  transform: rotate(-90deg);
+  flex-shrink: 0;
+}
+.snap-vs-manifest-chev svg {
+  width: 12px;
+  height: 12px;
+}
+
+.snap-vs-dim-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.snap-vs-dim-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--snap-muted);
+  flex-shrink: 0;
+}
+.snap-vs-dim-off-card {
+  opacity: 0.72;
+}
+.snap-vs-wb-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.snap-vs-pr-content {
+  max-height: 220px;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.snap-vs-regex-card .snap-section-title {
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  color: var(--snap-ink);
+  margin-bottom: 2px;
+}
+.snap-vs-regex-card .snap-entry-row {
+  padding: 8px 0;
+  border-top: 1px solid var(--snap-line);
+}
+.snap-vs-regex-card .snap-section-title + .snap-entry-row {
+  border-top: 0;
+}
+.snap-vs-regex-card .snap-entry-name {
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: var(--snap-ink);
+}
+.snap-vs-regex-empty {
+  font-size: 12px;
+  color: var(--snap-muted);
+  padding: 6px 0 2px;
+}
+
+.snap-vs-api-card.is-dimmed {
+  opacity: 0.68;
+}
+.snap-vs-kv-list {
+  display: flex;
+  flex-direction: column;
+}
+.snap-vs-kv-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--snap-line);
+  min-width: 0;
+}
+.snap-vs-kv-row:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+.snap-vs-kv-label {
+  font-size: 12px;
+  color: var(--snap-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.snap-vs-kv-value {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--snap-ink);
+  text-align: right;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-vs-kv-picker {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 68%;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--snap-line);
+  background: var(--snap-row-bg);
+  color: var(--snap-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.snap-vs-kv-picker:hover {
+  background: var(--snap-tile-hover);
+  border-color: color-mix(in srgb, var(--snap-accent) 42%, var(--snap-line));
+}
+.snap-vs-kv-picker > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-vs-url-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  min-width: 0;
+  max-width: 72%;
+}
+.snap-vs-url-wrap .snap-vs-kv-value {
+  word-break: break-all;
+}
+.snap-vs-url-wrap.is-revealed .snap-vs-kv-value {
+  white-space: normal;
+  text-overflow: clip;
+}
+
+.snap-vs-adv-card {
+  border-radius: 16px;
+}
+
 @media (max-width: 639px) {
   .snap-root :is(input[type="text"], input[type="search"], textarea:not(.is-code)) { font-size: 13.5px !important; }
   /* Keep the computed iOS input size at 16px and scale its visual size down. */

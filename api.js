@@ -1301,12 +1301,23 @@ export const Host = {
   },
 
   // --- Regex (Native ST regex extension via dynamic import) ---
-  getCharacterRegexCatalog(charId) {
-    const card = characters.find(ch => ch && [ch.avatar, ch.id, ch.name].some(value => value && String(value) === charId));
+  getCharacterRegexCatalog(charId, fallbackName = '') {
+    const idStr = String(charId || '').trim();
+    const nameStr = String(fallbackName || '').trim();
+    const card = characters.find(ch => {
+      if (!ch) return false;
+      const candidates = [ch.avatar, getCharaFileNameSafe(ch), ch.id, ch.name]
+        .filter(Boolean)
+        .map(v => String(v).trim());
+      if (idStr && candidates.includes(idStr)) return true;
+      if (nameStr && String(ch.name || '').trim() === nameStr) return true;
+      return false;
+    });
     if (!card || !card.data || typeof card.data.extensions !== 'object' || !card.data.extensions) return null;
+    if (!Object.prototype.hasOwnProperty.call(card.data.extensions, 'regex_scripts')) return null;
     const scripts = card.data.extensions.regex_scripts;
-    if (scripts !== undefined && !Array.isArray(scripts)) return null;
-    return (Array.isArray(scripts) ? scripts : []).filter(r => r?.id).map(r => ({
+    if (!Array.isArray(scripts)) return null;
+    return scripts.filter(r => r?.id).map(r => ({
       id: String(r.id), name: String(r.scriptName || r.script_name || ''),
     }));
   },
@@ -2038,8 +2049,61 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       : `${prefix}「${snap.name}」`, 'success');
   } catch (err) {
     console.error('[Snapshot] 应用失败', err);
-    notify('应用快照失败：' + (err?.message || err), 'error');
+    notify('应用方案失败：' + (err?.message || err), 'error');
   } finally {
     isApplyingSnapshot = false;
   }
+}
+
+export async function captureSingleDimension(dim, store) {
+  const scope = {
+    persona: false,
+    worldbooks: false,
+    preset: false,
+    regex: false,
+    api: false,
+    [dim]: true,
+    ...(dim === 'worldbooks' ? {
+      worldbookBindings: store?.settings?.defaultApply?.worldbookBindings === true,
+      worldbookStrategies: store?.settings?.defaultApply?.worldbookStrategies === true,
+    } : {}),
+  };
+  const fresh = await captureLiveSnapshot({ name: '__dim__', scope }, store);
+  if (!fresh.scope?.[dim]) {
+    const reasons = {
+      persona: '当前未检测到可用 User 人设',
+      preset: '当前未检测到已加载的预设',
+      regex: '酒馆内置正则模块未启用或不可读',
+      api: '当前未检测到 API 连接配置',
+      reasoning: '当前未启用或未选择推理格式模板',
+      theme: '当前未检测到酒馆主题名',
+      background: '当前未检测到酒馆背景',
+      greeting: '当前对话无法读取开场白索引',
+    };
+    return { ok: false, reason: reasons[dim] || '当前酒馆无此项可收录状态' };
+  }
+  const scopePatch = { [dim]: true };
+  if (dim === 'worldbooks') {
+    scopePatch.worldbookBindings = !!fresh.scope.worldbookBindings;
+    scopePatch.worldbookStrategies = !!fresh.scope.worldbookStrategies;
+  }
+  return { ok: true, value: fresh[dim], scopePatch };
+}
+
+export async function captureWorldbookEntriesForDraft(bookName, captureStrategy = false) {
+  const data = await Host.fetchWorldInfoUncached(bookName);
+  if (!data?.entries) return null;
+  const captured = captureEntryState(data.entries, captureStrategy);
+  const names = Object.fromEntries(
+    Object.values(data.entries)
+      .filter(entry => entry?.uid != null && entry.comment)
+      .map(entry => [String(entry.uid), String(entry.comment).slice(0, 140)]),
+  );
+  const details = await Host.getWorldbookEntries(bookName);
+  return {
+    toggles: captured.toggles,
+    strategies: captureStrategy ? captured.strategies : null,
+    names,
+    details,
+  };
 }

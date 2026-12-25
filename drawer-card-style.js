@@ -381,6 +381,9 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
+.snap-subpage:not(.is-book-picker) .snap-sub-body > * {
+  flex-shrink: 0;
+}
 .snap-sub-foot {
   display: flex;
   align-items: center;

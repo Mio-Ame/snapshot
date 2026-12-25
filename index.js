@@ -21,6 +21,7 @@ import {
   restorePersonaMergeVersions,
   splitSnapshotRoute,
   suggestSnapshotNames,
+  toggleDraftDimensionOff,
   uid,
 } from './core.js';
 
@@ -33,7 +34,7 @@ import { bindPersonaEditorEvents, renderPersonaEditorSubpage } from './persona-e
 import { bindImeSearchRoot, isEventComposing } from './ime-search.js';
 import { createPopoverManager } from './popover-manager.js';
 import { createGlassSelector } from './glass-selector.js';
-import { buildCharacterSelectorItems, buildPersonaSelectorItems, buildPresetSelectorItems } from './selector-model.js';
+import { buildCharacterSelectorItems, buildPersonaSelectorItems, buildPresetSelectorItems, buildWorldbookSelectorItems } from './selector-model.js';
 import { openAvatarCropper } from './avatar-cropper.js';
 import { createAvatarOverlayController } from './avatar-wardrobe.js';
 import { createNativeTavernUiController } from './native-tavern-ui.js';
@@ -45,6 +46,8 @@ import {
   autoBackupPersonaBeforeOverwrite,
   buildCombinedCharNameMap,
   captureLiveSnapshot,
+  captureSingleDimension,
+  captureWorldbookEntriesForDraft,
   emitWindowEvent,
   eventSource,
   event_types,
@@ -713,10 +716,13 @@ function initExtension() {
       subTab: 'overview',
       foldMap: {},
       wbDetails: {},
+      expandedPrIds: new Set(),
       liveRegexNames: {},
       query: '',
       switchChar: null,
       switchCharId: '',
+      advOpen: false,
+      revealApiUrl: false,
     };
     shell.openSubpage(d);
     const wbBooks = Object.keys(draft.worldbooks?.entries || {});
@@ -728,11 +734,28 @@ function initExtension() {
     try {
       const gList = await Host.getRegexes('global');
       const charId = draft.charId || draft.charAvatar || resolveSnapshotTargetCharId(draft, state.store.bindings);
+      const isCurrentChar = !!(state.charInfo?.id && (charId === state.charInfo.id || (!charId && draft.charName && draft.charName === state.charInfo.name)));
+      let charCatalog = null;
+      if (isCurrentChar) {
+        const liveScoped = await Host.getRegexes('character');
+        charCatalog = liveScoped.length ? liveScoped : Host.getCharacterRegexCatalog(charId, draft.charName);
+      } else {
+        charCatalog = Host.getCharacterRegexCatalog(charId, draft.charName);
+      }
+      let presetCatalog = Host.getPresetRegexCatalog(draft.preset?.name);
+      if (draft.preset?.name && draft.preset.name === state.loadedPresetName) {
+        const livePresetRg = await Host.getRegexes('preset');
+        if (livePresetRg.length) {
+          const merged = new Map((presetCatalog || []).map(r => [r.id, r]));
+          livePresetRg.forEach(r => merged.set(r.id, { id: r.id, name: r.script_name || r.name || '' }));
+          presetCatalog = Array.from(merged.values());
+        }
+      }
       const toMap = list => list === null ? null : new Map(list.map(r => [r.id, String(r.name || r.script_name || '').trim()]));
       d.liveRegexNames = {
         global: toMap(gList),
-        character: toMap(Host.getCharacterRegexCatalog(charId)),
-        preset: toMap(Host.getPresetRegexCatalog(draft.preset?.name)),
+        character: toMap(charCatalog),
+        preset: toMap(presetCatalog),
       };
     } catch (_) {}
     if (shell.getSubpage() === d) renderSubpage();
@@ -2105,6 +2128,183 @@ function initExtension() {
       }
       const vsTab = t.closest('[data-vs-tab]');
       if (vsTab) { d.subTab = vsTab.dataset.vsTab; renderSubpage(); return; }
+      const dimToggle = t.closest('[data-vs-dim-toggle]');
+      if (dimToggle) {
+        const dim = dimToggle.dataset.vsDimToggle;
+        if (d.draft.scope?.[dim]) {
+          toggleDraftDimensionOff(d.draft, dim);
+          d.dirty = true;
+          renderSubpage();
+          return;
+        }
+        if (dim === 'avatars') {
+          if (d.snapshot?.avatars) {
+            d.draft.avatars = structuredClone(d.snapshot.avatars);
+            d.draft.scope.avatars = true;
+            d.dirty = true;
+            renderSubpage();
+          } else {
+            shell.toast('可在保存方案或衣橱中配置专属头像', 'info');
+          }
+          return;
+        }
+        const res = await captureSingleDimension(dim, state.store);
+        if (!res.ok) {
+          shell.toast(res.reason || '当前酒馆无此项可收录状态', 'warning');
+          return;
+        }
+        d.draft[dim] = res.value;
+        Object.assign(d.draft.scope, res.scopePatch);
+        d.dirty = true;
+        if (dim === 'worldbooks' && res.value?.entries) {
+          for (const bk of Object.keys(res.value.entries)) {
+            if (state.worldbooks.includes(bk)) d.wbDetails[bk] = await ensureBookEntries(bk, false);
+          }
+        }
+        if (dim === 'regex') {
+          try {
+            const gList = await Host.getRegexes('global');
+            const cList = await Host.getRegexes('character');
+            const pList = await Host.getRegexes('preset');
+            const toMap = list => new Map((list || []).map(r => [r.id, String(r.script_name || r.name || '').trim()]));
+            d.liveRegexNames = { global: toMap(gList), character: toMap(cList), preset: toMap(pList) };
+          } catch (_) {}
+        }
+        renderSubpage();
+        shell.toast('已抓取当前酒馆状态并加入方案，记得点击「保存修改」', 'info');
+        return;
+      }
+      if (t.closest('[data-vs-adv-fold]')) {
+        d.advOpen = !d.advOpen;
+        renderSubpage();
+        return;
+      }
+      if (t.closest('#snap-vs-wb-add-btn')) {
+        const org = getOrganizerSettings();
+        const charNameMap = buildCombinedCharNameMap(org);
+        const existingSet = new Set(Object.keys(d.draft.worldbooks?.entries || {}));
+        const available = state.worldbooks.filter(bk => !existingSet.has(bk));
+        const mountedSet = new Set([
+          ...(state.globalWorldbooks || []),
+          state.charWorldbooks?.primary,
+          ...(state.charWorldbooks?.additional || []),
+          state.chatWorldbook,
+          state.currentPersona?.lorebook,
+        ].filter(Boolean));
+        glassSelector.open({
+          title: '添加世界书到方案',
+          items: buildWorldbookSelectorItems(available, {
+            charNameMap,
+            mountedSet,
+            globalSet: new Set(state.globalWorldbooks || []),
+            pinnedSet: new Set(state.store.settings.pinnedWorldbooks || []),
+            organizerSettings: org,
+          }),
+          tags: ['已挂载', '角色世界书', '全局', '收藏'],
+          showAvatar: false,
+          alwaysSearch: true,
+          allowEmpty: false,
+          placeholder: '搜索世界书或角色名…',
+          onSelect: async item => {
+            if (!item?.id) return;
+            const captured = await captureWorldbookEntriesForDraft(item.id, !!d.draft.scope.worldbookStrategies);
+            if (!captured) {
+              shell.toast(`暂时无法读取世界书「${item.id}」`, 'warning');
+              return;
+            }
+            if (!d.draft.worldbooks) d.draft.worldbooks = { global: [], char: null, chat: null, entries: {}, deletedBooks: [] };
+            if (!d.draft.worldbooks.entries) d.draft.worldbooks.entries = {};
+            d.draft.worldbooks.entries[item.id] = captured.toggles;
+            if (captured.names) {
+              d.draft.worldbooks.entryNames = d.draft.worldbooks.entryNames || {};
+              d.draft.worldbooks.entryNames[item.id] = captured.names;
+            }
+            if (captured.strategies) {
+              d.draft.worldbooks.strategies = d.draft.worldbooks.strategies || {};
+              d.draft.worldbooks.strategies[item.id] = captured.strategies;
+            }
+            d.wbDetails[item.id] = captured.details;
+            d.foldMap[`wb::${item.id}`] = false;
+            d.dirty = true;
+            renderSubpage();
+          },
+        });
+        return;
+      }
+      const wbRemove = t.closest('[data-vs-wb-remove]');
+      if (wbRemove && d.draft.worldbooks?.entries) {
+        const bk = wbRemove.dataset.vsWbRemove;
+        delete d.draft.worldbooks.entries[bk];
+        if (d.draft.worldbooks.entryNames) delete d.draft.worldbooks.entryNames[bk];
+        if (d.draft.worldbooks.strategies) delete d.draft.worldbooks.strategies[bk];
+        d.dirty = true;
+        renderSubpage();
+        return;
+      }
+      const wbBookToggle = t.closest('[data-vs-wb-book-toggle]');
+      if (wbBookToggle && d.draft.worldbooks?.entries) {
+        const bk = wbBookToggle.dataset.vsWbBookToggle;
+        const map = d.draft.worldbooks.entries[bk] || {};
+        const keys = Object.keys(map);
+        const nextVal = !(keys.length > 0 && keys.every(k => map[k]));
+        keys.forEach(k => { map[k] = nextVal; });
+        d.draft.worldbooks.entries[bk] = map;
+        d.dirty = true;
+        renderSubpage();
+        return;
+      }
+      const prExpand = t.closest('[data-vs-pr-expand]');
+      if (prExpand) {
+        const pid = prExpand.dataset.vsPrExpand;
+        if (!(d.expandedPrIds instanceof Set)) d.expandedPrIds = new Set();
+        if (d.expandedPrIds.has(pid)) d.expandedPrIds.delete(pid);
+        else d.expandedPrIds.add(pid);
+        renderViewSnapshotPresetList(shell, state, d);
+        return;
+      }
+      if (t.closest('#snap-vs-api-profile-btn') && d.draft.api) {
+        const profiles = Host.listConnectionProfiles();
+        const items = profiles.map(p => ({
+          id: p.id,
+          name: p.name,
+          subtitle: [p.api, p.model].filter(Boolean).join(' · '),
+          tags: p.api ? [p.api] : [],
+          filterTags: p.api ? [p.api] : [],
+          badges: p.id === d.draft.api.profileId ? [{ label: '当前', tone: 'ok' }] : [],
+          initial: 'A',
+          searchText: `${p.name} ${p.api || ''} ${p.model || ''}`.toLowerCase(),
+        }));
+        glassSelector.open({
+          title: '选择 API 连接配置',
+          items,
+          selectedId: d.draft.api.profileId || '',
+          showAvatar: false,
+          alwaysSearch: items.length > 6,
+          allowEmpty: true,
+          emptyLabel: '自定义配置',
+          placeholder: '搜索连接配置名或模型…',
+          onSelect: item => {
+            if (!item) {
+              d.draft.api.profileId = '';
+              d.draft.api.profileName = '';
+            } else {
+              const found = profiles.find(p => p.id === item.id);
+              d.draft.api.profileId = item.id;
+              d.draft.api.profileName = item.name;
+              if (found?.api) d.draft.api.source = found.api;
+              if (found?.model) d.draft.api.model = found.model;
+            }
+            d.dirty = true;
+            renderSubpage();
+          },
+        });
+        return;
+      }
+      if (t.closest('#snap-vs-api-url-toggle')) {
+        d.revealApiUrl = !d.revealApiUrl;
+        renderSubpage();
+        return;
+      }
       if (t.closest('#snap-vs-open-audit')) {
         shell.openSubpage({
           type: 'missingAudit',
@@ -2183,7 +2383,7 @@ function initExtension() {
           d.snapshot = state.store.snapshots[idx];
           d.dirty = false;
           persistStore(state.store);
-          shell.toast('已保存快照修改', 'success');
+          shell.toast('已保存方案修改', 'success');
           renderSnapshotsTab(shell, state);
           renderSubpage();
         }

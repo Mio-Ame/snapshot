@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { buildMountedWorldbookChips } from '../worldbook-groups.js';
-import { formatSnapshotPersonaSummary } from '../core.js';
+import {
+  buildSchemeManifestRows,
+  formatApiSourceLabel,
+  formatSnapshotPersonaSummary,
+  maskApiEndpoint,
+  toggleDraftDimensionOff,
+} from '../core.js';
 import { calibrateCharacterSnapshot } from '../character-calibration.js';
 import { applyMigration, countSourceReferences, planCharacterUpgrade, undoMigration } from '../version-migration.js';
 import { buildCharacterSelectorItems } from '../selector-model.js';
@@ -219,4 +225,70 @@ test('avatar 2:3 PNG sync, no mobile half-screen/corner mark, no flicker on grou
   const grpBlock = indexSrc.match(/const grpBtn = t\.closest\('\[data-snap-group\]'\);[\s\S]*?return;\s*\}/)?.[0] || '';
   assert.match(grpBlock, /renderSnapshotsBody/);
   assert.doesNotMatch(grpBlock, /renderSnapshotsTab/);
+});
+
+test('scheme detail helpers, full-dimension toggles, API readability, scroll fix & regex catalog guard', () => {
+  assert.equal(formatApiSourceLabel('custom'), '自定义反代');
+  assert.equal(formatApiSourceLabel('openai'), 'OpenAI');
+  assert.equal(formatApiSourceLabel('claude'), 'Claude');
+  assert.equal(formatApiSourceLabel('makersuite'), 'Google AI Studio');
+  assert.equal(formatApiSourceLabel('my-provider'), 'my-provider');
+  assert.equal(formatApiSourceLabel(''), '未指定');
+
+  assert.equal(maskApiEndpoint('https://api.blanka.cc/v1/chat/completions'), 'api.blanka.cc');
+  assert.equal(maskApiEndpoint('http://127.0.0.1:8080/v1'), '127.0.0.1:8080');
+  assert.equal(maskApiEndpoint(''), '');
+
+  const draft = {
+    name: '测试方案',
+    scope: { persona: true, worldbooks: true, preset: true, regex: true, api: true, greeting: true },
+    persona: { name: '池清涟', versionName: '切换前备份' },
+    worldbooks: { entries: { wb1: { '1': true, '2': false } }, global: [] },
+    preset: { name: '预设A', prompts: { p1: true, p2: false } },
+    regex: { global: { g1: true }, character: { c1: false }, preset: {} },
+    api: { profileName: '', source: 'custom', model: 'gemini-pro', customUrl: 'https://api.blanka.cc/v1' },
+    greeting: 0,
+  };
+  const rows = buildSchemeManifestRows(draft);
+  assert.equal(rows.length, 10);
+  assert.equal(rows.find(r => r.id === 'persona').value, '池清涟');
+  assert.equal(rows.find(r => r.id === 'worldbooks').value, '1 本 · 1 条已开');
+  assert.equal(rows.find(r => r.id === 'preset').value, '预设A · 1/2');
+  assert.equal(rows.find(r => r.id === 'regex').value, '共 1/2 条已开');
+  assert.equal(rows.find(r => r.id === 'api').value, 'gemini-pro');
+  assert.equal(rows.find(r => r.id === 'greeting').value, '主开场白');
+
+  toggleDraftDimensionOff(draft, 'api');
+  assert.equal(draft.scope.api, false);
+  assert.equal(draft.api, null);
+
+  toggleDraftDimensionOff(draft, 'worldbooks');
+  assert.equal(draft.scope.worldbooks, false);
+  assert.equal(draft.worldbooks, null);
+
+  // Scroll fix present & scoped to exclude bookPicker
+  assert.match(DRAWER_CARD_STYLE, /\.snap-subpage:not\(\.is-book-picker\) \.snap-sub-body > \* \{[\s\S]*?flex-shrink: 0;/);
+
+  // UI guards for all 5 tabs & unified copy
+  const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
+  assert.match(subSrc, /方案信息/);
+  assert.match(subSrc, /应用方案/);
+  assert.match(subSrc, /绑定角色\/聊天/);
+  assert.match(subSrc, /编辑信息/);
+  assert.match(subSrc, /方案清单总览/);
+  assert.match(subSrc, /data-vs-dim-toggle=/);
+  assert.match(subSrc, /data-vs-wb-remove=/);
+  assert.match(subSrc, /id="snap-vs-wb-add-btn"/);
+  assert.match(subSrc, /data-vs-pr-expand=/);
+  assert.match(subSrc, /id="snap-vs-api-profile-btn"/);
+  assert.match(subSrc, /id="snap-vs-api-url-toggle"/);
+  assert.match(subSrc, /自定义配置/);
+  assert.doesNotMatch(subSrc, /未绑定配置名/);
+  assert.doesNotMatch(subSrc, /远程绑定/);
+  assert.doesNotMatch(subSrc, /应用快照/);
+  assert.doesNotMatch(subSrc, /<details class="snap-apply-advanced">/);
+
+  // Character regex catalog must return null (not []) when regex_scripts is missing on card
+  const apiSrc = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
+  assert.match(apiSrc, /hasOwnProperty\.call\(card\.data\.extensions, 'regex_scripts'\)\) return null;/);
 });
