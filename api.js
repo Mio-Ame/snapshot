@@ -43,6 +43,7 @@ import {
   isBuiltinModuleEnabled,
   normalizeNativePreset,
   normalizePersonaEditorPayload,
+  resolveWorldbookScopes,
   pickActivePromptOrder,
   sanitizeStore,
   uid,
@@ -2098,9 +2099,12 @@ export function autoBackupPersonaBeforeOverwrite(store, persona) {
 }
 
 export async function captureLiveSnapshot(opts, store) {
+  const wbScopes = resolveWorldbookScopes(opts?.scope);
   const scope = {
     persona: !!opts.scope.persona,
-    worldbooks: !!opts.scope.worldbooks,
+    worldbooks: wbScopes.any,
+    charWorldbooks: wbScopes.charWorldbooks,
+    globalWorldbooks: wbScopes.globalWorldbooks,
     preset: !!opts.scope.preset,
     regex: !!opts.scope.regex,
     api: !!opts.scope.api,
@@ -2196,17 +2200,31 @@ export async function captureLiveSnapshot(opts, store) {
   }
 
   if (scope.worldbooks) {
-    const booksToCapture = [...new Set(Array.isArray(opts.selectedBooks) ? opts.selectedBooks : getDefaultSnapshotBooks(store))];
+    const rawBooks = [...new Set(Array.isArray(opts.selectedBooks) ? opts.selectedBooks : getDefaultSnapshotBooks(store))];
+    const curGlobal = Host.getGlobalWorldbooks();
+    const curCharBooks = curChar.name ? Host.getCharWorldbooks() : null;
+    const curChatBook = readCurrentChatId() ? Host.getChatWorldbook() : null;
     const persona = Host.getCurrentPersona();
+    const globalSet = new Set(curGlobal || []);
+    const charSet = new Set([
+      curCharBooks?.primary,
+      ...(Array.isArray(curCharBooks?.additional) ? curCharBooks.additional : []),
+      curChatBook,
+    ].filter(Boolean));
+    const booksToCapture = rawBooks.filter(bk => {
+      if (globalSet.has(bk) && !charSet.has(bk)) return scope.globalWorldbooks;
+      if (charSet.has(bk) && !globalSet.has(bk)) return scope.charWorldbooks;
+      return scope.charWorldbooks || scope.globalWorldbooks;
+    });
     const books = new Map();
     const captureStrategy = opts.scope.worldbookStrategies === true;
     snap.scope.worldbookBindings = opts.scope.worldbookBindings === true;
     snap.scope.worldbookStrategies = captureStrategy;
     snap.worldbooks = {
-      global: Host.getGlobalWorldbooks(),
-      char: curChar.name ? Host.getCharWorldbooks() : null,
-      chat: readCurrentChatId() ? Host.getChatWorldbook() : null,
-      ...(persona?.lorebook ? { persona: { avatarId: persona.avatar_id, book: persona.lorebook } } : {}),
+      global: scope.globalWorldbooks ? curGlobal : null,
+      char: scope.charWorldbooks ? curCharBooks : null,
+      chat: scope.charWorldbooks ? curChatBook : null,
+      ...(scope.charWorldbooks && persona?.lorebook ? { persona: { avatarId: persona.avatar_id, book: persona.lorebook } } : {}),
     };
     await runWithConcurrency(booksToCapture, 2, async bk => {
       const data = await Host.fetchWorldInfoUncached(bk);
@@ -2393,11 +2411,14 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       await new Promise(r => window.setTimeout(r, 120));
     }
 
-    const restoreMounts = snap.scope?.worldbooks
+    const wbScopes = resolveWorldbookScopes(snap.scope);
+    const restoreMounts = wbScopes.any
       && (store.settings?.defaultApply?.worldbookBindings ?? snap.scope?.worldbookBindings);
+    const shouldRestoreGlobal = restoreMounts && wbScopes.globalWorldbooks && Array.isArray(snap.worldbooks?.global);
+    const shouldRestoreCharBindings = restoreMounts && wbScopes.charWorldbooks;
     let globalDecision = 'replace';
     let globalDiff = null;
-    if (restoreMounts && Array.isArray(snap.worldbooks?.global)) {
+    if (shouldRestoreGlobal) {
       globalDiff = diffSnapshotGlobalBooks(snap);
       const mode = resolveGlobalBooksMode(store);
       if (!globalDiff.stray.length) {
@@ -2420,7 +2441,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
     const personas = snap.scope?.persona && snap.persona?.avatarId ? Host.listPersonas() : [];
     const targetPersona = personas.find(p => p.avatar_id === snap.persona.avatarId)
       || personas.find(p => p.name === snap.persona.name);
-    if (restoreMounts && snap.worldbooks) {
+    if (shouldRestoreCharBindings && snap.worldbooks) {
       bindingDiff = diffSnapshotBindings(snap, targetPersona || Host.getCurrentPersona());
       if (bindingDiff.recorded && bindingDiff.changed) {
         const bidMode = resolveBindingRestoreMode(store);
@@ -2467,9 +2488,9 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       }
     }
 
-    if (snap.scope.worldbooks && snap.worldbooks) {
+    if (wbScopes.any && snap.worldbooks) {
       const allBooks = new Set(Host.listWorldbooks());
-      if (restoreMounts && Array.isArray(snap.worldbooks.global)) {
+      if (shouldRestoreGlobal) {
         const diff = globalDiff || diffSnapshotGlobalBooks(snap);
         totalSkipped += diff.invalid;
         const finalGlobals = globalDecision === 'merge'
@@ -2484,7 +2505,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
         const res = await Host.batchToggleWorldbookEntries(bk, entriesMap[bk], { fresh: true, strategies: strategies[bk] });
         totalSkipped += res.skipped;
       }
-      if (bindingDiff && bindingDecision === 'restore') {
+      if (shouldRestoreCharBindings && bindingDiff && bindingDecision === 'restore') {
         await restoreSnapshotBindings(bindingDiff);
       }
     }

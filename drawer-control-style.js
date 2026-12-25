@@ -929,12 +929,13 @@ input[type="checkbox"] {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: 40px;
   overflow-x: auto;
-  overflow-y: visible;
+  overflow-y: hidden;
   flex-shrink: 0;
-  padding: 4px 2px 6px;
+  padding: 6px 2px 8px;
   margin: 0;
+  box-sizing: border-box;
   scrollbar-width: none !important;
 }
 .snap-sub-tabs > .snap-chip {

@@ -416,7 +416,7 @@ test('enlarged avatars, guide strip height, legacy backup rename, user tag nativ
   assert.doesNotMatch(DRAWER_CARD_STYLE, /object-position:\s*center (?:top|20%)/);
   assert.match(DRAWER_CARD_STYLE, /\.snap-thumb-box\s*\{[^}]*width:\s*48px;[^}]*height:\s*48px;[^}]*border-radius:\s*12px;/);
   assert.match(CHRONO_POLISH_STYLE, /\.snap-entry-guide\s*\{[^}]*flex-shrink:\s*0;[^}]*height:\s*auto;[^}]*min-height:\s*fit-content;[^}]*overflow:\s*visible;/);
-  assert.match(DRAWER_CONTROL_STYLE, /\.snap-sub-tabs\s*\{[^}]*min-height:\s*36px;[^}]*overflow-y:\s*visible;[^}]*flex-shrink:\s*0;/);
+  assert.match(DRAWER_CONTROL_STYLE, /\.snap-sub-tabs\s*\{[^}]*min-height:\s*40px;[^}]*flex-shrink:\s*0;/);
   assert.match(CHRONO_POLISH_STYLE, /\.snap-vs-manifest-switch-slot\s*\{[^}]*flex:\s*0 0 36px;/);
 
   // Narrow-window zero-overflow & wrapping guards

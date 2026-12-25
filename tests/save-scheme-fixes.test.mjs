@@ -102,8 +102,8 @@ test('save scheme worldbook list, sticky headers, 5x2 scope grid, quick groups &
     'charVersion', 'persona',
     'preset', 'reasoning',
     'api', 'regex',
-    'worldbooks', 'theme',
-    'background',
+    'charWorldbooks', 'globalWorldbooks',
+    'theme', 'background',
   ]);
   assert.match(subSrc, /\['helperScripts', '酒馆助手脚本', 'code'\]/);
 

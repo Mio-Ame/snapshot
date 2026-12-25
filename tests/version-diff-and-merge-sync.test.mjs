@@ -278,8 +278,8 @@ test('symmetric 角色设定/User 人设 card headers and unified 2-level second
 
   assert.match(subSrc, /角色设定\$\{snap\.charName \? ` · \$\{escapeHtml\(snap\.charName\)\}` : ''\}/);
   assert.match(subSrc, /User 人设\$\{pDisplayName \? ` · \$\{escapeHtml\(pDisplayName\)\}` : ''\}/);
-  assert.match(subSrc, /const cvBadgeLabel = .*'当前设定'/);
-  assert.match(subSrc, /const pBadgeLabel = .*'当前人设'/);
+  assert.match(subSrc, /const cvBadgeLabel = .*'原版设定'/);
+  assert.match(subSrc, /const pBadgeLabel = .*'原版人设'/);
   assert.doesNotMatch(subSrc, /id="snap-vs-save-as-btn"[^>]*soft/);
   assert.doesNotMatch(subSrc, /class="snap-btn soft" id="snap-vs-save-as-btn"/);
 

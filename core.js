@@ -374,22 +374,32 @@ export function sanitizeStore(raw) {
           ...(Number(s.createdAt) ? { createdAt: Number(s.createdAt) } : {}),
           ...(Number(s.lastUsedAt) ? { lastUsedAt: Number(s.lastUsedAt) } : {}),
           updatedAt: Number(s.updatedAt) || Date.now(),
-          scope: {
-            persona: sc.persona !== false && !!psRaw,
-            worldbooks: sc.worldbooks !== false && !!cleanWb,
-            preset: sc.preset !== false && !!prRaw,
-            regex: sc.regex !== false && !!rgRaw,
-            api: sc.api !== false && !!apiRaw,
-            ...(charVersion ? { charVersion: sc.charVersion !== false } : {}),
-            ...(reasoning ? { reasoning: sc.reasoning !== false } : {}),
-            ...(theme ? { theme: sc.theme !== false } : {}),
-            ...(background ? { background: sc.background !== false } : {}),
-            ...(avatars ? { avatars: sc.avatars !== false } : {}),
-            ...(helperScripts ? { helperScripts: sc.helperScripts !== false } : {}),
-            ...(greeting !== null ? { greeting: sc.greeting !== false } : {}),
-            ...(cleanWb && sc.worldbookBindings === true ? { worldbookBindings: true } : {}),
-            ...(cleanWb && sc.worldbookStrategies === true ? { worldbookStrategies: true } : {}),
-          },
+          scope: (() => {
+            const hasExplicitChar = typeof sc.charWorldbooks === 'boolean';
+            const hasExplicitGlobal = typeof sc.globalWorldbooks === 'boolean';
+            const wbCompat = sc.worldbooks !== false && !!cleanWb;
+            const charWb = hasExplicitChar ? (sc.charWorldbooks && !!cleanWb) : wbCompat;
+            const globalWb = hasExplicitGlobal ? (sc.globalWorldbooks && !!cleanWb) : wbCompat;
+            const anyWb = (hasExplicitChar || hasExplicitGlobal) ? ((charWb || globalWb) && !!cleanWb) : wbCompat;
+            return {
+              persona: sc.persona !== false && !!psRaw,
+              worldbooks: anyWb,
+              ...(hasExplicitChar ? { charWorldbooks: charWb } : {}),
+              ...(hasExplicitGlobal ? { globalWorldbooks: globalWb } : {}),
+              preset: sc.preset !== false && !!prRaw,
+              regex: sc.regex !== false && !!rgRaw,
+              api: sc.api !== false && !!apiRaw,
+              ...(charVersion ? { charVersion: sc.charVersion !== false } : {}),
+              ...(reasoning ? { reasoning: sc.reasoning !== false } : {}),
+              ...(theme ? { theme: sc.theme !== false } : {}),
+              ...(background ? { background: sc.background !== false } : {}),
+              ...(avatars ? { avatars: sc.avatars !== false } : {}),
+              ...(helperScripts ? { helperScripts: sc.helperScripts !== false } : {}),
+              ...(greeting !== null ? { greeting: sc.greeting !== false } : {}),
+              ...(cleanWb && anyWb && sc.worldbookBindings === true ? { worldbookBindings: true } : {}),
+              ...(cleanWb && anyWb && sc.worldbookStrategies === true ? { worldbookStrategies: true } : {}),
+            };
+          })(),
           ...(reasoning ? { reasoning } : {}),
           ...(theme ? { theme } : {}),
           ...(background ? { background } : {}),
@@ -2835,15 +2845,71 @@ export function maskApiEndpoint(url) {
   return stripped.split('/')[0].slice(0, 40) || raw.slice(0, 40);
 }
 
+/**
+ * Resolve split character/global worldbook scope flags with 100% backward compatibility
+ * for legacy schemes that only stored `scope.worldbooks`.
+ */
+export function resolveWorldbookScopes(scope) {
+  const sc = scope && typeof scope === 'object' ? scope : {};
+  const hasChar = typeof sc.charWorldbooks === 'boolean';
+  const hasGlobal = typeof sc.globalWorldbooks === 'boolean';
+  if (hasChar || hasGlobal) {
+    const charWorldbooks = hasChar ? sc.charWorldbooks : !!sc.worldbooks;
+    const globalWorldbooks = hasGlobal ? sc.globalWorldbooks : !!sc.worldbooks;
+    return { charWorldbooks, globalWorldbooks, any: !!(charWorldbooks || globalWorldbooks) };
+  }
+  const legacy = sc.worldbooks === true;
+  return { charWorldbooks: legacy, globalWorldbooks: legacy, any: legacy };
+}
+
+/**
+ * Derive smart default auto-bind mode ('none' | 'char' | 'chat') for Save Snapshot page.
+ */
+export function computeSuggestedBindMode(state, draft) {
+  if (!state?.charInfo?.id) return 'none';
+  const sc = draft?.scope && typeof draft.scope === 'object' ? draft.scope : {};
+  if (sc.charVersion === true || sc.charWorldbooks === true) return 'char';
+  const selected = new Set(Array.isArray(draft?.selectedBooks) ? draft.selectedBooks : []);
+  const charBooks = [
+    state.charWorldbooks?.primary,
+    ...(Array.isArray(state.charWorldbooks?.additional) ? state.charWorldbooks.additional : []),
+    state.chatWorldbook,
+  ].filter(Boolean);
+  if (charBooks.some(bk => selected.has(bk))) return 'char';
+  return 'none';
+}
+
 export function buildSchemeManifestRows(snap) {
   if (!snap || typeof snap !== 'object') return [];
   const sc = snap.scope && typeof snap.scope === 'object' ? snap.scope : {};
+  const wbScopes = resolveWorldbookScopes(sc);
 
   const pOn = !!(sc.persona && snap.persona);
-  const wbOn = !!(sc.worldbooks && snap.worldbooks);
+  const wbOn = !!(wbScopes.any && snap.worldbooks);
   const wbEntries = wbOn ? (snap.worldbooks.entries || {}) : {};
   const wbBookKeys = Object.keys(wbEntries);
   const wbOnCount = wbBookKeys.reduce((sum, bk) => sum + Object.values(wbEntries[bk] || {}).filter(Boolean).length, 0);
+
+  let wbValue = '未包含';
+  if (wbOn) {
+    const charBookSet = new Set([
+      snap.worldbooks?.char?.primary,
+      ...(Array.isArray(snap.worldbooks?.char?.additional) ? snap.worldbooks.char.additional : []),
+      snap.worldbooks?.chat,
+    ].filter(Boolean));
+    const globalBookSet = new Set(Array.isArray(snap.worldbooks?.global) ? snap.worldbooks.global : []);
+    const hasSplitFlag = typeof sc.charWorldbooks === 'boolean' || typeof sc.globalWorldbooks === 'boolean';
+    if (hasSplitFlag) {
+      const charCount = wbScopes.charWorldbooks ? wbBookKeys.filter(bk => charBookSet.has(bk)).length : 0;
+      const globalCount = wbScopes.globalWorldbooks ? wbBookKeys.filter(bk => globalBookSet.has(bk)).length : 0;
+      const parts = [];
+      if (wbScopes.charWorldbooks) parts.push(`${wbScopes.globalWorldbooks ? '角色' : '仅角色'} ${charCount || (wbScopes.globalWorldbooks ? 0 : wbBookKeys.length)} 本`);
+      if (wbScopes.globalWorldbooks) parts.push(`${wbScopes.charWorldbooks ? '全局' : '仅全局'} ${globalCount || (wbScopes.charWorldbooks ? 0 : wbBookKeys.length)} 本`);
+      wbValue = `${parts.join(' · ')} · ${wbOnCount} 条已开`;
+    } else {
+      wbValue = `${wbBookKeys.length} 本 · ${wbOnCount} 条已开`;
+    }
+  }
 
   const prOn = !!(sc.preset && snap.preset);
   const prPrompts = prOn ? Object.values(snap.preset.prompts || {}) : [];
@@ -2906,7 +2972,7 @@ export function buildSchemeManifestRows(snap) {
     {
       id: 'worldbooks',
       label: '世界书',
-      value: wbOn ? `${wbBookKeys.length} 本 · ${wbOnCount} 条已开` : '未包含',
+      value: wbValue,
       included: wbOn,
       tab: 'worldbooks',
     },
@@ -3047,9 +3113,19 @@ export function toggleDraftDimensionOff(draft, dim) {
   draft.scope = draft.scope && typeof draft.scope === 'object' ? draft.scope : {};
   draft.scope[dim] = false;
   if (dim === 'worldbooks') {
+    draft.scope.charWorldbooks = false;
+    draft.scope.globalWorldbooks = false;
     draft.scope.worldbookBindings = false;
     draft.scope.worldbookStrategies = false;
     draft.worldbooks = null;
+  } else if (dim === 'charWorldbooks' || dim === 'globalWorldbooks') {
+    const nextScopes = resolveWorldbookScopes(draft.scope);
+    draft.scope.worldbooks = nextScopes.any;
+    if (!nextScopes.any) {
+      draft.scope.worldbookBindings = false;
+      draft.scope.worldbookStrategies = false;
+      draft.worldbooks = null;
+    }
   } else if (['charVersion', 'reasoning', 'theme', 'background', 'greeting', 'avatars'].includes(dim)) {
     delete draft[dim];
     delete draft.scope[dim];

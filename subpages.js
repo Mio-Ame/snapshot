@@ -301,7 +301,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
           : isBgRow
             ? 'data-vs-pick-bg="1"'
             : isCharVerRow
-              ? 'data-vs-edit-charver="1"'
+              ? 'data-vs-jump-charver="1"'
               : isPersonaRow
                 ? 'data-vs-pick-persona="1"'
                 : isReasoningRow
@@ -353,12 +353,12 @@ export function renderViewSnapshotSubpage(shell, state, d) {
       <div class="snap-card snap-vs-manifest-card">
         <div class="snap-section-title">
           <span>方案清单总览</span>
-          <button type="button" class="snap-btn compact ${managingDims ? 'soft' : ''}" data-vs-manage-dims="1">${managingDims ? '完成' : '管理包含项'}</button>
+          <button type="button" class="snap-btn compact ${managingDims ? 'soft' : ''}" data-vs-manage-dims="1">${managingDims ? '完成' : '编辑清单'}</button>
         </div>
         <div class="snap-vs-manifest-list">
           ${shownRows.length
             ? shownRows.map(renderManifestRow).join('')
-            : '<div class="snap-note" style="padding:6px 0;">暂未包含任何模块，点下方胶囊或右上角「管理包含项」添加。</div>'}
+            : '<div class="snap-note" style="padding:6px 0;">暂未包含任何模块，点下方胶囊或右上角「编辑清单」添加。</div>'}
         </div>
         ${!managingDims && excludedRows.length ? `
           <div class="snap-vs-quick-add">
@@ -385,7 +385,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         const isEditingCv = d.editingDim === 'charVersion';
         const charVers = snap.charId ? (state.store?.charVersions?.[snap.charId] || []) : [];
         const cvPreview = [cv.description, cv.personality, cv.scenario].filter(Boolean).join('\n\n') || '';
-        const cvBadgeLabel = String(cv.name || '').trim() || '当前设定';
+        const cvBadgeLabel = String(cv.name || '').trim() || '原版设定';
         return `
           <div class="snap-card ${isEditingCv ? 'snap-vs-inline-editor' : ''}" id="snap-vs-charver-editor">
             <div class="snap-section-title snap-vs-card-head">
@@ -434,7 +434,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         const pDisplayName = String(curPv.name || p?.name || '').trim();
         const rawVerName = String(p?.versionName || curPv.versionName || '').trim();
         const normVer = rawVerName ? normalizePersonaVersionName(rawVerName) : '';
-        const pBadgeLabel = (!normVer || normVer === '默认原版' || normVer === '默认版本') ? '当前人设' : normVer;
+        const pBadgeLabel = (!normVer || normVer === '默认原版' || normVer === '默认版本') ? '原版人设' : normVer;
         return `
           <div class="snap-card ${isEditingP ? 'snap-vs-inline-editor' : ''}" id="snap-vs-persona-editor">
             <div class="snap-section-title snap-vs-card-head">
@@ -961,7 +961,8 @@ const SCOPE_ITEMS = [
   ['reasoning', '推理格式', 'spark'],
   ['api', 'API 配置', 'cpu'],
   ['regex', '正则开关', 'code'],
-  ['worldbooks', '世界书开关', 'book'],
+  ['charWorldbooks', '角色世界书', 'book'],
+  ['globalWorldbooks', '全局世界书', 'globe'],
   ['theme', '酒馆主题', 'globe'],
   ['background', '酒馆背景', 'camera'],
 ];
@@ -982,12 +983,13 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
   const selected = new Set(d.selectedBooks || []);
   const scopeEntries = Host.isTavernHelperAvailable?.()
     ? [
-        ...SCOPE_ITEMS.slice(0, 7),
+        ...SCOPE_ITEMS.slice(0, 8),
         ['helperScripts', '酒馆助手脚本', 'code'],
-        ...SCOPE_ITEMS.slice(7),
+        ...SCOPE_ITEMS.slice(8),
       ]
     : SCOPE_ITEMS;
-  const wbModel = d.scope.worldbooks ? computeSaveSnapshotWbModel(state, d) : null;
+  const anyWbScope = !!(d.scope.charWorldbooks || d.scope.globalWorldbooks);
+  const wbModel = anyWbScope ? computeSaveSnapshotWbModel(state, d) : null;
   const wbFilter = d.bookFilter || '';
   const wbFilters = wbModel ? [
     ['', `全部 ${wbModel.counts.all}`],
@@ -997,6 +999,13 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
     ['__favorites__', `收藏 ${wbModel.counts.__favorites__}`],
     ['__other__', `其他 ${wbModel.counts.__other__}`],
   ].filter(([id], idx) => idx === 0 || wbModel.counts[id] > 0) : [];
+  const inCharChat = !!state.charInfo?.id;
+  const bindMode = d.bindMode === 'char' || d.bindMode === 'chat' ? d.bindMode : 'none';
+  const charShortName = String(state.charInfo?.name || '').trim();
+  const charBtnLabel = charShortName
+    ? (charShortName.length > 6 ? `角色(${charShortName.slice(0, 6)}…)` : `角色(${charShortName})`)
+    : '当前角色';
+  const hasChatId = !!state.chatId;
 
   const body = `
     <div class="snap-card">
@@ -1032,6 +1041,19 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
         <input type="text" class="snap-input" id="snap-ss-note" spellcheck="false" value="${escapeHtml(d.note || '')}" placeholder="添加备注..." />
       </label>
     </div>
+
+    ${inCharChat ? `
+      <div class="snap-card" id="snap-ss-bind-card">
+        <div class="snap-field">
+          <span>自动关联</span>
+          <div class="snap-seg" role="radiogroup" aria-label="保存后自动关联">
+            <button type="button" data-ss-bind-mode="none" class="${bindMode === 'none' ? 'active' : ''}" aria-pressed="${bindMode === 'none'}">不绑定</button>
+            <button type="button" data-ss-bind-mode="char" class="${bindMode === 'char' ? 'active' : ''}" aria-pressed="${bindMode === 'char'}" title="关联到当前角色：${escapeHtml(charShortName)}">${escapeHtml(charBtnLabel)}</button>
+            <button type="button" data-ss-bind-mode="chat" class="${bindMode === 'chat' ? 'active' : ''}" aria-pressed="${bindMode === 'chat'}" ${hasChatId ? '' : 'disabled'} title="${hasChatId ? '关联到当前聊天档' : '当前无活跃聊天'}">当前聊天</button>
+          </div>
+        </div>
+      </div>
+    ` : ''}
 
     <div class="snap-card">
       <div class="snap-section-title">包含内容</div>
@@ -1083,7 +1105,7 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
       })() : ''}
     </div>
 
-    ${d.scope.worldbooks ? `
+    ${anyWbScope ? `
       <div class="snap-card">
         <div class="snap-section-title">
           <span>收录世界书条目开关</span>

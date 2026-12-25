@@ -12,6 +12,7 @@ import {
   buildReleaseVersionToNativePayload,
   clampHandleY,
   computeMergeHitsForKeeper,
+  computeSuggestedBindMode,
   detectProliferatedPersonas,
   duplicateSnapshot,
   escapeHtml,
@@ -27,6 +28,7 @@ import {
   pickBestMergeKeeper,
   resolveBindingForContext,
   resolveMergeGroupForKeeper,
+  resolveWorldbookScopes,
   resolveSnapshotTargetCharId,
   restorePersonaMergeVersions,
   sanitizeTagList,
@@ -1697,12 +1699,21 @@ function initExtension() {
     if (!card) return;
     const bodyEl = card.querySelector('.snap-token-bar-body');
     if (bodyEl) {
+      const subBody = shell.elSubBody;
+      const prevH = bodyEl.getBoundingClientRect?.().height || 0;
       bodyEl.classList.toggle('is-refreshing', !!d.tokenStatsStale);
       bodyEl.innerHTML = renderTokenCardContent(d.tokenStats, {
         mode: 'static',
         wbExpanded: !!d.tokenWbExpanded,
         wbToggleAttr: 'data-vs-token-wb-toggle="1"',
       });
+      if (subBody && subBody.scrollTop > 0 && prevH > 0) {
+        const nextH = bodyEl.getBoundingClientRect?.().height || 0;
+        const delta = nextH - prevH;
+        if (Math.abs(delta) > 0.5) {
+          subBody.scrollTop = Math.max(0, subBody.scrollTop + delta);
+        }
+      }
     }
   }
 
@@ -1903,10 +1914,49 @@ function initExtension() {
     shell.setOpen(false);
   }
 
+  function getLiveCategoryBooks() {
+    const charBooks = Array.from(new Set([
+      state.charWorldbooks?.primary,
+      ...(Array.isArray(state.charWorldbooks?.additional) ? state.charWorldbooks.additional : []),
+      state.chatWorldbook,
+    ].filter(Boolean)));
+    const globalBooks = Array.from(new Set((state.globalWorldbooks || []).filter(Boolean)));
+    return { charBooks, globalBooks };
+  }
+
+  function syncSaveBindModeUi(d) {
+    if (!d || d.type !== 'saveSnapshot' || d.bindModeTouched) return;
+    d.bindMode = computeSuggestedBindMode(state, d);
+    shell.elSubBody?.querySelectorAll?.('[data-ss-bind-mode]')?.forEach(btn => {
+      const active = btn.dataset.ssBindMode === d.bindMode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
+
   function openSaveSnapshotSubpage() {
     const scope = { ...state.store.settings.defaultSnapshotScope };
+    const { charBooks, globalBooks } = getLiveCategoryBooks();
+    if (state.charInfo?.id && charBooks.length > 0) {
+      scope.charWorldbooks = true;
+      scope.globalWorldbooks = false;
+    } else if (!state.charInfo?.id) {
+      scope.charWorldbooks = false;
+      scope.globalWorldbooks = globalBooks.length > 0;
+    } else {
+      const wbScopes = resolveWorldbookScopes(scope);
+      scope.charWorldbooks = wbScopes.charWorldbooks;
+      scope.globalWorldbooks = wbScopes.globalWorldbooks;
+    }
+    scope.worldbooks = !!(scope.charWorldbooks || scope.globalWorldbooks);
     if (state.store.settings.defaultApply?.worldbookBindings === true) scope.worldbookBindings = true;
     if (state.store.settings.defaultApply?.worldbookStrategies === true) scope.worldbookStrategies = true;
+
+    const selectedBooks = Array.from(new Set([
+      ...(scope.charWorldbooks ? charBooks : []),
+      ...(scope.globalWorldbooks ? globalBooks : []),
+    ]));
+    const bindMode = computeSuggestedBindMode(state, { scope, selectedBooks });
     const suggested = suggestSnapshotNames({
       charName: state.charInfo?.name,
       personaName: state.currentPersona?.name,
@@ -1921,7 +1971,9 @@ function initExtension() {
       note: '',
       scope,
       avatars: null,
-      selectedBooks: getDefaultSnapshotBooks(state.store),
+      selectedBooks,
+      bindMode,
+      bindModeTouched: false,
       bookQuery: '',
       bookFilter: '',
       bookGroupOpen: { __mounted__: true },
@@ -3975,15 +4027,27 @@ function initExtension() {
       }
       if (el.dataset.ssScope) {
         const key = el.dataset.ssScope;
-        d.scope[key] = !!el.checked;
-        if (key === 'worldbooks') {
+        const checked = !!el.checked;
+        d.scope[key] = checked;
+        if (key === 'charWorldbooks' || key === 'globalWorldbooks' || key === 'worldbooks') {
+          const { charBooks, globalBooks } = getLiveCategoryBooks();
+          const set = new Set(d.selectedBooks || []);
+          if (key === 'charWorldbooks') {
+            charBooks.forEach(bk => { if (checked) set.add(bk); else set.delete(bk); });
+          } else if (key === 'globalWorldbooks') {
+            globalBooks.forEach(bk => { if (checked) set.add(bk); else set.delete(bk); });
+          }
+          d.selectedBooks = Array.from(set);
+          d.scope.worldbooks = !!(d.scope.charWorldbooks || d.scope.globalWorldbooks);
+          if (!d.bindModeTouched) d.bindMode = computeSuggestedBindMode(state, d);
           renderSubpage();
           return;
         }
         const label = el.closest?.('.snap-scope-tile, .snap-micro-chip');
         if (label) {
-          label.classList.toggle(label.classList.contains('snap-scope-tile') ? 'is-checked' : 'active', !!el.checked);
+          label.classList.toggle(label.classList.contains('snap-scope-tile') ? 'is-checked' : 'active', checked);
         }
+        if (key === 'charVersion') syncSaveBindModeUi(d);
         return;
       }
       if (el.dataset.ssBook) {
@@ -3996,6 +4060,7 @@ function initExtension() {
         shell.elSubBody.querySelectorAll('[data-ss-book]').forEach(cb => {
           if (cb.dataset.ssBook === bk) cb.checked = !!el.checked;
         });
+        syncSaveBindModeUi(d);
         return;
       }
     }
@@ -4327,10 +4392,23 @@ function initExtension() {
         });
         return;
       }
+      const bindModeBtn = t.closest('[data-ss-bind-mode]');
+      if (bindModeBtn && !bindModeBtn.disabled) {
+        const nextMode = bindModeBtn.dataset.ssBindMode;
+        d.bindMode = (nextMode === 'char' || nextMode === 'chat') ? nextMode : 'none';
+        d.bindModeTouched = true;
+        shell.elSubBody.querySelectorAll('[data-ss-bind-mode]').forEach(btn => {
+          const active = btn.dataset.ssBindMode === d.bindMode;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-pressed', String(active));
+        });
+        return;
+      }
       if (t.closest('#snap-ss-confirm-btn')) {
         const name = (shell.shadow.getElementById('snap-ss-name')?.value || d.name || '').trim() || '未命名方案';
         const group = (shell.shadow.getElementById('snap-ss-group')?.value || '').trim();
         const note = (shell.shadow.getElementById('snap-ss-note')?.value || '').trim();
+        d.scope.worldbooks = !!(d.scope.charWorldbooks || d.scope.globalWorldbooks);
         state.store.settings.defaultSnapshotScope = { ...d.scope };
         const snap = await captureLiveSnapshot({
           name,
@@ -4349,9 +4427,17 @@ function initExtension() {
           snap.scope.background = true;
         }
         state.store.snapshots.unshift(snap);
+        let bindSuffix = '';
+        if (d.bindMode === 'char' && state.charInfo?.id) {
+          assignCharacterBinding(state.store.bindings, state.charInfo.id, snap.id);
+          bindSuffix = `并关联到角色「${state.charInfo.name || state.charInfo.id}」`;
+        } else if (d.bindMode === 'chat' && state.chatId) {
+          assignChatBinding(state.store.bindings, state.chatId, snap.id, state.charInfo?.id || '');
+          bindSuffix = '并关联到当前聊天';
+        }
         persistStore(state.store);
         shell.closeSubpage();
-        shell.toast(`已保存方案「${snap.name}」`, 'success');
+        shell.toast(`已保存方案「${snap.name}」${bindSuffix}`, 'success');
         renderAll();
         return;
       }
@@ -4437,7 +4523,11 @@ function initExtension() {
               d.draft.charAvatar = '';
               d.dirty = true;
               if (d.tokenStats) d.tokenStatsStale = true;
-              renderSubpage();
+              preserveScrollPosition(
+                shell.shadow?.getElementById?.('snap-vs-charver-editor') || shell.elSubBody,
+                () => renderSubpage(),
+                { scrollEl: shell.elSubBody, root: shell.shadow || shell.elSubBody },
+              );
               return;
             }
             const ch = (state.characters || []).find(c => c.id === item.id);
@@ -4463,7 +4553,11 @@ function initExtension() {
               d.editingDim = 'charVersion';
               shell.toast(`已关联「${d.draft.charName}」并载入角色设定，记得点击「保存修改」`, 'info');
             }
-            renderSubpage();
+            preserveScrollPosition(
+              shell.shadow?.getElementById?.('snap-vs-charver-editor') || shell.elSubBody,
+              () => renderSubpage(),
+              { scrollEl: shell.elSubBody, root: shell.shadow || shell.elSubBody },
+            );
           },
         });
       };
@@ -4500,7 +4594,11 @@ function initExtension() {
             d.draft.scope.persona = true;
             d.dirty = true;
             if (d.tokenStats) d.tokenStatsStale = true;
-            renderSubpage();
+            preserveScrollPosition(
+              shell.shadow?.getElementById?.('snap-vs-persona-editor') || shell.elSubBody,
+              () => renderSubpage(),
+              { scrollEl: shell.elSubBody, root: shell.shadow || shell.elSubBody },
+            );
             shell.toast(`已切换方案 User 为「${d.draft.persona.name}」，记得点击「保存修改」`, 'info');
           },
         });
@@ -4534,7 +4632,11 @@ function initExtension() {
               d.draft.scope.reasoning = true;
             }
             d.dirty = true;
-            renderSubpage();
+            preserveScrollPosition(
+              shell.elSubBody,
+              () => renderSubpage(),
+              { scrollEl: shell.elSubBody, root: shell.shadow || shell.elSubBody },
+            );
           },
         });
       };
@@ -4548,8 +4650,9 @@ function initExtension() {
         renderSubpage();
         return;
       }
-      if (t.closest('[data-vs-edit-charver]')) {
-        if (d.editingDim === 'charVersion') {
+      const jumpCharVer = !!t.closest('[data-vs-jump-charver]');
+      if (jumpCharVer || t.closest('[data-vs-edit-charver]')) {
+        if (!jumpCharVer && d.editingDim === 'charVersion') {
           d.editingDim = '';
           renderSubpage();
           return;
@@ -4577,6 +4680,24 @@ function initExtension() {
         }
         d.editingDim = 'charVersion';
         renderSubpage();
+        if (jumpCharVer && typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => {
+            const card = shell.shadow?.getElementById?.('snap-vs-charver-editor');
+            const subBody = shell.elSubBody;
+            if (card && subBody) {
+              const bodyRect = subBody.getBoundingClientRect?.();
+              const cardRect = card.getBoundingClientRect?.();
+              if (bodyRect && cardRect) {
+                const targetTop = Math.max(0, subBody.scrollTop + (cardRect.top - bodyRect.top) - 8);
+                if (typeof subBody.scrollTo === 'function') {
+                  subBody.scrollTo({ top: targetTop, behavior: 'smooth' });
+                } else {
+                  subBody.scrollTop = targetTop;
+                }
+              }
+            }
+          });
+        }
         return;
       }
       const applyCharVerBtn = t.closest('[data-vs-apply-charver]');
