@@ -4350,4 +4350,18 @@ export const CHRONO_POLISH_STYLE = `
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Prevent browser native scroll anchoring from fighting in-place accordion toggles or manual scroll restoration */
+.snap-content-scroll,
+.snap-body,
+.snap-sub-body,
+.snap-entry-list,
+.snap-qs-body,
+#snap-vs-pr-list,
+.snap-char-list-pane,
+.snap-char-detail-pane,
+.snap-scroll-list,
+.snap-ss-wb-list {
+  overflow-anchor: none;
+}
 `;

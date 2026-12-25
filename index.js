@@ -7,6 +7,7 @@ import {
   assignChatBinding,
   buildCleanCopyText,
   buildPersonaMergePlan,
+  buildSnapshotPresetInspectModel,
   buildReleaseVersionToNativePayload,
   clampHandleY,
   detectProliferatedPersonas,
@@ -87,7 +88,7 @@ import {
 } from './api.js';
 import { getWorldbookDisplayMode, resolveWorldbookDisplayLabel } from './worldbook-display.js';
 import { normalizeLauncherMode } from './floating-panel.js';
-import { withPreservedScroll } from './scroll-preserve.js';
+import { preserveScrollPosition, withPreservedScroll } from './scroll-preserve.js';
 import { bindPaginationEvents } from './pagination.js';
 import {
   buildActualPromptBreakdown,
@@ -119,6 +120,9 @@ import {
 
 import {
   buildHomeGroupPopoverHtml,
+  buildPresetInlinePanelHtml,
+  buildRegexInlinePanelHtml,
+  buildWorldbookInlinePanelHtml,
   isPresetPromptDirty,
   isWorldbookEntryDirty,
   makePresetPromptSnapshot,
@@ -157,6 +161,8 @@ import { OPEN_MODE_LABELS, normalizeDefaultOpenMode, resolveLauncherTargetMode }
 
 import {
   buildSnapshotTokenParts,
+  buildViewSnapshotPresetInlinePanelHtml,
+  buildViewSnapshotWbInlinePanelHtml,
   renderAppearanceSubpage,
   renderCharDiffSubpage,
   renderBindSnapshotCharList,
@@ -2235,9 +2241,14 @@ function initExtension() {
       await copyTextSafe(buildCleanCopyText(entries.filter(e => e.enabled)), shell.toast);
       return;
     }
-    if (t.closest('#snap-wb-onlyon-btn')) {
+    const wbOnlyOnBtn = t.closest('#snap-wb-onlyon-btn');
+    if (wbOnlyOnBtn) {
       state.wbOnlyOn = !state.wbOnlyOn;
-      renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
+      const entries = getCachedBookEntries(state.activeBook) || [];
+      const onCount = entries.filter(e => e.enabled).length;
+      wbOnlyOnBtn.classList.toggle('active', state.wbOnlyOn);
+      wbOnlyOnBtn.textContent = state.wbOnlyOn ? `已开 ${onCount}` : '只看已开';
+      preserveScrollPosition(wbOnlyOnBtn, () => renderWorldbookBody(shell, state, entries), { scrollEl: shell.elBody, root: shell.elBody });
       return;
     }
     if (t.closest('#snap-wb-alloff-btn') && state.activeBook) {
@@ -2333,13 +2344,21 @@ function initExtension() {
       renderPresetTab(shell, state);
       return;
     }
-    if (t.closest('#snap-pr-fold-all-btn')) {
+    const foldAllBtn = t.closest('#snap-pr-fold-all-btn');
+    if (foldAllBtn) {
       const nodes = visiblePresetGroupNodes(state);
       const anyExpanded = nodes.some(n => !presetNodeCollapsed(state, n));
+      const nextCollapsed = anyExpanded;
       nodes.forEach(n => {
-        state.presetFoldState[presetFoldKey(state, n.group.id)] = anyExpanded;
+        state.presetFoldState[presetFoldKey(state, n.group.id)] = nextCollapsed;
       });
-      renderPresetTab(shell, state);
+      shell.elBody?.querySelectorAll?.('.snap-preset-group-box').forEach(box => {
+        box.classList.toggle('is-collapsed', nextCollapsed);
+        const btn = box.querySelector('[data-prg-fold]');
+        if (btn) btn.setAttribute('aria-expanded', String(!nextCollapsed));
+      });
+      const labelSpan = foldAllBtn.querySelector('span:last-child');
+      if (labelSpan) labelSpan.textContent = nextCollapsed ? '全部展开' : '全部折叠';
       return;
     }
     if (t.closest('#snap-pr-def-fold-btn')) {
@@ -2359,9 +2378,13 @@ function initExtension() {
       renderPresetBody(shell, state);
       return;
     }
-    if (t.closest('#snap-pr-onlyon-btn')) {
+    const prOnlyOnBtn = t.closest('#snap-pr-onlyon-btn');
+    if (prOnlyOnBtn) {
       state.presetOnlyOn = !state.presetOnlyOn;
-      renderPresetTab(shell, state);
+      const onCount = (state.livePresetNorm.prompts || []).filter(p => p.enabled).length;
+      prOnlyOnBtn.classList.toggle('active', state.presetOnlyOn);
+      prOnlyOnBtn.textContent = state.presetOnlyOn ? `已开 ${onCount}` : '只看已开';
+      preserveScrollPosition(prOnlyOnBtn, () => renderPresetBody(shell, state), { scrollEl: shell.elBody, root: shell.elBody });
       return;
     }
 
@@ -2379,9 +2402,13 @@ function initExtension() {
       renderFooter(shell, state);
       return;
     }
-    if (t.closest('#snap-rg-onlyon-btn')) {
+    const rgOnlyOnBtn = t.closest('#snap-rg-onlyon-btn');
+    if (rgOnlyOnBtn) {
       state.regexOnlyOn = !state.regexOnlyOn;
-      renderRegexTab(shell, state);
+      const onCount = (state.regexList || []).filter(r => r.enabled).length;
+      rgOnlyOnBtn.classList.toggle('active', state.regexOnlyOn);
+      rgOnlyOnBtn.textContent = state.regexOnlyOn ? `已开 ${onCount}` : '只看已开';
+      preserveScrollPosition(rgOnlyOnBtn, () => renderRegexBody(shell, state), { scrollEl: shell.elBody, root: shell.elBody });
     }
     } catch (err) {
       console.error('[Chrono]', err);
@@ -2481,20 +2508,61 @@ function initExtension() {
     if (el.dataset.snapCheck) {
       if (el.checked) state.snapSelectedIds.add(el.dataset.snapCheck);
       else state.snapSelectedIds.delete(el.dataset.snapCheck);
-      renderSnapshotsTab(shell, state);
+      const card = el.closest('.snap-plan-card');
+      if (card) card.classList.toggle('is-selected', !!el.checked);
+      const selCount = state.snapSelectedIds.size;
+      const strip = shell.elBody?.querySelector?.('.snap-batch-strip');
+      if (strip) {
+        const strong = strip.querySelector('strong');
+        if (strong) strong.textContent = String(selCount);
+        const delBtn = strip.querySelector('#snap-batch-del-btn');
+        if (delBtn) {
+          delBtn.disabled = !selCount;
+          if (!shell.isConfirmArmed('snap-batch-del')) delBtn.textContent = `删除(${selCount})`;
+        }
+        const allBtn = strip.querySelector('#snap-batch-all-btn');
+        if (allBtn) {
+          const allChecks = [...shell.elBody.querySelectorAll('[data-snap-check]')];
+          const allSel = allChecks.length > 0 && allChecks.every(c => c.checked);
+          allBtn.textContent = allSel ? '取消全选' : '全选';
+        }
+      } else {
+        preserveScrollPosition(el, () => renderSnapshotsBody(shell, state), { root: shell.elContentScroll || shell.elBody });
+      }
       return;
     }
     if (el.id === 'snap-merge-keep') {
       state.userMerge.keepId = el.value;
       state.userMerge.absorbIds = state.userMerge.absorbIds.filter(id => id !== el.value);
-      renderUserTab(shell, state);
+      preserveScrollPosition(el, () => renderUserTab(shell, state), { root: shell.elBody });
       return;
     }
     if (el.dataset.mergeCand) {
       const aid = el.dataset.mergeCand;
       if (el.checked && !state.userMerge.absorbIds.includes(aid)) state.userMerge.absorbIds.push(aid);
       if (!el.checked) state.userMerge.absorbIds = state.userMerge.absorbIds.filter(x => x !== aid);
-      renderUserTab(shell, state);
+      const row = el.closest('.snap-merge-cand-row');
+      if (row) {
+        const inActiveGroup = (state.userMerge.activeGroupIds || []).includes(aid);
+        row.classList.toggle('is-rec-hit', inActiveGroup || !!el.checked);
+      }
+      const keepId = state.userMerge.keepId;
+      const prevVersions = keepId ? (state.store.personaVersions[keepId] || []) : [];
+      const plan = buildPersonaMergePlan(state.personas, keepId, state.userMerge.absorbIds, prevVersions);
+      const planListEl = shell.shadow?.getElementById?.('snap-merge-plan-list') || shell.elBody?.querySelector?.('#snap-merge-plan-list');
+      const runBtn = shell.shadow?.getElementById?.('snap-merge-run-btn') || shell.elBody?.querySelector?.('#snap-merge-run-btn');
+      if (planListEl && runBtn) {
+        planListEl.innerHTML = plan.candidates.length
+          ? plan.candidates.map(c => `<div class="snap-note">• 「${escapeHtml(c.name)}」→ 内部版本「${escapeHtml(c.versionName)}」</div>`).join('')
+          : '<div class="snap-note">请先勾选至少 1 个待合并人设（已锁定到聊天的人设暂不可合并）</div>';
+        const mergeArmed = shell.isConfirmArmed('persona-merge-run');
+        runBtn.disabled = !plan.candidates.length;
+        runBtn.textContent = mergeArmed
+          ? `再点确认收纳 ${plan.candidates.length} 个分身`
+          : `收纳 ${plan.candidates.length} 个分身`;
+      } else {
+        preserveScrollPosition(el, () => renderUserTab(shell, state), { root: shell.elBody });
+      }
       return;
     }
     if (el.id === 'snap-merge-del-old') {
@@ -2592,7 +2660,17 @@ function initExtension() {
             chip.remove();
           }
         }
-        renderSnapshotsBody(shell, state);
+        const pinnedFirst = state.store.settings?.snapshotPinnedFirst !== false;
+        if (!pinnedFirst && state.snapGroup !== '__starred__') {
+          starBtn.classList.toggle('is-starred', !!snap.starred);
+          starBtn.setAttribute('aria-pressed', String(!!snap.starred));
+          const lbl = snap.starred ? '取消收藏' : '收藏此方案';
+          starBtn.setAttribute('title', lbl);
+          starBtn.setAttribute('aria-label', lbl);
+          starBtn.innerHTML = snap.starred ? ICONS.starFill : ICONS.star;
+        } else {
+          preserveScrollPosition(starBtn, () => renderSnapshotsBody(shell, state), { root: shell.elContentScroll || shell.elBody });
+        }
       }
       return;
     }
@@ -2832,8 +2910,6 @@ function initExtension() {
         renderUserTab(shell, state);
         const listEl = shell.shadow.getElementById('snap-merge-cand-list');
         if (listEl) listEl.scrollTop = 0;
-        const searchEl = shell.shadow.getElementById('snap-merge-search');
-        searchEl?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
       }
       return;
     }
@@ -2936,21 +3012,35 @@ function initExtension() {
     if (wbOpen) {
       const k = wbOpen.dataset.wbOpen;
       const opening = !state.expandedWbUids.has(k);
+      const entries = getCachedBookEntries(state.activeBook) || [];
+      const entry = entries.find(e => String(e.uid) === String(k));
       if (opening) {
         state.expandedWbUids.add(k);
-        const liveEntry = (getCachedBookEntries(state.activeBook) || []).find(e => String(e.uid) === String(k));
-        if (liveEntry) state.wbEntryBaselines.set(k, makeWorldbookEntrySnapshot(liveEntry));
+        if (entry) state.wbEntryBaselines.set(k, makeWorldbookEntrySnapshot(entry));
         state.wbEntryDrafts.delete(k);
       } else {
         state.expandedWbUids.delete(k);
         state.wbEntryBaselines.delete(k);
         state.wbEntryDrafts.delete(k);
       }
-      renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
-      if (opening) {
-        const panel = shell.elBody?.querySelector?.(`[data-wb-panel="${escAttr(k)}"]`);
-        const ta = panel?.querySelector?.('textarea');
-        if (ta) ta.scrollTop = 0;
+      const wrap = wbOpen.closest('.snap-entry-wrap');
+      if (wrap && (!opening || entry)) {
+        wrap.classList.toggle('is-expanded', opening);
+        wbOpen.setAttribute('aria-expanded', opening ? 'true' : 'false');
+        const oldPanel = wrap.querySelector('.snap-inline-panel');
+        if (oldPanel) oldPanel.remove();
+        if (opening && entry) {
+          const h = inspectTagHygiene(entries).byUid[String(entry.uid)];
+          const warnList = h ? [
+            h.unclosed.length ? `未闭合: ${h.unclosed.join(', ')}` : '',
+            h.duplicateTags.length ? `重复: ${h.duplicateTags.join(', ')}` : '',
+          ].filter(Boolean) : [];
+          wrap.insertAdjacentHTML('beforeend', buildWorldbookInlinePanelHtml(entry, warnList, k));
+          const ta = wrap.querySelector('.snap-inline-panel textarea');
+          if (ta) ta.scrollTop = 0;
+        }
+      } else {
+        preserveScrollPosition(wbOpen, () => renderWorldbookBody(shell, state, entries), { root: shell.shadow || shell.elBody });
       }
       return;
     }
@@ -2960,7 +3050,16 @@ function initExtension() {
       const on = wbToggle.getAttribute('aria-checked') !== 'true';
       await Host.toggleWorldbookEntry(state.activeBook, k, on);
       await ensureBookEntries(state.activeBook, true);
-      renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
+      const entries = getCachedBookEntries(state.activeBook) || [];
+      if (state.wbOnlyOn && !on) {
+        preserveScrollPosition(wbToggle, () => renderWorldbookTab(shell, state, entries), { root: shell.shadow || shell.elBody });
+      } else {
+        wbToggle.setAttribute('aria-checked', on ? 'true' : 'false');
+        wbToggle.closest('.snap-entry-row')?.classList.toggle('is-on', on);
+        const onCount = entries.filter(e => e.enabled).length;
+        const onlyOnBtn = shell.shadow.getElementById('snap-wb-onlyon-btn');
+        if (onlyOnBtn && state.wbOnlyOn) onlyOnBtn.textContent = `已开 ${onCount}`;
+      }
       return;
     }
     const wbTall = t.closest('[data-wb-tall]');
@@ -2987,14 +3086,21 @@ function initExtension() {
       state.expandedWbUids.delete(k);
       state.wbEntryBaselines.delete(k);
       state.wbEntryDrafts.delete(k);
-      renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
+      const wrap = wbClose.closest('.snap-entry-wrap');
+      if (wrap) {
+        wrap.classList.remove('is-expanded');
+        wrap.querySelector('[data-wb-open]')?.setAttribute('aria-expanded', 'false');
+        wrap.querySelector('.snap-inline-panel')?.remove();
+      } else {
+        preserveScrollPosition(wbClose, () => renderWorldbookBody(shell, state, getCachedBookEntries(state.activeBook) || []), { root: shell.shadow || shell.elBody });
+      }
       return;
     }
     const wbDiscard = t.closest('[data-wb-discard]');
     if (wbDiscard) {
       const k = wbDiscard.dataset.wbDiscard;
       state.wbEntryDrafts.delete(k);
-      renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
+      preserveScrollPosition(wbDiscard, () => renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []), { root: shell.shadow || shell.elBody });
       return;
     }
     const wbSave = t.closest('[data-wb-save]');
@@ -3017,16 +3123,51 @@ function initExtension() {
       if (freshEntry) state.wbEntryBaselines.set(k, makeWorldbookEntrySnapshot(freshEntry));
       else state.wbEntryBaselines.delete(k);
       state.wbEntryDrafts.delete(k);
-      renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
+      preserveScrollPosition(wbSave, () => renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []), { root: shell.shadow || shell.elBody });
       shell.toast('已保存世界书条目', 'success');
       return;
     }
 
     // --- Preset tab actions ---
-    if (t.closest('#snap-pr-use-btn')) {
+    const syncPresetToolbarCountersInPlace = () => {
+      const dirtyCount = Math.max(0, Number(state.presetDirtyCount) || 0);
+      const saveBtn = shell.shadow.getElementById('snap-pr-save-preset-btn');
+      if (saveBtn) {
+        saveBtn.classList.toggle('primary', dirtyCount > 0);
+        saveBtn.textContent = dirtyCount > 0 ? `更新预设 · ${dirtyCount}` : '更新预设';
+      }
+      const onCount = (state.livePresetNorm?.prompts || []).filter(p => p.enabled).length;
+      const onlyOnBtn = shell.shadow.getElementById('snap-pr-onlyon-btn');
+      if (onlyOnBtn && state.presetOnlyOn) onlyOnBtn.textContent = `已开 ${onCount}`;
+      const foldAllBtn = shell.shadow.getElementById('snap-pr-fold-all-btn');
+      if (foldAllBtn) {
+        const anyExpanded = visiblePresetGroupNodes(state).some(n => !presetNodeCollapsed(state, n));
+        const lbl = foldAllBtn.querySelector('span:last-child');
+        if (lbl) lbl.textContent = anyExpanded ? '全部折叠' : '全部展开';
+      }
+    };
+    const syncPresetGroupHeaderInPlace = gid => {
+      const escGid = escAttr(gid);
+      const groupBox = shell.elBody?.querySelector?.(`.snap-group-box[data-group-id="${escGid}"]`);
+      const node = visiblePresetGroupNodes(state).find(n => n.group.id === gid);
+      if (!groupBox || !node) return;
+      const g = node.group;
+      const groupOn = g.managedByMembers ? (node.totalCount > 0 && node.enabledCount === node.totalCount) : !!g.enabled;
+      groupBox.classList.toggle('is-disabled', !g.enabled);
+      const badge = groupBox.querySelector(`[data-prg-count="${escGid}"]`);
+      if (badge) {
+        badge.textContent = `${node.enabledCount}/${node.totalCount}`;
+        badge.classList.toggle('accent', groupOn);
+      }
+      const sw = groupBox.querySelector(`[data-prg-toggle="${escGid}"]`);
+      if (sw) sw.setAttribute('aria-checked', groupOn ? 'true' : 'false');
+    };
+
+    const prUseBtn = t.closest('#snap-pr-use-btn');
+    if (prUseBtn) {
       if (!shell.isConfirmArmed('preset-switch')) {
         shell.armConfirm('preset-switch');
-        renderPresetTab(shell, state);
+        preserveScrollPosition(prUseBtn, () => renderPresetTab(shell, state), { root: shell.shadow || shell.elBody });
         return;
       }
       shell.clearConfirm('preset-switch');
@@ -3053,15 +3194,24 @@ function initExtension() {
       const key = presetFoldKey(state, gid);
       const node = visiblePresetGroupNodes(state).find(n => n.group.id === gid);
       const curCollapsed = node ? presetNodeCollapsed(state, node) : true;
-      state.presetFoldState[key] = !curCollapsed;
-      renderPresetTab(shell, state);
+      const nextCollapsed = !curCollapsed;
+      state.presetFoldState[key] = nextCollapsed;
+      const groupBox = prgFold.closest('.snap-group-box');
+      if (groupBox) {
+        groupBox.classList.toggle('is-collapsed', nextCollapsed);
+        prgFold.setAttribute('aria-expanded', nextCollapsed ? 'false' : 'true');
+        syncPresetToolbarCountersInPlace();
+      } else {
+        preserveScrollPosition(prgFold, () => renderPresetTab(shell, state), { root: shell.shadow || shell.elBody });
+      }
       return;
     }
     const prgToggle = t.closest('[data-prg-toggle]');
     if (prgToggle) {
       const gid = prgToggle.dataset.prgToggle;
       const on = prgToggle.getAttribute('aria-checked') !== 'true';
-      if (state.livePresetNorm.groupsById[gid]?.managedByMembers) {
+      const managedByMembers = !!state.livePresetNorm.groupsById[gid]?.managedByMembers;
+      if (managedByMembers) {
         const members = state.livePresetNorm.prompts.filter(prompt => state.livePresetNorm.promptGroupMap[prompt.id] === gid);
         await Host.batchTogglePresetStates(Object.fromEntries(members.map(prompt => [prompt.id, on])), {});
         state.presetDirtyCount = (Number(state.presetDirtyCount) || 0) + 1;
@@ -3071,27 +3221,52 @@ function initExtension() {
         else state.presetDirtyCount = (Number(state.presetDirtyCount) || 0) + 1;
       }
       syncPresetViewData();
-      renderPresetTab(shell, state);
+      if (state.presetOnlyOn) {
+        preserveScrollPosition(prgToggle, () => renderPresetTab(shell, state), { root: shell.shadow || shell.elBody });
+      } else {
+        const groupBox = prgToggle.closest('.snap-group-box');
+        if (groupBox) {
+          syncPresetGroupHeaderInPlace(gid);
+          if (managedByMembers) {
+            groupBox.querySelectorAll('[data-pr-toggle]').forEach(sw => {
+              sw.setAttribute('aria-checked', on ? 'true' : 'false');
+              sw.closest('.snap-entry-row')?.classList.toggle('is-on', on);
+            });
+          }
+          syncPresetToolbarCountersInPlace();
+        } else {
+          preserveScrollPosition(prgToggle, () => renderPresetTab(shell, state), { root: shell.shadow || shell.elBody });
+        }
+      }
       return;
     }
     const prOpen = t.closest('[data-pr-open]');
     if (prOpen) {
       const pid = prOpen.dataset.prOpen;
       const opening = !state.expandedPresetIds.has(pid);
+      const prompt = (state.livePresetNorm?.prompts || []).find(p => p.id === pid);
       if (opening) {
         state.expandedPresetIds.add(pid);
-        const livePrompt = (state.livePresetNorm?.prompts || []).find(p => p.id === pid);
-        if (livePrompt) state.presetEntryBaselines.set(pid, makePresetPromptSnapshot(livePrompt));
+        if (prompt) state.presetEntryBaselines.set(pid, makePresetPromptSnapshot(prompt));
         state.presetEntryDrafts.delete(pid);
       } else {
         state.expandedPresetIds.delete(pid);
         state.presetEntryBaselines.delete(pid);
         state.presetEntryDrafts.delete(pid);
       }
-      renderPresetTab(shell, state);
-      if (opening) {
-        const ta = shell.elBody?.querySelector?.(`[data-pr-content="${escAttr(pid)}"]`);
-        if (ta) ta.scrollTop = 0;
+      const wrap = prOpen.closest('.snap-entry-wrap');
+      if (wrap && (!opening || prompt)) {
+        wrap.classList.toggle('is-expanded', opening);
+        prOpen.setAttribute('aria-expanded', opening ? 'true' : 'false');
+        const oldPanel = wrap.querySelector('.snap-inline-panel');
+        if (oldPanel) oldPanel.remove();
+        if (opening && prompt) {
+          wrap.insertAdjacentHTML('beforeend', buildPresetInlinePanelHtml(state, prompt));
+          const ta = wrap.querySelector(`[data-pr-content="${escAttr(pid)}"]`);
+          if (ta) ta.scrollTop = 0;
+        }
+      } else {
+        preserveScrollPosition(prOpen, () => renderPresetBody(shell, state), { root: shell.shadow || shell.elBody });
       }
       return;
     }
@@ -3102,7 +3277,15 @@ function initExtension() {
       await Host.togglePresetPrompt(pid, on);
       state.presetDirtyCount = (Number(state.presetDirtyCount) || 0) + 1;
       syncPresetViewData();
-      renderPresetTab(shell, state);
+      if (state.presetOnlyOn && !on) {
+        preserveScrollPosition(prToggle, () => renderPresetTab(shell, state), { root: shell.shadow || shell.elBody });
+      } else {
+        prToggle.setAttribute('aria-checked', on ? 'true' : 'false');
+        prToggle.closest('.snap-entry-row')?.classList.toggle('is-on', on);
+        const gid = state.livePresetNorm?.promptGroupMap?.[pid];
+        if (gid) syncPresetGroupHeaderInPlace(gid);
+        syncPresetToolbarCountersInPlace();
+      }
       return;
     }
     const prCopy = t.closest('[data-pr-copy]');
@@ -3118,14 +3301,21 @@ function initExtension() {
       state.expandedPresetIds.delete(pid);
       state.presetEntryBaselines.delete(pid);
       state.presetEntryDrafts.delete(pid);
-      renderPresetTab(shell, state);
+      const wrap = prClose.closest('.snap-entry-wrap');
+      if (wrap) {
+        wrap.classList.remove('is-expanded');
+        wrap.querySelector('[data-pr-open]')?.setAttribute('aria-expanded', 'false');
+        wrap.querySelector('.snap-inline-panel')?.remove();
+      } else {
+        preserveScrollPosition(prClose, () => renderPresetBody(shell, state), { root: shell.shadow || shell.elBody });
+      }
       return;
     }
     const prDiscard = t.closest('[data-pr-discard]');
     if (prDiscard) {
       const pid = prDiscard.dataset.prDiscard;
       state.presetEntryDrafts.delete(pid);
-      renderPresetTab(shell, state);
+      preserveScrollPosition(prDiscard, () => renderPresetTab(shell, state), { root: shell.shadow || shell.elBody });
       return;
     }
     const prSave = t.closest('[data-pr-save]');
@@ -3142,23 +3332,56 @@ function initExtension() {
       state.presetEntryDrafts.delete(pid);
       if (saveRes?.persisted !== false) {
         state.presetDirtyCount = 0;
-        renderPresetTab(shell, state);
+        preserveScrollPosition(prSave, () => renderPresetTab(shell, state), { root: shell.shadow || shell.elBody });
         shell.toast('已保存到当前预设', 'success');
       } else {
         state.presetDirtyCount = (Number(state.presetDirtyCount) || 0) + 1;
-        renderPresetTab(shell, state);
+        preserveScrollPosition(prSave, () => renderPresetTab(shell, state), { root: shell.shadow || shell.elBody });
         shell.toast(`已更新当前会话，写入预设文件失败：${saveRes.error || '未知错误'}`, 'warning');
       }
       return;
     }
 
     // --- Regex tab actions ---
+    const syncRegexCountersInPlace = groupBox => {
+      const list = state.regexList || [];
+      const onCount = list.filter(r => r.enabled).length;
+      const totalBadge = shell.shadow.getElementById('snap-rg-total-badge');
+      if (totalBadge) totalBadge.textContent = `${onCount}/${list.length}`;
+      if (groupBox) {
+        const gid = groupBox.dataset.groupId;
+        const escGid = escAttr(gid);
+        const rows = Array.from(groupBox.querySelectorAll('[data-rg-toggle]'));
+        const gOn = rows.filter(sw => sw.getAttribute('aria-checked') === 'true').length;
+        const gAllOn = rows.length > 0 && gOn === rows.length;
+        const badge = groupBox.querySelector(`[data-rg-group-count="${escGid}"]`);
+        if (badge) {
+          badge.textContent = `${gOn}/${rows.length}`;
+          badge.classList.toggle('accent', gAllOn);
+        }
+        const gSw = groupBox.querySelector(`[data-rg-group-toggle="${escGid}"]`);
+        if (gSw) gSw.setAttribute('aria-checked', gAllOn ? 'true' : 'false');
+      }
+    };
     const rgOpen = t.closest('[data-rg-open]');
     if (rgOpen) {
       const rid = rgOpen.dataset.rgOpen;
-      if (state.expandedRegexIds.has(rid)) state.expandedRegexIds.delete(rid);
-      else state.expandedRegexIds.add(rid);
-      renderRegexTab(shell, state);
+      const opening = !state.expandedRegexIds.has(rid);
+      if (opening) state.expandedRegexIds.add(rid);
+      else state.expandedRegexIds.delete(rid);
+      const wrap = rgOpen.closest('.snap-entry-wrap');
+      const r = (state.regexList || []).find(x => x.id === rid);
+      if (wrap && (!opening || r)) {
+        wrap.classList.toggle('is-expanded', opening);
+        rgOpen.setAttribute('aria-expanded', opening ? 'true' : 'false');
+        const oldPanel = wrap.querySelector('.snap-inline-panel');
+        if (oldPanel) oldPanel.remove();
+        if (opening && r) {
+          wrap.insertAdjacentHTML('beforeend', buildRegexInlinePanelHtml(r));
+        }
+      } else {
+        preserveScrollPosition(rgOpen, () => renderRegexBody(shell, state), { root: shell.shadow || shell.elBody });
+      }
       return;
     }
     const rgToggle = t.closest('[data-rg-toggle]');
@@ -3167,14 +3390,27 @@ function initExtension() {
       const on = rgToggle.getAttribute('aria-checked') !== 'true';
       await Host.toggleRegex(state.regexScope, rid, on);
       state.regexList = await Host.getRegexes(state.regexScope);
-      renderRegexTab(shell, state);
+      if (state.regexOnlyOn && !on) {
+        preserveScrollPosition(rgToggle, () => renderRegexTab(shell, state), { root: shell.shadow || shell.elBody });
+      } else {
+        rgToggle.setAttribute('aria-checked', on ? 'true' : 'false');
+        rgToggle.closest('.snap-entry-row')?.classList.toggle('is-on', on);
+        syncRegexCountersInPlace(rgToggle.closest('.snap-group-box'));
+      }
       return;
     }
     const rgGroupFold = t.closest('[data-rg-group-fold]');
     if (rgGroupFold) {
       const key = `${state.regexScope}:${rgGroupFold.dataset.rgGroupFold}`;
-      state.regexGroupCollapsed[key] = rgGroupFold.getAttribute('aria-expanded') === 'true';
-      renderRegexTab(shell, state);
+      const nextCollapsed = rgGroupFold.getAttribute('aria-expanded') === 'true';
+      state.regexGroupCollapsed[key] = nextCollapsed;
+      const groupBox = rgGroupFold.closest('.snap-group-box');
+      if (groupBox) {
+        groupBox.classList.toggle('is-collapsed', nextCollapsed);
+        rgGroupFold.setAttribute('aria-expanded', nextCollapsed ? 'false' : 'true');
+      } else {
+        preserveScrollPosition(rgGroupFold, () => renderRegexBody(shell, state), { root: shell.shadow || shell.elBody });
+      }
       return;
     }
     const rgGroupToggle = t.closest('[data-rg-group-toggle]');
@@ -3186,7 +3422,20 @@ function initExtension() {
       const enabled = !groupScripts.every(script => script.enabled);
       await Host.batchToggleRegexes(state.regexScope, Object.fromEntries(groupScripts.map(script => [script.id, enabled])));
       state.regexList = await Host.getRegexes(state.regexScope);
-      renderRegexTab(shell, state);
+      if (state.regexOnlyOn) {
+        preserveScrollPosition(rgGroupToggle, () => renderRegexTab(shell, state), { root: shell.shadow || shell.elBody });
+      } else {
+        const groupBox = rgGroupToggle.closest('.snap-group-box');
+        if (groupBox) {
+          groupBox.querySelectorAll('[data-rg-toggle]').forEach(sw => {
+            sw.setAttribute('aria-checked', enabled ? 'true' : 'false');
+            sw.closest('.snap-entry-row')?.classList.toggle('is-on', enabled);
+          });
+          syncRegexCountersInPlace(groupBox);
+        } else {
+          preserveScrollPosition(rgGroupToggle, () => renderRegexTab(shell, state), { root: shell.shadow || shell.elBody });
+        }
+      }
       return;
     }
     const rgCopy = t.closest('[data-rg-copy]');
@@ -3197,8 +3446,16 @@ function initExtension() {
     }
     const rgClose = t.closest('[data-rg-close]');
     if (rgClose) {
-      state.expandedRegexIds.delete(rgClose.dataset.rgClose);
-      renderRegexTab(shell, state);
+      const rid = rgClose.dataset.rgClose;
+      state.expandedRegexIds.delete(rid);
+      const wrap = rgClose.closest('.snap-entry-wrap');
+      if (wrap) {
+        wrap.classList.remove('is-expanded');
+        wrap.querySelector('[data-rg-open]')?.setAttribute('aria-expanded', 'false');
+        wrap.querySelector('.snap-inline-panel')?.remove();
+      } else {
+        preserveScrollPosition(rgClose, () => renderRegexBody(shell, state), { root: shell.shadow || shell.elBody });
+      }
     }
   }, { signal: ac.signal });
 
@@ -4112,9 +4369,22 @@ function initExtension() {
         shell.toast('已抓取当前酒馆状态并加入方案，记得点击「保存修改」', 'info');
         return;
       }
-      if (t.closest('[data-vs-adv-fold]')) {
+      const markVsDirtyInPlace = () => {
+        d.dirty = true;
+        d.tokenStats = null;
+        const saveBtn = shell.shadow.getElementById('snap-vs-save-btn');
+        if (saveBtn) saveBtn.disabled = false;
+      };
+      const advFoldBtn = t.closest('[data-vs-adv-fold]');
+      if (advFoldBtn) {
         d.advOpen = !d.advOpen;
-        renderSubpage();
+        const box = advFoldBtn.closest('.snap-group-box');
+        if (box) {
+          box.classList.toggle('is-collapsed', !d.advOpen);
+          advFoldBtn.setAttribute('aria-expanded', d.advOpen ? 'true' : 'false');
+        } else {
+          preserveScrollPosition(advFoldBtn, () => renderSubpage(), { root: shell.shadow || shell.elSubBody });
+        }
         return;
       }
       if (t.closest('#snap-vs-wb-add-btn')) {
@@ -4176,7 +4446,7 @@ function initExtension() {
         if (d.draft.worldbooks.entryNames) delete d.draft.worldbooks.entryNames[bk];
         if (d.draft.worldbooks.strategies) delete d.draft.worldbooks.strategies[bk];
         d.dirty = true;
-        renderSubpage();
+        preserveScrollPosition(wbRemove, () => renderSubpage(), { root: shell.shadow || shell.elSubBody });
         return;
       }
       const wbBookToggle = t.closest('[data-vs-wb-book-toggle]');
@@ -4187,26 +4457,80 @@ function initExtension() {
         const nextVal = !(keys.length > 0 && keys.every(k => map[k]));
         keys.forEach(k => { map[k] = nextVal; });
         d.draft.worldbooks.entries[bk] = map;
-        d.dirty = true;
-        renderSubpage();
+        markVsDirtyInPlace();
+        const box = wbBookToggle.closest('.snap-group-box');
+        if (box) {
+          wbBookToggle.setAttribute('aria-checked', nextVal ? 'true' : 'false');
+          const cnt = box.querySelector('[data-vs-wb-count]');
+          if (cnt) cnt.textContent = `${nextVal ? keys.length : 0}/${keys.length}`;
+          box.querySelectorAll('[data-vs-wb-toggle]').forEach(sw => {
+            sw.setAttribute('aria-checked', nextVal ? 'true' : 'false');
+            sw.closest('.snap-entry-row')?.classList.toggle('is-on', nextVal);
+          });
+        } else {
+          preserveScrollPosition(wbBookToggle, () => renderSubpage(), { root: shell.shadow || shell.elSubBody });
+        }
         return;
       }
       const wbEntryExp = t.closest('[data-vs-wb-entry-expand]');
       if (wbEntryExp) {
         const expKey = wbEntryExp.dataset.vsWbEntryExpand;
         if (!(d.expandedWbEntries instanceof Set)) d.expandedWbEntries = new Set();
-        if (d.expandedWbEntries.has(expKey)) d.expandedWbEntries.delete(expKey);
-        else d.expandedWbEntries.add(expKey);
-        renderSubpage();
+        const opening = !d.expandedWbEntries.has(expKey);
+        if (opening) d.expandedWbEntries.add(expKey);
+        else d.expandedWbEntries.delete(expKey);
+        const wrap = wbEntryExp.closest('.snap-entry-wrap');
+        const parts = String(expKey || '').split('::');
+        const bk = parts[1] || '';
+        const uidKey = parts.slice(2).join('::');
+        const entry = (d.wbDetails?.[bk] || []).find(item => String(item.uid) === uidKey);
+        if (wrap && (!opening || entry)) {
+          wrap.classList.toggle('is-expanded', opening);
+          wbEntryExp.setAttribute('aria-expanded', opening ? 'true' : 'false');
+          wrap.querySelector('.snap-inline-panel')?.remove();
+          if (opening && entry) {
+            wrap.insertAdjacentHTML('beforeend', buildViewSnapshotWbInlinePanelHtml(entry));
+          }
+        } else {
+          preserveScrollPosition(wbEntryExp, () => renderSubpage(), { root: shell.shadow || shell.elSubBody });
+        }
         return;
       }
       const prExpand = t.closest('[data-vs-pr-expand]');
       if (prExpand) {
         const pid = prExpand.dataset.vsPrExpand;
         if (!(d.expandedPrIds instanceof Set)) d.expandedPrIds = new Set();
-        if (d.expandedPrIds.has(pid)) d.expandedPrIds.delete(pid);
-        else d.expandedPrIds.add(pid);
-        renderViewSnapshotPresetList(shell, state, d);
+        const opening = !d.expandedPrIds.has(pid);
+        if (opening) d.expandedPrIds.add(pid);
+        else d.expandedPrIds.delete(pid);
+        const wrap = prExpand.closest('.snap-entry-wrap');
+        if (wrap) {
+          let item = null;
+          if (opening) {
+            const snap = d.draft || d.snapshot;
+            const liveNorm = snap?.preset?.name === state.loadedPresetName ? state.livePresetNorm : null;
+            const norm = liveNorm || Host.getPresetByNameNormalized(snap?.preset?.name || '', { disk: true });
+            const model = buildSnapshotPresetInspectModel(snap.preset, norm, { search: '', onlyOn: false });
+            for (const node of (model.nodes || [])) {
+              if (node.type === 'group') {
+                const hit = (node.items || []).find(x => x.id === pid);
+                if (hit) { item = hit; break; }
+              } else if (node.prompt?.id === pid) {
+                item = node.prompt; break;
+              }
+            }
+          }
+          if (!opening || item) {
+            wrap.classList.toggle('is-expanded', opening);
+            prExpand.setAttribute('aria-expanded', opening ? 'true' : 'false');
+            wrap.querySelector('.snap-inline-panel')?.remove();
+            if (opening && item) {
+              wrap.insertAdjacentHTML('beforeend', buildViewSnapshotPresetInlinePanelHtml(item));
+            }
+            return;
+          }
+        }
+        preserveScrollPosition(prExpand, () => renderViewSnapshotPresetList(shell, state, d), { root: shell.shadow || shell.elSubBody });
         return;
       }
       if (t.closest('#snap-vs-api-profile-btn') && d.draft.api) {
@@ -4281,9 +4605,10 @@ function initExtension() {
         });
         return;
       }
-      if (t.closest('#snap-vs-api-url-toggle')) {
+      const apiUrlToggleBtn = t.closest('#snap-vs-api-url-toggle');
+      if (apiUrlToggleBtn) {
         d.revealApiUrl = !d.revealApiUrl;
-        renderSubpage();
+        preserveScrollPosition(apiUrlToggleBtn, () => renderSubpage(), { root: shell.shadow || shell.elSubBody });
         return;
       }
       if (t.closest('[data-vs-token-wb-toggle]')) {
@@ -4315,50 +4640,118 @@ function initExtension() {
         openBindSnapshotSubpage(d.snapshot);
         return;
       }
+      const syncVsPresetCountersInPlace = (groupBox) => {
+        if (groupBox) {
+          const gSw = groupBox.querySelector('[data-vs-prg-toggle]');
+          const gOn = gSw ? gSw.getAttribute('aria-checked') === 'true' : true;
+          groupBox.classList.toggle('is-disabled', !gOn);
+          const rows = Array.from(groupBox.querySelectorAll('[data-vs-pr-toggle]'));
+          const selfOnCnt = rows.filter(sw => sw.getAttribute('aria-checked') === 'true').length;
+          const effOnCnt = gOn ? selfOnCnt : 0;
+          const cntEl = groupBox.querySelector('[data-vs-prg-count]');
+          if (cntEl) {
+            cntEl.textContent = `${effOnCnt}/${rows.length}`;
+            cntEl.classList.toggle('accent', gOn);
+          }
+        }
+        const totalEl = shell.shadow.getElementById('snap-vs-pr-total-badge');
+        const listEl = shell.shadow.getElementById('snap-vs-pr-list');
+        if (totalEl && listEl) {
+          let totalOn = 0;
+          let totalAll = 0;
+          listEl.querySelectorAll('[data-vs-pr-toggle]').forEach(sw => {
+            totalAll += 1;
+            const gBox = sw.closest('.snap-group-box');
+            const gEnabled = !gBox || !gBox.classList.contains('is-disabled');
+            if (gEnabled && sw.getAttribute('aria-checked') === 'true') totalOn += 1;
+          });
+          totalEl.textContent = `${totalOn}/${totalAll}`;
+        }
+      };
       const wbFold = t.closest('[data-vs-wb-fold]');
       if (wbFold) {
         const key = `wb::${wbFold.dataset.vsWbFold}`;
-        d.foldMap[key] = d.foldMap[key] === false;
-        renderSubpage();
+        const nextCollapsed = d.foldMap[key] === false;
+        d.foldMap[key] = nextCollapsed;
+        const box = wbFold.closest('.snap-group-box');
+        if (box) {
+          box.classList.toggle('is-collapsed', nextCollapsed);
+          wbFold.setAttribute('aria-expanded', nextCollapsed ? 'false' : 'true');
+        } else {
+          preserveScrollPosition(wbFold, () => renderSubpage(), { root: shell.shadow || shell.elSubBody });
+        }
         return;
       }
       const wbSw = t.closest('[data-vs-wb-toggle]');
       if (wbSw && d.draft.worldbooks?.entries) {
         const [bk, uidKey] = wbSw.dataset.vsWbToggle.split('::');
         if (!d.draft.worldbooks.entries[bk]) d.draft.worldbooks.entries[bk] = {};
-        d.draft.worldbooks.entries[bk][uidKey] = wbSw.getAttribute('aria-checked') !== 'true';
-        d.dirty = true;
-        renderSubpage();
+        const nextVal = wbSw.getAttribute('aria-checked') !== 'true';
+        d.draft.worldbooks.entries[bk][uidKey] = nextVal;
+        markVsDirtyInPlace();
+        wbSw.setAttribute('aria-checked', nextVal ? 'true' : 'false');
+        wbSw.closest('.snap-entry-row')?.classList.toggle('is-on', nextVal);
+        const box = wbSw.closest('.snap-group-box');
+        if (box) {
+          const map = d.draft.worldbooks.entries[bk] || {};
+          const keys = Object.keys(map);
+          const onCnt = keys.filter(k => map[k]).length;
+          const cnt = box.querySelector('[data-vs-wb-count]');
+          if (cnt) cnt.textContent = `${onCnt}/${keys.length}`;
+          const bkSw = box.querySelector('[data-vs-wb-book-toggle]');
+          if (bkSw) bkSw.setAttribute('aria-checked', (keys.length > 0 && onCnt === keys.length) ? 'true' : 'false');
+        }
         return;
       }
       const prgFold = t.closest('[data-vs-prg-fold]');
       if (prgFold) {
         const key = `pr::${prgFold.dataset.vsPrgFold}`;
-        d.foldMap[key] = d.foldMap[key] === false;
-        renderSubpage();
+        const nextCollapsed = d.foldMap[key] === false;
+        d.foldMap[key] = nextCollapsed;
+        const box = prgFold.closest('.snap-group-box');
+        if (box) {
+          box.classList.toggle('is-collapsed', nextCollapsed);
+          prgFold.setAttribute('aria-expanded', nextCollapsed ? 'false' : 'true');
+        } else {
+          preserveScrollPosition(prgFold, () => renderViewSnapshotPresetList(shell, state, d), { root: shell.shadow || shell.elSubBody });
+        }
         return;
       }
       const prgSw = t.closest('[data-vs-prg-toggle]');
       if (prgSw && d.draft.preset) {
-        d.draft.preset.groups[prgSw.dataset.vsPrgToggle] = prgSw.getAttribute('aria-checked') !== 'true';
-        d.dirty = true;
-        renderSubpage();
+        const nextVal = prgSw.getAttribute('aria-checked') !== 'true';
+        d.draft.preset.groups[prgSw.dataset.vsPrgToggle] = nextVal;
+        markVsDirtyInPlace();
+        prgSw.setAttribute('aria-checked', nextVal ? 'true' : 'false');
+        syncVsPresetCountersInPlace(prgSw.closest('.snap-group-box'));
         return;
       }
       const prSw = t.closest('[data-vs-pr-toggle]');
       if (prSw && d.draft.preset) {
-        d.draft.preset.prompts[prSw.dataset.vsPrToggle] = prSw.getAttribute('aria-checked') !== 'true';
-        d.dirty = true;
-        renderSubpage();
+        const nextVal = prSw.getAttribute('aria-checked') !== 'true';
+        d.draft.preset.prompts[prSw.dataset.vsPrToggle] = nextVal;
+        markVsDirtyInPlace();
+        prSw.setAttribute('aria-checked', nextVal ? 'true' : 'false');
+        prSw.closest('.snap-entry-row')?.classList.toggle('is-on', nextVal);
+        syncVsPresetCountersInPlace(prSw.closest('.snap-group-box'));
         return;
       }
       const rgSw = t.closest('[data-vs-rg-toggle]');
       if (rgSw && d.draft.regex) {
         const [sc, id] = rgSw.dataset.vsRgToggle.split('::');
         if (!d.draft.regex[sc]) d.draft.regex[sc] = {};
-        d.draft.regex[sc][id] = rgSw.getAttribute('aria-checked') !== 'true';
-        d.dirty = true;
-        renderSubpage();
+        const nextVal = rgSw.getAttribute('aria-checked') !== 'true';
+        d.draft.regex[sc][id] = nextVal;
+        markVsDirtyInPlace();
+        rgSw.setAttribute('aria-checked', nextVal ? 'true' : 'false');
+        rgSw.closest('.snap-entry-row')?.classList.toggle('is-on', nextVal);
+        const cntEl = shell.shadow.querySelector(`[data-vs-rg-count="${escAttr(sc)}"]`);
+        if (cntEl) {
+          const map = d.draft.regex[sc] || {};
+          const keys = Object.keys(map);
+          const onCnt = keys.filter(k => map[k]).length;
+          cntEl.textContent = `${onCnt}/${keys.length}`;
+        }
         return;
       }
       const unbindCharBtn = t.closest('[data-vs-unbind-char]');
@@ -4441,23 +4834,45 @@ function initExtension() {
       if (hsScopeBtn) {
         d.scriptScope = hsScopeBtn.dataset.vsHsScope || 'global';
         d.scriptScopeManual = true;
-        renderSubpage();
+        preserveScrollPosition(hsScopeBtn, () => renderSubpage(), { root: shell.shadow || shell.elSubBody });
         return;
       }
       const hsGroupFold = t.closest('[data-vs-hsg-fold]');
       if (hsGroupFold) {
         const fKey = hsGroupFold.dataset.vsHsgFold;
-        d.foldMap[fKey] = !(d.foldMap[fKey] === true);
-        renderSubpage();
+        const nextCollapsed = !(d.foldMap[fKey] === true);
+        d.foldMap[fKey] = nextCollapsed;
+        const box = hsGroupFold.closest('.snap-group-box');
+        if (box) {
+          box.classList.toggle('is-collapsed', nextCollapsed);
+          hsGroupFold.setAttribute('aria-expanded', nextCollapsed ? 'false' : 'true');
+        } else {
+          preserveScrollPosition(hsGroupFold, () => renderSubpage(), { root: shell.shadow || shell.elSubBody });
+        }
         return;
       }
       const hsSw = t.closest('[data-vs-hs-toggle]');
       if (hsSw && d.draft.helperScripts) {
         const [sc, id] = hsSw.dataset.vsHsToggle.split('::');
         if (!d.draft.helperScripts[sc]) d.draft.helperScripts[sc] = {};
-        d.draft.helperScripts[sc][id] = hsSw.getAttribute('aria-checked') !== 'true';
-        d.dirty = true;
-        renderSubpage();
+        const nextVal = hsSw.getAttribute('aria-checked') !== 'true';
+        d.draft.helperScripts[sc][id] = nextVal;
+        markVsDirtyInPlace();
+        hsSw.setAttribute('aria-checked', nextVal ? 'true' : 'false');
+        hsSw.closest('.snap-entry-row')?.classList.toggle('is-on', nextVal);
+        const box = hsSw.closest('.snap-group-box');
+        if (box) {
+          const rows = Array.from(box.querySelectorAll('[data-vs-hs-toggle]'));
+          const fOn = rows.filter(sw => sw.getAttribute('aria-checked') === 'true').length;
+          const cntEl = box.querySelector('[data-vs-hsg-count]');
+          if (cntEl) cntEl.textContent = `${fOn}/${rows.length}`;
+        }
+        const totalBadge = shell.shadow.getElementById('snap-vs-hs-total-badge');
+        if (totalBadge) {
+          const allSw = Array.from(shell.elSubBody.querySelectorAll('[data-vs-hs-toggle]'));
+          const totalOn = allSw.filter(sw => sw.getAttribute('aria-checked') === 'true').length;
+          totalBadge.textContent = `${totalOn}/${allSw.length}`;
+        }
         return;
       }
       if (t.closest('#snap-vs-pr-schemes-btn') || t.closest('[data-action="open-preset-schemes"]')) {

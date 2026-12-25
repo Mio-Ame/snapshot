@@ -1,5 +1,5 @@
-// Pure scroll-position preservation helpers for Shadow DOM container re-renders.
-// Keeps scrollTop stable during in-page updates (checkboxes, switches, filters, live sync)
+// Pure scroll-position preservation & anchor-lock helpers for Shadow DOM container re-renders.
+// Keeps scrollTop and clicked-row viewport anchor stable during in-page updates
 // and resets top-level body/subpage containers only on actual route transitions.
 
 export const SCROLL_CONTAINER_SELECTORS = Object.freeze([
@@ -12,7 +12,9 @@ export const SCROLL_CONTAINER_SELECTORS = Object.freeze([
   '.snap-selector-list',
   '#snap-vs-pr-list',
   '.snap-char-detail-pane',
+  '.snap-char-list-pane',
   '.snap-char-shelf-pane',
+  '.snap-qs-body',
 ]);
 
 export const HORIZONTAL_STRIP_SELECTORS = Object.freeze([
@@ -20,7 +22,10 @@ export const HORIZONTAL_STRIP_SELECTORS = Object.freeze([
   '.snap-wb-mounted-strip',
   '.snap-char-greet-tabs',
   '.snap-sub-tabs',
+  '.snap-qs-filters',
 ]);
+
+const ANCHOR_ATTRS = Object.freeze(['data-anchor-id', 'data-group-id', 'data-entry-id']);
 
 function matchesSelectorSafe(el, selector) {
   if (!el || typeof el.matches !== 'function') return false;
@@ -29,6 +34,163 @@ function matchesSelectorSafe(el, selector) {
   } catch (_) {
     return false;
   }
+}
+
+function escapeAttrValue(value) {
+  const str = String(value ?? '');
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+    return CSS.escape(str);
+  }
+  return str.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+function isScrollableOverflow(overflowVal) {
+  const v = String(overflowVal || '').toLowerCase();
+  return v === 'auto' || v === 'scroll' || v === 'overlay';
+}
+
+function isKnownScrollContainer(el, selectors = SCROLL_CONTAINER_SELECTORS) {
+  for (const selector of selectors) {
+    if (matchesSelectorSafe(el, selector)) return true;
+  }
+  return false;
+}
+
+export function findScrollContainer(el, { selectors = SCROLL_CONTAINER_SELECTORS } = {}) {
+  let cur = el;
+  let fallback = null;
+  const hasComputedStyle = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function';
+
+  while (cur) {
+    const sh = Number(cur.scrollHeight) || 0;
+    const ch = Number(cur.clientHeight) || 0;
+    const canScrollBySize = sh > ch + 1;
+
+    if (hasComputedStyle && cur.nodeType === 1) {
+      let overflowY = '';
+      try {
+        overflowY = window.getComputedStyle(cur)?.overflowY || '';
+      } catch (_) {}
+      if (isScrollableOverflow(overflowY) && canScrollBySize) {
+        return cur;
+      }
+      if (!fallback && isScrollableOverflow(overflowY) && isKnownScrollContainer(cur, selectors)) {
+        fallback = cur;
+      }
+    } else if (cur && typeof cur === 'object') {
+      const styleOverflowY = cur.style?.overflowY || '';
+      if (isScrollableOverflow(styleOverflowY) && canScrollBySize) {
+        return cur;
+      }
+      if (!fallback && (canScrollBySize || isKnownScrollContainer(cur, selectors))) {
+        fallback = cur;
+      }
+    }
+
+    if (cur.parentElement) {
+      cur = cur.parentElement;
+    } else if (cur.parentNode && cur.parentNode.nodeType === 1) {
+      cur = cur.parentNode;
+    } else {
+      break;
+    }
+  }
+
+  return fallback;
+}
+
+export function findAnchorElement(triggerEl) {
+  let cur = triggerEl;
+  while (cur) {
+    if (typeof cur.getAttribute === 'function') {
+      for (const attr of ANCHOR_ATTRS) {
+        const val = cur.getAttribute(attr);
+        if (val !== null && val !== '') {
+          return { el: cur, attr, value: val };
+        }
+      }
+    }
+    if (cur.parentElement) {
+      cur = cur.parentElement;
+    } else if (cur.parentNode && cur.parentNode.nodeType === 1) {
+      cur = cur.parentNode;
+    } else {
+      break;
+    }
+  }
+  return null;
+}
+
+function queryAnchorElement(root, attr, value) {
+  if (!root || !attr || value == null || typeof root.querySelector !== 'function') return null;
+  try {
+    return root.querySelector(`[${attr}="${escapeAttrValue(value)}"]`);
+  } catch (_) {
+    return null;
+  }
+}
+
+function getRootForAnchor(scrollEl, fallbackRoot) {
+  if (scrollEl && typeof scrollEl.querySelector === 'function') return scrollEl;
+  if (fallbackRoot && typeof fallbackRoot.querySelector === 'function') return fallbackRoot;
+  return null;
+}
+
+/**
+ * Universal scroll anchor lock for unavoidable re-renders.
+ * 1. Walks up from triggerEl to find the actual scrollable ancestor (overflowY auto/scroll & scrollHeight > clientHeight).
+ * 2. Records prevScrollTop and the clicked anchor row's viewport top (data-anchor-id / data-group-id / data-entry-id).
+ * 3. Runs renderFn() and synchronously restores scrollTop + applies anchor delta so the clicked row stays pinned in place.
+ */
+export function preserveScrollPosition(triggerEl, renderFn, {
+  scrollEl: explicitScrollEl = null,
+  anchorEl: explicitAnchorEl = null,
+  root = null,
+  selectors = SCROLL_CONTAINER_SELECTORS,
+} = {}) {
+  if (typeof renderFn !== 'function') return undefined;
+
+  const scrollEl = explicitScrollEl || findScrollContainer(triggerEl, { selectors });
+  const anchorInfo = explicitAnchorEl
+    ? findAnchorElement(explicitAnchorEl)
+    : findAnchorElement(triggerEl);
+
+  const prevScrollTop = scrollEl ? (Number(scrollEl.scrollTop) || 0) : 0;
+  const prevTop = (anchorInfo?.el && typeof anchorInfo.el.getBoundingClientRect === 'function')
+    ? Number(anchorInfo.el.getBoundingClientRect().top)
+    : null;
+
+  const scrollKey = scrollEl?.id
+    ? `#${scrollEl.id}`
+    : (scrollEl ? selectors.find(sel => matchesSelectorSafe(scrollEl, sel)) : '');
+  const searchRoot = root || scrollEl?.getRootNode?.() || null;
+
+  const result = renderFn();
+
+  let targetScrollEl = scrollEl;
+  if (targetScrollEl && targetScrollEl.isConnected === false && scrollKey && searchRoot?.querySelector) {
+    targetScrollEl = searchRoot.querySelector(scrollKey) || targetScrollEl;
+  }
+
+  if (targetScrollEl) {
+    targetScrollEl.scrollTop = prevScrollTop;
+
+    if (anchorInfo && Number.isFinite(prevTop)) {
+      const anchorRoot = getRootForAnchor(targetScrollEl, searchRoot);
+      const newEl = queryAnchorElement(anchorRoot, anchorInfo.attr, anchorInfo.value);
+      if (newEl && typeof newEl.getBoundingClientRect === 'function') {
+        const nextTop = Number(newEl.getBoundingClientRect().top);
+        if (Number.isFinite(nextTop)) {
+          const delta = nextTop - prevTop;
+          if (Math.abs(delta) > 0.5) {
+            targetScrollEl.scrollTop = Math.max(0, targetScrollEl.scrollTop + delta);
+          }
+        }
+      }
+    }
+  }
+
+  return result;
 }
 
 function queryContainers(root, selectors = SCROLL_CONTAINER_SELECTORS) {
@@ -104,15 +266,6 @@ export function withPreservedHorizontalScroll(root, renderFn, { selectors = HORI
   const result = renderFn();
   if (saved.size) {
     restoreHorizontalScrollPositions(root, saved, selectors);
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => {
-        restoreHorizontalScrollPositions(root, saved, selectors);
-        for (const { el } of queryContainers(root, selectors)) {
-          const active = el.querySelector?.('.active, .is-active');
-          active?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
-        }
-      });
-    }
   }
   return result;
 }
@@ -135,9 +288,6 @@ export function withPreservedScroll(root, renderFn, { reset = false, selectors =
   }
   if (savedH.size) {
     restoreHorizontalScrollPositions(root, savedH, HORIZONTAL_STRIP_SELECTORS);
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => restoreHorizontalScrollPositions(root, savedH, HORIZONTAL_STRIP_SELECTORS));
-    }
   }
   return result;
 }

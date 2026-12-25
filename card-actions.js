@@ -27,6 +27,7 @@ import { createPersonaEditorSubpageData } from './persona-editor-subpage.js';
 import { deleteTrashAvatar, loadTrashAvatar, saveTrashAvatar } from './persona-trash-assets.js';
 import { togglePersonaCardSelection } from './persona-card-selection.js';
 import { bindImeSearchRoot } from './ime-search.js';
+import { preserveScrollPosition } from './scroll-preserve.js';
 import { buildPersonaSelectorItems, buildSnapshotSelectorItems } from './selector-model.js';
 
 export function createCardTabState() {
@@ -240,16 +241,16 @@ export function bindCardTabEvents(shell, state, services, signal) {
     state.charSectionOpen[`${charId}:${section}`] = true;
   }
 
-  function renderCharBodyPreservingScroll() {
-    const prevTop = shell.elBody ? shell.elBody.scrollTop : 0;
-    renderCharBody(shell, state);
-    if (shell.elBody) {
-      shell.elBody.scrollTop = prevTop;
-      if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(() => {
-          if (shell.elBody) shell.elBody.scrollTop = prevTop;
-        });
-      }
+  function renderCharBodyPreservingScroll(triggerEl = null) {
+    preserveScrollPosition(triggerEl || shell.elBody, () => renderCharBody(shell, state), {
+      root: shell.shadow || shell.elBody,
+    });
+    const body = shell.elBody;
+    const lockedTop = body?.scrollTop ?? 0;
+    if (body && lockedTop > 0 && typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        if (body.scrollTop === 0 && lockedTop > 0) body.scrollTop = lockedTop;
+      });
     }
   }
 
@@ -700,19 +701,22 @@ export function bindCardTabEvents(shell, state, services, signal) {
   shell.elBody.addEventListener('click', async event => {
     const target = event.target;
     try {
-      if (target.closest('#snap-p-rename-btn')) {
+      const pRenameBtn = target.closest('#snap-p-rename-btn');
+      if (pRenameBtn) {
         state.userInlineEditor = state.userInlineEditor === 'rename' ? '' : 'rename';
-        renderUserTab(shell, state);
+        preserveScrollPosition(pRenameBtn, () => renderUserBody(shell, state), { root: shell.shadow || shell.elBody });
         return;
       }
-      if (target.closest('#snap-p-edit-btn')) {
+      const pEditBtn = target.closest('#snap-p-edit-btn');
+      if (pEditBtn) {
         state.userInlineEditor = state.userInlineEditor === 'body' ? '' : 'body';
-        renderUserTab(shell, state);
+        preserveScrollPosition(pEditBtn, () => renderUserBody(shell, state), { root: shell.shadow || shell.elBody });
         return;
       }
-      if (target.closest('#snap-p-savever-btn')) {
+      const pSaveVerBtn = target.closest('#snap-p-savever-btn');
+      if (pSaveVerBtn) {
         state.userInlineEditor = state.userInlineEditor === 'savever' ? '' : 'savever';
-        renderUserTab(shell, state);
+        preserveScrollPosition(pSaveVerBtn, () => renderUserBody(shell, state), { root: shell.shadow || shell.elBody });
         return;
       }
       if (target.closest('#snap-p-diff-btn')) {
@@ -779,14 +783,18 @@ export function bindCardTabEvents(shell, state, services, signal) {
             cardEl.outerHTML = nextHtml;
             return true;
           };
-          const okPrev = prevCid && prevCid !== cid ? replaceCharCardInPlace(prevCid) : true;
-          const okNext = replaceCharCardInPlace(cid);
-          if (okPrev && okNext) {
+          let okAll = false;
+          preserveScrollPosition(charSelect, () => {
+            const okPrev = prevCid && prevCid !== cid ? replaceCharCardInPlace(prevCid) : true;
+            const okNext = replaceCharCardInPlace(cid);
+            okAll = okPrev && okNext;
+          }, { root: shell.shadow || shell.elBody });
+          if (okAll) {
             if (state.selectedCharId) maybeFetchCharDetails(state.selectedCharId);
             return;
           }
         }
-        renderCharTab(shell, state);
+        preserveScrollPosition(charSelect, () => renderCharTab(shell, state), { root: shell.shadow || shell.elBody });
         if (state.selectedCharId) maybeFetchCharDetails(state.selectedCharId);
         return;
       }
@@ -816,11 +824,16 @@ export function bindCardTabEvents(shell, state, services, signal) {
         const charId = charTag.dataset.charId;
         const tag = charTag.dataset.charToggleTag;
         const old = state.store.charMeta[charId] || {};
-        state.store.charMeta[charId] = { ...old, tags: toggleTag(old.tags, tag) };
+        const nextTags = toggleTag(old.tags, tag);
+        state.store.charMeta[charId] = { ...old, tags: nextTags };
         ensureCharSectionOpen(charId, 'tags_notes');
         persistStore(state.store);
         syncNativePersonaBar?.();
-        renderCharTab(shell, state);
+        if (!state.charTagFilter) {
+          charTag.classList.toggle('active', nextTags.includes(tag));
+        } else {
+          preserveScrollPosition(charTag, () => renderCharTab(shell, state), { root: shell.shadow || shell.elBody });
+        }
         return;
       }
       const saveCharMeta = target.closest('[data-char-meta-save]');
@@ -1109,7 +1122,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         if (!(state.expandedCharVerIds instanceof Set)) state.expandedCharVerIds = new Set();
         if (state.expandedCharVerIds.has(vid)) state.expandedCharVerIds.delete(vid);
         else state.expandedCharVerIds.add(vid);
-        renderCharBodyPreservingScroll();
+        renderCharBodyPreservingScroll(cvToggle);
         return;
       }
       const cvApply = target.closest('[data-cv-apply]');
@@ -1216,7 +1229,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         }
         state.expandedCharVerIds?.delete?.(vid);
         persistStore(state.store);
-        renderCharBody(shell, state);
+        renderCharBodyPreservingScroll(cvDel);
         shell.toast('已删除角色版本', 'success');
         return;
       }
@@ -1327,11 +1340,15 @@ export function bindCardTabEvents(shell, state, services, signal) {
             cardEl.outerHTML = nextHtml;
             return true;
           };
-          const okPrev = prevAid && prevAid !== aid ? replacePersonaCardInPlace(prevAid) : true;
-          const okNext = replacePersonaCardInPlace(aid);
-          if (okPrev && okNext) return;
+          let okAll = false;
+          preserveScrollPosition(personaSelect, () => {
+            const okPrev = prevAid && prevAid !== aid ? replacePersonaCardInPlace(prevAid) : true;
+            const okNext = replacePersonaCardInPlace(aid);
+            okAll = okPrev && okNext;
+          }, { root: shell.shadow || shell.elBody });
+          if (okAll) return;
         }
-        renderUserTab(shell, state);
+        preserveScrollPosition(personaSelect, () => renderUserTab(shell, state), { root: shell.shadow || shell.elBody });
         return;
       }
       const personaTag = target.closest('[data-p-toggle-tag]');
@@ -1339,10 +1356,15 @@ export function bindCardTabEvents(shell, state, services, signal) {
         const avatarId = personaTag.dataset.pId;
         const tag = personaTag.dataset.pToggleTag;
         const meta = state.store.personaMeta[avatarId] || {};
-        setPersonaTags(state, avatarId, toggleTag(meta.tags, tag));
+        const nextTags = toggleTag(meta.tags, tag);
+        setPersonaTags(state, avatarId, nextTags);
         persistStore(state.store);
         syncNativePersonaBar?.();
-        renderUserTab(shell, state);
+        if (!state.userTagFilter) {
+          personaTag.classList.toggle('active', nextTags.includes(tag));
+        } else {
+          preserveScrollPosition(personaTag, () => renderUserTab(shell, state), { root: shell.shadow || shell.elBody });
+        }
         return;
       }
       const personaLock = target.closest('[data-p-lock]');

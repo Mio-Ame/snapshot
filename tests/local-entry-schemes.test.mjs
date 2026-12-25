@@ -261,7 +261,7 @@ test('inline editors enforce strict dirty-state controls and preset save persist
   assert.match(idxSrc, /syncPresetEntryDirtyUi/);
   assert.match(idxSrc, /syncWorldbookEntryDirtyUi/);
   assert.match(idxSrc, /shell\.toast\('已保存到当前预设', 'success'\)/);
-  assert.match(idxSrc, /state\.presetDirtyCount = 0;\s*renderPresetTab\(shell, state\);\s*shell\.toast\('已保存到当前预设'/);
+  assert.match(idxSrc, /state\.presetDirtyCount = 0;\s*(?:preserveScrollPosition\(prSave,\s*\(\) => )?renderPresetTab\(shell, state\)(?:,\s*\{[^}]*\}\))?;\s*shell\.toast\('已保存到当前预设'/);
   assert.doesNotMatch(idxSrc, /请点击上方「更新预设」/);
 
   const ctSrc = readFileSync(new URL('../card-tabs.js', import.meta.url), 'utf8');

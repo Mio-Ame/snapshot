@@ -146,7 +146,7 @@ export function renderFooter(shell, state) {
 // =========================
 
 export function renderSnapshotsBody(shell, state) {
-  withPreservedScroll(shell.elBody, () => renderSnapshotsBodyInner(shell, state));
+  withPreservedScroll(shell.elContentScroll || shell.elBody, () => renderSnapshotsBodyInner(shell, state));
 }
 
 function renderSnapshotsBodyInner(shell, state) {
@@ -223,7 +223,7 @@ function renderSnapshotsBodyInner(shell, state) {
     const summaryText = escapeHtml(buildHomeSnapshotSummary(s, { isChatBound, isCharBound }));
 
     return `
-      <div class="snap-card snap-plan-card ${state.snapBatchMode && checked ? 'is-selected' : ''}">
+      <div class="snap-card snap-plan-card ${state.snapBatchMode && checked ? 'is-selected' : ''}" data-entry-id="${sid}" data-anchor-id="snap:${sid}">
         <div class="snap-card-head">
           <div class="snap-row ${state.snapBatchMode ? 'snap-check-row' : ''}">
             ${state.snapBatchMode ? `<input type="checkbox" data-snap-check="${sid}" ${checked ? 'checked' : ''} style="accent-color:var(--snap-accent);cursor:pointer;" />` : ''}
@@ -548,9 +548,9 @@ function renderWorldbookBodyInner(shell, state, entries = []) {
     const expanded = state.expandedWbUids.has(uidKey);
     const snippet = String(e.content || '').replace(/\s+/g, ' ').trim().slice(0, 62);
     return `
-      <div class="snap-entry-wrap ${expanded ? 'is-expanded' : ''}" data-wb-wrap="${k}">
+      <div class="snap-entry-wrap ${expanded ? 'is-expanded' : ''}" data-wb-wrap="${k}" data-entry-id="${k}" data-anchor-id="wb:${k}">
         <div class="snap-entry-row ${e.enabled ? 'is-on' : ''}">
-          <button type="button" class="snap-entry-main" data-wb-open="${k}">
+          <button type="button" class="snap-entry-main" data-wb-open="${k}" aria-expanded="${expanded}">
             <span class="snap-entry-chev">${ICONS.chevron}</span>
             <span class="snap-dot ${e.strategyType}"></span>
             <div class="snap-entry-text">
@@ -681,6 +681,37 @@ export function renderWorldbookTab(shell, state, entries = []) {
 // Tab 5: Preset
 // =========================
 
+export function buildPresetInlinePanelHtml(state, p) {
+  const pid = escapeHtml(p.id);
+  const foreign = isViewingForeignPreset(state);
+  const base = state.presetEntryBaselines?.get?.(p.id) || makePresetPromptSnapshot(p);
+  const draft = !foreign ? (state.presetEntryDrafts?.get?.(p.id) || null) : null;
+  const cur = draft || makePresetPromptSnapshot(p);
+  const dirty = !foreign && !!draft && isPresetPromptDirty(draft, base);
+  return `
+    <div class="snap-inline-panel" data-pr-panel="${pid}">
+      <div class="snap-inline-meta">
+        ${foreign ? '<span>只读查看</span>' : `
+          <select class="snap-select snap-pr-role-select" data-pr-role="${pid}" aria-label="发送角色">
+            <option value="system" ${cur.role === 'system' ? 'selected' : ''}>System</option>
+            <option value="user" ${cur.role === 'user' ? 'selected' : ''}>User</option>
+            <option value="assistant" ${cur.role === 'assistant' ? 'selected' : ''}>Assistant</option>
+          </select>
+        `}
+        <span data-pr-charcount="${pid}">${String(cur.content || '').length} 字</span>
+      </div>
+      <input type="text" class="snap-input" spellcheck="false" data-pr-name="${pid}" value="${escapeHtml(cur.name || '')}" ${foreign ? 'readonly' : ''} />
+      <textarea class="snap-textarea" spellcheck="false" data-pr-content="${pid}" ${foreign ? 'readonly' : ''}>${escapeHtml(cur.content || '')}</textarea>
+      <div class="snap-inline-foot">
+        <button type="button" class="snap-btn compact" data-pr-copy="${pid}">${ICONS.copy}</button>
+        <button type="button" class="snap-btn compact" data-pr-close="${pid}">收起</button>
+        ${foreign ? '' : `<button type="button" class="snap-btn compact" data-pr-discard="${pid}" ${dirty ? '' : 'hidden'}>放弃修改</button>`}
+        ${foreign ? '' : `<button type="button" class="snap-btn compact soft" data-pr-save="${pid}" ${dirty ? '' : 'hidden'}>保存</button>`}
+      </div>
+    </div>
+  `;
+}
+
 function renderPresetPromptRowHtml(state, p) {
   const isPh = p.marker || typeof p.content !== 'string';
   const roleShort = isPh ? '占位' : (p.role === 'user' ? 'USR' : p.role === 'assistant' ? 'AST' : 'SYS');
@@ -688,15 +719,11 @@ function renderPresetPromptRowHtml(state, p) {
   const expanded = !isPh && state.expandedPresetIds.has(p.id);
   const pid = escapeHtml(p.id);
   const foreign = isViewingForeignPreset(state);
-  const base = state.presetEntryBaselines?.get?.(p.id) || makePresetPromptSnapshot(p);
-  const draft = !foreign ? (state.presetEntryDrafts?.get?.(p.id) || null) : null;
-  const cur = draft || makePresetPromptSnapshot(p);
-  const dirty = !foreign && !!draft && isPresetPromptDirty(draft, base);
 
   return `
-    <div class="snap-entry-wrap ${expanded ? 'is-expanded' : ''}" data-pr-wrap="${pid}">
+    <div class="snap-entry-wrap ${expanded ? 'is-expanded' : ''}" data-pr-wrap="${pid}" data-entry-id="${pid}" data-anchor-id="pr:${pid}">
       <div class="snap-entry-row ${p.enabled ? 'is-on' : ''}">
-        <button type="button" class="snap-entry-main" data-pr-open="${pid}">
+        <button type="button" class="snap-entry-main" data-pr-open="${pid}" aria-expanded="${expanded}">
           ${!isPh ? `<span class="snap-entry-chev">${ICONS.chevron}</span>` : ''}
           <span class="snap-role-tag ${isPh ? 'placeholder' : ''}">${roleShort}</span>
           <div class="snap-entry-text">
@@ -706,28 +733,7 @@ function renderPresetPromptRowHtml(state, p) {
         </button>
         <button type="button" class="snap-switch" role="switch" aria-checked="${!!p.enabled}" data-pr-toggle="${pid}" ${foreign ? 'disabled' : ''}></button>
       </div>
-      ${expanded ? `
-        <div class="snap-inline-panel">
-          <div class="snap-inline-meta">
-            ${foreign ? '<span>只读查看</span>' : `
-              <select class="snap-select snap-pr-role-select" data-pr-role="${pid}" aria-label="发送角色">
-                <option value="system" ${cur.role === 'system' ? 'selected' : ''}>System</option>
-                <option value="user" ${cur.role === 'user' ? 'selected' : ''}>User</option>
-                <option value="assistant" ${cur.role === 'assistant' ? 'selected' : ''}>Assistant</option>
-              </select>
-            `}
-            <span data-pr-charcount="${pid}">${String(cur.content || '').length} 字</span>
-          </div>
-          <input type="text" class="snap-input" spellcheck="false" data-pr-name="${pid}" value="${escapeHtml(cur.name || '')}" ${foreign ? 'readonly' : ''} />
-          <textarea class="snap-textarea" spellcheck="false" data-pr-content="${pid}" ${foreign ? 'readonly' : ''}>${escapeHtml(cur.content || '')}</textarea>
-          <div class="snap-inline-foot">
-            <button type="button" class="snap-btn compact" data-pr-copy="${pid}">${ICONS.copy}</button>
-            <button type="button" class="snap-btn compact" data-pr-close="${pid}">收起</button>
-            ${foreign ? '' : `<button type="button" class="snap-btn compact" data-pr-discard="${pid}" ${dirty ? '' : 'hidden'}>放弃修改</button>`}
-            ${foreign ? '' : `<button type="button" class="snap-btn compact soft" data-pr-save="${pid}" ${dirty ? '' : 'hidden'}>保存</button>`}
-          </div>
-        </div>
-      ` : ''}
+      ${expanded ? buildPresetInlinePanelHtml(state, p) : ''}
     </div>
   `;
 }
@@ -754,7 +760,7 @@ function renderPresetBodyInner(shell, state) {
     const collapsed = presetNodeCollapsed(state, node);
     const gid = escapeHtml(g.id);
     return `
-      <div class="snap-group-box snap-preset-group-box ${collapsed ? 'is-collapsed' : ''} ${g.enabled ? '' : 'is-disabled'}">
+      <div class="snap-group-box snap-preset-group-box ${collapsed ? 'is-collapsed' : ''} ${g.enabled ? '' : 'is-disabled'}" data-group-id="${gid}" data-anchor-id="prg:${gid}">
         ${renderGroupHead('prg', gid, g.name, node.enabledCount, node.totalCount, collapsed,
           g.managedByMembers ? node.enabledCount === node.totalCount : !!g.enabled, foreign)}
         <div class="snap-group-items snap-preset-group-items">
@@ -865,11 +871,10 @@ function renderRegexBodyInner(shell, state) {
     const rid = escapeHtml(r.id);
     const dest = [r.destination?.display ? '显示' : '', r.destination?.prompt ? '提示词' : ''].filter(Boolean).join('/');
     const expanded = state.expandedRegexIds.has(r.id);
-    const detailText = `【查找正则】\n${r.find_regex || '（空）'}\n\n【替换为】\n${r.replace_string || '（空）'}`;
     return `
-      <div class="snap-entry-wrap ${expanded ? 'is-expanded' : ''}">
+      <div class="snap-entry-wrap ${expanded ? 'is-expanded' : ''}" data-rg-wrap="${rid}" data-entry-id="${rid}" data-anchor-id="rg:${rid}">
         <div class="snap-entry-row ${r.enabled ? 'is-on' : ''}">
-          <button type="button" class="snap-entry-main" data-rg-open="${rid}">
+          <button type="button" class="snap-entry-main" data-rg-open="${rid}" aria-expanded="${expanded}">
             <span class="snap-entry-chev">${ICONS.chevron}</span>
             <div class="snap-entry-text">
               <div class="snap-entry-name">${escapeHtml(r.script_name)}</div>
@@ -879,12 +884,7 @@ function renderRegexBodyInner(shell, state) {
           </button>
           <button type="button" class="snap-switch" role="switch" aria-checked="${!!r.enabled}" data-rg-toggle="${rid}"></button>
         </div>
-        ${expanded ? `
-          <div class="snap-inline-panel is-regex-panel">
-            <button type="button" class="snap-icon-btn compact snap-rg-copy-btn" data-rg-copy="${rid}" title="复制正则" aria-label="复制正则">${ICONS.copy}</button>
-            <pre class="snap-pre snap-rg-pre">${escapeHtml(detailText)}</pre>
-          </div>
-        ` : ''}
+        ${expanded ? buildRegexInlinePanelHtml(r) : ''}
       </div>
     `;
   };
@@ -897,7 +897,7 @@ function renderRegexBodyInner(shell, state) {
       const onCount = group.scripts.filter(script => script.enabled).length;
       const enabled = group.scripts.length > 0 && onCount === group.scripts.length;
       const gid = escapeHtml(group.id);
-      return `<section class="snap-group-box snap-preset-group-box ${collapsed ? 'is-collapsed' : ''}">
+      return `<section class="snap-group-box snap-preset-group-box ${collapsed ? 'is-collapsed' : ''}" data-group-id="${gid}" data-anchor-id="rg-grp:${gid}">
         ${renderGroupHead('rg-group', gid, group.name, onCount, group.scripts.length, collapsed, enabled)}
         <div class="snap-group-items snap-preset-group-items">${group.scripts.map(renderRow).join('')}</div>
       </section>`;
@@ -944,12 +944,23 @@ export function renderRegexTab(shell, state) {
         ${renderScopeChip('global', '全局')}
         ${renderScopeChip('character', '当前角色')}
         ${renderScopeChip('preset', '当前预设')}
-        <span class="snap-badge" style="margin-left:auto;">${rgEnabled && rgEngine !== false ? `${onCount}/${list.length}` : '不可用'}</span>
+        <span class="snap-badge" id="snap-rg-total-badge" style="margin-left:auto;">${rgEnabled && rgEngine !== false ? `${onCount}/${list.length}` : '不可用'}</span>
       </div>
     `;
   });
 
   renderRegexBody(shell, state);
+}
+
+export function buildRegexInlinePanelHtml(r) {
+  const rid = escapeHtml(r.id);
+  const detailText = `【查找正则】\n${r.find_regex || '（空）'}\n\n【替换为】\n${r.replace_string || '（空）'}`;
+  return `
+    <div class="snap-inline-panel is-regex-panel" data-rg-panel="${rid}">
+      <button type="button" class="snap-icon-btn compact snap-rg-copy-btn" data-rg-copy="${rid}" title="复制正则" aria-label="复制正则">${ICONS.copy}</button>
+      <pre class="snap-pre snap-rg-pre">${escapeHtml(detailText)}</pre>
+    </div>
+  `;
 }
 
 function renderGroupHead(prefix, id, name, enabledCount, totalCount, collapsed, enabled, disabled = false) {
@@ -959,7 +970,7 @@ function renderGroupHead(prefix, id, name, enabledCount, totalCount, collapsed, 
       <span class="snap-group-name">${escapeHtml(name)}</span>
     </button>
     <div class="snap-group-tools">
-      <span class="snap-badge ${enabled ? 'accent' : ''}">${enabledCount}/${totalCount}</span>
+      <span class="snap-badge ${enabled ? 'accent' : ''}" data-${prefix}-count="${id}">${enabledCount}/${totalCount}</span>
       <button type="button" class="snap-switch" role="switch" aria-label="${escapeHtml(name)}" aria-checked="${enabled}" data-${prefix}-toggle="${id}" ${disabled ? 'disabled' : ''}></button>
     </div>
   </div>`;

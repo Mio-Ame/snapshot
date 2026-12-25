@@ -3,6 +3,7 @@
 // Renders inside the extension Shadow DOM to inherit Liquid Glass theme & dark mode cleanly.
 
 import { escapeHtml } from './core.js';
+import { preserveScrollPosition } from './scroll-preserve.js';
 import { ICONS } from './drawer.js';
 import {
   OPEN_MODE_LABELS,
@@ -215,7 +216,7 @@ export function createQuickSwitcherController(shell, state, {
     panelEl.classList.add(pos.anchorClass);
   }
 
-  function render() {
+  function render(triggerEl = null) {
     const el = ensurePanel();
     if (!el) return;
     const charId = state.charInfo?.id || '';
@@ -279,7 +280,7 @@ export function createQuickSwitcherController(shell, state, {
               ? '开场'
               : (it.kind === 'wb-combo' ? '多书' : (it.kind === 'wb-scheme' ? '世界书' : '预设'));
             return `
-              <button type="button" class="snap-qs-item ${active ? 'is-active' : ''}" data-qs-kind="${escapeHtml(it.kind)}" data-qs-id="${escapeHtml(it.id)}" ${it.swipeIndex != null ? `data-qs-swipe="${it.swipeIndex}"` : ''}>
+              <button type="button" class="snap-qs-item ${active ? 'is-active' : ''}" data-qs-kind="${escapeHtml(it.kind)}" data-qs-id="${escapeHtml(it.id)}" data-entry-id="qs:${escapeHtml(it.kind)}:${escapeHtml(it.id)}" data-anchor-id="qs:${escapeHtml(it.kind)}:${escapeHtml(it.id)}" ${it.swipeIndex != null ? `data-qs-swipe="${it.swipeIndex}"` : ''}>
                 <span class="snap-qs-dot" aria-hidden="true"></span>
                 <span class="snap-qs-copy">
                   <strong class="snap-qs-name">${escapeHtml(it.name)}</strong>
@@ -296,7 +297,7 @@ export function createQuickSwitcherController(shell, state, {
         const active = it.isActive || it.id === lastActiveSchemeId;
         const iconPrefix = it.starred ? '★ ' : '';
         return `
-          <button type="button" class="snap-qs-item ${active ? 'is-active' : ''}" data-qs-kind="${escapeHtml(it.kind)}" data-qs-id="${escapeHtml(it.id)}" ${it.baseSchemeId ? `data-qs-base="${escapeHtml(it.baseSchemeId)}"` : ''}>
+          <button type="button" class="snap-qs-item ${active ? 'is-active' : ''}" data-qs-kind="${escapeHtml(it.kind)}" data-qs-id="${escapeHtml(it.id)}" data-entry-id="qs:${escapeHtml(it.kind)}:${escapeHtml(it.id)}" data-anchor-id="qs:${escapeHtml(it.kind)}:${escapeHtml(it.id)}" ${it.baseSchemeId ? `data-qs-base="${escapeHtml(it.baseSchemeId)}"` : ''}>
             <span class="snap-qs-dot" aria-hidden="true"></span>
             <span class="snap-qs-copy">
               <strong class="snap-qs-name">${iconPrefix}${escapeHtml(it.name)}</strong>
@@ -337,21 +338,21 @@ export function createQuickSwitcherController(shell, state, {
       if (showCat) applyTintedCatToElements(headEl, accentHex);
     }
 
-    const prevBodyScroll = mainEl.querySelector('.snap-qs-body')?.scrollTop || 0;
+    const prevBodyEl = mainEl.querySelector('.snap-qs-body');
     const prevFilterScroll = mainEl.querySelector('.snap-qs-filters')?.scrollLeft || 0;
-    mainEl.innerHTML = `
-      ${buildEntryGuideBarHtml(state.store?.settings, { compact: true })}
-      ${hasEntryTab ? `
-        <div class="snap-qs-seg" role="tablist" aria-label="速切分类">
-          <button type="button" role="tab" aria-selected="${activeTab === 'schemes'}" class="${activeTab === 'schemes' ? 'active' : ''}" data-qs-tab="schemes">方案</button>
-          <button type="button" role="tab" aria-selected="${activeTab === 'entries'}" class="${activeTab === 'entries' ? 'active' : ''}" data-qs-tab="entries">条目</button>
-        </div>
-      ` : ''}
-      ${filterStripHtml}
-      <div class="snap-qs-body">${bodyHtml}</div>
-    `;
-    const nextBody = mainEl.querySelector('.snap-qs-body');
-    if (nextBody && prevBodyScroll > 0) nextBody.scrollTop = prevBodyScroll;
+    preserveScrollPosition(triggerEl || prevBodyEl, () => {
+      mainEl.innerHTML = `
+        ${buildEntryGuideBarHtml(state.store?.settings, { compact: true })}
+        ${hasEntryTab ? `
+          <div class="snap-qs-seg" role="tablist" aria-label="速切分类">
+            <button type="button" role="tab" aria-selected="${activeTab === 'schemes'}" class="${activeTab === 'schemes' ? 'active' : ''}" data-qs-tab="schemes">方案</button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'entries'}" class="${activeTab === 'entries' ? 'active' : ''}" data-qs-tab="entries">条目</button>
+          </div>
+        ` : ''}
+        ${filterStripHtml}
+        <div class="snap-qs-body">${bodyHtml}</div>
+      `;
+    }, { scrollEl: prevBodyEl, root: mainEl });
     const nextFilters = mainEl.querySelector('.snap-qs-filters');
     if (nextFilters && prevFilterScroll > 0) nextFilters.scrollLeft = prevFilterScroll;
   }
@@ -473,7 +474,10 @@ export function createQuickSwitcherController(shell, state, {
         await onApplyPrScheme?.(presetName, id, itemName);
       }
       if (isOpen) {
-        render();
+        // Update active highlight in-place immediately, then anchor-locked render if needed
+        panelEl?.querySelectorAll?.('.snap-qs-item.is-active')?.forEach(el => el.classList.remove('is-active'));
+        itemBtn.classList.add('is-active');
+        render(itemBtn);
         applyPosition();
       }
     } catch (err) {

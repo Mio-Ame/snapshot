@@ -70,7 +70,7 @@ function subHeadHtml(title, rightHtml = '') {
 function renderAdvancedRoleOption(target, id, value, open = false) {
   if (!target) return '';
   return `
-    <div class="snap-group-box snap-vs-adv-card ${open ? '' : 'is-collapsed'}">
+    <div class="snap-group-box snap-vs-adv-card ${open ? '' : 'is-collapsed'}" data-group-id="vs-adv" data-anchor-id="vs-adv">
       <div class="snap-group-head">
         <button type="button" class="snap-group-toggle" data-vs-adv-fold="" aria-expanded="${!!open}">
           <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
@@ -124,6 +124,32 @@ function healthIssueList(health) {
 // 1. Snapshot Detail / Inspect (viewSnapshot)
 // =========================
 
+export function buildViewSnapshotPresetInlinePanelHtml(it) {
+  const contentText = String(it?.content || '').trim()
+    || (it?.marker ? '（系统占位符，无静态提示词正文）' : '（此条目无正文内容）');
+  return `
+    <div class="snap-inline-panel">
+      <pre class="snap-pre snap-vs-pr-content">${escapeHtml(contentText)}</pre>
+    </div>
+  `;
+}
+
+export function buildViewSnapshotWbInlinePanelHtml(e) {
+  const isConst = e?.constant === true || e?.strategyType === 'constant';
+  const metaLine = [
+    isConst ? '蓝灯常驻' : '绿灯按词',
+    Array.isArray(e?.keys) && e.keys.length ? `触发词：${e.keys.join(', ')}` : '',
+    Number.isFinite(Number(e?.depth)) ? `深度 ${e.depth}` : '',
+    Number.isFinite(Number(e?.order)) ? `顺序 ${e.order}` : '',
+  ].filter(Boolean).join(' · ');
+  return `
+    <div class="snap-inline-panel">
+      <div class="snap-note">${escapeHtml(metaLine)}</div>
+      <pre class="snap-pre snap-vs-pr-content">${escapeHtml(String(e?.content || '').trim() || '（空正文）')}</pre>
+    </div>
+  `;
+}
+
 function buildViewSnapshotPresetNodesHtml(snap, state, d) {
   const norm = Host.getPresetByNameNormalized(snap.preset.name) || state.livePresetNorm;
   const model = buildSnapshotPresetInspectModel(snap.preset, norm, { search: d.query || '' });
@@ -133,10 +159,8 @@ function buildViewSnapshotPresetNodesHtml(snap, state, d) {
     const pid = escapeHtml(it.id);
     const selfOn = !!it.selfOn;
     const isExp = expandedSet.has(it.id);
-    const contentText = String(it.content || '').trim()
-      || (it.marker ? '（系统占位符，无静态提示词正文）' : '（此条目无正文内容）');
     return `
-      <div class="snap-entry-wrap ${isExp ? 'is-expanded' : ''}" ${wrapped ? '' : 'style="border-radius:10px;"'}>
+      <div class="snap-entry-wrap ${isExp ? 'is-expanded' : ''}" data-entry-id="vs-pr:${pid}" data-anchor-id="vs-pr:${pid}" ${wrapped ? '' : 'style="border-radius:10px;"'}>
         <div class="snap-entry-row ${selfOn ? 'is-on' : ''}">
           <button type="button" class="snap-entry-main" data-vs-pr-expand="${pid}" aria-expanded="${isExp}">
             <span class="snap-entry-chev" aria-hidden="true">${ICONS.chevron}</span>
@@ -144,11 +168,7 @@ function buildViewSnapshotPresetNodesHtml(snap, state, d) {
           </button>
           <button type="button" class="snap-switch" role="switch" aria-checked="${selfOn}" data-vs-pr-toggle="${pid}"></button>
         </div>
-        ${isExp ? `
-          <div class="snap-inline-panel">
-            <pre class="snap-pre snap-vs-pr-content">${escapeHtml(contentText)}</pre>
-          </div>
-        ` : ''}
+        ${isExp ? buildViewSnapshotPresetInlinePanelHtml(it) : ''}
       </div>
     `;
   };
@@ -159,12 +179,12 @@ function buildViewSnapshotPresetNodesHtml(snap, state, d) {
       const gid = escapeHtml(g.id);
       const folded = d.foldMap[`pr::${g.id}`] !== false;
       return `
-        <div class="snap-group-box ${folded ? 'is-collapsed' : ''} ${g.enabled ? '' : 'is-disabled'}">
+        <div class="snap-group-box ${folded ? 'is-collapsed' : ''} ${g.enabled ? '' : 'is-disabled'}" data-group-id="vs-prg:${gid}" data-anchor-id="vs-prg:${gid}">
           <div class="snap-group-head">
-            <button type="button" class="snap-group-toggle" data-vs-prg-fold="${gid}">
+            <button type="button" class="snap-group-toggle" data-vs-prg-fold="${gid}" aria-expanded="${!folded}">
               <span class="snap-group-chev">${ICONS.chevron}</span>
               <span class="snap-group-name">${escapeHtml(g.name)}</span>
-              <span class="snap-badge ${g.enabled ? 'accent' : ''}">${node.effectiveOnCount}/${node.totalCount}</span>
+              <span class="snap-badge ${g.enabled ? 'accent' : ''}" data-vs-prg-count="${gid}">${node.effectiveOnCount}/${node.totalCount}</span>
             </button>
             <button type="button" class="snap-switch" role="switch" aria-checked="${!!g.enabled}" data-vs-prg-toggle="${gid}"></button>
           </div>
@@ -464,12 +484,12 @@ export function renderViewSnapshotSubpage(shell, state, d) {
           const collapsed = d.foldMap[foldKey] !== false;
           const details = d.wbDetails?.[bk] || [];
           return `
-            <div class="snap-group-box ${collapsed ? 'is-collapsed' : ''}">
+            <div class="snap-group-box ${collapsed ? 'is-collapsed' : ''}" data-group-id="vs-wb:${bkEsc}" data-anchor-id="vs-wb:${bkEsc}">
               <div class="snap-group-head">
-                <button type="button" class="snap-group-toggle" data-vs-wb-fold="${bkEsc}">
+                <button type="button" class="snap-group-toggle" data-vs-wb-fold="${bkEsc}" aria-expanded="${!collapsed}">
                   <span class="snap-group-chev">${ICONS.chevron}</span>
                   <span class="snap-group-name" title="${bkEsc}">${escapeHtml(bk)}</span>
-                  ${deleted ? '<span class="snap-badge danger">已删</span>' : `<span class="snap-badge accent">${onCnt}/${keys.length}</span>`}
+                  ${deleted ? '<span class="snap-badge danger">已删</span>' : `<span class="snap-badge accent" data-vs-wb-count="${bkEsc}">${onCnt}/${keys.length}</span>`}
                 </button>
                 <div class="snap-vs-wb-tools">
                   ${keys.length ? `<button type="button" class="snap-switch" role="switch" aria-checked="${allOn}" data-vs-wb-book-toggle="${bkEsc}" title="整本全开/全关" aria-label="整本开关 ${bkEsc}"></button>` : ''}
@@ -484,14 +504,8 @@ export function renderViewSnapshotSubpage(shell, state, d) {
                   const isExp = !!d.expandedWbEntries?.has?.(expKey);
                   const isConst = e.constant === true || e.strategyType === 'constant';
                   const dotCls = isConst ? 'is-blue' : 'is-green';
-                  const metaLine = [
-                    isConst ? '蓝灯常驻' : '绿灯按词',
-                    Array.isArray(e.keys) && e.keys.length ? `触发词：${e.keys.join(', ')}` : '',
-                    Number.isFinite(Number(e.depth)) ? `深度 ${e.depth}` : '',
-                    Number.isFinite(Number(e.order)) ? `顺序 ${e.order}` : '',
-                  ].filter(Boolean).join(' · ');
                   return `
-                    <div class="snap-entry-wrap ${isExp ? 'is-expanded' : ''}">
+                    <div class="snap-entry-wrap ${isExp ? 'is-expanded' : ''}" data-entry-id="vs-wbe:${bkEsc}::${escapeHtml(uidKey)}" data-anchor-id="vs-wbe:${bkEsc}::${escapeHtml(uidKey)}">
                       <div class="snap-entry-row ${on ? 'is-on' : ''}">
                         <button type="button" class="snap-entry-main" data-vs-wb-entry-expand="${escapeHtml(expKey)}" aria-expanded="${isExp}">
                           <span class="snap-entry-chev" aria-hidden="true">${ICONS.chevron}</span>
@@ -502,12 +516,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
                         </button>
                         <button type="button" class="snap-switch" role="switch" aria-checked="${on}" data-vs-wb-toggle="${bkEsc}::${escapeHtml(uidKey)}"></button>
                       </div>
-                      ${isExp ? `
-                        <div class="snap-inline-panel">
-                          <div class="snap-note">${escapeHtml(metaLine)}</div>
-                          <pre class="snap-pre snap-vs-pr-content">${escapeHtml(String(e.content || '').trim() || '（空正文）')}</pre>
-                        </div>
-                      ` : ''}
+                      ${isExp ? buildViewSnapshotWbInlinePanelHtml(e) : ''}
                     </div>
                   `;
                 }).join('') : keys.map(uidKey => `
@@ -544,7 +553,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
           <div class="snap-vs-dim-head">
             <div class="snap-section-title" style="min-width:0;flex:1;">
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(snap.preset.name || '当前预设')}</span>
-              <span class="snap-badge accent">${model.effectiveOnTotal}/${model.totalPrompts}</span>
+              <span class="snap-badge accent" id="snap-vs-pr-total-badge">${model.effectiveOnTotal}/${model.totalPrompts}</span>
               <button type="button" class="snap-btn compact snap-tb-action-btn" id="snap-vs-pr-schemes-btn" data-action="open-preset-schemes" title="当前预设的条目开关方案">条目方案</button>
               <button type="button" class="snap-btn compact snap-tb-action-btn" id="snap-vs-change-preset-btn" title="更换为任意其他预设">更换预设</button>
             </div>
@@ -584,13 +593,13 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         const liveMap = d.liveRegexNames?.[sc] ?? null;
         const cachedNames = snap.regex?.names?.[sc] || null;
         return `
-          <div class="snap-card snap-vs-regex-card">
-            <div class="snap-section-title"><span>${label}正则</span><span class="snap-badge">${onCnt}/${ids.length}</span></div>
+          <div class="snap-card snap-vs-regex-card" data-vs-rg-card="${sc}">
+            <div class="snap-section-title"><span>${label}正则</span><span class="snap-badge" data-vs-rg-count="${sc}">${onCnt}/${ids.length}</span></div>
             ${ids.length ? ids.map(id => {
               const info = resolveSnapshotRegexDisplay(id, liveMap, cachedNames);
               const tip = info.deleted ? `原 ID: ${id}` : info.name;
               return `
-                <div class="snap-entry-row ${map[id] ? 'is-on' : ''}">
+                <div class="snap-entry-row ${map[id] ? 'is-on' : ''}" data-entry-id="vs-rg:${sc}::${escapeHtml(id)}" data-anchor-id="vs-rg:${sc}::${escapeHtml(id)}">
                   <div class="snap-entry-text">
                     <div class="snap-entry-name snap-rg-resolved-name" title="${escapeHtml(tip)}">
                       <span>${escapeHtml(info.name)}</span>
@@ -688,23 +697,23 @@ export function renderViewSnapshotSubpage(shell, state, d) {
           ${chip('local', '局部')}
         </div>
         <div class="snap-card">
-          <div class="snap-section-title"><span>${activeLabel}</span><span class="snap-badge">${onCnt}/${activeList.length}</span></div>
+          <div class="snap-section-title"><span>${activeLabel}</span><span class="snap-badge" id="snap-vs-hs-total-badge">${onCnt}/${activeList.length}</span></div>
           ${folders.length ? folders.map(folder => {
             const fOn = folder.items.filter(x => x.enabled).length;
             const fKey = `hs::${curHsScope}::${folder.id}`;
             const folded = d.foldMap[fKey] === true;
             return `
-              <div class="snap-group-box ${folded ? 'is-collapsed' : ''}">
+              <div class="snap-group-box ${folded ? 'is-collapsed' : ''}" data-group-id="${escapeHtml(fKey)}" data-anchor-id="${escapeHtml(fKey)}">
                 <div class="snap-group-head">
-                  <button type="button" class="snap-group-toggle" data-vs-hsg-fold="${escapeHtml(fKey)}">
+                  <button type="button" class="snap-group-toggle" data-vs-hsg-fold="${escapeHtml(fKey)}" aria-expanded="${!folded}">
                     <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
                     <span class="snap-group-name">${escapeHtml(folder.name)}</span>
-                    <span class="snap-badge">${fOn}/${folder.items.length}</span>
+                    <span class="snap-badge" data-vs-hsg-count="${escapeHtml(fKey)}">${fOn}/${folder.items.length}</span>
                   </button>
                 </div>
                 <div class="snap-group-items">
                   ${folder.items.map(item => `
-                    <div class="snap-entry-row ${item.enabled ? 'is-on' : ''}">
+                    <div class="snap-entry-row ${item.enabled ? 'is-on' : ''}" data-entry-id="vs-hs:${curHsScope}::${escapeHtml(item.id)}" data-anchor-id="vs-hs:${curHsScope}::${escapeHtml(item.id)}">
                       <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(item.name)}${item.deleted ? ' <span class="snap-removed-mark">已删除</span>' : ''}</div></div>
                       <button type="button" class="snap-switch" role="switch" aria-checked="${item.enabled}" data-vs-hs-toggle="${curHsScope}::${escapeHtml(item.id)}"></button>
                     </div>

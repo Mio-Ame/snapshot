@@ -89,7 +89,7 @@ test('UI wiring: star chip, sort menu, in-place char desc edit, greeting zoom/re
   assert.match(caSrc, /snap-greet-zoom-overlay/);
 
   // Scroll restoration in Char version mutations
-  assert.match(caSrc, /function renderCharBodyPreservingScroll\(\)/);
+  assert.match(caSrc, /function renderCharBodyPreservingScroll\([^)]*\)/);
   assert.match(caSrc, /requestAnimationFrame/);
 
   // Cold fields folded by default

@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 
 import {
   captureScrollPositions,
+  findScrollContainer,
+  preserveScrollPosition,
   restoreScrollPositions,
   withPreservedScroll,
 } from '../scroll-preserve.js';
@@ -121,4 +123,96 @@ test('card-actions updates batch checkboxes and select-all in-place without repl
   assert.match(src, /if \(!syncBatchSelectionInPlace\(shell, state, mode\)\)/);
   assert.match(src, /if \(!syncBatchSelectionInPlace\(shell, state, 'char', id\)\)/);
   assert.match(src, /if \(!syncBatchSelectionInPlace\(shell, state, 'user', id\)\)/);
+});
+
+test('preserveScrollPosition finds real scroll container and pins clicked anchor synchronously', () => {
+  const prevGetComputedStyle = globalThis.getComputedStyle;
+  try {
+    globalThis.getComputedStyle = el => el._style || { overflowY: 'visible' };
+    const scrollEl = {
+      scrollTop: 320,
+      scrollHeight: 1600,
+      clientHeight: 500,
+      style: { overflowY: 'auto' },
+      parentElement: null,
+      querySelector(sel) {
+        return sel.includes('prg:group-7') ? currentAnchor : null;
+      },
+    };
+    const midWrapper = {
+      scrollTop: 0,
+      scrollHeight: 1600,
+      clientHeight: 1600,
+      _style: { overflowY: 'visible' },
+      parentElement: scrollEl,
+    };
+    let currentAnchor = {
+      dataset: { anchorId: 'prg:group-7' },
+      getAttribute(k) { return k === 'data-anchor-id' ? 'prg:group-7' : null; },
+      parentElement: midWrapper,
+      getBoundingClientRect() { return { top: 240 }; },
+    };
+    const triggerBtn = {
+      parentElement: currentAnchor,
+      closest(sel) {
+        return sel.includes('data-anchor-id') ? currentAnchor : null;
+      },
+      getAttribute() { return null; },
+    };
+
+    assert.equal(findScrollContainer(triggerBtn), scrollEl);
+
+    preserveScrollPosition(triggerBtn, () => {
+      scrollEl.scrollTop = 0;
+      currentAnchor = {
+        dataset: { anchorId: 'prg:group-7' },
+        getAttribute(k) { return k === 'data-anchor-id' ? 'prg:group-7' : null; },
+        parentElement: midWrapper,
+        getBoundingClientRect() { return { top: 120 }; },
+      };
+    }, { root: scrollEl });
+
+    assert.equal(scrollEl.scrollTop, 200);
+  } finally {
+    globalThis.getComputedStyle = prevGetComputedStyle;
+  }
+});
+
+test('all Chrono list views use in-place DOM updates, overflow-anchor: none, and zero scrollIntoView', () => {
+  const scrollSrc = readFileSync(new URL('../scroll-preserve.js', import.meta.url), 'utf8');
+  const indexSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
+  const subpagesSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
+  const qsSrc = readFileSync(new URL('../quick-switcher.js', import.meta.url), 'utf8');
+
+  assert.doesNotMatch(scrollSrc, /scrollIntoView/);
+  assert.doesNotMatch(indexSrc, /scrollIntoView/);
+  assert.match(CHRONO_POLISH_STYLE, /overflow-anchor:\s*none/);
+
+  assert.match(tabsSrc, /data-anchor-id="prg:/);
+  assert.match(tabsSrc, /data-anchor-id="wb:/);
+  assert.match(tabsSrc, /data-anchor-id="rg-grp:/);
+  assert.match(tabsSrc, /shell\.elContentScroll \|\| shell\.elBody/);
+  assert.match(subpagesSrc, /data-anchor-id="vs-prg:/);
+  assert.match(subpagesSrc, /data-anchor-id="vs-wb:/);
+  assert.match(subpagesSrc, /export function buildViewSnapshotPresetInlinePanelHtml/);
+  assert.match(subpagesSrc, /export function buildViewSnapshotWbInlinePanelHtml/);
+  assert.match(indexSrc, /groupBox\.classList\.toggle\('is-collapsed', nextCollapsed\)/);
+  assert.match(indexSrc, /buildPresetInlinePanelHtml\(state, prompt\)/);
+  assert.match(indexSrc, /buildWorldbookInlinePanelHtml\(entry, warnList, k\)/);
+  assert.match(indexSrc, /buildRegexInlinePanelHtml\(r\)/);
+  assert.match(indexSrc, /buildViewSnapshotWbInlinePanelHtml\(entry\)/);
+  assert.match(indexSrc, /buildViewSnapshotPresetInlinePanelHtml\(item\)/);
+  assert.match(qsSrc, /preserveScrollPosition\(/);
+  assert.match(qsSrc, /data-anchor-id="qs:/);
+
+  // Follow-up fixes: prExpand args & unified counter badge texts (no extra suffixes)
+  assert.match(indexSrc, /snap\?\.preset\?\.name === state\.loadedPresetName \? state\.livePresetNorm : null/);
+  assert.match(indexSrc, /buildSnapshotPresetInspectModel\(snap\.preset, norm, \{ search: '', onlyOn: false \}\)/);
+  assert.match(indexSrc, /totalBadge\.textContent = `\$\{onCount\}\/\$\{list\.length\}`;/);
+  assert.match(indexSrc, /totalEl\.textContent = `\$\{totalOn\}\/\$\{totalAll\}`;/);
+  assert.match(indexSrc, /totalBadge\.textContent = `\$\{totalOn\}\/\$\{allSw\.length\}`;/);
+  assert.doesNotMatch(indexSrc, /totalBadge\.textContent = `\$\{onCount\}\/\$\{list\.length\} 已开`/);
+  assert.doesNotMatch(indexSrc, /totalEl\.textContent = `\$\{totalOn\}\/\$\{totalAll\} 开启`/);
+  assert.doesNotMatch(indexSrc, /totalBadge\.textContent = `\$\{totalOn\}\/\$\{allSw\.length\} 开启`/);
 });

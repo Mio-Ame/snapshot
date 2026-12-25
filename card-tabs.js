@@ -394,9 +394,9 @@ function renderCharDetailSectionsHtml(shell, state, c) {
               const isExp = expandedCvIds.has(v.id);
               const delArmed = shell.isConfirmArmed(`cv-del:${c.id}:${v.id}`);
               return `
-                <div class="snap-char-ver-item ${isExp ? 'is-expanded' : ''}">
+                <div class="snap-char-ver-item ${isExp ? 'is-expanded' : ''}" data-entry-id="cv:${vid}" data-anchor-id="cv:${vid}">
                   <div class="snap-entry-row ${isActiveVer ? 'is-on' : ''}">
-                    <button type="button" class="snap-entry-main" data-cv-toggle="${vid}" data-cv-char="${cid}">
+                    <button type="button" class="snap-entry-main" data-cv-toggle="${vid}" data-cv-char="${cid}" aria-expanded="${isExp}">
                       <span class="snap-entry-chev" aria-hidden="true">${ICONS.chevron}</span>
                       <div class="snap-entry-text">
                         <div class="snap-entry-name">${escapeHtml(v.name)} ${isActiveVer ? '<span class="snap-badge accent">使用中</span>' : ''}</div>
@@ -510,7 +510,7 @@ export function renderCharCardHtml(shell, state, c, { inlineExpand = true } = {}
   const thumb = c.avatar ? `/thumbnail?type=avatar&file=${encodeURIComponent(c.avatar)}` : '';
 
   return `
-    <div class="snap-item-card ${c.isActive ? 'is-host-active' : ''} ${selected ? 'is-browsing' : ''} ${checked ? 'is-selected' : ''}">
+    <div class="snap-item-card ${c.isActive ? 'is-host-active' : ''} ${selected ? 'is-browsing' : ''} ${checked ? 'is-selected' : ''}" data-entry-id="char:${cid}" data-anchor-id="char:${cid}">
       <div class="snap-item-head">
         ${batchMode ? `<input type="checkbox" class="snap-batch-card-check" data-char-batch-check="${cid}" ${checked ? 'checked' : ''} aria-label="选择 ${escapeHtml(c.name)}" />` : ''}
         <button type="button" class="snap-item-trigger" data-char-select="${cid}" title="${batchMode ? '点击勾选或取消勾选' : (selected && inlineExpand ? '点击收起详情' : '仅切换插件浏览目标，不会切换酒馆当前角色')}">
@@ -765,7 +765,7 @@ export function renderPersonaCardHtml(shell, state, p) {
   const deletePromptOpen = state.userConfirmDeleteId === p.avatar_id;
 
   return `
-    <div class="snap-item-card ${p.isActive ? 'is-host-active' : ''} ${p.locked ? 'is-locked' : ''} ${selected ? 'is-browsing' : ''} ${checked ? 'is-selected' : ''}">
+    <div class="snap-item-card ${p.isActive ? 'is-host-active' : ''} ${p.locked ? 'is-locked' : ''} ${selected ? 'is-browsing' : ''} ${checked ? 'is-selected' : ''}" data-entry-id="user:${aid}" data-anchor-id="user:${aid}">
       <div class="snap-item-head">
         ${batchMode ? `<input type="checkbox" class="snap-batch-card-check" data-user-batch-check="${aid}" ${checked ? 'checked' : ''} aria-label="选择 ${escapeHtml(p.name)}" />` : ''}
         <button type="button" class="snap-item-trigger" data-p-select="${aid}" title="${batchMode ? '点击勾选或取消勾选' : '点击仅预览，不会直接切换酒馆当前 User'}">
@@ -1027,7 +1027,7 @@ function renderUserBodyInner(shell, state) {
       </div>
       <div class="snap-card">
         <div class="snap-section-title">3. 确认整理方案</div>
-        ${plan.candidates.length ? plan.candidates.map(c => `<div class="snap-note">• 「${escapeHtml(c.name)}」→ 内部版本「${escapeHtml(c.versionName)}」</div>`).join('') : '<div class="snap-note">请先勾选至少 1 个待合并人设（已锁定到聊天的人设暂不可合并）</div>'}
+        <div id="snap-merge-plan-list">${plan.candidates.length ? plan.candidates.map(c => `<div class="snap-note">• 「${escapeHtml(c.name)}」→ 内部版本「${escapeHtml(c.versionName)}」</div>`).join('') : '<div class="snap-note">请先勾选至少 1 个待合并人设（已锁定到聊天的人设暂不可合并）</div>'}</div>
         <label class="snap-check-item">
           <input type="checkbox" id="snap-merge-del-old" ${m.deleteOld ? 'checked' : ''} />
           <span>收纳后移入回收站</span>
