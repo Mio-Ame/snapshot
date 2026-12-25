@@ -2722,6 +2722,156 @@ export const CHRONO_POLISH_STYLE = `
   flex-shrink: 0;
 }
 
+/* Enhanced Theme Picker (with optional theme-mgr read-only metadata) */
+.snap-tp-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 8px;
+  align-content: start;
+}
+.snap-tp-card {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 11px;
+  border: 1px solid var(--snap-line);
+  background: var(--snap-tile);
+  color: var(--snap-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.snap-tp-card:hover {
+  background: var(--snap-tile-hover);
+}
+.snap-tp-card.active {
+  border-color: var(--snap-accent);
+  box-shadow: 0 0 0 1.5px var(--snap-accent);
+}
+.snap-tp-card.is-text-only {
+  justify-content: center;
+  min-height: 52px;
+  padding: 8px 10px;
+}
+.snap-tp-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--snap-inset);
+}
+.snap-tp-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.snap-tp-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.snap-tp-name-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.snap-tp-star {
+  color: #eab308;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.snap-tp-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-tp-meta {
+  font-size: 10.5px;
+  color: var(--snap-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-tp-bg-sync {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.snap-tp-sync-btn {
+  width: 100%;
+  height: 30px;
+  border-radius: 9px;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-vs-conflict-hint {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--snap-warn, #7c5624);
+  background: var(--snap-warn-soft, rgba(194, 138, 60, 0.11));
+  border-radius: 8px;
+  padding: 5px 8px;
+  margin: 0 0 6px;
+}
+.snap-root.is-dark .snap-vs-conflict-hint {
+  color: #f3c98b;
+  background: rgba(194, 138, 60, 0.16);
+}
+.snap-bound-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+.snap-bound-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 23px;
+  padding: 0 5px 0 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  background: var(--snap-inset);
+  border: 1px solid var(--snap-line);
+  color: var(--snap-ink);
+}
+.snap-bound-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 160px;
+}
+.snap-bound-chip > button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--snap-muted);
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 13px;
+  line-height: 1;
+}
+.snap-bound-chip > button:hover {
+  color: var(--snap-danger, #c94a4a);
+}
+
 /* Worldbook sort selector, schemes buttons & Preset action row */
 .snap-home-search-row .snap-input-wrap {
   flex: 1 1 0;

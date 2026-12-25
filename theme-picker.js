@@ -1,0 +1,235 @@
+// Searchable, paginated Liquid Glass theme picker with optional zero-invasive theme-mgr read-only metadata.
+// When theme-mgr is not installed, renders a clean native theme selector with zero extra chrome or prompts.
+
+import { escapeHtml } from './core.js';
+import {
+  filterAndPaginateThemes,
+  getCachedThemeMgrData,
+  isThemeMgrInstalled,
+  loadThemeMgrData,
+  openThemeMgrPanel,
+} from './theme-mgr-bridge.js';
+
+export const THEME_PICKER_PAGE_SIZE = 24;
+
+export function openThemePickerModal(shell, {
+  themes = [],
+  selectedName = '',
+  currentHostTheme = '',
+  title = '选择酒馆主题',
+  emptyLabel = '跟随当前主题',
+  onSelect,
+  onSyncBackground,
+} = {}) {
+  const host = shell?.elDrawer;
+  if (!host) return;
+  host.querySelector('.snap-theme-picker-overlay')?.remove();
+
+  const installed = isThemeMgrInstalled();
+  let tmData = installed ? getCachedThemeMgrData() : null;
+  let query = '';
+  let category = '';
+  let page = 1;
+  let pickedName = String(selectedName || '');
+
+  const overlay = document.createElement('div');
+  overlay.className = 'snap-theme-picker-overlay snap-bg-picker-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-label', title);
+
+  const renderCategories = () => {
+    const strip = overlay.querySelector('#snap-tp-cats');
+    if (!strip) return;
+    if (!installed) {
+      strip.hidden = true;
+      strip.innerHTML = '';
+      return;
+    }
+    const cats = Array.isArray(tmData?.categories) ? tmData.categories : [];
+    const hasStarred = Object.values(tmData?.themeMeta || {}).some(m => m?.starred);
+    if (!cats.length && !hasStarred) {
+      strip.hidden = true;
+      strip.innerHTML = '';
+      return;
+    }
+    strip.hidden = false;
+    strip.innerHTML = `
+      <button type="button" class="snap-chip ${category === '' ? 'active' : ''}" data-tp-cat="">全部</button>
+      ${hasStarred ? `<button type="button" class="snap-chip ${category === '__starred__' ? 'active' : ''}" data-tp-cat="__starred__">★ 收藏</button>` : ''}
+      ${cats.map(c => `<button type="button" class="snap-chip ${category === c ? 'active' : ''}" data-tp-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}
+    `;
+  };
+
+  const renderBgSyncBar = () => {
+    const bar = overlay.querySelector('#snap-tp-bg-sync');
+    if (!bar) return;
+    if (!installed || !pickedName || !tmData?.themeMeta?.[pickedName]?.backgroundName) {
+      bar.hidden = true;
+      bar.innerHTML = '';
+      return;
+    }
+    const bgName = tmData.themeMeta[pickedName].backgroundName;
+    bar.hidden = false;
+    bar.innerHTML = `
+      <button type="button" class="snap-btn compact soft snap-tp-sync-btn" data-tp-sync-bg="${escapeHtml(bgName)}">
+        同步使用该主题绑定的背景「${escapeHtml(bgName)}」
+      </button>
+    `;
+  };
+
+  const renderGrid = () => {
+    const grid = overlay.querySelector('#snap-tp-grid');
+    const pager = overlay.querySelector('#snap-tp-pager');
+    const paged = filterAndPaginateThemes(themes, installed ? (tmData?.themeMeta || {}) : {}, {
+      query,
+      category: installed ? category : '',
+      page,
+      pageSize: THEME_PICKER_PAGE_SIZE,
+    });
+    page = paged.page;
+    if (grid) {
+      grid.innerHTML = paged.items.length ? paged.items.map(({ name, meta }) => {
+        const nameEsc = escapeHtml(name);
+        const isSel = pickedName && name === pickedName;
+        const isCur = currentHostTheme && name === currentHostTheme;
+        const thumb = installed && meta?.thumbData ? meta.thumbData : '';
+        const author = installed && meta?.author ? meta.author : '';
+        const tags = installed && Array.isArray(meta?.tags) ? meta.tags.slice(0, 2) : [];
+        const starred = installed && !!meta?.starred;
+        return `
+          <button type="button" class="snap-tp-card ${thumb ? 'has-thumb' : 'is-text-only'} ${isSel ? 'active' : ''}" data-tp-pick="${nameEsc}" title="${nameEsc}">
+            ${thumb ? `
+              <div class="snap-tp-thumb">
+                <img src="${escapeHtml(thumb)}" alt="${nameEsc}" loading="lazy" decoding="async" />
+              </div>
+            ` : ''}
+            <div class="snap-tp-copy">
+              <div class="snap-tp-name-row">
+                ${starred ? '<span class="snap-tp-star" aria-hidden="true">★</span>' : ''}
+                <span class="snap-tp-name">${nameEsc}</span>
+                ${isCur ? '<span class="snap-badge ok">当前</span>' : ''}
+              </div>
+              ${author || tags.length ? `<div class="snap-tp-meta">${escapeHtml([author, ...tags].filter(Boolean).join(' · '))}</div>` : ''}
+            </div>
+          </button>
+        `;
+      }).join('') : '<div class="snap-empty" style="grid-column:1/-1;">没有匹配的酒馆主题</div>';
+    }
+    if (pager) {
+      pager.innerHTML = paged.totalPages > 1 ? `
+        <button type="button" class="snap-btn compact" data-tp-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>上一页</button>
+        <span class="snap-note" style="font-variant-numeric:tabular-nums;">${page} / ${paged.totalPages}</span>
+        <button type="button" class="snap-btn compact" data-tp-page="${page + 1}" ${page >= paged.totalPages ? 'disabled' : ''}>下一页</button>
+      ` : '';
+    }
+    renderBgSyncBar();
+  };
+
+  overlay.innerHTML = `
+    <div class="snap-bg-picker-sheet snap-tp-sheet">
+      <div class="snap-bg-picker-head">
+        <strong>${escapeHtml(title)}</strong>
+        <div class="snap-row" style="gap:6px;flex-wrap:nowrap;">
+          ${installed ? '<button type="button" class="snap-btn compact" data-tp-open-tm="1">美化管理</button>' : ''}
+          <button type="button" class="snap-btn compact" data-tp-follow-live="1">${escapeHtml(emptyLabel)}</button>
+          <button type="button" class="snap-btn compact" data-tp-close="1">关闭</button>
+        </div>
+      </div>
+      <div class="snap-input-wrap">
+        <input type="text" id="snap-tp-search" spellcheck="false" placeholder="${installed ? '搜索主题名、标签或作者…' : '搜索主题名称…'}" />
+      </div>
+      <div class="snap-chip-strip" id="snap-tp-cats" hidden></div>
+      <div class="snap-tp-grid" id="snap-tp-grid"></div>
+      <div class="snap-tp-bg-sync" id="snap-tp-bg-sync" hidden></div>
+      <div class="snap-bg-pager" id="snap-tp-pager"></div>
+    </div>
+  `;
+
+  const searchInput = overlay.querySelector('#snap-tp-search');
+  let composing = false;
+  let timer = null;
+  const runFilter = () => {
+    query = searchInput?.value || '';
+    page = 1;
+    renderGrid();
+  };
+  searchInput?.addEventListener('compositionstart', () => { composing = true; });
+  searchInput?.addEventListener('compositionend', () => { composing = false; runFilter(); });
+  searchInput?.addEventListener('input', () => {
+    if (composing) return;
+    clearTimeout(timer);
+    timer = setTimeout(runFilter, 120);
+  });
+
+  overlay.addEventListener('click', ev => {
+    ev.stopPropagation();
+    const t = ev.target;
+    if (t === overlay || t.closest('[data-tp-close]')) {
+      overlay.remove();
+      return;
+    }
+    if (t.closest('[data-tp-open-tm]')) {
+      openThemeMgrPanel();
+      return;
+    }
+    if (t.closest('[data-tp-follow-live]')) {
+      onSelect?.('');
+      overlay.remove();
+      return;
+    }
+    const catBtn = t.closest('[data-tp-cat]');
+    if (catBtn) {
+      category = catBtn.dataset.tpCat || '';
+      page = 1;
+      renderCategories();
+      renderGrid();
+      return;
+    }
+    const pageBtn = t.closest('[data-tp-page]');
+    if (pageBtn && !pageBtn.disabled) {
+      page = Math.max(1, Number(pageBtn.dataset.tpPage) || 1);
+      renderGrid();
+      overlay.querySelector('#snap-tp-grid')?.scrollTo?.({ top: 0 });
+      return;
+    }
+    const syncBgBtn = t.closest('[data-tp-sync-bg]');
+    if (syncBgBtn) {
+      const bgName = syncBgBtn.dataset.tpSyncBg || '';
+      if (bgName) {
+        if (pickedName) onSelect?.(pickedName);
+        onSyncBackground?.({
+          kind: 'global',
+          name: bgName,
+          path: `/backgrounds/${encodeURIComponent(bgName)}`,
+        });
+      }
+      overlay.remove();
+      return;
+    }
+    const pickBtn = t.closest('[data-tp-pick]');
+    if (pickBtn) {
+      const name = pickBtn.dataset.tpPick || '';
+      pickedName = name;
+      onSelect?.(name);
+      const hasBoundBg = installed && !!tmData?.themeMeta?.[name]?.backgroundName;
+      if (hasBoundBg) {
+        renderGrid();
+      } else {
+        overlay.remove();
+      }
+    }
+  });
+
+  host.appendChild(overlay);
+  renderCategories();
+  renderGrid();
+
+  if (installed) {
+    void loadThemeMgrData().then(data => {
+      if (!overlay.isConnected || !data) return;
+      tmData = data;
+      renderCategories();
+      renderGrid();
+    });
+  }
+}

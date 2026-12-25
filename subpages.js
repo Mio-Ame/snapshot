@@ -11,6 +11,7 @@ import {
   formatApiSourceLabel,
   formatSnapshotPersonaSummary,
   formatWorldbookDisplay,
+  getBoundTargetsForSnapshot,
   groupWorldbooksByOrganizer,
   inspectSnapshotHealth,
   maskApiEndpoint,
@@ -27,6 +28,7 @@ import {
   getOrganizerSettings,
 } from './api.js';
 import { ICONS } from './drawer.js';
+import { detectThemeMgrConflict, getCachedThemeMgrData, isThemeMgrInstalled } from './theme-mgr-bridge.js';
 import {
   AMBIENT_SWATCHES,
   APPEARANCE_MODES,
@@ -231,10 +233,34 @@ export function renderViewSnapshotSubpage(shell, state, d) {
     const manifestRows = buildSchemeManifestRows(snap);
     const p = snap.scope.persona && snap.persona ? snap.persona : null;
     const snapTokenStats = d.tokenStats || computeTokenBreakdown(buildSnapshotTokenParts(snap, state));
+    const { boundChars, boundChats } = getBoundTargetsForSnapshot(state.store?.bindings, snap.id);
+    const charNameById = new Map((state.characters || []).map(c => [c.id, c.name || c.id]));
+    const tmInstalled = isThemeMgrInstalled();
+    const tmConflict = (tmInstalled && snap.scope?.theme && snap.theme)
+      ? detectThemeMgrConflict(getCachedThemeMgrData(), {
+          snapTheme: snap.theme,
+          charId: snap.charId || state.charInfo?.id || '',
+          charAvatar: snap.charAvatar || state.charInfo?.avatar || '',
+          chatId: state.chatId || '',
+        })
+      : null;
     body += `
       <div class="snap-card">
         <div class="snap-section-title">方案信息</div>
         <div class="snap-note">分组：${escapeHtml(snap.group || '无')} · 备注：${escapeHtml(snap.note || '无')}</div>
+        ${(boundChars.length || boundChats.length) ? `
+          <div class="snap-note" style="margin-top:2px;">已绑定：角色 ${boundChars.length} 个 · 聊天档 ${boundChats.length} 个</div>
+          <div class="snap-bound-chips">
+            ${boundChars.map(cid => {
+              const label = charNameById.get(cid) || cid;
+              return `<span class="snap-bound-chip" title="角色：${escapeHtml(label)}"><span>角色 · ${escapeHtml(label)}</span><button type="button" data-vs-unbind-char="${escapeHtml(cid)}" aria-label="解除角色绑定">×</button></span>`;
+            }).join('')}
+            ${boundChats.map(chatId => {
+              const clean = String(chatId || '').replace(/\.jsonl$/i, '');
+              return `<span class="snap-bound-chip" title="聊天：${escapeHtml(clean)}"><span>聊天 · ${escapeHtml(clean)}</span><button type="button" data-vs-unbind-chat="${escapeHtml(chatId)}" aria-label="解除聊天绑定">×</button></span>`;
+            }).join('')}
+          </div>
+        ` : ''}
         <div class="snap-row">
           <button type="button" class="snap-btn compact" id="snap-vs-edit-meta">${ICONS.edit}<span>编辑信息</span></button>
           <button type="button" class="snap-btn compact" id="snap-vs-bind-btn">${ICONS.link}<span>绑定角色/聊天</span></button>
@@ -277,6 +303,9 @@ export function renderViewSnapshotSubpage(shell, state, d) {
                       : isReasoningRow
                         ? 'data-vs-pick-reasoning="1"'
                         : `data-vs-tab="${row.tab}"`;
+            const conflictHtml = (isThemeRow && tmConflict)
+              ? `<div class="snap-vs-conflict-hint">美化管理器已对该${tmConflict.scope === 'chat' ? '聊天' : '角色'}绑定「${escapeHtml(tmConflict.boundTheme)}」，进卡时可能互相覆盖</div>`
+              : '';
             return `
               <div class="snap-vs-manifest-row ${row.included ? '' : 'is-off'}">
                 <button type="button" class="snap-vs-manifest-main" ${canJump ? jumpAttr : 'disabled'}>
@@ -288,6 +317,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
                 </button>
                 <button type="button" class="snap-switch" role="switch" aria-checked="${row.included}" data-vs-dim-toggle="${row.id}" aria-label="包含${escapeHtml(row.label)}"></button>
               </div>
+              ${conflictHtml}
             `;
           }).join('')}
         </div>
@@ -1204,8 +1234,29 @@ export function renderBindSnapshotSubpage(shell, state, d) {
   const selectedChar = allCharItems.find(c => c.avatar === d.selectedCharAvatar) || null;
   const charTags = Array.isArray(state.store.charTags) ? state.store.charTags : [];
   const activeTag = d.charTag || '';
+  const { boundChars, boundChats } = getBoundTargetsForSnapshot(state.store?.bindings, snap.id);
+  const charNameById = new Map(allCharItems.map(c => [c.id, c.name || c.id]));
 
   shell.elSubBody.innerHTML = `
+    <div class="snap-card">
+      <div class="snap-section-title">
+        <span>当前已绑定</span>
+        <span class="snap-badge">角色 ${boundChars.length} · 聊天 ${boundChats.length}</span>
+      </div>
+      ${(boundChars.length || boundChats.length) ? `
+        <div class="snap-bound-chips">
+          ${boundChars.map(cid => {
+            const label = charNameById.get(cid) || cid;
+            return `<span class="snap-bound-chip" title="角色：${escapeHtml(label)}"><span>角色 · ${escapeHtml(label)}</span><button type="button" data-bind-unbind-char="${escapeHtml(cid)}" aria-label="解除角色绑定">×</button></span>`;
+          }).join('')}
+          ${boundChats.map(chatId => {
+            const clean = String(chatId || '').replace(/\.jsonl$/i, '');
+            return `<span class="snap-bound-chip" title="聊天：${escapeHtml(clean)}"><span>聊天 · ${escapeHtml(clean)}</span><button type="button" data-bind-unbind-chat="${escapeHtml(chatId)}" aria-label="解除聊天绑定">×</button></span>`;
+          }).join('')}
+        </div>
+      ` : '<div class="snap-note">暂未绑定角色或聊天档（同一角色/聊天仅指向 1 个默认方案，优先级：聊天档 > 角色卡）。</div>'}
+    </div>
+
     <div class="snap-card">
       <div class="snap-section-title">绑定到角色</div>
       <div class="snap-input-wrap">

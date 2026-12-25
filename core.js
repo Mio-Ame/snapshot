@@ -1083,6 +1083,74 @@ export function resolveBindingForContext(bindings, chatId, charId) {
   return null;
 }
 
+export function getBoundTargetsForSnapshot(bindings, snapshotId) {
+  const sid = String(snapshotId || '');
+  if (!sid || !bindings || typeof bindings !== 'object') {
+    return { boundChars: [], boundChats: [] };
+  }
+  const charMap = bindings.characters && typeof bindings.characters === 'object' ? bindings.characters : {};
+  const chatMap = bindings.chats && typeof bindings.chats === 'object' ? bindings.chats : {};
+  return {
+    boundChars: Object.keys(charMap).filter(k => charMap[k] === sid),
+    boundChats: Object.keys(chatMap).filter(k => chatMap[k] === sid),
+  };
+}
+
+export function assignCharacterBinding(bindings, charId, snapshotId, snapshots = []) {
+  const cid = String(charId || '').trim();
+  if (!cid || !bindings || typeof bindings !== 'object') {
+    return { prevSnapshotId: '', prevSnapshotName: '', replaced: false, changed: false };
+  }
+  bindings.characters = bindings.characters && typeof bindings.characters === 'object' ? bindings.characters : {};
+  const prevId = String(bindings.characters[cid] || '');
+  const nextId = String(snapshotId || '');
+  if (!nextId) {
+    if (!prevId) return { prevSnapshotId: '', prevSnapshotName: '', replaced: false, changed: false };
+    delete bindings.characters[cid];
+    return { prevSnapshotId: prevId, prevSnapshotName: '', replaced: false, changed: true };
+  }
+  if (prevId === nextId) {
+    return { prevSnapshotId: prevId, prevSnapshotName: '', replaced: false, changed: false };
+  }
+  const prevSnap = prevId && Array.isArray(snapshots) ? snapshots.find(s => s?.id === prevId) : null;
+  bindings.characters[cid] = nextId;
+  return {
+    prevSnapshotId: prevId,
+    prevSnapshotName: prevSnap?.name || '',
+    replaced: !!prevId && prevId !== nextId,
+    changed: true,
+  };
+}
+
+export function assignChatBinding(bindings, chatId, snapshotId, charId = '', snapshots = []) {
+  const cid = String(chatId || '').trim();
+  if (!cid || !bindings || typeof bindings !== 'object') {
+    return { prevSnapshotId: '', prevSnapshotName: '', replaced: false, changed: false };
+  }
+  bindings.chats = bindings.chats && typeof bindings.chats === 'object' ? bindings.chats : {};
+  bindings.chatChars = bindings.chatChars && typeof bindings.chatChars === 'object' ? bindings.chatChars : {};
+  const prevId = String(bindings.chats[cid] || '');
+  const nextId = String(snapshotId || '');
+  if (!nextId) {
+    if (!prevId) return { prevSnapshotId: '', prevSnapshotName: '', replaced: false, changed: false };
+    delete bindings.chats[cid];
+    delete bindings.chatChars[cid];
+    return { prevSnapshotId: prevId, prevSnapshotName: '', replaced: false, changed: true };
+  }
+  if (prevId === nextId) {
+    return { prevSnapshotId: prevId, prevSnapshotName: '', replaced: false, changed: false };
+  }
+  const prevSnap = prevId && Array.isArray(snapshots) ? snapshots.find(s => s?.id === prevId) : null;
+  bindings.chats[cid] = nextId;
+  if (charId) bindings.chatChars[cid] = String(charId);
+  return {
+    prevSnapshotId: prevId,
+    prevSnapshotName: prevSnap?.name || '',
+    replaced: !!prevId && prevId !== nextId,
+    changed: true,
+  };
+}
+
 export function buildCleanCopyText(entries) {
   return (Array.isArray(entries) ? entries : [])
     .filter(e => e && e.enabled && String(e.content || '').trim())

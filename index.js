@@ -3,6 +3,8 @@
 
 import {
   applyPersonaMergeToVersions,
+  assignCharacterBinding,
+  assignChatBinding,
   buildCleanCopyText,
   buildPersonaMergePlan,
   buildReleaseVersionToNativePayload,
@@ -11,6 +13,7 @@ import {
   duplicateSnapshot,
   escapeHtml,
   exportStoreJson,
+  getBoundTargetsForSnapshot,
   inspectSnapshotHealth,
   inspectTagHygiene,
   markStoreOnWorldbookDeleted,
@@ -137,6 +140,8 @@ import { isRegexScriptInGroup } from './regex-group-model.js';
 import { listAvailableReasoningTemplates } from './reasoning-format.js';
 import { buildGreetingLoreIndex, computeGreetingLorePatch } from './greeting-lore-scheme.js';
 import { openBackgroundPickerModal, pickDefaultNonEmptyScope } from './background-picker.js';
+import { openThemePickerModal } from './theme-picker.js';
+import { isThemeMgrInstalled, loadThemeMgrData } from './theme-mgr-bridge.js';
 import { openPresetSchemesModal, openSavePresetAsModal, openWorldbookSchemesModal } from './local-entry-schemes-modal.js';
 import { createQuickSwitcherController } from './quick-switcher.js';
 import { applyTintedCatToElements } from './chrono-cat-tint.js';
@@ -1477,6 +1482,14 @@ function initExtension() {
       if (d.type === 'charDiff') renderCharDiffSubpage(shell, state, d);
     else if (d.type === 'viewSnapshot') {
       if (!d.tokenStats) refreshSnapshotTokenStats(d);
+      if (isThemeMgrInstalled() && !d._tmLoaded) {
+        d._tmLoaded = true;
+        void loadThemeMgrData().then(data => {
+          if (data && shell.getSubpage() === d && (d.subTab || 'overview') === 'overview') {
+            renderViewSnapshotSubpage(shell, state, d);
+          }
+        });
+      }
       renderViewSnapshotSubpage(shell, state, d);
     }
       else if (d.type === 'personaDiff') renderPersonaDiffSubpage(shell, state, d);
@@ -3379,25 +3392,23 @@ function initExtension() {
       }
       if (t.closest('#snap-ss-theme-btn')) {
         const themes = listInstalledThemes();
-        const curTheme = d.theme || getCurrentHostTheme();
-        glassSelector.open({
+        openThemePickerModal(shell, {
+          themes,
+          selectedName: d.theme || getCurrentHostTheme(),
+          currentHostTheme: getCurrentHostTheme(),
           title: '选择酒馆主题',
-          items: themes.map(nm => ({
-            id: nm,
-            name: nm,
-            badges: nm === getCurrentHostTheme() ? [{ label: '当前', tone: 'ok' }] : [],
-            initial: 'T',
-            searchText: nm.toLowerCase(),
-          })),
-          selectedId: curTheme,
-          showAvatar: false,
-          alwaysSearch: themes.length > 6,
-          allowEmpty: true,
           emptyLabel: '跟随当前主题',
-          placeholder: '搜索主题名称…',
-          onSelect: item => {
-            d.theme = item ? item.id : '';
+          onSelect: name => {
+            d.theme = name || '';
+            if (name) d.scope.theme = true;
             renderSubpage();
+          },
+          onSyncBackground: bg => {
+            if (!bg) return;
+            d.background = bg;
+            d.scope.background = true;
+            renderSubpage();
+            shell.toast(`已同步勾选背景「${bg.name}」`, 'success');
           },
         });
         return;
@@ -4036,33 +4047,57 @@ function initExtension() {
         renderSubpage();
         return;
       }
+      const unbindCharBtn = t.closest('[data-vs-unbind-char]');
+      if (unbindCharBtn) {
+        const cid = unbindCharBtn.dataset.vsUnbindChar;
+        if (cid && state.store.bindings.characters[cid] === d.snapshot.id) {
+          delete state.store.bindings.characters[cid];
+          persistStore(state.store);
+          renderSubpage();
+          renderSnapshotsTab(shell, state);
+          shell.toast('已解除该角色绑定', 'info');
+        }
+        return;
+      }
+      const unbindChatBtn = t.closest('[data-vs-unbind-chat]');
+      if (unbindChatBtn) {
+        const chatId = unbindChatBtn.dataset.vsUnbindChat;
+        if (chatId && state.store.bindings.chats[chatId] === d.snapshot.id) {
+          delete state.store.bindings.chats[chatId];
+          if (state.store.bindings.chatChars) delete state.store.bindings.chatChars[chatId];
+          persistStore(state.store);
+          renderSubpage();
+          renderSnapshotsTab(shell, state);
+          shell.toast('已解除该聊天绑定', 'info');
+        }
+        return;
+      }
       if (t.closest('[data-vs-pick-theme]')) {
         const themes = listInstalledThemes();
-        glassSelector.open({
+        openThemePickerModal(shell, {
+          themes,
+          selectedName: d.draft.theme || '',
+          currentHostTheme: getCurrentHostTheme(),
           title: '选择酒馆主题',
-          items: themes.map(nm => ({
-            id: nm,
-            name: nm,
-            badges: nm === getCurrentHostTheme() ? [{ label: '当前', tone: 'ok' }] : [],
-            initial: 'T',
-            searchText: nm.toLowerCase(),
-          })),
-          selectedId: d.draft.theme || '',
-          showAvatar: false,
-          alwaysSearch: themes.length > 6,
-          allowEmpty: true,
           emptyLabel: '跟随当前主题 / 不指定',
-          placeholder: '搜索主题名称…',
-          onSelect: item => {
-            if (!item) {
+          onSelect: name => {
+            if (!name) {
               d.draft.theme = '';
               d.draft.scope.theme = false;
             } else {
-              d.draft.theme = item.id;
+              d.draft.theme = name;
               d.draft.scope.theme = true;
             }
             d.dirty = true;
             renderSubpage();
+          },
+          onSyncBackground: bg => {
+            if (!bg) return;
+            d.draft.background = bg;
+            d.draft.scope.background = true;
+            d.dirty = true;
+            renderSubpage();
+            shell.toast(`已同步勾选背景「${bg.name}」`, 'success');
           },
         });
         return;
@@ -4235,6 +4270,31 @@ function initExtension() {
 
     // Remote binding subpage
     if (d.type === 'bindSnapshot') {
+      const unbindCharBtn = t.closest('[data-bind-unbind-char]');
+      if (unbindCharBtn) {
+        const cid = unbindCharBtn.dataset.bindUnbindChar;
+        if (cid && state.store.bindings.characters[cid] === d.snapshot.id) {
+          delete state.store.bindings.characters[cid];
+          persistStore(state.store);
+          renderSubpage();
+          renderSnapshotsTab(shell, state);
+          shell.toast('已解除该角色绑定', 'info');
+        }
+        return;
+      }
+      const unbindChatBtn = t.closest('[data-bind-unbind-chat]');
+      if (unbindChatBtn) {
+        const chatId = unbindChatBtn.dataset.bindUnbindChat;
+        if (chatId && state.store.bindings.chats[chatId] === d.snapshot.id) {
+          delete state.store.bindings.chats[chatId];
+          if (state.store.bindings.chatChars) delete state.store.bindings.chatChars[chatId];
+          persistStore(state.store);
+          renderSubpage();
+          renderSnapshotsTab(shell, state);
+          shell.toast('已解除该聊天绑定', 'info');
+        }
+        return;
+      }
       const tagBtn = t.closest('[data-bind-char-tag]');
       if (tagBtn) {
         d.charTag = tagBtn.dataset.bindCharTag || '';
@@ -4248,11 +4308,14 @@ function initExtension() {
       const bindCharBtn = t.closest('[data-bind-char]');
       if (bindCharBtn) {
         const cid = bindCharBtn.dataset.bindChar;
-        if (state.store.bindings.characters[cid] === d.snapshot.id) delete state.store.bindings.characters[cid];
-        else state.store.bindings.characters[cid] = d.snapshot.id;
+        const isUnbind = state.store.bindings.characters[cid] === d.snapshot.id;
+        const res = assignCharacterBinding(state.store.bindings, cid, isUnbind ? '' : d.snapshot.id, state.store.snapshots);
         persistStore(state.store);
-        renderBindSnapshotCharList(shell, state, d);
+        renderSubpage();
         renderSnapshotsTab(shell, state);
+        if (res.replaced) {
+          shell.toast(`已从原方案「${res.prevSnapshotName || '其他方案'}」改绑至当前方案`, 'info');
+        }
         return;
       }
       if (t.closest('#snap-bind-chat-char-btn')) {
@@ -4320,18 +4383,15 @@ function initExtension() {
       const bindChatBtn = t.closest('[data-bind-chat]');
       if (bindChatBtn) {
         const chatId = bindChatBtn.dataset.bindChat;
-        state.store.bindings.chatChars = state.store.bindings.chatChars || {};
-        if (state.store.bindings.chats[chatId] === d.snapshot.id) {
-          delete state.store.bindings.chats[chatId];
-          delete state.store.bindings.chatChars[chatId];
-        } else {
-          state.store.bindings.chats[chatId] = d.snapshot.id;
-          const charObj = Host.listAllCharacters().find(c => c.avatar === d.selectedCharAvatar);
-          if (charObj?.id) state.store.bindings.chatChars[chatId] = charObj.id;
-        }
+        const isUnbind = state.store.bindings.chats[chatId] === d.snapshot.id;
+        const charObj = Host.listAllCharacters().find(c => c.avatar === d.selectedCharAvatar);
+        const res = assignChatBinding(state.store.bindings, chatId, isUnbind ? '' : d.snapshot.id, charObj?.id || '', state.store.snapshots);
         persistStore(state.store);
-        renderBindSnapshotChatList(shell, state, d);
+        renderSubpage();
         renderSnapshotsTab(shell, state);
+        if (res.replaced) {
+          shell.toast(`已从原方案「${res.prevSnapshotName || '其他方案'}」改绑至当前方案`, 'info');
+        }
         return;
       }
     }
