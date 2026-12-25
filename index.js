@@ -101,6 +101,7 @@ import {
 } from './drawer.js';
 
 import {
+  buildHomeGroupPopoverHtml,
   renderFooter,
   renderHeader,
   renderHomeGroupPopoverGrid,
@@ -122,6 +123,7 @@ import { dismissTagPopoversInPlace, renderCharTab, renderUserTab } from './card-
 import { recordRecentWorldbook, renderWorldbookPickerList } from './worldbook-picker.js';
 import { getRegexGroupDefinition } from './regex-groups.js';
 import { isRegexScriptInGroup } from './regex-group-model.js';
+import { listAvailableReasoningTemplates } from './reasoning-format.js';
 
 import {
   buildSnapshotTokenParts,
@@ -656,9 +658,7 @@ function initExtension() {
     onDismissCustom: () => {
       let closed = dismissTagPopoversInPlace(shell, state);
       if (state.groupPopoverOpen) {
-        state.groupPopoverOpen = false;
-        state.groupPopoverQuery = '';
-        if (state.tab === 'snapshots') renderSnapshotsTab(shell, state);
+        setHomeGroupPopoverOpen(false);
         closed = true;
       }
       return closed;
@@ -759,6 +759,22 @@ function initExtension() {
       shell.elBody.scrollTop = 0;
     },
   });
+
+  function setHomeGroupPopoverOpen(open) {
+    state.groupPopoverOpen = !!open;
+    if (!state.groupPopoverOpen) state.groupPopoverQuery = '';
+    const expBtn = shell.elToolbar?.querySelector?.('#snap-group-expand-btn');
+    if (expBtn) {
+      expBtn.classList.toggle('active', state.groupPopoverOpen);
+      expBtn.setAttribute('aria-expanded', String(state.groupPopoverOpen));
+    }
+    shell.elToolbar?.querySelector?.('.snap-group-popover')?.remove();
+    if (state.groupPopoverOpen) {
+      const host = shell.elToolbar?.querySelector?.('.snap-home-sticky-tools') || shell.elToolbar;
+      host?.insertAdjacentHTML?.('beforeend', buildHomeGroupPopoverHtml(state));
+      shell.shadow.getElementById('snap-group-pop-search')?.focus();
+    }
+  }
 
   function syncHomeGroupOverflow() {
     if (state.tab !== 'snapshots') return;
@@ -1570,10 +1586,8 @@ function initExtension() {
       return;
     }
     if (t.closest('#snap-group-expand-btn')) {
-      state.groupPopoverOpen = !state.groupPopoverOpen;
-      state.groupPopoverQuery = '';
-      renderSnapshotsTab(shell, state);
-      if (state.groupPopoverOpen) shell.shadow.getElementById('snap-group-pop-search')?.focus();
+      ev.stopPropagation();
+      setHomeGroupPopoverOpen(!state.groupPopoverOpen);
       return;
     }
     const grpBtn = t.closest('[data-snap-group]');
@@ -1581,14 +1595,7 @@ function initExtension() {
       state.snapGroup = grpBtn.dataset.snapGroup || '';
       state.snapPage = 1;
       if (grpBtn.dataset.fromGroupPop || state.groupPopoverOpen) {
-        state.groupPopoverOpen = false;
-        state.groupPopoverQuery = '';
-        shell.elToolbar.querySelector('.snap-group-popover')?.remove();
-        const expBtn = shell.elToolbar.querySelector('#snap-group-expand-btn');
-        if (expBtn) {
-          expBtn.classList.remove('active');
-          expBtn.setAttribute('aria-expanded', 'false');
-        }
+        setHomeGroupPopoverOpen(false);
       }
       shell.elToolbar.querySelectorAll('[data-snap-group]').forEach(btn => {
         btn.classList.toggle('active', (btn.dataset.snapGroup || '') === state.snapGroup);
@@ -2286,7 +2293,8 @@ function initExtension() {
       const pid = prSave.dataset.prSave;
       const name = shell.shadow.querySelector(`[data-pr-name="${CSS.escape(pid)}"]`)?.value ?? '';
       const content = shell.shadow.querySelector(`[data-pr-content="${CSS.escape(pid)}"]`)?.value ?? '';
-      await Host.updatePresetPrompt(pid, name, content);
+      const role = shell.shadow.querySelector(`[data-pr-role="${CSS.escape(pid)}"]`)?.value || undefined;
+      await Host.updatePresetPrompt(pid, name, content, role);
       syncPresetViewData();
       renderPresetTab(shell, state);
       shell.toast('已保存预设条目', 'success');
@@ -2720,11 +2728,16 @@ function initExtension() {
             const targetEntry = cached.find(e => String(e.uid) === String(entryUid));
             if (targetEntry) targetEntry.enabled = isOn;
             const onCnt = cached.filter(e => e.enabled !== false).length;
-            const label = `已开 ${onCnt}/${cached.length}`;
+            const countText = `已开 ${onCnt}/${cached.length}`;
             shell.elSubBody.querySelectorAll('[data-ss-wb-book-wrap]').forEach(wrap => {
               if (wrap.dataset.ssWbBookWrap !== bk) return;
-              const cntSpan = wrap.querySelector('.snap-ss-wb-count');
-              if (cntSpan) cntSpan.textContent = label;
+              const subEl = wrap.querySelector('.snap-ss-wb-sub');
+              if (subEl) {
+                const raw = subEl.textContent || '';
+                subEl.textContent = /已开\s+\d+\/\d+/.test(raw)
+                  ? raw.replace(/已开\s+\d+\/\d+/, countText)
+                  : (raw ? `${raw} · ${countText}` : countText);
+              }
             });
           }
         };
@@ -2870,6 +2883,38 @@ function initExtension() {
           }
           return;
         }
+        if (dim === 'reasoning') {
+          const templates = listAvailableReasoningTemplates(document.getElementById('reasoning_select'));
+          glassSelector.open({
+            title: '选择推理格式模板',
+            items: templates.map(tpl => ({
+              id: tpl.name,
+              name: tpl.name,
+              subtitle: tpl.prefix || tpl.suffix ? `前缀 ${tpl.prefix ? '✓' : '无'} · 后缀 ${tpl.suffix ? '✓' : '无'}` : '酒馆推理模板',
+              badges: tpl.selected ? [{ label: '当前', tone: 'ok' }] : [],
+              initial: 'R',
+              searchText: tpl.name.toLowerCase(),
+            })),
+            selectedId: d.draft.reasoning?.name || '',
+            showAvatar: false,
+            alwaysSearch: templates.length > 6,
+            allowEmpty: true,
+            emptyLabel: '关闭推理 / 不指定模板',
+            placeholder: '搜索推理格式模板…',
+            onSelect: item => {
+              if (!item) {
+                toggleDraftDimensionOff(d.draft, 'reasoning');
+              } else {
+                const tpl = templates.find(x => x.name === item.id);
+                d.draft.reasoning = { name: item.id, prefix: tpl?.prefix || '', suffix: tpl?.suffix || '' };
+                d.draft.scope.reasoning = true;
+              }
+              d.dirty = true;
+              renderSubpage();
+            },
+          });
+          return;
+        }
         const res = await captureSingleDimension(dim, state.store);
         if (!res.ok) {
           shell.toast(res.reason || '当前酒馆无此项可收录状态', 'warning');
@@ -2972,6 +3017,15 @@ function initExtension() {
         keys.forEach(k => { map[k] = nextVal; });
         d.draft.worldbooks.entries[bk] = map;
         d.dirty = true;
+        renderSubpage();
+        return;
+      }
+      const wbEntryExp = t.closest('[data-vs-wb-entry-expand]');
+      if (wbEntryExp) {
+        const expKey = wbEntryExp.dataset.vsWbEntryExpand;
+        if (!(d.expandedWbEntries instanceof Set)) d.expandedWbEntries = new Set();
+        if (d.expandedWbEntries.has(expKey)) d.expandedWbEntries.delete(expKey);
+        else d.expandedWbEntries.add(expKey);
         renderSubpage();
         return;
       }

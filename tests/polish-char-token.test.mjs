@@ -89,19 +89,20 @@ test('token-stats estimates CJK/Latin text, caches host counts, splits WB blue/g
   assert.equal(asyncStats.greenTotalTokens, 8);
 
   const collapsedHtml = renderTokenMicroBar(asyncStats, false);
-  assert.match(collapsedHtml, /常驻 12 · 绿灯 \+8 Token/);
+  assert.match(collapsedHtml, /常驻 12 · 绿灯 \+8/);
   assert.doesNotMatch(collapsedHtml, /snap-token-bar-body/);
   const expandedHtml = renderTokenMicroBar(asyncStats, true);
   assert.match(expandedHtml, /snap-token-bar-body/);
   assert.match(expandedHtml, /预设提示词/);
   assert.match(expandedHtml, /角色世界书/);
   assert.match(expandedHtml, /其他世界书/);
-  assert.match(expandedHtml, /蓝灯常驻/);
-  assert.match(expandedHtml, /绿灯按词/);
+  assert.match(expandedHtml, /蓝灯/);
+  assert.match(expandedHtml, /绿灯/);
   assert.match(expandedHtml, /角色设定/);
   assert.match(expandedHtml, /用户人设/);
-  assert.match(expandedHtml, /绿灯池 3 条 · 8 Token/);
-  assert.match(expandedHtml, /2 条 · 4 Token/);
+  assert.match(expandedHtml, /常驻合计/);
+  assert.match(expandedHtml, /按词触发/);
+  assert.doesNotMatch(expandedHtml, /绿灯池/);
   assert.doesNotMatch(expandedHtml, /另有 .* 绿灯按词触发/);
 });
 

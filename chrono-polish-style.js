@@ -9,15 +9,15 @@ export const CHRONO_POLISH_STYLE = `
   background: var(--snap-tile); border: 1px solid var(--snap-tile-border);
   box-shadow: var(--snap-tile-shadow); border-radius: var(--snap-radius-card, 16px);
 }
-.snap-dashboard-persona { padding: 10px 12px; min-height: 55px; gap: 8px; }
-.snap-dashboard-avatar { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 10px; }
-.snap-dashboard-persona-copy strong { font-size: 13px; font-weight: 600; letter-spacing: .01em; }
+.snap-dashboard-persona { padding: 11px 13px; min-height: 60px; gap: 10px; }
+.snap-dashboard-avatar { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 10px; }
+.snap-dashboard-persona-copy strong { font-size: 13.5px; font-weight: 600; letter-spacing: .01em; }
 .snap-dashboard-persona-copy small, .snap-dashboard-stat-sub { font-size: 11px; font-weight: 400; color: var(--snap-fine); }
-.snap-dashboard-stat { padding: 9px 9px 8px; min-height: 69px; gap: 3px; }
+.snap-dashboard-stat { padding: 7px 9px; min-height: 58px; gap: 2px; }
 .snap-dashboard-stat-eyebrow { font-size: 11px; font-weight: 500; color: var(--snap-muted); }
 .snap-dashboard-stat-eyebrow svg { width: 13px; height: 13px; stroke-width: 1.45; }
-.snap-dashboard-stat-value { display: flex; align-items: baseline; gap: 4px; line-height: 1.05; font-variant-numeric: tabular-nums; color: var(--snap-ink); }
-.snap-dashboard-stat-value strong { font-size: 20px; font-weight: 600; }
+.snap-dashboard-stat-value { display: flex; align-items: baseline; gap: 3px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--snap-ink); }
+.snap-dashboard-stat-value strong { font-size: 15.5px; font-weight: 600; }
 .snap-dashboard-stat-value span { font-size: 11px; font-weight: 400; color: var(--snap-fine); }
 .snap-dashboard-stat-sub {
   display: block;
@@ -1449,8 +1449,10 @@ export const CHRONO_POLISH_STYLE = `
   appearance: none;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 3px;
   height: 24px;
+  min-width: 56px;
   padding: 0 8px;
   border-radius: 999px;
   border: 1px solid var(--snap-line);
@@ -1924,6 +1926,104 @@ export const CHRONO_POLISH_STYLE = `
   color: inherit;
 }
 
+.snap-root .snap-dashboard-persona-copy strong {
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+}
+.snap-home-dash-collapsible {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.snap-home-sticky-tools {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 2px;
+  padding-bottom: 4px;
+  background: var(--snap-glass);
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+}
+.snap-pr-role-select {
+  height: 24px !important;
+  min-height: 24px;
+  padding: 0 22px 0 8px !important;
+  font-size: 11.5px !important;
+  font-weight: 500;
+  border-radius: 999px !important;
+  width: auto;
+  max-width: 112px;
+  flex-shrink: 0;
+}
+.snap-token-wb-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--snap-muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+.snap-token-wb-metrics {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  min-width: 0;
+}
+.snap-token-wb-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.snap-token-wb-metric strong {
+  color: var(--snap-ink);
+  font-weight: 550;
+}
+.snap-token-wb-sep {
+  color: var(--snap-fine);
+  opacity: 0.7;
+}
+.snap-vs-wb-entry-wrap {
+  border-top: 1px solid var(--snap-line);
+}
+.snap-vs-wb-entry-wrap:first-child {
+  border-top: 0;
+}
+.snap-vs-wb-entry-detail {
+  margin: 0 0 8px 20px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: var(--snap-inset);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.snap-vs-wb-entry-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--snap-muted);
+  font-variant-numeric: tabular-nums;
+}
+.snap-vs-wb-entry-pre {
+  margin: 0;
+  max-height: 180px;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-y: auto;
+}
 /* Remove visible resize corner graphic while keeping invisible drag hit target */
 .snap-resize-handle.is-br::after,
 .snap-resize-handle.is-br::before {

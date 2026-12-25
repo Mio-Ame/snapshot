@@ -57,7 +57,7 @@ test('Home filter button logic, Save Scheme WB pill copy, Temp Avatars & zero wa
   assert.match(tabsSrc, /ICONS\.filter/);
   assert.match(tabsSrc, /筛选维度与全部分组/);
   assert.match(subSrc, /已开 \$\{onCount\}\/\$\{totalCount\}/);
-  assert.match(subSrc, /'查看条目'/);
+  assert.match(subSrc, /isBookExp \? '收起' : '条目'/);
   assert.match(idxSrc, /已开 \$\{onCnt\}\/\$\{cached\.length\}/);
 
   // Zero wardrobe copy anywhere in index.js / subpages.js

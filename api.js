@@ -1507,13 +1507,16 @@ export const Host = {
       try { await eventSource.emit(event_types.OAI_PRESET_CHANGED_AFTER); } catch (_) {}
     }
   },
-  async updatePresetPrompt(promptId, name, content) {
+  async updatePresetPrompt(promptId, name, content, role) {
     const oai = getContext()?.chatCompletionSettings;
     if (!oai || !Array.isArray(oai.prompts)) throw new Error('未能读取预设条目');
     const target = oai.prompts.find(p => String(p.identifier) === String(promptId));
     if (!target) throw new Error('未找到对应提示词');
     target.name = name;
     if (!target.marker) target.content = content;
+    if (role === 'system' || role === 'user' || role === 'assistant') {
+      target.role = role;
+    }
     saveSettingsDebounced();
     try { await this.saveActivePresetToDisk(); } catch (_) {}
     try { await eventSource.emit(event_types.OAI_PRESET_CHANGED_AFTER); } catch (_) {}

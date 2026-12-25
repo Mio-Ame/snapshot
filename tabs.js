@@ -261,6 +261,20 @@ export function shouldRenderHomeFilterBtn(snapsCount, groupCount) {
   return Number(snapsCount) > 1 && Number(groupCount) > 0;
 }
 
+export function buildHomeGroupPopoverHtml(state) {
+  return `
+    <div class="snap-group-popover" id="snap-group-popover" role="dialog" aria-label="全部分组与筛选">
+      <div class="snap-input-wrap">
+        ${ICONS.search}
+        <input type="text" id="snap-group-pop-search" spellcheck="false" placeholder="搜索分组…" value="${escapeHtml(state.groupPopoverQuery || '')}" />
+      </div>
+      <div class="snap-group-pop-grid" id="snap-group-pop-grid">
+        ${buildHomeGroupPopoverGridHtml(state)}
+      </div>
+    </div>
+  `;
+}
+
 export function renderSnapshotsTab(shell, state) {
   const snaps = state.store.snapshots;
   const { groups } = sortHomeGroups(snaps, state.charInfo?.name || '');
@@ -270,40 +284,33 @@ export function renderSnapshotsTab(shell, state) {
   const popOpen = !!state.groupPopoverOpen && showFilterBtn;
 
   shell.elToolbar.innerHTML = `
-    ${renderDashboard(state)}
-    <div class="snap-tb-row snap-home-search-row">
-      <div class="snap-input-wrap">
-        ${ICONS.search}
-        <input type="text" id="snap-search-input" spellcheck="false" placeholder="搜索方案名称、分组或备注…" value="${escapeHtml(state.snapSearch)}" />
-      </div>
-      <button type="button" class="snap-btn primary snap-home-save-btn" id="snap-save-new-btn" title="保存当前配置为方案">${ICONS.plus}<span>保存</span></button>
-      <details class="snap-more">
-        <summary aria-label="方案更多操作">${ICONS.more}</summary>
-        <div class="snap-more-menu">
-          <button type="button" id="snap-auto-bind-chip" data-keep-menu-open="true" aria-pressed="${autoOn}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.spark}</span><span class="snap-menu-label">自动切换</span><span class="snap-menu-state ${autoOn ? 'is-on' : ''}">${autoOn ? '开' : '关'}</span></button>
-          ${snaps.length && !state.snapBatchMode ? `<button type="button" id="snap-batch-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.layers}</span><span class="snap-menu-label">批量管理</span></button>` : ''}
-        </div>
-      </details>
+    <div class="snap-home-dash-collapsible" id="snap-home-dash-collapsible">
+      ${renderDashboard(state)}
     </div>
-    <div class="snap-group-bar-wrap">
-      <div class="snap-chip-strip">
-        <button type="button" class="snap-chip ${state.snapGroup === '' ? 'active' : ''}" data-snap-group="">全部 ${snaps.length}</button>
-        ${groups.map(g => `<button type="button" class="snap-chip ${state.snapGroup === g ? 'active' : ''}" data-snap-group="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('')}
-      </div>
-      ${showFilterBtn ? `
-        <button type="button" class="snap-icon-btn snap-group-expand-btn ${popOpen ? 'active' : ''}" id="snap-group-expand-btn" aria-expanded="${popOpen}" aria-label="筛选维度与全部分组" title="筛选维度与全部分组">${ICONS.filter}</button>
-      ` : ''}
-      ${popOpen ? `
-        <div class="snap-group-popover" role="dialog" aria-label="全部分组">
-          <div class="snap-input-wrap">
-            ${ICONS.search}
-            <input type="text" id="snap-group-pop-search" spellcheck="false" placeholder="搜索分组…" value="${escapeHtml(state.groupPopoverQuery || '')}" />
-          </div>
-          <div class="snap-group-pop-grid" id="snap-group-pop-grid">
-            ${buildHomeGroupPopoverGridHtml(state)}
-          </div>
+    <div class="snap-home-sticky-tools">
+      <div class="snap-tb-row snap-home-search-row">
+        <div class="snap-input-wrap">
+          ${ICONS.search}
+          <input type="text" id="snap-search-input" spellcheck="false" placeholder="搜索方案名称、分组或备注…" value="${escapeHtml(state.snapSearch)}" />
         </div>
-      ` : ''}
+        <button type="button" class="snap-btn primary snap-home-save-btn" id="snap-save-new-btn" title="保存当前配置为方案">${ICONS.plus}<span>保存</span></button>
+        <details class="snap-more">
+          <summary aria-label="方案更多操作">${ICONS.more}</summary>
+          <div class="snap-more-menu">
+            <button type="button" id="snap-auto-bind-chip" data-keep-menu-open="true" aria-pressed="${autoOn}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.spark}</span><span class="snap-menu-label">自动切换</span><span class="snap-menu-state ${autoOn ? 'is-on' : ''}">${autoOn ? '开' : '关'}</span></button>
+            ${snaps.length && !state.snapBatchMode ? `<button type="button" id="snap-batch-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.layers}</span><span class="snap-menu-label">批量管理</span></button>` : ''}
+          </div>
+        </details>
+      </div>
+      <div class="snap-group-bar-wrap">
+        <div class="snap-chip-strip">
+          <button type="button" class="snap-chip ${state.snapGroup === '' ? 'active' : ''}" data-snap-group="">全部 ${snaps.length}</button>
+          ${groups.map(g => `<button type="button" class="snap-chip ${state.snapGroup === g ? 'active' : ''}" data-snap-group="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('')}
+        </div>
+        ${showFilterBtn ? `
+          <button type="button" class="snap-icon-btn snap-group-expand-btn ${popOpen ? 'active' : ''}" id="snap-group-expand-btn" aria-expanded="${popOpen}" aria-label="筛选维度与全部分组" title="筛选维度与全部分组">${ICONS.filter}</button>
+        ` : ''}
+      </div>
     </div>
   `;
 
@@ -529,7 +536,13 @@ function renderPresetPromptRowHtml(state, p) {
       ${expanded ? `
         <div class="snap-inline-panel">
           <div class="snap-inline-meta">
-            <span>${foreign ? '只读查看' : '原地编辑'}</span>
+            ${foreign ? '<span>只读查看</span>' : `
+              <select class="snap-select snap-pr-role-select" data-pr-role="${pid}" aria-label="发送角色">
+                <option value="system" ${p.role === 'system' ? 'selected' : ''}>System</option>
+                <option value="user" ${p.role === 'user' ? 'selected' : ''}>User</option>
+                <option value="assistant" ${p.role === 'assistant' ? 'selected' : ''}>Assistant</option>
+              </select>
+            `}
             <span>${String(p.content || '').length} 字</span>
           </div>
           <input type="text" class="snap-input" spellcheck="false" data-pr-name="${pid}" value="${escapeHtml(p.name || '')}" ${foreign ? 'readonly' : ''} />

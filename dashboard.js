@@ -52,13 +52,15 @@ export function renderTokenBreakdownRows(stats) {
   const charWbGreen = greenItems.find(g => g.key === 'charWorldbookGreen');
   const otherWbGreen = greenItems.find(g => g.key === 'otherWorldbookGreen');
 
-  const renderBarRow = (label, item, dot = '') => {
+  const fmtVal = n => (Number(n) > 0 ? formatTokenCompact(n, { approx: false }) : '0');
+  const renderBarRow = (label, item) => {
     if (!item) return '';
+    const valStr = Number(item.tokens) > 0 ? `${fmtVal(item.tokens)} (${item.pct}%)` : '0';
     return `
       <div class="snap-token-row">
         <div class="snap-token-row-head">
-          <span class="snap-token-row-label">${dot ? `<i class="snap-tok-dot is-${dot}" aria-hidden="true"></i>` : ''}${escapeHtml(label)}</span>
-          <strong>${escapeHtml(formatTokenCompact(item.tokens, { approx: stats.approx }))} (${item.pct}%)</strong>
+          <span class="snap-token-row-label">${escapeHtml(label)}</span>
+          <strong>${escapeHtml(valStr)}</strong>
         </div>
         <div class="snap-token-track" aria-hidden="true">
           <div class="snap-token-fill" style="width:${item.pct}%;"></div>
@@ -66,42 +68,37 @@ export function renderTokenBreakdownRows(stats) {
       </div>
     `;
   };
-  const renderGreenRow = (label, g) => {
-    if (!g) return '';
+  const renderWbInlineRow = (title, blueItem, greenItem) => {
+    if (!blueItem && !greenItem) return '';
+    const blueVal = fmtVal(blueItem?.tokens || 0);
+    const greenVal = fmtVal(greenItem?.tokens || 0);
+    const greenCnt = Math.max(0, Number(greenItem?.count) || 0);
+    const greenPart = greenCnt > 0 ? `${greenVal} (${greenCnt}条)` : greenVal;
     return `
-      <div class="snap-token-green-row">
-        <span class="snap-token-row-label"><i class="snap-tok-dot is-green" aria-hidden="true"></i>${escapeHtml(label)}</span>
-        <strong>${g.count} 条 · ${escapeHtml(formatTokenCompact(g.tokens, { approx: stats.approx }))} Token</strong>
+      <div class="snap-token-wb-inline">
+        <span class="snap-token-wb-group-title">${escapeHtml(title)}</span>
+        <span class="snap-token-wb-metrics">
+          <span><i class="snap-tok-dot is-blue" aria-hidden="true"></i>蓝灯 ${escapeHtml(blueVal)}</span>
+          <span class="snap-token-wb-sep" aria-hidden="true">·</span>
+          <span><i class="snap-tok-dot is-green" aria-hidden="true"></i>绿灯 ${escapeHtml(greenPart)}</span>
+        </span>
       </div>
     `;
   };
 
-  const greenCount = Math.max(0, Number(stats.greenEntryCount) || 0);
   const greenTotal = Math.max(0, Number(stats.greenTotalTokens) || 0);
 
   return `
     ${baseRows.map(it => renderBarRow(it.label, it)).join('')}
     ${(charWbBlue || otherWbBlue || charWbGreen || otherWbGreen) ? `
       <div class="snap-token-wb-section">
-        ${(charWbBlue || charWbGreen) ? `
-          <div class="snap-token-wb-pair">
-            <div class="snap-token-wb-group-title">角色世界书</div>
-            ${renderBarRow('蓝灯常驻', charWbBlue, 'blue')}
-            ${renderGreenRow('绿灯按词', charWbGreen)}
-          </div>
-        ` : ''}
-        ${(otherWbBlue || otherWbGreen) ? `
-          <div class="snap-token-wb-pair">
-            <div class="snap-token-wb-group-title">其他世界书</div>
-            ${renderBarRow('蓝灯常驻', otherWbBlue, 'blue')}
-            ${renderGreenRow('绿灯按词', otherWbGreen)}
-          </div>
-        ` : ''}
+        ${renderWbInlineRow('角色世界书', charWbBlue, charWbGreen)}
+        ${renderWbInlineRow('其他世界书', otherWbBlue, otherWbGreen)}
       </div>
     ` : ''}
     <div class="snap-token-foot">
-      <span>常驻总计 ${escapeHtml(formatTokenCompact(stats.total, { approx: stats.approx }))} Token</span>
-      <span>绿灯池 ${greenCount} 条 · ${escapeHtml(formatTokenCompact(greenTotal, { approx: stats.approx }))} Token</span>
+      <span>常驻合计 ${escapeHtml(fmtVal(stats.total))}</span>
+      <span>${greenTotal > 0 ? `按词触发 ${escapeHtml(fmtVal(greenTotal))}` : '无按词触发'}</span>
     </div>
   `;
 }
@@ -109,9 +106,11 @@ export function renderTokenBreakdownRows(stats) {
 export function renderTokenMicroBar(stats, expanded = false) {
   if (!stats) return '';
   const greenTotal = Math.max(0, Number(stats.greenTotalTokens) || 0);
+  const totalStr = Number(stats.total) > 0 ? formatTokenCompact(stats.total, { approx: false }) : '0';
+  const greenStr = formatTokenCompact(greenTotal, { approx: false });
   const summary = greenTotal > 0
-    ? `常驻 ${formatTokenCompact(stats.total, { approx: stats.approx })} · 绿灯 +${formatTokenCompact(greenTotal, { approx: stats.approx })} Token`
-    : `常驻 ${formatTokenCompact(stats.total, { approx: stats.approx })} Token`;
+    ? `常驻 ${totalStr} · 绿灯 +${greenStr}`
+    : `常驻 ${totalStr}`;
   return `
     <div class="snap-token-bar ${expanded ? 'is-open' : ''}" id="snap-token-bar">
       <button type="button" class="snap-token-bar-toggle" id="snap-token-bar-toggle" aria-expanded="${expanded ? 'true' : 'false'}">

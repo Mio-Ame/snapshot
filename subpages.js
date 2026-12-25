@@ -342,12 +342,34 @@ export function renderViewSnapshotSubpage(shell, state, d) {
                 ${details.length ? details.map(e => {
                   const uidKey = String(e.uid);
                   const on = Object.prototype.hasOwnProperty.call(map, uidKey) ? !!map[uidKey] : !!e.enabled;
+                  const expKey = `wb-entry::${bk}::${uidKey}`;
+                  const isExp = !!d.expandedWbEntries?.has?.(expKey);
+                  const isConst = e.constant === true || e.strategyType === 'constant';
+                  const dotCls = isConst ? 'is-blue' : 'is-green';
+                  const metaLine = [
+                    isConst ? '蓝灯常驻' : '绿灯按词',
+                    Array.isArray(e.keys) && e.keys.length ? `触发词：${e.keys.join(', ')}` : '',
+                    Number.isFinite(Number(e.depth)) ? `深度 ${e.depth}` : '',
+                    Number.isFinite(Number(e.order)) ? `顺序 ${e.order}` : '',
+                  ].filter(Boolean).join(' · ');
                   return `
-                    <div class="snap-entry-row ${on ? 'is-on' : ''}">
-                      <div class="snap-entry-text" style="padding:2px 0;">
-                        <div class="snap-entry-name">${escapeHtml(e.name)}</div>
+                    <div class="snap-entry-wrap ${isExp ? 'is-expanded' : ''}">
+                      <div class="snap-entry-row ${on ? 'is-on' : ''}">
+                        <button type="button" class="snap-entry-main" data-vs-wb-entry-expand="${escapeHtml(expKey)}" aria-expanded="${isExp}">
+                          <span class="snap-entry-chev" aria-hidden="true">${ICONS.chevron}</span>
+                          <i class="snap-tok-dot ${dotCls}" aria-hidden="true"></i>
+                          <div class="snap-entry-text">
+                            <div class="snap-entry-name">${escapeHtml(e.name)}</div>
+                          </div>
+                        </button>
+                        <button type="button" class="snap-switch" role="switch" aria-checked="${on}" data-vs-wb-toggle="${bkEsc}::${escapeHtml(uidKey)}"></button>
                       </div>
-                      <button type="button" class="snap-switch" role="switch" aria-checked="${on}" data-vs-wb-toggle="${bkEsc}::${escapeHtml(uidKey)}"></button>
+                      ${isExp ? `
+                        <div class="snap-inline-panel">
+                          <div class="snap-note">${escapeHtml(metaLine)}</div>
+                          <pre class="snap-pre snap-vs-pr-content">${escapeHtml(String(e.content || '').trim() || '（空正文）')}</pre>
+                        </div>
+                      ` : ''}
                     </div>
                   `;
                 }).join('') : keys.map(uidKey => `
@@ -640,7 +662,9 @@ function buildSaveSnapshotBookListHtml(state, d) {
           const onCount = hasEntries ? entries.filter(e => e.enabled !== false).length : 0;
           const totalCount = hasEntries ? entries.length : 0;
           const isBookExp = expandedBooks.has(item.name);
-          const countLabel = hasEntries ? `已开 ${onCount}/${totalCount}` : '查看条目';
+          const countSub = hasEntries ? `已开 ${onCount}/${totalCount}` : '';
+          const subLine = [item.display.subtitle, countSub].filter(Boolean).join(' · ');
+          const btnLabel = isBookExp ? '收起' : '条目';
           return `
             <div class="snap-ss-wb-entry-wrap ${isBookExp ? 'is-expanded' : ''}" data-ss-wb-book-wrap="${bkEsc}">
               <div class="snap-ss-wb-row">
@@ -649,10 +673,10 @@ function buildSaveSnapshotBookListHtml(state, d) {
                 </label>
                 <button type="button" class="snap-ss-wb-copy" data-ss-wb-expand="${bkEsc}" aria-expanded="${isBookExp}" title="点击展开或收起此书条目">
                   <strong title="${escapeHtml(item.display.primary)}">${escapeHtml(item.display.primary)}</strong>
-                  ${item.display.subtitle ? `<small title="${escapeHtml(item.display.subtitle)}">${escapeHtml(item.display.subtitle)}</small>` : ''}
+                  ${subLine ? `<small class="snap-ss-wb-sub" title="${escapeHtml(subLine)}">${escapeHtml(subLine)}</small>` : ''}
                 </button>
                 <button type="button" class="snap-ss-wb-expand ${isBookExp ? 'is-open' : ''}" data-ss-wb-expand="${bkEsc}" aria-expanded="${isBookExp}" title="展开预览或微调此书条目开关">
-                  <span class="snap-ss-wb-count">${countLabel}</span>
+                  <span class="snap-ss-wb-count">${btnLabel}</span>
                   <span class="snap-ss-wb-expand-chev" aria-hidden="true">${ICONS.chevron}</span>
                 </button>
               </div>
@@ -743,11 +767,11 @@ const SCOPE_ITEMS = [
   ['persona', '用户人设', 'user'],
   ['preset', '预设开关', 'layers'],
   ['reasoning', '推理格式', 'spark'],
-  ['worldbooks', '世界书开关', 'book'],
+  ['api', 'API 配置', 'cpu'],
   ['regex', '正则开关', 'code'],
+  ['worldbooks', '世界书开关', 'book'],
   ['theme', '酒馆主题', 'globe'],
   ['background', '酒馆背景', 'camera'],
-  ['api', 'API 配置', 'cpu'],
 ];
 
 export function renderSaveSnapshotSubpage(shell, state, d) {
@@ -765,7 +789,11 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
   const quickGroups = collectQuickSnapshotGroups(state.store.snapshots, state.charInfo?.name || '');
   const selected = new Set(d.selectedBooks || []);
   const scopeEntries = Host.isTavernHelperAvailable?.()
-    ? [...SCOPE_ITEMS, ['helperScripts', '酒馆助手脚本', 'code']]
+    ? [
+        ...SCOPE_ITEMS.slice(0, 7),
+        ['helperScripts', '酒馆助手脚本', 'code'],
+        ...SCOPE_ITEMS.slice(7),
+      ]
     : SCOPE_ITEMS;
   const wbModel = d.scope.worldbooks ? computeSaveSnapshotWbModel(state, d) : null;
   const wbFilter = d.bookFilter || '';
