@@ -315,29 +315,45 @@ export function createQuickSwitcherController(shell, state, {
       `;
     }
 
-    el.innerHTML = `
-      <div class="snap-qs-head" title="拖动移动位置，双击重置">
+    let headEl = el.querySelector('.snap-qs-head');
+    let mainEl = el.querySelector('.snap-qs-main');
+    if (!headEl || !mainEl) {
+      el.innerHTML = '<div class="snap-qs-head" title="拖动移动位置，双击重置"></div><div class="snap-qs-main"></div>';
+      headEl = el.querySelector('.snap-qs-head');
+      mainEl = el.querySelector('.snap-qs-main');
+      bindHeaderDrag(el, headEl);
+    }
+
+    const headKey = `${charName}|${showCat ? 1 : 0}|${accentHex}|${hasHistory ? 1 : 0}`;
+    if (headEl.dataset.headKey !== headKey) {
+      headEl.dataset.headKey = headKey;
+      headEl.innerHTML = `
         <span class="snap-qs-title ${charName ? '' : 'is-brand'}" title="${escapeHtml(title)}">${titleHtml}</span>
         <div class="snap-qs-head-actions">
           ${hasHistory ? `<button type="button" class="snap-qs-icon-btn" data-qs-action="undo" title="撤销上一步" aria-label="撤销上一步">${ICONS.undo}</button>` : ''}
           <button type="button" class="snap-qs-full-btn" data-qs-action="full" title="展开完整时匣面板" aria-label="展开完整时匣面板">${ICONS.maximize}<span>完整面板</span></button>
         </div>
-      </div>
-      <div class="snap-qs-main">
-        ${buildEntryGuideBarHtml(state.store?.settings, { compact: true })}
-        ${hasEntryTab ? `
-          <div class="snap-qs-seg" role="tablist" aria-label="速切分类">
-            <button type="button" role="tab" aria-selected="${activeTab === 'schemes'}" class="${activeTab === 'schemes' ? 'active' : ''}" data-qs-tab="schemes">方案</button>
-            <button type="button" role="tab" aria-selected="${activeTab === 'entries'}" class="${activeTab === 'entries' ? 'active' : ''}" data-qs-tab="entries">条目</button>
-          </div>
-        ` : ''}
-        ${filterStripHtml}
-        <div class="snap-qs-body">${bodyHtml}</div>
-      </div>
+      `;
+      if (showCat) applyTintedCatToElements(headEl, accentHex);
+    }
+
+    const prevBodyScroll = mainEl.querySelector('.snap-qs-body')?.scrollTop || 0;
+    const prevFilterScroll = mainEl.querySelector('.snap-qs-filters')?.scrollLeft || 0;
+    mainEl.innerHTML = `
+      ${buildEntryGuideBarHtml(state.store?.settings, { compact: true })}
+      ${hasEntryTab ? `
+        <div class="snap-qs-seg" role="tablist" aria-label="速切分类">
+          <button type="button" role="tab" aria-selected="${activeTab === 'schemes'}" class="${activeTab === 'schemes' ? 'active' : ''}" data-qs-tab="schemes">方案</button>
+          <button type="button" role="tab" aria-selected="${activeTab === 'entries'}" class="${activeTab === 'entries' ? 'active' : ''}" data-qs-tab="entries">条目</button>
+        </div>
+      ` : ''}
+      ${filterStripHtml}
+      <div class="snap-qs-body">${bodyHtml}</div>
     `;
-    const headEl = el.querySelector('.snap-qs-head');
-    if (headEl) bindHeaderDrag(el, headEl);
-    if (showCat) applyTintedCatToElements(el, accentHex);
+    const nextBody = mainEl.querySelector('.snap-qs-body');
+    if (nextBody && prevBodyScroll > 0) nextBody.scrollTop = prevBodyScroll;
+    const nextFilters = mainEl.querySelector('.snap-qs-filters');
+    if (nextFilters && prevFilterScroll > 0) nextFilters.scrollLeft = prevFilterScroll;
   }
 
   function collapseGuideAndPersist(mode = null) {

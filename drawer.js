@@ -399,24 +399,31 @@ export function createDrawerShell({
       const dy = ev.clientY - panelDrag.startY;
       if (!panelDrag.moved && Math.hypot(dx, dy) < 4) return;
       panelDrag.moved = true;
+      panelDrag.lastDx = dx;
+      panelDrag.lastDy = dy;
       elDrawer.classList.add('is-dragging-panel');
-      const m = getViewportMetrics();
-      panelRect = clampPanelRect({
-        ...panelDrag.startRect,
-        x: panelDrag.startRect.x + dx,
-        y: panelDrag.startRect.y + dy,
-      }, m);
-      applyPanelGeometry();
+      elDrawer.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
     }, { signal });
 
     function finishPanelDrag(ev) {
       if (!panelDrag || ev.pointerId !== panelDrag.pointerId) return;
       const finished = panelDrag;
       panelDrag = null;
-      elDrawer.classList.remove('is-dragging-panel');
       try { finished.captureEl?.releasePointerCapture?.(ev.pointerId); } catch (_) {}
-      if (finished.moved && panelRect) {
+      if (finished.moved) {
+        const m = getViewportMetrics();
+        panelRect = clampPanelRect({
+          ...finished.startRect,
+          x: finished.startRect.x + (finished.lastDx || 0),
+          y: finished.startRect.y + (finished.lastDy || 0),
+        }, m);
+        elDrawer.style.transform = '';
+        applyPanelGeometry();
+        elDrawer.classList.remove('is-dragging-panel');
         savePanelGeometry(panelRect, undefined, mobileMode);
+      } else {
+        elDrawer.style.transform = '';
+        elDrawer.classList.remove('is-dragging-panel');
       }
     }
     headerEl.addEventListener('pointerup', finishPanelDrag, { signal });

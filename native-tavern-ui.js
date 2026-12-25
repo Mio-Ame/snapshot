@@ -547,11 +547,14 @@ export function createNativeTavernUiController({
     nativeList.classList.add('chrono-native-hidden');
 
     let filterList = document.getElementById(NATIVE_USER_FILTER_LIST_ID);
+    const inheritedClasses = Array.from(nativeList.classList || [])
+      .filter(cls => cls && cls !== 'chrono-native-hidden');
+    const desiredClassName = [...inheritedClasses, 'chrono-native-user-filter-list'].join(' ');
     if (!filterList || filterList.previousElementSibling !== nativeList) {
       filterList?.remove();
       filterList = document.createElement('div');
       filterList.id = NATIVE_USER_FILTER_LIST_ID;
-      filterList.className = 'chrono-native-user-filter-list';
+      filterList.className = desiredClassName;
       filterList.setAttribute('aria-label', 'User 分组筛选结果');
       filterList.addEventListener('click', ev => {
         const card = ev.target?.closest?.('[data-chrono-avatar-id]');
@@ -563,6 +566,8 @@ export function createNativeTavernUiController({
         }
       }, { signal });
       nativeList.insertAdjacentElement('afterend', filterList);
+    } else if (filterList.className !== desiredClassName) {
+      filterList.className = desiredClassName;
     }
 
     if (!matched.length) {

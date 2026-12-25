@@ -186,7 +186,9 @@ export function renderViewSnapshotPresetList(shell, state, d) {
   const listEl = shell.shadow?.getElementById?.('snap-vs-pr-list');
   if (!listEl) return;
   const { listHtml } = buildViewSnapshotPresetNodesHtml(snap, state, d);
-  listEl.innerHTML = listHtml;
+  withPreservedScroll(listEl, () => {
+    listEl.innerHTML = listHtml;
+  });
 }
 
 export function renderViewSnapshotSubpage(shell, state, d) {
@@ -1261,7 +1263,7 @@ export function renderBindSnapshotSubpage(shell, state, d) {
             return `<span class="snap-bound-chip" title="聊天：${escapeHtml(clean)}"><span>聊天 · ${escapeHtml(clean)}</span><button type="button" data-bind-unbind-chat="${escapeHtml(chatId)}" aria-label="解除聊天绑定">×</button></span>`;
           }).join('')}
         </div>
-      ` : '<div class="snap-note">暂未绑定角色或聊天档（同一角色/聊天仅指向 1 个默认方案，优先级：聊天档 > 角色卡）。</div>'}
+      ` : '<div class="snap-note">暂未绑定角色或聊天档（优先级：聊天档 > 角色卡）。</div>'}
     </div>
 
     <div class="snap-card">

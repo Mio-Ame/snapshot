@@ -730,46 +730,48 @@ export function renderPresetTab(shell, state) {
   const saveArmed = shell.isConfirmArmed('preset-save-disk');
   const switchArmed = shell.isConfirmArmed('preset-switch');
 
-  shell.elToolbar.innerHTML = `
-    <div class="snap-tb-row snap-pr-head-row">
-      ${renderGlassSelectTrigger({
-        id: 'snap-preset-picker-btn',
-        valueLabel: viewName,
-        placeholder: '无可用预设',
-        badge: foreign ? '预览中' : (viewName ? '当前' : ''),
-        disabled: !state.presets.length,
-        className: 'is-toolbar-picker',
-      })}
-      <details class="snap-more">
-        <summary aria-label="预设更多操作">${ICONS.more}</summary>
-        <div class="snap-more-menu">
-          <button type="button" class="${saveArmed ? 'danger armed' : ''}" id="snap-pr-save-disk-btn" ${foreign ? 'disabled' : ''}><span class="snap-menu-ico" aria-hidden="true">${ICONS.save}</span><span>${saveArmed ? '确认写入文件' : '保存预设文件'}</span></button>
-          <button type="button" id="snap-pr-save-as-menu-btn" ${foreign ? 'disabled' : ''}><span class="snap-menu-ico" aria-hidden="true">${ICONS.copy}</span><span>另存为新预设</span></button>
-          <button type="button" data-open-save-snap="1"><span class="snap-menu-ico" aria-hidden="true">${ICONS.save}</span><span>存为整套方案</span></button>
-          ${groupNodes.length ? `<button type="button" id="snap-pr-fold-all-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.layers}</span><span>${anyExpanded ? '全部折叠' : '全部展开'}</span></button>` : ''}
-          ${groupNodes.length ? `<button type="button" id="snap-pr-def-fold-btn" data-keep-menu-open="true" aria-pressed="${defFoldOn}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.settings}</span><span class="snap-menu-label">默认折叠</span><span class="snap-menu-state ${defFoldOn ? 'is-on' : ''}">${defFoldOn ? '开' : '关'}</span></button>` : ''}
-          ${foreign ? `<button type="button" id="snap-pr-back-cur-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.undo}</span><span>看回当前预设</span></button>` : ''}
-        </div>
-      </details>
-    </div>
-    <div class="snap-tb-row snap-pr-action-row">
-      <button type="button" class="snap-btn snap-tb-action-btn" id="snap-pr-schemes-btn" data-action="open-preset-schemes" ${viewName ? '' : 'disabled'} title="当前预设的条目开关方案">条目方案${prSchemeCount ? ` ${prSchemeCount}` : ''}</button>
-      <div class="snap-pr-action-spacer"></div>
-      ${foreign
-        ? `<button type="button" class="snap-btn snap-tb-action-btn ${switchArmed ? 'warn armed' : ''}" id="snap-pr-use-btn">${switchArmed ? '确认切换' : '设为当前'}</button>`
-        : `
-          <button type="button" class="snap-btn snap-tb-action-btn ${dirtyCount > 0 ? 'primary' : ''}" id="snap-pr-save-preset-btn" title="将当前预设改动写回酒馆预设文件">${dirtyCount > 0 ? `更新预设 · ${dirtyCount}` : '更新预设'}</button>
-          <button type="button" class="snap-btn snap-tb-action-btn" id="snap-pr-save-as-btn" title="另存为新预设文件">另存为</button>
-        `}
-    </div>
-    <div class="snap-tb-row snap-home-search-row">
-      <div class="snap-input-wrap">
-        ${ICONS.search}
-        <input type="text" id="snap-pr-search" spellcheck="false" placeholder="搜索分组、提示词标题或正文…" value="${escapeHtml(state.presetSearch)}" />
+  withPreservedHorizontalScroll(shell.elToolbar, () => {
+    shell.elToolbar.innerHTML = `
+      <div class="snap-tb-row snap-pr-head-row">
+        ${renderGlassSelectTrigger({
+          id: 'snap-preset-picker-btn',
+          valueLabel: viewName,
+          placeholder: '无可用预设',
+          badge: foreign ? '预览中' : (viewName ? '当前' : ''),
+          disabled: !state.presets.length,
+          className: 'is-toolbar-picker',
+        })}
+        <details class="snap-more">
+          <summary aria-label="预设更多操作">${ICONS.more}</summary>
+          <div class="snap-more-menu">
+            <button type="button" class="${saveArmed ? 'danger armed' : ''}" id="snap-pr-save-disk-btn" ${foreign ? 'disabled' : ''}><span class="snap-menu-ico" aria-hidden="true">${ICONS.save}</span><span>${saveArmed ? '确认写入文件' : '保存预设文件'}</span></button>
+            <button type="button" id="snap-pr-save-as-menu-btn" ${foreign ? 'disabled' : ''}><span class="snap-menu-ico" aria-hidden="true">${ICONS.copy}</span><span>另存为新预设</span></button>
+            <button type="button" data-open-save-snap="1"><span class="snap-menu-ico" aria-hidden="true">${ICONS.save}</span><span>存为整套方案</span></button>
+            ${groupNodes.length ? `<button type="button" id="snap-pr-fold-all-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.layers}</span><span>${anyExpanded ? '全部折叠' : '全部展开'}</span></button>` : ''}
+            ${groupNodes.length ? `<button type="button" id="snap-pr-def-fold-btn" data-keep-menu-open="true" aria-pressed="${defFoldOn}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.settings}</span><span class="snap-menu-label">默认折叠</span><span class="snap-menu-state ${defFoldOn ? 'is-on' : ''}">${defFoldOn ? '开' : '关'}</span></button>` : ''}
+            ${foreign ? `<button type="button" id="snap-pr-back-cur-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.undo}</span><span>看回当前预设</span></button>` : ''}
+          </div>
+        </details>
       </div>
-      <button type="button" class="snap-chip snap-tb-filter-chip ${state.presetOnlyOn ? 'active' : ''}" id="snap-pr-onlyon-btn" title="仅显示已开启项">${state.presetOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
-    </div>
-  `;
+      <div class="snap-tb-row snap-pr-action-row">
+        <button type="button" class="snap-btn snap-tb-action-btn" id="snap-pr-schemes-btn" data-action="open-preset-schemes" ${viewName ? '' : 'disabled'} title="当前预设的条目开关方案">条目方案${prSchemeCount ? ` ${prSchemeCount}` : ''}</button>
+        <div class="snap-pr-action-spacer"></div>
+        ${foreign
+          ? `<button type="button" class="snap-btn snap-tb-action-btn ${switchArmed ? 'warn armed' : ''}" id="snap-pr-use-btn">${switchArmed ? '确认切换' : '设为当前'}</button>`
+          : `
+            <button type="button" class="snap-btn snap-tb-action-btn ${dirtyCount > 0 ? 'primary' : ''}" id="snap-pr-save-preset-btn" title="将当前预设改动写回酒馆预设文件">${dirtyCount > 0 ? `更新预设 · ${dirtyCount}` : '更新预设'}</button>
+            <button type="button" class="snap-btn snap-tb-action-btn" id="snap-pr-save-as-btn" title="另存为新预设文件">另存为</button>
+          `}
+      </div>
+      <div class="snap-tb-row snap-home-search-row">
+        <div class="snap-input-wrap">
+          ${ICONS.search}
+          <input type="text" id="snap-pr-search" spellcheck="false" placeholder="搜索分组、提示词标题或正文…" value="${escapeHtml(state.presetSearch)}" />
+        </div>
+        <button type="button" class="snap-chip snap-tb-filter-chip ${state.presetOnlyOn ? 'active' : ''}" id="snap-pr-onlyon-btn" title="仅显示已开启项">${state.presetOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
+      </div>
+    `;
+  });
 
   renderPresetBody(shell, state);
 }
@@ -874,27 +876,29 @@ export function renderRegexTab(shell, state) {
     return `<button type="button" class="snap-chip ${state.regexScope === id ? 'active' : ''} ${isZero ? 'is-zero' : ''}" data-rg-scope="${id}">${text}</button>`;
   };
 
-  shell.elToolbar.innerHTML = `
-    <div class="snap-tb-row snap-home-search-row">
-      <div class="snap-input-wrap">
-        ${ICONS.search}
-        <input type="text" id="snap-rg-search" spellcheck="false" placeholder="搜索正则名称或规则…" value="${escapeHtml(state.regexSearch)}" />
-      </div>
-      <button type="button" class="snap-chip snap-tb-filter-chip ${state.regexOnlyOn ? 'active' : ''}" id="snap-rg-onlyon-btn">${state.regexOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
-      <details class="snap-more">
-        <summary aria-label="正则更多操作">${ICONS.more}</summary>
-        <div class="snap-more-menu">
-          <button type="button" data-open-save-snap="1"><span class="snap-menu-ico" aria-hidden="true">${ICONS.save}</span><span>存为整套方案</span></button>
+  withPreservedHorizontalScroll(shell.elToolbar, () => {
+    shell.elToolbar.innerHTML = `
+      <div class="snap-tb-row snap-home-search-row">
+        <div class="snap-input-wrap">
+          ${ICONS.search}
+          <input type="text" id="snap-rg-search" spellcheck="false" placeholder="搜索正则名称或规则…" value="${escapeHtml(state.regexSearch)}" />
         </div>
-      </details>
-    </div>
-    <div class="snap-chip-strip">
-      ${renderScopeChip('global', '全局')}
-      ${renderScopeChip('character', '当前角色')}
-      ${renderScopeChip('preset', '当前预设')}
-      <span class="snap-badge" style="margin-left:auto;">${rgEnabled && rgEngine !== false ? `${onCount}/${list.length}` : '不可用'}</span>
-    </div>
-  `;
+        <button type="button" class="snap-chip snap-tb-filter-chip ${state.regexOnlyOn ? 'active' : ''}" id="snap-rg-onlyon-btn">${state.regexOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
+        <details class="snap-more">
+          <summary aria-label="正则更多操作">${ICONS.more}</summary>
+          <div class="snap-more-menu">
+            <button type="button" data-open-save-snap="1"><span class="snap-menu-ico" aria-hidden="true">${ICONS.save}</span><span>存为整套方案</span></button>
+          </div>
+        </details>
+      </div>
+      <div class="snap-chip-strip">
+        ${renderScopeChip('global', '全局')}
+        ${renderScopeChip('character', '当前角色')}
+        ${renderScopeChip('preset', '当前预设')}
+        <span class="snap-badge" style="margin-left:auto;">${rgEnabled && rgEngine !== false ? `${onCount}/${list.length}` : '不可用'}</span>
+      </div>
+    `;
+  });
 
   renderRegexBody(shell, state);
 }

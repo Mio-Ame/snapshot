@@ -132,14 +132,26 @@
 }
 
 .chrono-native-user-filter-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
   width: 100%;
   margin-top: 0;
   position: relative;
   z-index: 1;
   box-sizing: border-box;
+}
+@media (max-width: 480px) {
+  .chrono-inline-trigger.menu_button,
+  .chrono-inline-trigger {
+    padding: 0 5px !important;
+    margin: 0 0 0 4px !important;
+    gap: 3px;
+    font-size: 11px;
+  }
+  .chrono-inline-trigger.is-user-group {
+    margin: 0 0 0 4px !important;
+  }
+  .chrono-inline-trigger.is-char-group {
+    margin: 0 0 0 4px !important;
+  }
 }
 
 .chrono-native-pager {

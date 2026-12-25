@@ -235,7 +235,7 @@ export function renderCharPreviewZoneHtml(state, c) {
     <div class="snap-char-preview-head">
       <span class="snap-char-preview-label">角色描述</span>
       <div class="snap-row snap-char-preview-actions">
-        <button type="button" class="snap-btn compact ${isEditingDesc ? 'active' : ''}" data-char-desc-edit="${cid}" title="原地编辑角色描述">${ICONS.edit}<span>${isEditingDesc ? '编辑中' : '编辑'}</span></button>
+        <button type="button" class="snap-btn compact ${isEditingDesc ? 'active' : ''}" data-char-desc-edit="${cid}" title="编辑角色描述">${ICONS.edit}<span>${isEditingDesc ? '编辑中' : '编辑'}</span></button>
         <button type="button" class="snap-btn compact ${hasTempCharAvatar ? 'active' : ''}" data-char-temp-avatar="${cid}" title="设置或还原当前角色的临时头像（不覆盖原卡面）">${ICONS.camera}<span>临时头像</span></button>
         ${details?.primaryWorldbook ? `<button type="button" class="snap-btn compact soft" data-char-open-wb="${escapeHtml(details.primaryWorldbook)}" title="查看主世界书：${escapeHtml(details.primaryWorldbook)}">${ICONS.book}<span>主世界书</span></button>` : ''}
       </div>
@@ -357,7 +357,7 @@ function renderCharDetailSectionsHtml(shell, state, c) {
         <span>角色版本${charVersions.length ? ` (${charVersions.length})` : ''}</span>
       </button>
       <div class="snap-char-fold-body">
-        <div class="snap-note">针对当前这张卡保存不同的设定改版（首次新建会自动留底「默认原版」，不会修改开场白、世界书与正则）。</div>
+        <div class="snap-note">为当前角色保存设定改版，不影响开场白、世界书与正则。</div>
         <div class="snap-row">
           <button type="button" class="snap-btn compact soft" data-cv-new="${cid}">${ICONS.plus}<span>新建版本</span></button>
           <button type="button" class="snap-btn compact" data-cv-diff="${cid}" ${charVersions.length >= 2 ? '' : 'disabled'}>${ICONS.diff}<span>对比版本</span></button>

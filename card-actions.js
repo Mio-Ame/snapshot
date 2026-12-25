@@ -448,7 +448,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
       if (isChar) state.charBatchPopover = nextPop;
       else state.userBatchPopover = nextPop;
       renderCardBatchFooter(shell, state, mode);
-      if (nextPop === 'add') shell.shadow.getElementById('snap-batch-new-tag-input')?.focus();
+      if (nextPop === 'add' && window.matchMedia?.('(pointer: fine)').matches) shell.shadow.getElementById('snap-batch-new-tag-input')?.focus({ preventScroll: true });
       return;
     }
     if (target.closest('#snap-batch-open-remove')) {
@@ -553,13 +553,13 @@ export function bindCardTabEvents(shell, state, services, signal) {
     if (target.closest('#snap-user-new-tag-btn')) {
       state.userCreatingTag = !state.userCreatingTag;
       renderUserTab(shell, state);
-      if (state.userCreatingTag) shell.shadow.getElementById('snap-user-new-tag-input')?.focus();
+      if (state.userCreatingTag && window.matchMedia?.('(pointer: fine)').matches) shell.shadow.getElementById('snap-user-new-tag-input')?.focus({ preventScroll: true });
       return;
     }
     if (target.closest('#snap-char-new-tag-btn')) {
       state.charCreatingTag = !state.charCreatingTag;
       renderCharTab(shell, state);
-      if (state.charCreatingTag) shell.shadow.getElementById('snap-char-new-tag-input')?.focus();
+      if (state.charCreatingTag && window.matchMedia?.('(pointer: fine)').matches) shell.shadow.getElementById('snap-char-new-tag-input')?.focus({ preventScroll: true });
       return;
     }
     if (target.closest('#snap-user-add-tag-cancel')) {
@@ -888,7 +888,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         state.charDescDraft = resolveCharacterDescriptionText(live);
         state.charDescSaveNewOpen = false;
         updateCharPreviewZoneInPlace(cid);
-        shell.elBody.querySelector(`[data-char-desc-textarea="${CSS.escape(cid)}"]`)?.focus({ preventScroll: true });
+        if (window.matchMedia?.('(pointer: fine)').matches) shell.elBody.querySelector(`[data-char-desc-textarea="${CSS.escape(cid)}"]`)?.focus({ preventScroll: true });
         return;
       }
       const descCancelBtn = target.closest('[data-char-desc-cancel]');
@@ -938,7 +938,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         state.charDescDraft = shell.elBody.querySelector(`[data-char-desc-textarea="${CSS.escape(cid)}"]`)?.value ?? state.charDescDraft;
         state.charDescSaveNewOpen = true;
         updateCharPreviewZoneInPlace(cid);
-        shell.shadow.getElementById('snap-char-desc-newver-name')?.focus({ preventScroll: true });
+        if (window.matchMedia?.('(pointer: fine)').matches) shell.shadow.getElementById('snap-char-desc-newver-name')?.focus({ preventScroll: true });
         return;
       }
       const descNewVerCancel = target.closest('[data-char-desc-newver-cancel]');
@@ -1061,7 +1061,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         ensureCharSectionOpen(charId, 'versions');
         state.charVerCreatingId = charId;
         renderCharBodyPreservingScroll();
-        shell.shadow.getElementById('snap-cv-new-name')?.focus({ preventScroll: true });
+        if (window.matchMedia?.('(pointer: fine)').matches) shell.shadow.getElementById('snap-cv-new-name')?.focus({ preventScroll: true });
         return;
       }
       if (target.closest('[data-cv-new-cancel]')) {

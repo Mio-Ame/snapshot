@@ -3339,7 +3339,7 @@ function initExtension() {
       if (t.closest('#snap-ss-add-scene-btn')) {
         d.addingSceneTag = true;
         renderSaveSnapshotSceneTags(shell, state, d);
-        shell.shadow.getElementById('snap-ss-new-scene-input')?.focus();
+        if (window.matchMedia?.('(pointer: fine)').matches) shell.shadow.getElementById('snap-ss-new-scene-input')?.focus({ preventScroll: true });
         return;
       }
       if (t.closest('#snap-ss-new-scene-cancel')) {

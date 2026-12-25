@@ -105,7 +105,7 @@ test('version migration reports detailed matched/added/removed lists, honors cus
 test('version migration view, save scheme upgrades, unclipped green dot, mobile resize handle & sticky headers', () => {
   const vmSrc = readFileSync(new URL('../version-migration-view.js', import.meta.url), 'utf8');
   assert.doesNotMatch(vmSrc, /选择新版本角色卡（含原地校准）/);
-  assert.match(vmSrc, /用于把旧卡方案一键换绑到新导入的角色卡（酒馆直接原地替换同名卡通常无需迁移）。/);
+  assert.match(vmSrc, /将旧卡方案一键换绑到新导入的角色卡。/);
   assert.match(vmSrc, /查看整体新版预设/);
   assert.match(vmSrc, /查看本次变动详情/);
   assert.match(vmSrc, /打开方案预设核对/);

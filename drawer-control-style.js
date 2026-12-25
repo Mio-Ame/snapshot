@@ -652,6 +652,7 @@ input[type="checkbox"] {
 }
 .snap-group-head {
   width: 100%;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -802,6 +803,8 @@ input[type="checkbox"] {
 .snap-slider-head {
   display: flex;
   justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
   font-size: 12px;
   color: var(--snap-ink);
 }
@@ -874,6 +877,9 @@ input[type="checkbox"] {
   background: var(--snap-row-bg);
   border: 1px solid var(--snap-tile-border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+.snap-root.is-dark .snap-seg {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 .snap-seg button {
   appearance: none;

@@ -278,6 +278,7 @@ export function openWorldbookSchemesModal(shell, state, {
   };
 
   const render = () => {
+    const prevScroll = overlay.querySelector('.snap-ls-scroll')?.scrollTop || 0;
     const comboCount = Array.isArray(state.store?.worldbookCombos) ? state.store.worldbookCombos.length : 0;
     const singleCount = bookName && Array.isArray(state.store?.worldbookSchemes?.[bookName])
       ? state.store.worldbookSchemes[bookName].length
@@ -298,6 +299,8 @@ export function openWorldbookSchemesModal(shell, state, {
         ${renderSaveFullFooterHtml(typeof onSaveFullSnapshot === 'function')}
       </div>
     `;
+    const nextScroll = overlay.querySelector('.snap-ls-scroll');
+    if (nextScroll && prevScroll > 0) nextScroll.scrollTop = prevScroll;
   };
 
   render();
@@ -585,6 +588,7 @@ export function openPresetSchemesModal(shell, state, {
   bindOverlayIsolation(overlay);
 
   const render = () => {
+    const prevScroll = overlay.querySelector('.snap-ls-scroll')?.scrollTop || 0;
     const schemes = Array.isArray(state.store?.presetSchemes?.[presetName])
       ? state.store.presetSchemes[presetName]
       : [];
@@ -649,6 +653,8 @@ export function openPresetSchemesModal(shell, state, {
         ${renderSaveFullFooterHtml(typeof onSaveFullSnapshot === 'function')}
       </div>
     `;
+    const nextScroll = overlay.querySelector('.snap-ls-scroll');
+    if (nextScroll && prevScroll > 0) nextScroll.scrollTop = prevScroll;
   };
 
   render();

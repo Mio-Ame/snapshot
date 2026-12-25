@@ -113,6 +113,16 @@ function notify(msg, type = 'info') {
   if (toastHandler) toastHandler(msg, type);
 }
 
+export async function safeReadJson(resp) {
+  if (!resp || typeof resp.json !== 'function') return null;
+  try {
+    const raw = await resp.json();
+    return raw && typeof raw === 'object' ? raw : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 export function setApplyConfirmHooks({ globalBooks, bindings } = {}) {
   confirmGlobalBooksHook = typeof globalBooks === 'function' ? globalBooks : null;
   confirmBindingsHook = typeof bindings === 'function' ? bindings : null;
@@ -980,7 +990,8 @@ export const Host = {
         body: JSON.stringify({ avatar_url: ch.avatar }),
       });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const raw = await resp.json();
+      const raw = await safeReadJson(resp);
+      if (!raw) throw new Error('无效的角色数据响应');
       const d = raw?.data && typeof raw.data === 'object' ? raw.data : {};
       const cd = ch.data && typeof ch.data === 'object' ? ch.data : {};
       const altRaw = Array.isArray(d.alternate_greetings)
@@ -1141,7 +1152,7 @@ export const Host = {
       body: JSON.stringify({ avatar_url: avatarUrl }),
     });
     if (!resp.ok) throw new Error(`扫描聊天记录失败 (${resp.status})`);
-    const raw = await resp.json();
+    const raw = await safeReadJson(resp);
     if (!raw || raw.error === true) return [];
     const arr = Array.isArray(raw) ? raw : Object.values(raw);
     return arr
@@ -1173,7 +1184,8 @@ export const Host = {
       }),
     });
     if (!resp.ok) throw new Error(`读取聊天内容失败 (${resp.status})`);
-    const raw = await resp.json();
+    const raw = await safeReadJson(resp);
+    if (!raw) return { totalMessages: 0, opening: null, recent: [] };
     const curPersonaName = Host.getCurrentPersona()?.name || 'User';
     return extractChatPreviewData(raw, { charName: charName || '角色', userName: curPersonaName });
   },
@@ -1258,7 +1270,7 @@ export const Host = {
         cache: 'no-cache',
       });
       if (!resp.ok) return null;
-      return await resp.json();
+      return await safeReadJson(resp);
     } catch (_) {
       return null;
     }
