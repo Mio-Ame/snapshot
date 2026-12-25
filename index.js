@@ -798,19 +798,33 @@ function initExtension() {
       if (state.groupPopoverOpen) {
         const host = shell.elToolbar?.querySelector?.('.snap-home-sticky-tools') || shell.elToolbar;
         host?.insertAdjacentHTML?.('beforeend', buildHomeGroupPopoverHtml(state));
-        shell.elToolbar?.querySelector?.('#snap-group-pop-search')?.focus({ preventScroll: true });
       }
     } catch (err) {
       console.warn('[Chrono] toggle group popover failed:', err);
     }
   }
 
-  // Toggle .is-stuck on Home sticky toolbar only when scrolled past 8px (transparent at rest).
+  // Toggle .is-stuck reliably only when the sticky toolbar actually reaches the top edge (transparent while Bento is visible).
   const syncHomeStickyStuck = () => {
     const tools = shell.elToolbar?.querySelector?.('.snap-home-sticky-tools');
     if (!tools) return;
+    const scrollEl = shell.elContentScroll || shell.elBody;
     const scrollTop = Math.max(shell.elContentScroll?.scrollTop || 0, shell.elBody?.scrollTop || 0);
-    tools.classList.toggle('is-stuck', scrollTop > 8);
+    if (scrollTop <= 4) {
+      tools.classList.remove('is-stuck');
+      return;
+    }
+    const dash = shell.elToolbar?.querySelector?.('.snap-home-dash-collapsible');
+    const dashH = dash ? (Number(dash.offsetHeight) || 0) : 0;
+    let stuck = dashH > 0 ? scrollTop >= Math.max(8, dashH - 2) : scrollTop > 8;
+    if (scrollEl && typeof tools.getBoundingClientRect === 'function' && typeof scrollEl.getBoundingClientRect === 'function') {
+      const tr = tools.getBoundingClientRect();
+      const sr = scrollEl.getBoundingClientRect();
+      if (sr.height > 0 && tr.height > 0) {
+        stuck = tr.top <= sr.top + 1;
+      }
+    }
+    tools.classList.toggle('is-stuck', stuck);
   };
   shell.elContentScroll?.addEventListener?.('scroll', syncHomeStickyStuck, { passive: true, signal: ac.signal });
   shell.elBody.addEventListener('scroll', syncHomeStickyStuck, { passive: true, signal: ac.signal });

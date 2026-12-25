@@ -1778,6 +1778,8 @@ export const CHRONO_POLISH_STYLE = `
   flex: 0 0 auto;
   min-height: auto;
   overflow: visible;
+  position: relative;
+  z-index: 1;
 }
 .snap-group-bar-wrap > .snap-chip-strip {
   flex: 1;
@@ -2106,28 +2108,35 @@ export const CHRONO_POLISH_STYLE = `
 .snap-home-sticky-tools {
   position: sticky;
   top: 0;
-  z-index: 12;
+  z-index: 30;
   display: flex;
   flex-direction: column;
   gap: 7px;
-  padding: 6px 14px 4px;
+  width: 100%;
+  box-sizing: border-box;
+  margin-inline: 0;
+  padding: 6px 14px 6px;
   background: transparent;
   border: 0;
   border-bottom: 1px solid transparent;
   box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  transition: background-color 0.18s ease, border-color 0.18s ease, backdrop-filter 0.18s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
 }
 .snap-home-sticky-tools.is-stuck {
-  background: rgba(246, 248, 252, 0.52);
-  border-bottom-color: rgba(255, 255, 255, 0.45);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: rgba(244, 246, 249, 0.94);
+  border-bottom-color: rgba(15, 23, 42, 0.06);
+  box-shadow: none;
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
 }
 .snap-root.is-dark .snap-home-sticky-tools.is-stuck {
-  background: rgba(22, 26, 34, 0.58);
-  border-bottom-color: rgba(255, 255, 255, 0.12);
+  background: rgba(22, 26, 34, 0.94);
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
 }
 .chrono-overlay-root {
   position: fixed;
