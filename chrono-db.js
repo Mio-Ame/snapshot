@@ -84,6 +84,7 @@ export function extractLightSettings(store) {
       showNativeUserTagBar: st.showNativeUserTagBar !== false,
       showNativePersonaBar: st.showNativePersonaBar === true,
       showGreetingLoreHint: st.showGreetingLoreHint !== false,
+      wbSort: ['custom', 'orderDesc', 'orderAsc', 'titleAsc', 'enabledFirst'].includes(st.wbSort) ? st.wbSort : 'custom',
       presetGroupsDefaultCollapsed: st.presetGroupsDefaultCollapsed !== false,
       defaultSnapshotScope: st.defaultSnapshotScope || {},
       defaultApply: st.defaultApply || {},
@@ -128,6 +129,8 @@ export async function saveHeavyStoreToIdb(store) {
     personaMeta: store.personaMeta || {},
     personaTrash: Array.isArray(store.personaTrash) ? store.personaTrash : [],
     migrationBackup: store.migrationBackup || null,
+    worldbookSchemes: store.worldbookSchemes || {},
+    presetSchemes: store.presetSchemes || {},
   });
   const ok2 = await idbPutValue('timelines', 'main', store.timelines || {});
   const ok3 = await idbPutValue('versions', 'main', {

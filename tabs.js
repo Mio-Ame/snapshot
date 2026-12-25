@@ -32,6 +32,7 @@ import { findBrokenSnapshotReferences } from './version-migration.js';
 import { withPreservedHorizontalScroll, withPreservedScroll } from './scroll-preserve.js';
 import { computeGreetingLorePatch } from './greeting-lore-scheme.js';
 import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
+import { WB_SORT_MODES, sortWorldbookEntries } from './local-entry-schemes.js';
 
 export const MAIN_TABS = Object.freeze([
   { id: 'snapshots', label: '快照' },
@@ -448,11 +449,11 @@ function renderWorldbookBodyInner(shell, state, entries = []) {
 
   const hygiene = inspectTagHygiene(entries);
   const q = normalizeText(state.wbEntrySearch);
-  const filtered = entries.filter(e => {
+  const filtered = sortWorldbookEntries(entries.filter(e => {
     if (state.wbOnlyOn && !e.enabled) return false;
     if (q && !normalizeText(`${e.name} ${e.content}`).includes(q)) return false;
     return true;
-  });
+  }), state.store?.settings?.wbSort || 'custom');
 
   let html = '';
 
@@ -523,6 +524,10 @@ export function renderWorldbookTab(shell, state, entries = []) {
   const allOffArmed = shell.isConfirmArmed('wb-all-off');
 
   const onCount = entries.filter(e => e.enabled).length;
+  const wbSort = state.store?.settings?.wbSort || 'custom';
+  const wbSchemeCount = activeBook && Array.isArray(state.store?.worldbookSchemes?.[activeBook])
+    ? state.store.worldbookSchemes[activeBook].length
+    : 0;
   const mountedChips = buildMountedWorldbookChips({
     charPrimary: state.charWorldbooks?.primary,
     charAdditional: state.charWorldbooks?.additional,
@@ -563,6 +568,7 @@ export function renderWorldbookTab(shell, state, entries = []) {
         <span class="snap-wb-active-label"><strong>${escapeHtml(label)}</strong>${fmt?.subtitle ? `<small>${escapeHtml(fmt.subtitle)}</small>` : ''}</span>
         ${ICONS.chevron}
       </button>
+      <button type="button" class="snap-btn compact soft snap-wb-schemes-btn" id="snap-wb-schemes-btn" ${activeBook ? '' : 'disabled'} title="单册条目方案与作者开场配置">条目方案${wbSchemeCount ? ` ${wbSchemeCount}` : ''}</button>
       <details class="snap-more">
         <summary aria-label="世界书更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
@@ -592,6 +598,9 @@ export function renderWorldbookTab(shell, state, entries = []) {
         ${ICONS.search}
         <input type="text" id="snap-wb-search" spellcheck="false" placeholder="搜索条目标题或正文…" value="${escapeHtml(state.wbEntrySearch)}" />
       </div>
+      <select class="snap-select snap-wb-sort-select" id="snap-wb-sort" aria-label="条目排序" title="世界书条目排序">
+        ${WB_SORT_MODES.map(m => `<option value="${m.id}" ${wbSort === m.id ? 'selected' : ''}>${m.label}</option>`).join('')}
+      </select>
       <button type="button" class="snap-chip ${state.wbOnlyOn ? 'active' : ''}" id="snap-wb-onlyon-btn" title="仅显示已开启条目">${state.wbOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
     </div>
   `;
@@ -690,6 +699,10 @@ export function renderPresetTab(shell, state) {
   const anyExpanded = groupNodes.some(n => !presetNodeCollapsed(state, n));
   const defFoldOn = state.store.settings.presetGroupsDefaultCollapsed !== false;
   const onCount = (state.livePresetNorm.prompts || []).filter(p => p.enabled).length;
+  const dirtyCount = Math.max(0, Number(state.presetDirtyCount) || 0);
+  const prSchemeCount = viewName && Array.isArray(state.store?.presetSchemes?.[viewName])
+    ? state.store.presetSchemes[viewName].length
+    : 0;
   const saveArmed = shell.isConfirmArmed('preset-save-disk');
   const switchArmed = shell.isConfirmArmed('preset-switch');
 
@@ -707,11 +720,22 @@ export function renderPresetTab(shell, state) {
         <summary aria-label="预设更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
           <button type="button" class="${saveArmed ? 'danger armed' : ''}" id="snap-pr-save-disk-btn" ${foreign ? 'disabled' : ''}><span class="snap-menu-ico" aria-hidden="true">${ICONS.save}</span><span>${saveArmed ? '确认写入文件' : '保存预设文件'}</span></button>
+          <button type="button" id="snap-pr-save-as-menu-btn" ${foreign ? 'disabled' : ''}><span class="snap-menu-ico" aria-hidden="true">${ICONS.copy}</span><span>另存为新预设</span></button>
           ${groupNodes.length ? `<button type="button" id="snap-pr-fold-all-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.layers}</span><span>${anyExpanded ? '全部折叠' : '全部展开'}</span></button>` : ''}
           ${groupNodes.length ? `<button type="button" id="snap-pr-def-fold-btn" data-keep-menu-open="true" aria-pressed="${defFoldOn}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.settings}</span><span class="snap-menu-label">默认折叠</span><span class="snap-menu-state ${defFoldOn ? 'is-on' : ''}">${defFoldOn ? '开' : '关'}</span></button>` : ''}
           ${foreign ? `<button type="button" id="snap-pr-back-cur-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.undo}</span><span>看回当前预设</span></button>` : ''}
         </div>
       </details>
+    </div>
+    <div class="snap-tb-row snap-pr-action-row">
+      <button type="button" class="snap-btn compact soft" id="snap-pr-schemes-btn" ${viewName ? '' : 'disabled'} title="当前预设的条目开关方案">条目方案${prSchemeCount ? ` ${prSchemeCount}` : ''}</button>
+      <div class="snap-pr-action-spacer"></div>
+      ${foreign
+        ? `<button type="button" class="snap-btn compact ${switchArmed ? 'warn armed' : 'soft'}" id="snap-pr-use-btn">${switchArmed ? '确认切换' : '设为当前'}</button>`
+        : `
+          <button type="button" class="snap-btn compact ${dirtyCount > 0 ? 'primary' : 'soft'}" id="snap-pr-save-preset-btn" title="将当前预设改动写回酒馆预设文件">${dirtyCount > 0 ? `更新预设 · ${dirtyCount}` : '更新预设'}</button>
+          <button type="button" class="snap-btn compact" id="snap-pr-save-as-btn" title="另存为新预设文件">另存为</button>
+        `}
     </div>
     <div class="snap-tb-row snap-home-search-row">
       <div class="snap-input-wrap">
@@ -719,7 +743,6 @@ export function renderPresetTab(shell, state) {
         <input type="text" id="snap-pr-search" spellcheck="false" placeholder="搜索分组、提示词标题或正文…" value="${escapeHtml(state.presetSearch)}" />
       </div>
       <button type="button" class="snap-chip ${state.presetOnlyOn ? 'active' : ''}" id="snap-pr-onlyon-btn" title="仅显示已开启项">${state.presetOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
-      ${foreign ? `<button type="button" class="snap-btn compact ${switchArmed ? 'warn armed' : 'soft'}" id="snap-pr-use-btn">${switchArmed ? '确认切换' : '设为当前'}</button>` : ''}
     </div>
   `;
 

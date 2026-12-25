@@ -300,8 +300,9 @@ export function renderCharPreviewZoneHtml(state, c) {
           ` : ''}
           ${curGreetLore.hasLoreScheme ? `
             <div class="snap-char-gl-row">
-              <span class="snap-char-gl-title" title="${escapeHtml(curGreetLore.desc || curGreetLore.title || '')}">${escapeHtml(curGreetLore.title || `开场白 ${curGreetIdx + 1} 世界书方案`)}${curGreetLore.loreUids.length ? ` · +${curGreetLore.loreUids.length}` : ''}</span>
-              <button type="button" class="snap-btn compact soft" data-char-apply-gl="${cid}" data-char-apply-gl-idx="${curGreetIdx}" ${details?.primaryWorldbook ? '' : 'disabled'}>套用此开场世界书</button>
+              <span class="snap-badge snap-char-gl-badge">含世界书配置</span>
+              <span class="snap-char-gl-title" title="${escapeHtml(curGreetLore.desc || curGreetLore.title || '')}">${escapeHtml(curGreetLore.title || `开场白 ${curGreetIdx + 1}`)}${curGreetLore.loreUids.length ? ` · +${curGreetLore.loreUids.length}` : ''}</span>
+              <button type="button" class="snap-btn compact soft" data-char-apply-gl="${cid}" data-char-apply-gl-idx="${curGreetIdx}" title="套用此开场世界书" ${details?.primaryWorldbook ? '' : 'disabled'}>应用配置</button>
             </div>
           ` : ''}
         </div>

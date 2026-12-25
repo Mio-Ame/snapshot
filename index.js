@@ -133,6 +133,7 @@ import { isRegexScriptInGroup } from './regex-group-model.js';
 import { listAvailableReasoningTemplates } from './reasoning-format.js';
 import { buildGreetingLoreIndex, computeGreetingLorePatch } from './greeting-lore-scheme.js';
 import { openBackgroundPickerModal, pickDefaultNonEmptyScope } from './background-picker.js';
+import { openPresetSchemesModal, openSavePresetAsModal, openWorldbookSchemesModal } from './local-entry-schemes-modal.js';
 
 import {
   buildSnapshotTokenParts,
@@ -247,6 +248,7 @@ function initExtension() {
     presetOnlyOn: false,
     presetFoldState: {},
     expandedPresetIds: new Set(),
+    presetDirtyCount: 0,
 
     // Regex tab
     regexScope: 'global',
@@ -808,27 +810,10 @@ function initExtension() {
     }
   }
 
-  // Toggle .is-stuck reliably only when the sticky toolbar actually reaches the top edge (transparent while Bento is visible).
+  // Home search/group bar scrolls naturally with the list (no sticky opaque slab).
   const syncHomeStickyStuck = () => {
     const tools = shell.elToolbar?.querySelector?.('.snap-home-sticky-tools');
-    if (!tools) return;
-    const scrollEl = shell.elContentScroll || shell.elBody;
-    const scrollTop = Math.max(shell.elContentScroll?.scrollTop || 0, shell.elBody?.scrollTop || 0);
-    if (scrollTop <= 4) {
-      tools.classList.remove('is-stuck');
-      return;
-    }
-    const dash = shell.elToolbar?.querySelector?.('.snap-home-dash-collapsible');
-    const dashH = dash ? (Number(dash.offsetHeight) || 0) : 0;
-    let stuck = dashH > 0 ? scrollTop >= Math.max(8, dashH - 2) : scrollTop > 8;
-    if (scrollEl && typeof tools.getBoundingClientRect === 'function' && typeof scrollEl.getBoundingClientRect === 'function') {
-      const tr = tools.getBoundingClientRect();
-      const sr = scrollEl.getBoundingClientRect();
-      if (sr.height > 0 && tr.height > 0) {
-        stuck = tr.top <= sr.top + 1;
-      }
-    }
-    tools.classList.toggle('is-stuck', stuck);
+    if (tools) tools.classList.remove('is-stuck');
   };
   shell.elContentScroll?.addEventListener?.('scroll', syncHomeStickyStuck, { passive: true, signal: ac.signal });
   shell.elBody.addEventListener('scroll', syncHomeStickyStuck, { passive: true, signal: ac.signal });
@@ -1566,6 +1551,15 @@ function initExtension() {
     }
     if (t.closest('#snap-open-settings-btn')) {
       shell.openSubpage({ type: 'settings' });
+      return;
+    }
+    if (!t.closest('button, a, input, select, summary, .snap-head-actions')) {
+      const target = (state.tab === 'snapshots' && shell.elContentScroll) ? shell.elContentScroll : shell.elBody;
+      if (target && typeof target.scrollTo === 'function') {
+        target.scrollTo({ top: 0, behavior: 'smooth' });
+      } else if (target) {
+        target.scrollTop = 0;
+      }
     }
   }, { signal: ac.signal });
 
@@ -1640,6 +1634,12 @@ function initExtension() {
 
   shell.elToolbar.addEventListener('change', async ev => {
     const el = ev.target;
+    if (el.id === 'snap-wb-sort') {
+      state.store.settings.wbSort = el.value || 'custom';
+      persistStore(state.store);
+      renderWorldbookBody(shell, state, getCachedBookEntries(state.activeBook) || []);
+      return;
+    }
     if (el.id === 'snap-preset-select') {
       state.viewPresetName = el.value === state.loadedPresetName ? '' : el.value;
       state.expandedPresetIds.clear();
@@ -1856,6 +1856,21 @@ function initExtension() {
       shell.openSubpage({ type: 'bookPicker', query: '', groupFilter: '' });
       return;
     }
+    if (t.closest('#snap-wb-schemes-btn') && state.activeBook) {
+      const bookName = state.activeBook;
+      await ensureBookEntries(bookName, false);
+      openWorldbookSchemesModal(shell, state, {
+        bookName,
+        getEntries: () => getCachedBookEntries(bookName) || [],
+        ensureEntries: ensureBookEntries,
+        onAfterApply: async () => {
+          await ensureBookEntries(bookName, true);
+          renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
+        },
+        signal: ac.signal,
+      });
+      return;
+    }
     if (t.closest('#snap-pin-book-btn') && state.activeBook) {
       const pins = state.store.settings.pinnedWorldbooks;
       const idx = pins.indexOf(state.activeBook);
@@ -1915,6 +1930,44 @@ function initExtension() {
     }
 
     // Preset toolbar
+    if (t.closest('#snap-pr-schemes-btn')) {
+      const presetName = viewingPresetName(state);
+      if (!presetName) return;
+      openPresetSchemesModal(shell, state, {
+        presetName,
+        getPrompts: () => state.livePresetNorm?.prompts || [],
+        onAfterApply: async res => {
+          if (res?.changed > 0) state.presetDirtyCount = (Number(state.presetDirtyCount) || 0) + res.changed;
+          syncPresetViewData();
+          renderPresetTab(shell, state);
+        },
+        signal: ac.signal,
+      });
+      return;
+    }
+    if (t.closest('#snap-pr-save-preset-btn')) {
+      try {
+        await Host.saveActivePresetToDisk();
+        state.presetDirtyCount = 0;
+        shell.toast(`已更新预设「${state.loadedPresetName}」`, 'success');
+      } catch (err) {
+        shell.toast(`更新预设失败：${err?.message || err}`, 'error');
+      }
+      renderPresetTab(shell, state);
+      return;
+    }
+    if (t.closest('#snap-pr-save-as-btn') || t.closest('#snap-pr-save-as-menu-btn')) {
+      openSavePresetAsModal(shell, state, {
+        defaultName: state.loadedPresetName ? `${state.loadedPresetName} - 副本` : '',
+        onSaved: async savedName => {
+          state.presetDirtyCount = 0;
+          await refreshAll(false);
+          shell.toast(`已另存为新预设「${savedName}」`, 'success');
+        },
+        signal: ac.signal,
+      });
+      return;
+    }
     if (t.closest('#snap-pr-save-disk-btn')) {
       if (!shell.isConfirmArmed('preset-save-disk')) {
         shell.armConfirm('preset-save-disk');
@@ -1924,6 +1977,7 @@ function initExtension() {
       shell.clearConfirm('preset-save-disk');
       try {
         await Host.saveActivePresetToDisk();
+        state.presetDirtyCount = 0;
         shell.toast(`已写入预设文件「${state.loadedPresetName}」`, 'success');
       } catch (err) {
         shell.toast(`保存预设失败：${err?.message || err}`, 'error');
@@ -2498,6 +2552,7 @@ function initExtension() {
       shell.clearConfirm('preset-switch');
       await Host.selectPresetByName(state.viewPresetName);
       state.viewPresetName = '';
+      state.presetDirtyCount = 0;
       await refreshAll(false);
       shell.toast('已切换当前预设', 'success');
       return;
@@ -2530,6 +2585,7 @@ function initExtension() {
       } else {
         await Host.togglePresetGroup(gid, on);
       }
+      state.presetDirtyCount = (Number(state.presetDirtyCount) || 0) + 1;
       syncPresetViewData();
       renderPresetTab(shell, state);
       return;
@@ -2552,6 +2608,7 @@ function initExtension() {
       const pid = prToggle.dataset.prToggle;
       const on = prToggle.getAttribute('aria-checked') !== 'true';
       await Host.togglePresetPrompt(pid, on);
+      state.presetDirtyCount = (Number(state.presetDirtyCount) || 0) + 1;
       syncPresetViewData();
       renderPresetTab(shell, state);
       return;
@@ -2576,6 +2633,7 @@ function initExtension() {
       const content = shell.shadow.querySelector(`[data-pr-content="${CSS.escape(pid)}"]`)?.value ?? '';
       const role = shell.shadow.querySelector(`[data-pr-role="${CSS.escape(pid)}"]`)?.value || undefined;
       await Host.updatePresetPrompt(pid, name, content, role);
+      state.presetDirtyCount = (Number(state.presetDirtyCount) || 0) + 1;
       syncPresetViewData();
       renderPresetTab(shell, state);
       shell.toast('已保存预设条目', 'success');

@@ -7,6 +7,7 @@ import { sanitizeSnapshotAvatars, sanitizeWardrobeList } from './avatar-wardrobe
 import { pickCharVersionFields, sanitizeActiveCharVersionsMap, sanitizeCharVersionsMap } from './char-versions.js';
 import { sanitizeHistoryStack, sanitizeTimelinesMap } from './timelines.js';
 import { sanitizeHelperScriptsPayload } from './tavern-helper-scripts.js';
+import { sanitizePresetSchemesMap, sanitizeWorldbookSchemesMap } from './local-entry-schemes.js';
 
 export const APP_VERSION = '1.0.0';
 
@@ -55,6 +56,7 @@ export function createEmptyStore() {
       showNativeUserTagBar: true,
       showNativePersonaBar: false,
       showGreetingLoreHint: true,
+      wbSort: 'custom',
       presetGroupsDefaultCollapsed: true,
       defaultSnapshotScope: {
         charVersion: true,
@@ -85,6 +87,8 @@ export function createEmptyStore() {
     activeCharVersions: {},
     timelines: {},
     historyStack: [],
+    worldbookSchemes: {},
+    presetSchemes: {},
     snapshots: [],
     avatarWardrobe: [],
     migrationBackup: null,
@@ -156,6 +160,9 @@ export function sanitizeStore(raw) {
   base.settings.showNativeUserTagBar = st.showNativeUserTagBar !== false;
   base.settings.showNativePersonaBar = st.showNativePersonaBar === true;
   base.settings.showGreetingLoreHint = st.showGreetingLoreHint !== false;
+  base.settings.wbSort = ['custom', 'orderDesc', 'orderAsc', 'titleAsc', 'enabledFirst'].includes(st.wbSort)
+    ? st.wbSort
+    : 'custom';
   base.settings.presetGroupsDefaultCollapsed = st.presetGroupsDefaultCollapsed !== false;
   const ds = st.defaultSnapshotScope && typeof st.defaultSnapshotScope === 'object' ? st.defaultSnapshotScope : {};
   base.settings.defaultSnapshotScope = {
@@ -260,6 +267,8 @@ export function sanitizeStore(raw) {
   base.activeCharVersions = sanitizeActiveCharVersionsMap(raw.activeCharVersions);
   base.timelines = sanitizeTimelinesMap(raw.timelines);
   base.historyStack = sanitizeHistoryStack(raw.historyStack);
+  base.worldbookSchemes = sanitizeWorldbookSchemesMap(raw.worldbookSchemes);
+  base.presetSchemes = sanitizePresetSchemesMap(raw.presetSchemes);
   const cMetaRaw = sanitizePlainMap(raw.charMeta);
   Object.keys(cMetaRaw).forEach(cid => {
     const m = cMetaRaw[cid];

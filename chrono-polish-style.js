@@ -2105,38 +2105,31 @@ export const CHRONO_POLISH_STYLE = `
   flex-direction: column;
   gap: 8px;
 }
+.snap-brand {
+  cursor: pointer;
+}
 .snap-home-sticky-tools {
-  position: sticky;
-  top: 0;
-  z-index: 30;
+  position: static;
   display: flex;
   flex-direction: column;
   gap: 7px;
   width: 100%;
   box-sizing: border-box;
   margin-inline: 0;
-  padding: 6px 14px 6px;
+  padding: 4px 14px 4px;
   background: transparent;
   border: 0;
-  border-bottom: 1px solid transparent;
   box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  transition: background-color 0.16s ease, border-color 0.16s ease;
 }
-.snap-home-sticky-tools.is-stuck {
-  background: rgba(244, 246, 249, 0.94);
-  border-bottom-color: rgba(15, 23, 42, 0.06);
-  box-shadow: none;
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-}
+.snap-home-sticky-tools.is-stuck,
 .snap-root.is-dark .snap-home-sticky-tools.is-stuck {
-  background: rgba(22, 26, 34, 0.94);
-  border-bottom-color: rgba(255, 255, 255, 0.08);
+  background: transparent;
+  border-bottom-color: transparent;
   box-shadow: none;
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 .chrono-overlay-root {
   position: fixed;
@@ -2642,5 +2635,160 @@ export const CHRONO_POLISH_STYLE = `
   justify-content: center;
   gap: 10px;
   flex-shrink: 0;
+}
+
+/* Worldbook sort selector, schemes buttons & Preset action row */
+.snap-wb-sort-select {
+  height: 34px !important;
+  min-height: 34px;
+  width: auto !important;
+  max-width: 106px;
+  padding: 0 22px 0 9px !important;
+  font-size: 11.5px !important;
+  font-weight: 500;
+  border-radius: 999px !important;
+  flex-shrink: 0;
+}
+.snap-wb-schemes-btn {
+  height: 34px !important;
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 999px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.snap-pr-action-row {
+  align-items: center;
+  gap: 6px;
+}
+.snap-pr-action-spacer {
+  flex: 1 1 auto;
+}
+.snap-pr-action-row .snap-btn {
+  height: 28px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.snap-char-gl-badge {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* Local Entry Schemes modal (Worldbook & Preset) */
+.snap-local-schemes-sheet.is-compact {
+  height: auto;
+  max-height: 60%;
+}
+.snap-ls-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-right: 2px;
+}
+.snap-ls-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.snap-ls-section-title {
+  font-size: var(--chrono-fs-section, 12.5px);
+  font-weight: 600;
+  color: var(--snap-ink);
+  padding: 0 2px;
+}
+.snap-ls-save-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.snap-ls-save-row .snap-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+}
+.snap-ls-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.snap-ls-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--snap-tile-border);
+  background: var(--snap-tile);
+}
+.snap-ls-item.is-current {
+  border-color: rgba(var(--chrono-accent-rgb), 0.36);
+  background: rgba(var(--chrono-accent-rgb), 0.08);
+}
+.snap-ls-item-main {
+  flex: 1 1 140px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.snap-ls-item-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--chrono-fs-item, 13px);
+  font-weight: 500;
+  color: var(--snap-ink);
+  min-width: 0;
+}
+.snap-ls-item-name > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-ls-item-meta {
+  font-size: var(--chrono-fs-meta, 11.5px);
+  color: var(--snap-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-ls-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.snap-ls-rename-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.snap-ls-rename-row .snap-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+}
+.snap-ls-empty {
+  padding: 18px 10px;
+}
+.snap-ls-save-as-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.snap-ls-save-as-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
 `;

@@ -310,6 +310,8 @@ export function persistStore(store) {
     store.activeCharVersions = clean.activeCharVersions;
     store.timelines = clean.timelines;
     store.historyStack = clean.historyStack;
+    store.worldbookSchemes = clean.worldbookSchemes;
+    store.presetSchemes = clean.presetSchemes;
     store.avatarWardrobe = clean.avatarWardrobe;
     store.bindings = clean.bindings;
     inMemoryStore = store;
@@ -1213,10 +1215,13 @@ export const Host = {
       content: String(e.content || ''),
       strategyType: e.vectorized ? 'vectorized' : (e.constant ? 'constant' : 'selective'),
       order: Number(e.order ?? 100),
+      displayIndex: e.displayIndex != null && e.displayIndex !== '' && Number.isFinite(Number(e.displayIndex))
+        ? Number(e.displayIndex)
+        : Number(e.uid ?? 0),
       keys: Array.isArray(e.key) ? e.key.map(String) : [],
       position: Number(e.position ?? 1),
       depth: Number(e.depth ?? 4),
-    })).sort((a, b) => a.order - b.order || Number(a.uid) - Number(b.uid));
+    })).sort((a, b) => a.displayIndex - b.displayIndex || Number(a.uid) - Number(b.uid));
   },
   async getWorldbookToggleStates(bookName) {
     const data = await this.fetchWorldInfoUncached(bookName);
@@ -1414,6 +1419,16 @@ export const Host = {
         disk.extensions.presetPromptGroups = structuredClone(groupPayload);
       }
     }
+  },
+  async saveActivePresetAsNew(newName) {
+    const cleanName = String(newName || '').trim();
+    if (!cleanName) throw new Error('请输入新预设名称');
+    const mgr = getPresetManager?.('openai') || getPresetManager?.();
+    const oai = getContext()?.chatCompletionSettings;
+    if (!mgr || !oai || typeof mgr.savePreset !== 'function') throw new Error('当前酒馆不支持另存预设');
+    const payload = structuredClone(oai);
+    await mgr.savePreset(cleanName, payload, { skipUpdate: false });
+    return cleanName;
   },
   applyPresetGroupMapInMemory(groupMap, { syncToDiskCache = true } = {}) {
     const oai = getContext()?.chatCompletionSettings;
@@ -2552,4 +2567,59 @@ export async function listAvailableBackgrounds() {
     });
   }
   return out;
+}
+
+export async function applyWorldbookLocalSchemeLive(bookName, scheme, store) {
+  if (!bookName || !scheme?.entries) return { changed: 0 };
+  const data = await Host.fetchWorldInfoUncached(bookName);
+  if (!data?.entries) return { changed: 0 };
+  const prevState = {};
+  Object.values(data.entries).forEach(e => {
+    if (e?.uid == null) return;
+    prevState[String(e.uid)] = { disable: !!e.disable, constant: !!e.constant };
+  });
+  if (store && typeof store === 'object') {
+    store.historyStack = pushHistoryEntry(store.historyStack, {
+      label: `应用世界书方案前：${scheme.name}`,
+      state: { kind: 'worldbook-local-scheme', bookName, entries: prevState },
+    });
+    persistStore(store);
+  }
+  let changed = 0;
+  Object.values(data.entries).forEach(e => {
+    if (e?.uid == null) return;
+    const target = scheme.entries[String(e.uid)];
+    if (!target || typeof target !== 'object') return;
+    const nextDisable = !!target.disable;
+    const nextConstant = !!target.constant;
+    if (!!e.disable !== nextDisable || !!e.constant !== nextConstant) {
+      e.disable = nextDisable;
+      e.constant = nextConstant;
+      changed += 1;
+    }
+  });
+  if (changed > 0) {
+    await saveWorldInfo(bookName, data, true);
+    try { await onWorldInfoChange(bookName); } catch (_) {}
+  }
+  return { changed };
+}
+
+export async function applyPresetLocalSchemeLive(presetName, scheme, store) {
+  const oai = getContext()?.chatCompletionSettings;
+  if (!oai || !scheme?.prompts) return { changed: 0 };
+  const order = pickActivePromptOrder(oai.prompt_order);
+  const prevPrompts = {};
+  order.forEach(item => {
+    prevPrompts[String(item.identifier)] = !!item.enabled;
+  });
+  if (store && typeof store === 'object') {
+    store.historyStack = pushHistoryEntry(store.historyStack, {
+      label: `应用预设方案前：${scheme.name}`,
+      state: { kind: 'preset-local-scheme', presetName, prompts: prevPrompts },
+    });
+    persistStore(store);
+  }
+  const res = await Host.batchTogglePresetStates(scheme.prompts, {});
+  return { changed: res?.changed || 0 };
 }
