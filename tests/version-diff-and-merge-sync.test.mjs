@@ -221,3 +221,52 @@ test('regression: subpages imports resolveWorldbookDisplayLabel and all async cl
   assert.match(vmSrc, /shell\.elSubpage\.addEventListener\('click', async event => \{\s*try \{/);
   assert.match(vmSrc, /打开版本升级迁移失败：/);
 });
+
+test('migration nodes.map fix, toast sanitization, WBO 2-row diff modal, seg pills & overview density', () => {
+  // 1. Safe buildPresetRenderNodes unwrapping in version-migration-view.js
+  const vmSrc = readFileSync(new URL('../version-migration-view.js', import.meta.url), 'utf8');
+  assert.match(vmSrc, /const renderedNodes = buildPresetRenderNodes\(/);
+  assert.match(vmSrc, /Array\.isArray\(renderedNodes\?\.nodes\)/);
+
+  // 2. WebKit toast stripping & CSS clamp
+  const drawerSrc = readFileSync(new URL('../drawer.js', import.meta.url), 'utf8');
+  const ctrlCss = readFileSync(new URL('../drawer-control-style.js', import.meta.url), 'utf8');
+  assert.match(drawerSrc, /function formatToastMessage\(/);
+  assert.match(drawerSrc, /\\\(In '/);
+  assert.match(ctrlCss, /\.snap-toast\s*\{[^}]*max-width:\s*min\(92%,\s*380px\);[^}]*max-height:\s*120px;[^}]*-webkit-line-clamp:\s*2;/);
+
+  // 3. WBO 2-row diff modal, container-relative dir popover, downward chevron, sans-serif side-by-side & marker hint
+  const vdmSrc = readFileSync(new URL('../version-diff-modal.js', import.meta.url), 'utf8');
+  const vdSrc = readFileSync(new URL('../version-diff.js', import.meta.url), 'utf8');
+  assert.match(vdmSrc, /系统占位符（无静态正文）/);
+  assert.match(vdmSrc, /data-vd-filter=/);
+  assert.match(vdmSrc, /--vd-head-h/);
+  assert.match(vdmSrc, /16px/);
+  assert.doesNotMatch(vdmSrc, /snap-vd-item-badges/);
+  const sideFnSlice = vdmSrc.slice(vdmSrc.indexOf('const renderSideBody'), vdmSrc.indexOf('const renderUnifiedBody'));
+  assert.doesNotMatch(sideFnSlice, /snap-vd-ln/);
+  assert.match(vdSrc, /marker:\s*!!\(sp\.marker \|\| tp\.marker\)/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-vd-sheet\s*\{[^}]*position:\s*relative;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-vd-chev\s*\{[^}]*transform:\s*rotate\(0deg\);/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-vd-dir-trigger\.is-open \.snap-vd-chev\s*\{[^}]*transform:\s*rotate\(180deg\);/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-vd-line\s*\{[^}]*display:\s*block;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-vd-dir-pop\s*\{[^}]*width:\s*min\(460px,\s*calc\(100% - 24px\)\);/);
+
+  // 4. Segmented control centering
+  assert.match(ctrlCss, /\.snap-seg\s*\{[^}]*display:\s*inline-flex;[^}]*padding:\s*3px;/);
+  assert.match(ctrlCss, /\.snap-seg button\s*\{[^}]*min-height:\s*0;[^}]*line-height:\s*1;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-tok-seg button\s*\{[^}]*min-height:\s*0;[^}]*line-height:\s*1;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-qs-seg button\s*\{[^}]*min-height:\s*0;[^}]*line-height:\s*1;/);
+
+  // 5. Snapshot overview density & jitter prevention
+  const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
+  const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(subSrc, /data-vs-pick-char="1"/);
+  assert.match(subSrc, /data-vs-manage-dims="1"/);
+  assert.match(subSrc, /data-vs-dim-quick-add=/);
+  assert.match(subSrc, /snap-switch is-compact/);
+  assert.match(idxSrc, /tokenStatsStale/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-sub-body\s*\{[^}]*scrollbar-gutter:\s*stable;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-switch\.is-compact\s*\{[^}]*width:\s*32px;[^}]*height:\s*18px;/);
+});
+

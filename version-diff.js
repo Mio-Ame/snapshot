@@ -316,6 +316,7 @@ export function buildPresetVersionDiffModel(sourcePreset, targetPreset, snapshot
         groupId: 'matched',
         status: hasRealDiff ? 'diff' : 'carried',
         statusLabel: hasRealDiff ? '有差异' : '已继承',
+        marker: !!(sp.marker || tp.marker),
         badges: [
           ...(hasRealDiff ? [{ label: '有差异', tone: 'warn' }] : [{ label: '已继承', tone: 'muted' }]),
           ...(oldOn !== tDefaultOn ? [{ label: `新版默认${tDefaultOn ? '开' : '关'}`, tone: 'accent' }] : []),
@@ -342,6 +343,7 @@ export function buildPresetVersionDiffModel(sourcePreset, targetPreset, snapshot
         groupId: 'added',
         status: 'added',
         statusLabel: '新版新增',
+        marker: !!tp.marker,
         badges: [{ label: '新版新增', tone: 'ok' }],
         metaChanges: [`默认状态：${newOn ? '已开' : '已关'}`, `角色：${tRole.toUpperCase()}`],
         oldText: '',
@@ -367,6 +369,7 @@ export function buildPresetVersionDiffModel(sourcePreset, targetPreset, snapshot
       groupId: 'removed',
       status: 'removed',
       statusLabel: '旧版移除',
+      marker: !!sp.marker,
       badges: [{ label: '旧版移除', tone: 'danger' }],
       metaChanges: [`原状态：${oldOn ? '已开' : '已关'}`],
       oldText: String(sp.content ?? ''),

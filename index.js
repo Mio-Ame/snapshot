@@ -1643,6 +1643,7 @@ function initExtension() {
     if (!card) return;
     const bodyEl = card.querySelector('.snap-token-bar-body');
     if (bodyEl) {
+      bodyEl.classList.toggle('is-refreshing', !!d.tokenStatsStale);
       bodyEl.innerHTML = renderTokenCardContent(d.tokenStats, {
         mode: 'static',
         wbExpanded: !!d.tokenWbExpanded,
@@ -1666,8 +1667,11 @@ function initExtension() {
       if (snapStatusMap.get(bk) !== 'unreadable') snapStatusMap.set(bk, 'loading');
     });
 
-    const parts = buildSnapshotTokenParts(snap, state);
-    d.tokenStats = computeTokenBreakdown(parts);
+    if (!d.tokenStats) {
+      const parts = buildSnapshotTokenParts(snap, state);
+      d.tokenStats = computeTokenBreakdown(parts);
+    }
+    d.tokenStatsStale = true;
     const seq = ++tokenSeq;
     const isStillValid = () => seq === tokenSeq && !ac.signal.aborted && shell.getSubpage() === d;
     void (async () => {
@@ -1687,6 +1691,7 @@ function initExtension() {
       const stats = await computeTokenBreakdownAsync(nextParts, tokenCounter);
       if (!isStillValid()) return;
       d.tokenStats = stats;
+      d.tokenStatsStale = false;
       patchSnapshotTokenCardInPlace(d);
     })();
   }
@@ -1753,7 +1758,9 @@ function initExtension() {
         shell.elSubFoot.hidden = false;
         if (d.type === 'charDiff') renderCharDiffSubpage(shell, state, d);
         else if (d.type === 'viewSnapshot') {
-          if (!d.tokenStats) refreshSnapshotTokenStats(d);
+          if (!d.tokenStats || (d.tokenStatsStale && (d.subTab || 'overview') === 'overview')) {
+            refreshSnapshotTokenStats(d);
+          }
           if (isThemeMgrInstalled() && !d._tmLoaded) {
             d._tmLoaded = true;
             void loadThemeMgrData().then(data => {
@@ -3740,14 +3747,14 @@ function initExtension() {
         if (el.id === 'snap-vs-cv-scen') d.draft.charVersion.scenario = el.value;
         d.draft.scope.charVersion = true;
         d.dirty = true;
-        d.tokenStats = null;
+        if (d.tokenStats) d.tokenStatsStale = true;
       } else if (el.id === 'snap-vs-persona-name' || el.id === 'snap-vs-persona-desc') {
         if (!d.draft.persona) d.draft.persona = { avatarId: '', name: '', description: '', lorebook: '' };
         if (el.id === 'snap-vs-persona-name') d.draft.persona.name = el.value;
         if (el.id === 'snap-vs-persona-desc') d.draft.persona.description = el.value;
         d.draft.scope.persona = true;
         d.dirty = true;
-        d.tokenStats = null;
+        if (d.tokenStats) d.tokenStatsStale = true;
       }
     }
   }
@@ -4326,7 +4333,7 @@ function initExtension() {
               d.draft.charName = '';
               d.draft.charAvatar = '';
               d.dirty = true;
-              d.tokenStats = null;
+              if (d.tokenStats) d.tokenStatsStale = true;
               renderSubpage();
               return;
             }
@@ -4335,7 +4342,7 @@ function initExtension() {
             d.draft.charName = ch?.name || item.name || item.id;
             d.draft.charAvatar = ch?.avatar || item.id;
             d.dirty = true;
-            d.tokenStats = null;
+            if (d.tokenStats) d.tokenStatsStale = true;
             if (captureCharVersion) {
               const details = (await Host.fetchFullCharacterDetails?.(item.id)) || Host.getCharacterDetails?.(item.id);
               d.draft.charVersion = {
@@ -4389,7 +4396,7 @@ function initExtension() {
             };
             d.draft.scope.persona = true;
             d.dirty = true;
-            d.tokenStats = null;
+            if (d.tokenStats) d.tokenStatsStale = true;
             renderSubpage();
             shell.toast(`已切换方案 User 为「${d.draft.persona.name}」，记得点击「保存修改」`, 'info');
           },
@@ -4488,7 +4495,7 @@ function initExtension() {
           };
           d.draft.scope.charVersion = true;
           d.dirty = true;
-          d.tokenStats = null;
+          if (d.tokenStats) d.tokenStatsStale = true;
           renderSubpage();
         }
         return;
@@ -4527,7 +4534,7 @@ function initExtension() {
           };
           d.draft.scope.persona = true;
           d.dirty = true;
-          d.tokenStats = null;
+          if (d.tokenStats) d.tokenStatsStale = true;
           renderSubpage();
         }
         return;
@@ -4536,18 +4543,76 @@ function initExtension() {
         openDraftReasoningPicker();
         return;
       }
+      if (t.closest('[data-vs-manage-dims]')) {
+        d.managingDims = !d.managingDims;
+        renderSubpage();
+        return;
+      }
+      const quickAddBtn = t.closest('[data-vs-dim-quick-add]');
       const dimToggle = t.closest('[data-vs-dim-toggle]');
-      if (dimToggle) {
-        const dim = dimToggle.dataset.vsDimToggle;
-        if (d.draft.scope?.[dim]) {
+      if (quickAddBtn || dimToggle) {
+        const isQuickAdd = !!quickAddBtn;
+        const dim = isQuickAdd ? quickAddBtn.dataset.vsDimQuickAdd : dimToggle.dataset.vsDimToggle;
+        if (!isQuickAdd && d.draft.scope?.[dim]) {
           toggleDraftDimensionOff(d.draft, dim);
           if (d.editingDim === dim) d.editingDim = '';
           d.dirty = true;
+          if (d.tokenStats) d.tokenStatsStale = true;
           renderSubpage();
           return;
         }
+        if (isQuickAdd && dim === 'theme') {
+          openThemePickerModal(shell, {
+            themes: listInstalledThemes(),
+            selectedName: d.draft.theme || '',
+            currentHostTheme: getCurrentHostTheme(),
+            title: '选择酒馆主题',
+            emptyLabel: '不切换主题',
+            themeAdapter: getEffectiveThemeAdapter(state.store?.settings?.ecosystem),
+            onSelect: name => {
+              if (!name) {
+                d.draft.theme = '';
+                d.draft.scope.theme = false;
+              } else {
+                d.draft.theme = name;
+                d.draft.scope.theme = true;
+              }
+              d.dirty = true;
+              renderSubpage();
+            },
+            onSyncBackground: bg => {
+              if (!bg) return;
+              d.draft.background = bg;
+              d.draft.scope.background = true;
+              d.dirty = true;
+              renderSubpage();
+              shell.toast(`已同步勾选背景「${bg.name}」`, 'success');
+            },
+          });
+          return;
+        }
+        if (isQuickAdd && dim === 'background') {
+          const bgs = await listAvailableBackgrounds();
+          openBackgroundPickerModal(shell, {
+            backgrounds: bgs,
+            selectedName: d.draft.background?.name || '',
+            title: '选择酒馆背景',
+            onSelect: bg => {
+              if (!bg) {
+                d.draft.background = null;
+                d.draft.scope.background = false;
+              } else {
+                d.draft.background = bg;
+                d.draft.scope.background = true;
+              }
+              d.dirty = true;
+              renderSubpage();
+            },
+          });
+          return;
+        }
         if (dim === 'avatars') {
-          if (d.snapshot?.avatars) {
+          if (d.snapshot?.avatars && !isQuickAdd) {
             d.draft.avatars = structuredClone(d.snapshot.avatars);
             d.draft.scope.avatars = true;
             d.dirty = true;
@@ -4590,7 +4655,7 @@ function initExtension() {
           };
           d.draft.scope.charVersion = true;
           d.dirty = true;
-          d.tokenStats = null;
+          if (d.tokenStats) d.tokenStatsStale = true;
           d.editingDim = 'charVersion';
           renderSubpage();
           shell.toast(`已载入「${d.draft.charName || '当前角色'}」的角色设定，记得点击「保存修改」`, 'info');
@@ -4608,6 +4673,7 @@ function initExtension() {
         d.draft[dim] = res.value;
         Object.assign(d.draft.scope, res.scopePatch);
         d.dirty = true;
+        if (d.tokenStats) d.tokenStatsStale = true;
         if (dim === 'worldbooks' && res.value?.entries) {
           for (const bk of Object.keys(res.value.entries)) {
             if (state.worldbooks.includes(bk)) d.wbDetails[bk] = await ensureBookEntries(bk, false);
@@ -4622,13 +4688,17 @@ function initExtension() {
             d.liveRegexNames = { global: toMap(gList), character: toMap(cList), preset: toMap(pList) };
           } catch (_) {}
         }
+        if (isQuickAdd && ['worldbooks', 'preset', 'regex', 'helperScripts', 'api'].includes(dim)) {
+          d.subTab = dim === 'helperScripts' ? 'scripts' : dim;
+        }
         renderSubpage();
         shell.toast('已抓取当前酒馆状态并加入方案，记得点击「保存修改」', 'info');
         return;
       }
       const markVsDirtyInPlace = () => {
         d.dirty = true;
-        d.tokenStats = null;
+        if (d.tokenStats) d.tokenStatsStale = true;
+        else d.tokenStats = null;
         const saveBtn = shell.shadow.getElementById('snap-vs-save-btn');
         if (saveBtn) saveBtn.disabled = false;
       };
@@ -5171,7 +5241,7 @@ function initExtension() {
             d.draft.preset.prompts = nextPrompts;
             d.draft.scope.preset = true;
             d.dirty = true;
-            d.tokenStats = null;
+            if (d.tokenStats) d.tokenStatsStale = true;
             return { changed };
           },
           onAfterApply: async () => {
@@ -5207,7 +5277,7 @@ function initExtension() {
             d.draft.preset = plan.updated.preset;
             d.draft.scope.preset = true;
             d.dirty = true;
-            d.tokenStats = null;
+            if (d.tokenStats) d.tokenStatsStale = true;
             d.foldMap = {};
             renderSubpage();
             shell.toast(`已切换方案预设为「${item.id}」（保存后生效）`, 'info');

@@ -186,7 +186,8 @@ function renderFullPresetInspector(shell, state, page, view) {
     if (q && !normalizeText(`${p.name} ${p.id} ${p.content || ''}`).includes(q)) return false;
     return true;
   });
-  const nodes = buildPresetRenderNodes({ ...view.destinationPreset, prompts: filteredPrompts }, { foldState: foldMap });
+  const renderedNodes = buildPresetRenderNodes({ ...view.destinationPreset, prompts: filteredPrompts }, { foldState: foldMap });
+  const nodes = Array.isArray(renderedNodes) ? renderedNodes : (Array.isArray(renderedNodes?.nodes) ? renderedNodes.nodes : []);
   const visibleRemoved = (filterMode === 'all' || filterMode === 'diff' || filterMode === 'removed')
     ? (q ? removedList.filter(r => normalizeText(`${r.name} ${r.id}`).includes(q)) : removedList)
     : [];

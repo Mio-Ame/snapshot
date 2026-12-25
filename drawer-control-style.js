@@ -868,12 +868,12 @@ input[type="checkbox"] {
 
 /* Segmented Control (frosted glass capsule) */
 .snap-seg {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  display: inline-flex;
+  align-items: center;
   gap: 3px;
   padding: 3px;
   border-radius: 999px;
+  box-sizing: border-box;
   background: var(--snap-row-bg);
   border: 1px solid var(--snap-tile-border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
@@ -883,22 +883,31 @@ input[type="checkbox"] {
 }
 .snap-seg button {
   appearance: none;
-  border: 1px solid transparent;
+  flex: 1 1 0%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  height: 28px;
+  line-height: 1;
+  padding: 0 12px;
+  margin: 0;
+  border: 0;
   background: transparent;
   color: var(--snap-muted);
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
-  height: 29px;
   border-radius: 999px;
+  white-space: nowrap;
+  box-sizing: border-box;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 .snap-seg button.active {
   background: var(--snap-cta-bg);
   color: var(--snap-cta-ink);
-  border-color: var(--snap-cta-border);
-  box-shadow: 0 1px 2px rgba(var(--chrono-accent-rgb), 0.08);
+  box-shadow: 0 1px 2px rgba(var(--chrono-accent-rgb), 0.12);
 }
 
 /* List box inside subpages */
@@ -1238,6 +1247,13 @@ input[type="checkbox"] {
   max-width: min(360px, 92vw);
 }
 .snap-toast {
+  max-width: min(92%, 380px);
+  max-height: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   padding: 8px 13px;
   border-radius: 12px;
   font-size: 12.5px;

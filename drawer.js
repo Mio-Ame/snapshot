@@ -171,11 +171,23 @@ export function createDrawerShell({
   const subpageStack = [];
   const confirmTimers = new Map();
 
+  function formatToastMessage(msg, type) {
+    let text = String(msg ?? '').trim();
+    if (!text) return '';
+    if (type === 'error' || /\(In '/.test(text)) {
+      text = text.replace(/\s*\(In '[\s\S]*$/i, '').replace(/\s+/g, ' ').trim();
+      if (text.length > 80) text = `${text.slice(0, 80).trim()}…`;
+    }
+    return text;
+  }
+
   function toast(msg, type = 'info', duration = 2600) {
     if (!elToastStack || !msg) return;
+    const text = formatToastMessage(msg, type);
+    if (!text) return;
     const item = document.createElement('div');
     item.className = `snap-toast ${type}`;
-    item.textContent = String(msg);
+    item.textContent = text;
     elToastStack.appendChild(item);
     window.setTimeout(() => {
       item.remove();

@@ -16,6 +16,8 @@ const FILTER_DEFS = [
 
 const UNIFIED_CHUNK_SIZE = 260;
 
+const ICON_NEXT = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>';
+
 function renderSegsHtml(segs, fallbackText, highlight) {
   if (!highlight || !Array.isArray(segs) || !segs.length) return escapeHtml(fallbackText ?? '');
   return segs.map(seg => {
@@ -37,14 +39,28 @@ function filterItems(items, filterMode) {
   return items.filter(it => it.status === filterMode);
 }
 
-function badgeHtml(b) {
-  const tone = b.tone || 'muted';
-  return `<span class="snap-vd-badge is-${escapeHtml(tone)}">${escapeHtml(b.label)}</span>`;
-}
-
 function sideStatusBadge(side) {
   if (!side || typeof side.enabled !== 'boolean') return '';
   return `<span class="snap-vd-badge ${side.enabled ? 'is-ok' : 'is-muted'}">${side.enabled ? '已开' : '已关'}</span>`;
+}
+
+function buildCompactSummary(item) {
+  if (!item) return '';
+  const oldLen = String(item.oldText ?? '').length;
+  const newLen = String(item.newText ?? '').length;
+  if (item.marker && oldLen === 0 && newLen === 0) return '系统占位符';
+  if (item.status === 'added') return `新增 · ${newLen}字`;
+  if (item.status === 'removed') return `移除 · ${oldLen}字`;
+  if (item.oldText !== item.newText) return `正文修改 · ${oldLen}→${newLen}字`;
+  if (item.metaChanges?.length) {
+    const realMeta = item.metaChanges.filter(m => !String(m).startsWith('继承开关：'));
+    if (realMeta.length) return realMeta[0];
+  }
+  return item.status === 'carried' ? '无变动' : (item.statusLabel || '');
+}
+
+function isEmptySystemMarker(item) {
+  return !!item?.marker && !String(item.oldText ?? '').length && !String(item.newText ?? '').length;
 }
 
 export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
@@ -95,7 +111,10 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
     const q = normalizeText(dirQuery);
     const activeId = visibleList[curIndex]?.id || '';
     const html = model.groups.map(group => {
-      const matched = group.items.filter(it => !q || normalizeText(`${it.name} ${it.statusLabel}`).includes(q));
+      const matched = group.items.filter(it => {
+        if (filterMode !== 'all' && it.status !== filterMode) return false;
+        return !q || normalizeText(`${it.name} ${it.statusLabel}`).includes(q);
+      });
       if (!matched.length) return '';
       return `
         <div class="snap-vd-dir-group">
@@ -122,6 +141,7 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
     const diff = getDiff(item);
     const oldMissing = !item.oldSide;
     const newMissing = !item.newSide;
+    const markerEmpty = isEmptySystemMarker(item);
 
     const buildPaneLines = sideKey => {
       if (sideKey === 'old' && oldMissing) {
@@ -131,37 +151,37 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
         return '<div class="snap-vd-empty-side">新版已移除</div>';
       }
       if (!diff.sideRows.length) {
-        return '<div class="snap-vd-empty-side">（空内容）</div>';
+        return markerEmpty
+          ? '<div class="snap-vd-empty-side is-marker">系统占位符（无静态正文）· 仅名称/开关或排序位置发生变化</div>'
+          : '<div class="snap-vd-empty-side">（空内容）</div>';
       }
       return diff.sideRows.map(r => {
         const cell = sideKey === 'old' ? r.left : r.right;
-        if (!cell) return '<div class="snap-vd-line is-pad"><span class="snap-vd-ln"></span><span class="snap-vd-code">&nbsp;</span></div>';
+        if (!cell) return '<div class="snap-vd-line is-pad"><span class="snap-vd-code">&nbsp;</span></div>';
         const lineCls = highlight && cell.type !== 'eq' ? `is-${cell.type}` : 'is-eq';
-        return `<div class="snap-vd-line ${lineCls}"><span class="snap-vd-ln">${cell.no}</span><span class="snap-vd-code">${renderSegsHtml(cell.segs, cell.text, highlight)}</span></div>`;
+        return `<div class="snap-vd-line ${lineCls}"><span class="snap-vd-code">${renderSegsHtml(cell.segs, cell.text, highlight)}</span></div>`;
       }).join('');
     };
-
-    const metaHtml = item.metaChanges?.length
-      ? `<div class="snap-vd-meta-bar">${item.metaChanges.map(m => `<span class="snap-vd-meta-pill">${escapeHtml(m)}</span>`).join('')}</div>`
-      : '';
 
     const truncatedNote = diff.truncated
       ? '<div class="snap-vd-trunc-note">内容变更较长，已切换为按行快速对齐对比以保证流畅度。</div>'
       : '';
 
     const styleSplit = isNarrow()
-      ? `style="grid-template-rows: ${splitPct}fr 10px ${100 - splitPct}fr;"`
+      ? `style="grid-template-rows: ${splitPct}fr 16px ${100 - splitPct}fr;"`
       : '';
 
+    const oldLen = String(item.oldText ?? '').length;
+    const newLen = String(item.newText ?? '').length;
+
     return `
-      ${metaHtml}
       ${truncatedNote}
       <div class="snap-vd-split ${isNarrow() ? 'is-vertical' : ''}" ${styleSplit}>
         <section class="snap-vd-pane is-old">
           <div class="snap-vd-pane-head">
             <span class="snap-vd-pane-label" title="${escapeHtml(model.oldLabel)}">旧版 · ${escapeHtml(item.oldSide?.label || model.oldLabel)}</span>
             <div class="snap-vd-pane-tags">
-              ${item.oldSide?.meta ? `<span class="snap-vd-pane-meta">${escapeHtml(item.oldSide.meta)}</span>` : ''}
+              ${!oldMissing ? `<span class="snap-vd-pane-meta">${oldLen} 字</span>` : ''}
               ${sideStatusBadge(item.oldSide)}
             </div>
           </div>
@@ -172,7 +192,7 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
           <div class="snap-vd-pane-head">
             <span class="snap-vd-pane-label" title="${escapeHtml(model.newLabel)}">新版 · ${escapeHtml(item.newSide?.label || model.newLabel)}</span>
             <div class="snap-vd-pane-tags">
-              ${item.newSide?.meta ? `<span class="snap-vd-pane-meta">${escapeHtml(item.newSide.meta)}</span>` : ''}
+              ${!newMissing ? `<span class="snap-vd-pane-meta">${newLen} 字</span>` : ''}
               ${sideStatusBadge(item.newSide)}
             </div>
           </div>
@@ -184,9 +204,7 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
 
   const renderUnifiedBody = item => {
     const diff = getDiff(item);
-    const metaHtml = item.metaChanges?.length
-      ? `<div class="snap-vd-meta-bar">${item.metaChanges.map(m => `<span class="snap-vd-meta-pill">${escapeHtml(m)}</span>`).join('')}</div>`
-      : '';
+    const markerEmpty = isEmptySystemMarker(item);
     const slice = diff.rows.slice(0, unifiedLimit);
     const remain = diff.rows.length - slice.length;
     const rowsHtml = slice.length
@@ -195,13 +213,14 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
           const cls = highlight && r.type !== 'eq' ? `is-${r.type}` : 'is-eq';
           return `<div class="snap-vd-uline ${cls}"><span class="snap-vd-ln">${r.oldNo ?? ''}</span><span class="snap-vd-ln">${r.newNo ?? ''}</span><span class="snap-vd-sign">${mark}</span><span class="snap-vd-code">${renderSegsHtml(r.segs, r.text, highlight)}</span></div>`;
         }).join('')
-      : '<div class="snap-vd-empty-side">（空内容）</div>';
+      : (markerEmpty
+          ? '<div class="snap-vd-empty-side is-marker">系统占位符（无静态正文）· 仅名称/开关或排序位置发生变化</div>'
+          : '<div class="snap-vd-empty-side">（空内容）</div>');
 
     return `
-      ${metaHtml}
       <div class="snap-vd-unified-scroll">
         <div class="snap-vd-unified-head">
-          <span class="snap-vd-pane-label">统一行级对比：${escapeHtml(model.oldLabel)} → ${escapeHtml(model.newLabel)}</span>
+          <span class="snap-vd-pane-label">行级对比：${escapeHtml(model.oldLabel)} → ${escapeHtml(model.newLabel)}</span>
           <span class="snap-vd-pane-meta">+${diff.addedLines} / -${diff.removedLines}</span>
         </div>
         <div class="snap-vd-unified-body">${rowsHtml}</div>
@@ -226,7 +245,7 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
         me.preventDefault();
         const pct = ((me.clientY - rect.top) / rect.height) * 100;
         splitPct = Math.min(85, Math.max(15, Math.round(pct * 10) / 10));
-        splitEl.style.gridTemplateRows = `${splitPct}fr 10px ${100 - splitPct}fr`;
+        splitEl.style.gridTemplateRows = `${splitPct}fr 16px ${100 - splitPct}fr`;
       };
       const onUp = () => {
         handle.classList.remove('is-dragging');
@@ -255,12 +274,21 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
     newPane.addEventListener('scroll', sync(newPane, oldPane), { passive: true, signal: sig });
   };
 
+  const syncDirTopOffset = () => {
+    const sheetEl = overlay.querySelector('.snap-vd-sheet');
+    const headEl = overlay.querySelector('.snap-vd-head');
+    if (sheetEl && headEl) {
+      const h = Math.round(headEl.getBoundingClientRect?.().height || 0);
+      if (h > 0) sheetEl.style.setProperty('--vd-head-h', `${h}px`);
+    }
+  };
+
   const render = () => {
     visibleList = filterItems(model.items, filterMode);
     if (curIndex >= visibleList.length) curIndex = Math.max(0, visibleList.length - 1);
     const curItem = visibleList[curIndex] || null;
-    const filterLabel = FILTER_DEFS.find(([k]) => k === filterMode)?.[1] || '全部';
-    const counterText = visibleList.length ? `${filterLabel} ${curIndex + 1}/${visibleList.length}` : `${filterLabel} 0/0`;
+    const counterText = visibleList.length ? `${curIndex + 1}/${visibleList.length}` : '0/0';
+    const compactSummary = buildCompactSummary(curItem);
 
     overlay.innerHTML = `
       <div class="snap-vd-sheet">
@@ -273,52 +301,50 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
                 <span class="snap-vd-counter">${escapeHtml(counterText)}</span>
                 <span class="snap-vd-chev" aria-hidden="true">${ICONS.chevron}</span>
               </button>
-              ${dirOpen ? `
-                <div class="snap-vd-dir-pop" role="listbox" aria-label="条目目录">
-                  <div class="snap-input-wrap snap-vd-dir-search-wrap">
-                    ${ICONS.search}
-                    <input type="text" id="snap-vd-dir-search" spellcheck="false" placeholder="搜索条目名…" value="${escapeHtml(dirQuery)}" />
-                  </div>
-                  <div class="snap-vd-dir-list" id="snap-vd-dir-list"></div>
-                </div>
-              ` : ''}
             </div>
             <div class="snap-vd-nav-btns">
-              <button type="button" class="snap-btn compact" data-vd-prev="1" ${curIndex <= 0 ? 'disabled' : ''}>上一条</button>
-              <button type="button" class="snap-btn compact" data-vd-next="1" ${curIndex >= visibleList.length - 1 ? 'disabled' : ''}>下一条</button>
+              <button type="button" class="snap-icon-btn snap-vd-page-btn" data-vd-prev="1" aria-label="上一条" title="上一条" ${curIndex <= 0 ? 'disabled' : ''}>${ICONS.back}</button>
+              <button type="button" class="snap-icon-btn snap-vd-page-btn" data-vd-next="1" aria-label="下一条" title="下一条" ${curIndex >= visibleList.length - 1 ? 'disabled' : ''}>${ICON_NEXT}</button>
             </div>
           </div>
           <div class="snap-vd-head-row2">
+            <div class="snap-vd-tools">
+              <div class="snap-seg snap-vd-view-seg" role="tablist" aria-label="对比视图">
+                <button type="button" role="tab" aria-selected="${viewMode === 'side'}" class="${viewMode === 'side' ? 'active' : ''}" data-vd-view="side">并排</button>
+                <button type="button" role="tab" aria-selected="${viewMode === 'unified'}" class="${viewMode === 'unified' ? 'active' : ''}" data-vd-view="unified">行级</button>
+              </div>
+              <label class="snap-vd-hl-toggle">
+                <input type="checkbox" data-vd-highlight="1" ${highlight ? 'checked' : ''} />
+                <span>高亮</span>
+              </label>
+            </div>
+            <span class="snap-vd-summary" title="${escapeHtml(compactSummary)}">${escapeHtml(compactSummary)}</span>
+          </div>
+        </header>
+        ${dirOpen ? `
+          <div class="snap-vd-dir-pop" role="listbox" aria-label="条目目录">
             <div class="snap-vd-filters" role="tablist" aria-label="差异筛选">
               ${FILTER_DEFS.map(([k, lbl]) => {
                 const cnt = model.counts[k] ?? 0;
                 return `<button type="button" role="tab" aria-selected="${filterMode === k}" class="snap-chip snap-vd-filter-chip ${filterMode === k ? 'active' : ''}" data-vd-filter="${k}">${lbl} <span>${cnt}</span></button>`;
               }).join('')}
             </div>
-            <div class="snap-vd-tools">
-              <div class="snap-seg snap-vd-view-seg">
-                <button type="button" class="${viewMode === 'side' ? 'active' : ''}" data-vd-view="side">并排对比</button>
-                <button type="button" class="${viewMode === 'unified' ? 'active' : ''}" data-vd-view="unified">行级对比</button>
-              </div>
-              <label class="snap-vd-hl-toggle">
-                <input type="checkbox" data-vd-highlight="1" ${highlight ? 'checked' : ''} />
-                <span>高亮差异</span>
-              </label>
+            <div class="snap-input-wrap snap-vd-dir-search-wrap">
+              ${ICONS.search}
+              <input type="text" id="snap-vd-dir-search" spellcheck="false" placeholder="搜索条目名…" value="${escapeHtml(dirQuery)}" />
             </div>
+            <div class="snap-vd-dir-list" id="snap-vd-dir-list"></div>
           </div>
-        </header>
+        ` : ''}
         <main class="snap-vd-body">
-          ${curItem ? `
-            <div class="snap-vd-item-badges">
-              ${(curItem.badges || []).map(badgeHtml).join('')}
-              <span class="snap-vd-subtitle">${escapeHtml(model.subtitle || '')}</span>
-            </div>
-            ${viewMode === 'unified' ? renderUnifiedBody(curItem) : renderSideBody(curItem)}
-          ` : '<div class="snap-vd-empty-full">当前筛选条件下没有条目，请切换其他筛选胶囊。</div>'}
+          ${curItem
+            ? (viewMode === 'unified' ? renderUnifiedBody(curItem) : renderSideBody(curItem))
+            : '<div class="snap-vd-empty-full">当前筛选条件下没有条目，请打开目录切换筛选。</div>'}
         </main>
       </div>
     `;
 
+    syncDirTopOffset();
     if (dirOpen) renderDirBody();
     bindResizer();
     if (viewMode === 'side') bindScrollSync();
@@ -352,6 +378,15 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
     if (t.closest('[data-vd-dir-toggle]')) {
       ev.stopPropagation();
       dirOpen = !dirOpen;
+      render();
+      return;
+    }
+    const filterBtn = t.closest('[data-vd-filter]');
+    if (filterBtn) {
+      ev.stopPropagation();
+      filterMode = filterBtn.dataset.vdFilter || 'all';
+      curIndex = 0;
+      unifiedLimit = UNIFIED_CHUNK_SIZE;
       render();
       return;
     }
@@ -394,14 +429,6 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
       }
       return;
     }
-    const filterBtn = t.closest('[data-vd-filter]');
-    if (filterBtn) {
-      filterMode = filterBtn.dataset.vdFilter || 'all';
-      curIndex = 0;
-      unifiedLimit = UNIFIED_CHUNK_SIZE;
-      render();
-      return;
-    }
     const viewBtn = t.closest('[data-vd-view]');
     if (viewBtn) {
       viewMode = viewBtn.dataset.vdView === 'unified' ? 'unified' : 'side';
@@ -419,7 +446,6 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
     const active = mountRoot.activeElement || document.activeElement;
     const isTyping = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
     if (ev.key === 'Escape') {
-      ev.preventDefault();
       ev.stopPropagation();
       if (dirOpen) {
         dirOpen = false;
@@ -440,19 +466,11 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
       render();
     }
   };
-  document.addEventListener('keydown', onKeyDown, { capture: true, signal: sig });
-
-  let lastNarrow = isNarrow();
-  const onResize = () => {
-    const nowNarrow = isNarrow();
-    if (nowNarrow !== lastNarrow) {
-      lastNarrow = nowNarrow;
-      render();
-    }
-  };
-  window.addEventListener('resize', onResize, { signal: sig });
+  if (typeof window !== 'undefined') {
+    window.addEventListener('keydown', onKeyDown, { signal: sig });
+  }
 
   mountRoot.appendChild(overlay);
   render();
-  return { close: destroy, element: overlay };
+  return { destroy, overlay };
 }

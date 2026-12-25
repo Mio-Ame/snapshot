@@ -254,10 +254,19 @@ export function renderViewSnapshotSubpage(shell, state, d) {
 
   if (curTab === 'overview') {
     const manifestRows = buildSchemeManifestRows(snap);
+    const includedRows = manifestRows.filter(r => r.included);
+    const excludedRows = manifestRows.filter(r => !r.included);
+    const managingDims = !!d.managingDims;
     const p = snap.scope.persona && snap.persona ? snap.persona : null;
     const snapTokenStats = d.tokenStats || computeTokenBreakdown(buildSnapshotTokenParts(snap, state));
     const { boundChars, boundChats } = getBoundTargetsForSnapshot(state.store?.bindings, snap.id);
     const charNameById = new Map((state.characters || []).map(c => [c.id, c.name || c.id]));
+    const boundSummaryParts = [];
+    if (boundChars.length === 1) boundSummaryParts.push(charNameById.get(boundChars[0]) || boundChars[0]);
+    else if (boundChars.length > 1) boundSummaryParts.push(`${boundChars.length} 个角色`);
+    if (boundChats.length === 1) boundSummaryParts.push('1 个聊天档');
+    else if (boundChats.length > 1) boundSummaryParts.push(`${boundChats.length} 个聊天档`);
+    const boundSummaryText = boundSummaryParts.length ? boundSummaryParts.join(' · ') : '未绑定角色或聊天';
     const tmInstalled = isThemeMgrInstalled();
     const tmConflict = (tmInstalled && snap.scope?.theme && snap.theme)
       ? detectThemeMgrConflict(getCachedThemeMgrData(), {
@@ -267,12 +276,55 @@ export function renderViewSnapshotSubpage(shell, state, d) {
           chatId: state.chatId || '',
         })
       : null;
+
+    const renderManifestRow = row => {
+      const isAvatarRow = row.id === 'avatars';
+      const isThemeRow = row.id === 'theme';
+      const isBgRow = row.id === 'background';
+      const isCharVerRow = row.id === 'charVersion';
+      const isPersonaRow = row.id === 'persona';
+      const isReasoningRow = row.id === 'reasoning';
+      const isInteractive = isAvatarRow || isThemeRow || isBgRow || isCharVerRow || isPersonaRow || isReasoningRow;
+      const canJump = isInteractive || (!!row.tab && row.included);
+      const jumpAttr = isAvatarRow
+        ? 'data-vs-open-avatar-modal="1"'
+        : isThemeRow
+          ? 'data-vs-pick-theme="1"'
+          : isBgRow
+            ? 'data-vs-pick-bg="1"'
+            : isCharVerRow
+              ? 'data-vs-edit-charver="1"'
+              : isPersonaRow
+                ? 'data-vs-pick-persona="1"'
+                : isReasoningRow
+                  ? 'data-vs-pick-reasoning="1"'
+                  : `data-vs-tab="${row.tab}"`;
+      const conflictHtml = (isThemeRow && tmConflict)
+        ? `<div class="snap-vs-conflict-hint">美化管理器已对该${tmConflict.scope === 'chat' ? '聊天' : '角色'}绑定「${escapeHtml(tmConflict.boundTheme)}」，进卡时可能互相覆盖</div>`
+        : '';
+      return `
+        <div class="snap-vs-manifest-row ${row.included ? '' : 'is-off'} ${managingDims ? 'is-managing' : ''}">
+          <button type="button" class="snap-vs-manifest-main" ${canJump ? jumpAttr : 'disabled'}>
+            <span class="snap-vs-manifest-label">${escapeHtml(row.label)}</span>
+            <span class="snap-vs-manifest-val" title="${escapeHtml(row.value)}">
+              <span>${escapeHtml(row.value)}</span>
+              ${!managingDims && canJump ? `<span class="snap-vs-manifest-chev-slot" aria-hidden="true"><span class="snap-vs-manifest-chev">${ICONS.chevron}</span></span>` : ''}
+            </span>
+          </button>
+          ${managingDims ? `<button type="button" class="snap-switch is-compact" role="switch" aria-checked="${row.included}" data-vs-dim-toggle="${row.id}" aria-label="包含${escapeHtml(row.label)}"></button>` : ''}
+        </div>
+        ${conflictHtml}
+      `;
+    };
+
+    const shownRows = managingDims ? manifestRows : includedRows;
+
     body += `
       <div class="snap-card">
         <div class="snap-section-title">方案信息</div>
         <div class="snap-note">分组：${escapeHtml(snap.group || '无')} · 备注：${escapeHtml(snap.note || '无')}</div>
+        <div class="snap-note" style="margin-top:2px;">已绑定：${escapeHtml(boundSummaryText)}</div>
         ${(boundChars.length || boundChats.length) ? `
-          <div class="snap-note" style="margin-top:2px;">已绑定：角色 ${boundChars.length} 个 · 聊天档 ${boundChats.length} 个</div>
           <div class="snap-bound-chips">
             ${boundChars.map(cid => {
               const label = charNameById.get(cid) || cid;
@@ -291,66 +343,30 @@ export function renderViewSnapshotSubpage(shell, state, d) {
       </div>
 
       <div class="snap-card snap-vs-manifest-card">
-        <div class="snap-section-title">方案清单总览</div>
-        <div class="snap-vs-manifest-list">
-          <div class="snap-vs-manifest-row">
-            <button type="button" class="snap-vs-manifest-main" data-vs-pick-char="1">
-              <span class="snap-vs-manifest-label">关联角色</span>
-              <span class="snap-vs-manifest-val" title="${escapeHtml(snap.charName || '未关联角色')}">
-                <span>${escapeHtml(snap.charName || '未关联角色')}</span>
-                <span class="snap-vs-manifest-chev-slot" aria-hidden="true"><span class="snap-vs-manifest-chev">${ICONS.chevron}</span></span>
-              </span>
-            </button>
-            <span class="snap-vs-manifest-switch-slot" aria-hidden="true"></span>
-          </div>
-          ${manifestRows.map(row => {
-            const isAvatarRow = row.id === 'avatars';
-            const isThemeRow = row.id === 'theme';
-            const isBgRow = row.id === 'background';
-            const isCharVerRow = row.id === 'charVersion';
-            const isPersonaRow = row.id === 'persona';
-            const isReasoningRow = row.id === 'reasoning';
-            const isInteractive = isAvatarRow || isThemeRow || isBgRow || isCharVerRow || isPersonaRow || isReasoningRow;
-            const canJump = isInteractive || (!!row.tab && row.included);
-            const showArrow = canJump;
-            const jumpAttr = isAvatarRow
-              ? 'data-vs-open-avatar-modal="1"'
-              : isThemeRow
-                ? 'data-vs-pick-theme="1"'
-                : isBgRow
-                  ? 'data-vs-pick-bg="1"'
-                  : isCharVerRow
-                    ? 'data-vs-edit-charver="1"'
-                    : isPersonaRow
-                      ? 'data-vs-pick-persona="1"'
-                      : isReasoningRow
-                        ? 'data-vs-pick-reasoning="1"'
-                        : `data-vs-tab="${row.tab}"`;
-            const conflictHtml = (isThemeRow && tmConflict)
-              ? `<div class="snap-vs-conflict-hint">美化管理器已对该${tmConflict.scope === 'chat' ? '聊天' : '角色'}绑定「${escapeHtml(tmConflict.boundTheme)}」，进卡时可能互相覆盖</div>`
-              : '';
-            return `
-              <div class="snap-vs-manifest-row ${row.included ? '' : 'is-off'}">
-                <button type="button" class="snap-vs-manifest-main" ${canJump ? jumpAttr : 'disabled'}>
-                  <span class="snap-vs-manifest-label">${escapeHtml(row.label)}</span>
-                  <span class="snap-vs-manifest-val" title="${escapeHtml(row.value)}">
-                    <span>${escapeHtml(row.value)}</span>
-                    <span class="snap-vs-manifest-chev-slot" aria-hidden="true">${showArrow ? `<span class="snap-vs-manifest-chev">${ICONS.chevron}</span>` : ''}</span>
-                  </span>
-                </button>
-                <button type="button" class="snap-switch" role="switch" aria-checked="${row.included}" data-vs-dim-toggle="${row.id}" aria-label="包含${escapeHtml(row.label)}"></button>
-              </div>
-              ${conflictHtml}
-            `;
-          }).join('')}
+        <div class="snap-section-title">
+          <span>方案清单总览</span>
+          <button type="button" class="snap-btn compact ${managingDims ? 'soft' : ''}" data-vs-manage-dims="1">${managingDims ? '完成' : '管理包含项'}</button>
         </div>
+        <div class="snap-vs-manifest-list">
+          ${shownRows.length
+            ? shownRows.map(renderManifestRow).join('')
+            : '<div class="snap-note" style="padding:6px 0;">暂未包含任何模块，点下方胶囊或右上角「管理包含项」添加。</div>'}
+        </div>
+        ${!managingDims && excludedRows.length ? `
+          <div class="snap-vs-quick-add">
+            <span class="snap-vs-quick-add-label">+ 添加：</span>
+            <div class="snap-vs-quick-add-chips">
+              ${excludedRows.map(r => `<button type="button" class="snap-vs-add-chip" data-vs-dim-quick-add="${r.id}">${escapeHtml(r.label)}</button>`).join('')}
+            </div>
+          </div>
+        ` : ''}
       </div>
 
       <div class="snap-card" id="snap-vs-token-card">
         <div class="snap-section-title">
           <span>方案 Token 构成</span>
         </div>
-        <div class="snap-token-bar-body" style="padding:2px 0 0;border-top:0;">
+        <div class="snap-token-bar-body ${d.tokenStatsStale ? 'is-refreshing' : ''}" style="padding:2px 0 0;border-top:0;">
           ${renderTokenCardContent(snapTokenStats, { mode: 'static', wbExpanded: !!d.tokenWbExpanded, wbToggleAttr: 'data-vs-token-wb-toggle="1"' })}
         </div>
       </div>

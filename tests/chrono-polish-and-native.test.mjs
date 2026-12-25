@@ -475,7 +475,9 @@ test('enlarged avatars, guide strip height, legacy backup rename, user tag nativ
 
   const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
   assert.match(subSrc, /is-serif-en/);
-  assert.match(subSrc, /data-vs-pick-char="1"/);
+  assert.doesNotMatch(subSrc, /data-vs-pick-char="1"/);
+  assert.match(subSrc, /data-vs-manage-dims="1"/);
+  assert.match(subSrc, /id="snap-vs-bind-btn"/);
   assert.match(subSrc, /data-vs-pick-persona="1"/);
   assert.match(subSrc, /data-vs-edit-charver="1"/);
   assert.match(subSrc, /data-vs-edit-persona="1"/);
