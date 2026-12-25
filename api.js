@@ -54,6 +54,7 @@ import { applyEntryState, captureEntryState } from './worldbook-snapshot-state.j
 import { applyTavernBackground, captureTavernBackground } from './tavern-background.js';
 import { cleanChatDisplayName, cleanChatSnippetText, extractChatPreviewData } from './chat-preview.js';
 import { formatGreetingPreviewSync } from './greeting-preview.js';
+import { pushHistoryEntry } from './timelines.js';
 import { pickCharVersionFields } from './char-versions.js';
 import {
   applyHelperScriptStatesToList,
@@ -2456,4 +2457,50 @@ export async function formatGreetingForPreview(rawText, charName = '') {
     regexFn,
     messageFormattingFn: msgFmt,
   });
+}
+
+export function readCurrentChatGreetingState() {
+  const msg0 = getContext()?.chat?.[0];
+  if (!msg0 || typeof msg0 !== 'object') return { swipeId: 0, swipes: [] };
+  const swipes = Array.isArray(msg0.swipes)
+    ? msg0.swipes.map(s => String(s ?? ''))
+    : (typeof msg0.mes === 'string' ? [msg0.mes] : []);
+  const rawIdx = Number(msg0.swipe_id);
+  const swipeId = Number.isInteger(rawIdx) && rawIdx >= 0 ? rawIdx : 0;
+  return { swipeId, swipes };
+}
+
+export async function applyGreetingLoreSchemeLive(bookName, patch, store) {
+  if (!bookName || !patch || !patch.target) {
+    return { enabledCount: 0, disabledCount: 0, changed: 0 };
+  }
+  const hasChanges = patch.uidMap && Object.keys(patch.uidMap).length > 0;
+  if (!hasChanges) {
+    return { enabledCount: 0, disabledCount: 0, changed: 0 };
+  }
+  // Backup current worldbook entry switches into the rollback stack before applying.
+  if (store && typeof store === 'object') {
+    try {
+      const data = await Host.fetchWorldInfoUncached(bookName);
+      const prevMap = {};
+      Object.values(data?.entries || {}).forEach(e => {
+        if (e?.uid != null) prevMap[String(e.uid)] = !e.disable;
+      });
+      store.historyStack = pushHistoryEntry(store.historyStack, {
+        label: `套用开场方案前：${patch.target.label}`,
+        state: {
+          kind: 'worldbook-toggles',
+          bookName,
+          entries: prevMap,
+        },
+      });
+      persistStore(store);
+    } catch (_) {}
+  }
+  await Host.batchToggleWorldbookEntries(bookName, patch.uidMap, { fresh: true });
+  return {
+    enabledCount: patch.enabledCount || 0,
+    disabledCount: patch.disabledCount || 0,
+    changed: patch.diffCount || 0,
+  };
 }

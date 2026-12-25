@@ -83,6 +83,7 @@ export function extractLightSettings(store) {
       showNativeCharBar: st.showNativeCharBar !== false,
       showNativeUserTagBar: st.showNativeUserTagBar !== false,
       showNativePersonaBar: st.showNativePersonaBar === true,
+      showGreetingLoreHint: st.showGreetingLoreHint !== false,
       presetGroupsDefaultCollapsed: st.presetGroupsDefaultCollapsed !== false,
       defaultSnapshotScope: st.defaultSnapshotScope || {},
       defaultApply: st.defaultApply || {},

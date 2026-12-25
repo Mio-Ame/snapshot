@@ -30,6 +30,7 @@ import { renderGlassSelectTrigger } from './glass-selector.js';
 import { renderCardFooter } from './card-tabs.js';
 import { findBrokenSnapshotReferences } from './version-migration.js';
 import { withPreservedHorizontalScroll, withPreservedScroll } from './scroll-preserve.js';
+import { computeGreetingLorePatch } from './greeting-lore-scheme.js';
 import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
 
 export const MAIN_TABS = Object.freeze([
@@ -151,6 +152,14 @@ function renderSnapshotsBodyInner(shell, state) {
     <button type="button" class="snap-strip is-warn snap-migration-notice" ${migrationLink(firstBroken)}>
       <span>${ICONS.warn} ${broken.size} 份方案的预设或角色卡已失效</span><span>去迁移 ${ICONS.chevron}</span>
     </button>` : '';
+  if (state.store.settings?.showGreetingLoreHint !== false && state.greetingLoreDrift && !state.chatIdBound) {
+    const dr = state.greetingLoreDrift;
+    html += `
+      <div class="snap-strip snap-gl-drift-strip">
+        <span>检测到当前档对应「<strong>${escapeHtml(dr.target.label)}</strong>」世界书配置有变动</span>
+        <button type="button" class="snap-btn compact soft" data-gl-restore-drift="1">一键恢复</button>
+      </div>`;
+  }
   if (state.snapBatchMode) {
     const shownIds = filtered.map(s => s.id);
     const allSelected = shownIds.length > 0 && shownIds.every(id => state.snapSelectedIds.has(id));
@@ -524,6 +533,29 @@ export function renderWorldbookTab(shell, state, entries = []) {
     organizerSettings: org,
   });
 
+  const isActivePrimaryBook = !!(activeBook && state.charWorldbooks?.primary && activeBook === state.charWorldbooks.primary);
+  const glIndex = (isActivePrimaryBook && state.greetingLoreIndex?.hasAnyScheme) ? state.greetingLoreIndex : null;
+  const glCurSwipe = Number.isInteger(state.greetingLoreSwipeId) ? state.greetingLoreSwipeId : 0;
+  const glPatch = glIndex ? computeGreetingLorePatch(glIndex, glCurSwipe, entries) : null;
+  const glSchemes = glIndex ? glIndex.items.filter(it => it.hasLoreScheme) : [];
+  const glCurItem = glIndex ? (glIndex.items[glCurSwipe] || glSchemes[0] || null) : null;
+  const glBarHtml = glIndex ? `
+    <div class="snap-gl-bar" aria-label="作者开场世界书方案">
+      <div class="snap-gl-bar-head">
+        <span class="snap-gl-bar-title" title="${escapeHtml(glCurItem?.desc || glCurItem?.label || '')}">作者开场方案${glCurItem ? ` · 当前档：<strong>${escapeHtml(glCurItem.label)}</strong>` : ''}</span>
+        ${glCurItem?.hasLoreScheme ? `<button type="button" class="snap-btn compact ${glPatch?.diffCount ? 'primary' : 'soft'}" data-gl-apply="${glCurItem.swipeIndex}">${glPatch?.diffCount ? '还原当前档配置' : '已对齐'}</button>` : ''}
+      </div>
+      ${glSchemes.length > 1 ? `
+        <div class="snap-gl-bar-row">
+          <select class="snap-select snap-gl-select" data-gl-select="1" aria-label="切换其他开场白世界书方案">
+            ${glSchemes.map(it => `<option value="${it.swipeIndex}" ${glCurItem && glCurItem.swipeIndex === it.swipeIndex ? 'selected' : ''}>${escapeHtml(it.label)}${it.desc ? `（${escapeHtml(it.desc.slice(0, 18))}）` : ''}</option>`).join('')}
+          </select>
+          <button type="button" class="snap-btn compact soft" data-gl-apply-selected="1">套用</button>
+        </div>
+      ` : ''}
+    </div>
+  ` : '';
+
   withPreservedHorizontalScroll(shell.elToolbar, () => {
     shell.elToolbar.innerHTML = `
     <div class="snap-tb-row">
@@ -557,6 +589,7 @@ export function renderWorldbookTab(shell, state, entries = []) {
         `).join('')}
       </div>
     ` : ''}
+    ${glBarHtml}
     <div class="snap-tb-row snap-home-search-row">
       <div class="snap-input-wrap">
         ${ICONS.search}

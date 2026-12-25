@@ -1,4 +1,5 @@
-import { autoBackupPersonaBeforeOverwrite, formatGreetingForPreview } from './api.js';
+import { applyGreetingLoreSchemeLive, autoBackupPersonaBeforeOverwrite, formatGreetingForPreview } from './api.js';
+import { buildGreetingLoreIndex, computeGreetingLorePatch } from './greeting-lore-scheme.js';
 import { applyBatchTagsToMeta, escapeHtml, needsLazyCharacterFetch, resolveCharacterDescriptionText, sanitizeTagList, uid } from './core.js';
 import { formatGreetingPreviewSync } from './greeting-preview.js';
 import {
@@ -991,6 +992,29 @@ export function bindCardTabEvents(shell, state, services, signal) {
         }
         return;
       }
+      const applyGlBtn = target.closest('[data-char-apply-gl]');
+      if (applyGlBtn) {
+        event.stopPropagation();
+        const cid = applyGlBtn.dataset.charApplyGl;
+        const gIdx = Math.max(0, Number(applyGlBtn.dataset.charApplyGlIdx) || 0);
+        let details = typeof state.getCharacterDetails === 'function' ? state.getCharacterDetails(cid) : Host.getCharacterDetails?.(cid);
+        if (needsLazyCharacterFetch(details) && typeof Host.fetchFullCharacterDetails === 'function') {
+          details = await Host.fetchFullCharacterDetails(cid);
+        }
+        const primaryBook = details?.primaryWorldbook || '';
+        if (!primaryBook) { shell.toast('该角色未绑定主世界书', 'warning'); return; }
+        const glIndex = buildGreetingLoreIndex({
+          firstMes: details?.firstMes || '',
+          alternateGreetings: details?.alternateGreetings || [],
+        });
+        const entries = await Host.getWorldbookEntries(primaryBook);
+        const patch = computeGreetingLorePatch(glIndex, gIdx, entries);
+        if (!patch) { shell.toast('此开场白未包含作者世界书标记', 'warning'); return; }
+        if (!patch.diffCount) { shell.toast(`已与「${patch.target.label}」配置完全一致`, 'info'); return; }
+        const res = await applyGreetingLoreSchemeLive(primaryBook, patch, state.store);
+        shell.toast(`已切换「${patch.target.label}」：开启 ${res.enabledCount} 条 · 关闭 ${res.disabledCount} 条`, 'success');
+        return;
+      }
       const greetZoomBtn = target.closest('[data-char-greet-zoom]');
       if (greetZoomBtn) {
         event.stopPropagation();
@@ -1003,28 +1027,21 @@ export function bindCardTabEvents(shell, state, services, signal) {
         const cid = greetBtn.dataset.charGreetChar;
         const idx = Math.max(0, Number(greetBtn.dataset.charGreetIdx) || 0);
         state.charGreetingIdx = { ...(state.charGreetingIdx || {}), [cid]: idx };
-        const details = typeof state.getCharacterDetails === 'function' ? state.getCharacterDetails(cid) : Host.getCharacterDetails?.(cid);
-        if (details) {
-          const greetings = [details.firstMes, ...(Array.isArray(details.alternateGreetings) ? details.alternateGreetings : [])]
-            .filter((g, i) => i === 0 ? true : String(g || '').trim().length > 0);
-          const mode = state.charGreetingMode?.[cid] === 'rendered' ? 'rendered' : 'raw';
-          const bodyEl = shell.elBody.querySelector(`[data-char-greet-body="${CSS.escape(cid)}"]`);
-          if (bodyEl && greetings[idx] !== undefined) {
-            if (mode === 'rendered') {
-              const c = (state.characters || []).find(item => item.id === cid);
-              bodyEl.innerHTML = state.charGreetingRenderedCache?.[`${cid}::${idx}`] || formatGreetingPreviewSync(greetings[idx] || '', { charName: c?.name || '' });
-              ensureGreetingRendered(cid, idx, greetings[idx] || '', c?.name || '').then(html => {
-                if (bodyEl.isConnected && state.charGreetingMode?.[cid] === 'rendered' && Number(state.charGreetingIdx?.[cid]) === idx) {
-                  bodyEl.innerHTML = html;
-                }
-              });
-            } else {
-              bodyEl.textContent = greetings[idx] || '空开场白';
-            }
+        updateCharPreviewZoneInPlace(cid);
+        const mode = state.charGreetingMode?.[cid] === 'rendered' ? 'rendered' : 'raw';
+        if (mode === 'rendered') {
+          const details = typeof state.getCharacterDetails === 'function' ? state.getCharacterDetails(cid) : Host.getCharacterDetails?.(cid);
+          const greetings = details ? [details.firstMes, ...(Array.isArray(details.alternateGreetings) ? details.alternateGreetings : [])]
+            .filter((g, i) => i === 0 ? true : String(g || '').trim().length > 0) : [];
+          if (greetings[idx] !== undefined) {
+            const c = (state.characters || []).find(item => item.id === cid);
+            ensureGreetingRendered(cid, idx, greetings[idx] || '', c?.name || '').then(html => {
+              const bodyEl = shell.elBody?.querySelector?.(`[data-char-greet-body="${CSS.escape(cid)}"]`);
+              if (bodyEl && state.charGreetingMode?.[cid] === 'rendered' && Number(state.charGreetingIdx?.[cid]) === idx) {
+                bodyEl.innerHTML = html;
+              }
+            });
           }
-          shell.elBody.querySelectorAll(`[data-char-greet-char="${cid}"]`).forEach(btn => {
-            btn.classList.toggle('active', Number(btn.dataset.charGreetIdx) === idx);
-          });
         }
         return;
       }

@@ -2404,4 +2404,76 @@ export const CHRONO_POLISH_STYLE = `
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* Author Greeting Lore Scheme bars (Worldbook top, Char preview, Home drift hint) */
+.snap-gl-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--snap-tile-border);
+  background: var(--snap-tile);
+  box-shadow: var(--snap-tile-shadow);
+}
+.snap-gl-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.snap-gl-bar-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--snap-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-gl-bar-title strong {
+  color: var(--snap-ink);
+  font-weight: 600;
+}
+.snap-gl-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.snap-gl-select {
+  flex: 1;
+  min-width: 0;
+  height: 28px !important;
+  font-size: 12px !important;
+}
+.snap-char-gl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  background: rgba(var(--chrono-accent-rgb), 0.07);
+}
+.snap-char-gl-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--snap-accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-gl-drift-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  background: rgba(var(--chrono-accent-rgb), 0.08);
+  border-color: rgba(var(--chrono-accent-rgb), 0.22);
+  color: var(--snap-ink);
+}
 `;

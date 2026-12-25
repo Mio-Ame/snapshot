@@ -45,6 +45,7 @@ import { createNativeTavernUiController } from './native-tavern-ui.js';
 import {
   Host,
   MAX_BOOK_CACHE,
+  applyGreetingLoreSchemeLive,
   applySnapshotLive,
   autoBackupPersonaBeforeOverwrite,
   buildCombinedCharNameMap,
@@ -63,6 +64,7 @@ import {
   loadStore,
   persistStore,
   readCurrentCharInfo,
+  readCurrentChatGreetingState,
   readCurrentChatId,
   startSnapshotGreetingChat,
   setApplyConfirmHooks,
@@ -126,6 +128,7 @@ import { recordRecentWorldbook, renderWorldbookPickerList } from './worldbook-pi
 import { getRegexGroupDefinition } from './regex-groups.js';
 import { isRegexScriptInGroup } from './regex-group-model.js';
 import { listAvailableReasoningTemplates } from './reasoning-format.js';
+import { buildGreetingLoreIndex, computeGreetingLorePatch } from './greeting-lore-scheme.js';
 
 import {
   buildSnapshotTokenParts,
@@ -1102,6 +1105,36 @@ function initExtension() {
     state.loadedPresetName = Host.getLoadedPresetName();
     syncPresetViewData();
 
+    // Sync active character greeting lore scheme index & drift hint
+    try {
+      const curCharId = state.charInfo?.id || '';
+      const chatState = readCurrentChatGreetingState();
+      state.greetingLoreSwipeId = chatState.swipeId;
+      state.chatIdBound = !!(state.chatId && state.store?.bindings?.chats?.[state.chatId]);
+      if (curCharId && state.charWorldbooks?.primary) {
+        const chDetails = Host.getCharacterDetails?.(curCharId);
+        const idx = buildGreetingLoreIndex({
+          firstMes: chDetails?.firstMes || '',
+          alternateGreetings: chDetails?.alternateGreetings || [],
+          chatSwipes: chatState.swipes || [],
+        });
+        state.greetingLoreIndex = idx;
+        if (idx.hasAnyScheme) {
+          const cachedEntries = getCachedBookEntries(state.charWorldbooks.primary) || await ensureBookEntries(state.charWorldbooks.primary, false);
+          const patch = computeGreetingLorePatch(idx, chatState.swipeId, cachedEntries);
+          state.greetingLoreDrift = (patch && patch.diffCount > 0) ? patch : null;
+        } else {
+          state.greetingLoreDrift = null;
+        }
+      } else {
+        state.greetingLoreIndex = null;
+        state.greetingLoreDrift = null;
+      }
+    } catch (_) {
+      state.greetingLoreIndex = null;
+      state.greetingLoreDrift = null;
+    }
+
     if (state.tab === 'worldbook' && state.activeBook) {
       const activeBook = state.activeBook;
       const entries = forceBookReload ? await Host.getWorldbookEntries(activeBook) : await ensureBookEntries(activeBook);
@@ -1735,6 +1768,32 @@ function initExtension() {
       if (shell.elContentScroll) shell.elContentScroll.scrollTop = 0;
       if (shell.elBody) shell.elBody.scrollTop = 0;
       syncHomeStickyStuck();
+      return;
+    }
+
+    // Worldbook author greeting lore scheme actions
+    const glApplyBtn = t.closest('[data-gl-apply], [data-gl-apply-selected], [data-gl-restore-drift]');
+    if (glApplyBtn) {
+      const primaryBook = state.charWorldbooks?.primary || '';
+      const glIdxObj = state.greetingLoreIndex;
+      if (!primaryBook || !glIdxObj?.hasAnyScheme) return;
+      let targetSwipe = Number(state.greetingLoreSwipeId) || 0;
+      if (glApplyBtn.hasAttribute('data-gl-apply')) {
+        targetSwipe = Number(glApplyBtn.getAttribute('data-gl-apply')) || 0;
+      } else if (glApplyBtn.hasAttribute('data-gl-apply-selected')) {
+        const sel = shell.elToolbar?.querySelector?.('[data-gl-select]');
+        targetSwipe = sel ? (Number(sel.value) || 0) : targetSwipe;
+      }
+      const entries = await ensureBookEntries(primaryBook, true);
+      const patch = computeGreetingLorePatch(glIdxObj, targetSwipe, entries);
+      if (!patch) { shell.toast('该开场白未包含作者世界书标记', 'warning'); return; }
+      if (!patch.diffCount) { shell.toast(`已与「${patch.target.label}」配置完全一致`, 'info'); return; }
+      const res = await applyGreetingLoreSchemeLive(primaryBook, patch, state.store);
+      await ensureBookEntries(primaryBook, true);
+      state.greetingLoreDrift = null;
+      if (state.tab === 'worldbook') renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
+      else if (state.tab === 'snapshots') renderSnapshotsTab(shell, state);
+      shell.toast(`已切换「${patch.target.label}」：开启 ${res.enabledCount} 条 · 关闭 ${res.disabledCount} 条`, 'success');
       return;
     }
 
@@ -3771,6 +3830,12 @@ function initExtension() {
         state.store.settings.showNativePersonaBar = state.store.settings.showNativePersonaBar !== true;
         persistStore(state.store);
         syncNativePersonaBar();
+        renderSubpage();
+        return;
+      }
+      if (t.closest('#snap-set-greeting-lore-hint')) {
+        state.store.settings.showGreetingLoreHint = state.store.settings.showGreetingLoreHint === false;
+        persistStore(state.store);
         renderSubpage();
         return;
       }

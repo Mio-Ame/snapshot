@@ -54,6 +54,7 @@ export function createEmptyStore() {
       showNativeCharBar: true,
       showNativeUserTagBar: true,
       showNativePersonaBar: false,
+      showGreetingLoreHint: true,
       presetGroupsDefaultCollapsed: true,
       defaultSnapshotScope: {
         charVersion: true,
@@ -154,6 +155,7 @@ export function sanitizeStore(raw) {
   base.settings.showNativeCharBar = st.showNativeCharBar !== false;
   base.settings.showNativeUserTagBar = st.showNativeUserTagBar !== false;
   base.settings.showNativePersonaBar = st.showNativePersonaBar === true;
+  base.settings.showGreetingLoreHint = st.showGreetingLoreHint !== false;
   base.settings.presetGroupsDefaultCollapsed = st.presetGroupsDefaultCollapsed !== false;
   const ds = st.defaultSnapshotScope && typeof st.defaultSnapshotScope === 'object' ? st.defaultSnapshotScope : {};
   base.settings.defaultSnapshotScope = {

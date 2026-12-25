@@ -1414,6 +1414,10 @@ export function renderSettingsSubpage(shell, state) {
         <span>在酒馆原生人设面板显示 Chrono 版本条</span>
         <button type="button" class="snap-switch" id="snap-set-native-bar" role="switch" aria-checked="${st.showNativePersonaBar === true}"></button>
       </div>
+      <div class="snap-option-line">
+        <span>显示开场白世界书配置变动提示</span>
+        <button type="button" class="snap-switch" id="snap-set-greeting-lore-hint" role="switch" aria-checked="${st.showGreetingLoreHint !== false}"></button>
+      </div>
     </div>
 
     <div class="snap-card">

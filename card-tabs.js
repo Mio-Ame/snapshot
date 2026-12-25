@@ -16,6 +16,7 @@ import { renderGlassSelectTrigger } from './glass-selector.js';
 import { withPreservedHorizontalScroll, withPreservedScroll } from './scroll-preserve.js';
 import { DEFAULT_PAGE_SIZE, normalizePageSize, paginateList, renderPaginationBar } from './pagination.js';
 import { formatGreetingPreviewSync } from './greeting-preview.js';
+import { parseGreetingLoreTags } from './greeting-lore-scheme.js';
 
 function avatarInitial(name) {
   const s = String(name || '?').trim();
@@ -225,6 +226,7 @@ export function renderCharPreviewZoneHtml(state, c) {
   const draftDesc = isEditingDesc ? (state.charDescDraft ?? descText) : descText;
   const greetMode = state.charGreetingMode?.[c.id] === 'rendered' ? 'rendered' : 'raw';
   const curGreetRaw = greetings[curGreetIdx] || '';
+  const curGreetLore = parseGreetingLoreTags(curGreetRaw, curGreetIdx);
   const greetCacheKey = `${c.id}::${curGreetIdx}`;
   const greetRenderedHtml = greetMode === 'rendered'
     ? (state.charGreetingRenderedCache?.[greetCacheKey] || formatGreetingPreviewSync(curGreetRaw, { charName: c.name }))
@@ -294,6 +296,12 @@ export function renderCharPreviewZoneHtml(state, c) {
           ${greetings.length > 1 ? `
             <div class="snap-char-greet-tabs" role="tablist" aria-label="切换开场白">
               ${greetings.map((_, i) => `<button type="button" class="snap-chip snap-char-greet-pill ${i === curGreetIdx ? 'active' : ''}" data-char-greet-char="${cid}" data-char-greet-idx="${i}">${i + 1}</button>`).join('')}
+            </div>
+          ` : ''}
+          ${curGreetLore.hasLoreScheme ? `
+            <div class="snap-char-gl-row">
+              <span class="snap-char-gl-title" title="${escapeHtml(curGreetLore.desc || curGreetLore.title || '')}">${escapeHtml(curGreetLore.title || `开场白 ${curGreetIdx + 1} 世界书方案`)}${curGreetLore.loreUids.length ? ` · +${curGreetLore.loreUids.length}` : ''}</span>
+              <button type="button" class="snap-btn compact soft" data-char-apply-gl="${cid}" data-char-apply-gl-idx="${curGreetIdx}" ${details?.primaryWorldbook ? '' : 'disabled'}>套用此开场世界书</button>
             </div>
           ` : ''}
         </div>
