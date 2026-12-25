@@ -28,7 +28,10 @@ import {
 } from './api.js';
 import { ICONS } from './drawer.js';
 import {
-  SKIN_PRESETS,
+  AMBIENT_SWATCHES,
+  APPEARANCE_MODES,
+  RADIUS_STYLES,
+  TEXTURE_PRESETS,
   sanitizeSkinSettings,
 } from './skin.js';
 import { renderWorldbookPickerSubpage as renderPickerPage } from './worldbook-picker.js';
@@ -1056,59 +1059,71 @@ export function buildSnapshotTokenParts(snap, state) {
   };
 }
 
-export function renderAppearanceSubpage(shell, state, d) {
+export function renderAppearanceSubpage(shell, state) {
   const st = state.store.settings;
   const skin = sanitizeSkinSettings(st.skin);
+  const activeSwatchMatch = AMBIENT_SWATCHES.some(sw => sw.hex === String(skin.ambientColor || '').toLowerCase());
 
-  shell.elSubHead.innerHTML = subHeadHtml('外观 / DIY 皮肤');
+  shell.elSubHead.innerHTML = subHeadHtml('外观 / 氛围玻璃');
 
   shell.elSubBody.innerHTML = `
     <div class="snap-card">
-      <div class="snap-section-title">预设材质一键切换</div>
-      <div class="snap-preset-grid">
-        ${SKIN_PRESETS.map(p => {
-          const swatch = `linear-gradient(135deg, ${p.panelColor} 0%, ${p.accentColor} 100%)`;
-          return `
-            <button type="button" class="snap-preset-card ${skin.preset === p.id ? 'active' : ''}" data-skin-preset="${p.id}">
-              <div class="snap-preset-swatch" style="background:${swatch};"></div>
-              <div class="snap-preset-name">${escapeHtml(p.label)}</div>
-              <div class="snap-preset-desc">${escapeHtml(p.desc)}</div>
-            </button>
-          `;
-        }).join('')}
+      <div class="snap-section-title">明暗外观</div>
+      <div class="snap-seg" role="radiogroup" aria-label="明暗外观">
+        ${APPEARANCE_MODES.map(m => `
+          <button type="button" data-skin-mode="${m.id}" class="${skin.appearanceMode === m.id ? 'active' : ''}" aria-pressed="${skin.appearanceMode === m.id}">${escapeHtml(m.label)}</button>
+        `).join('')}
+      </div>
+    </div>
+
+    <div class="snap-card">
+      <div class="snap-section-title">质感预设</div>
+      <div class="snap-texture-grid">
+        ${TEXTURE_PRESETS.map(t => `
+          <button type="button" class="snap-texture-card ${skin.texture === t.id ? 'active' : ''}" data-skin-texture="${t.id}" aria-pressed="${skin.texture === t.id}">
+            <div class="snap-texture-preview is-${t.id}" aria-hidden="true"></div>
+            <div class="snap-preset-name">${escapeHtml(t.label)}</div>
+            <div class="snap-preset-desc">${escapeHtml(t.desc)}</div>
+          </button>
+        `).join('')}
       </div>
     </div>
 
     <div class="snap-card">
       <div class="snap-section-title">
-        <span>自定义配色与磨砂参数</span>
+        <span>氛围色调</span>
+        <span class="snap-badge" id="snap-skin-ambient-label">${escapeHtml(AMBIENT_SWATCHES.find(sw => sw.hex === String(skin.ambientColor || '').toLowerCase())?.label || '自定义')}</span>
+      </div>
+      <div class="snap-swatch-row" role="radiogroup" aria-label="氛围色调">
+        ${AMBIENT_SWATCHES.map(sw => `
+          <button type="button" class="snap-swatch-dot ${String(skin.ambientColor || '').toLowerCase() === sw.hex ? 'active' : ''}" data-skin-ambient="${sw.hex}" style="--swatch:${sw.hex};" title="${escapeHtml(sw.label)}" aria-label="${escapeHtml(sw.label)}" aria-pressed="${String(skin.ambientColor || '').toLowerCase() === sw.hex}"></button>
+        `).join('')}
+        <label class="snap-swatch-dot snap-swatch-custom ${!activeSwatchMatch ? 'active' : ''}" style="--swatch:${escapeHtml(skin.ambientColor || '#4e6e81')};" title="自定义颜色" aria-label="自定义颜色">
+          <input type="color" id="snap-skin-ambient-custom" value="${escapeHtml(skin.ambientColor || '#4e6e81')}" />
+        </label>
+      </div>
+    </div>
+
+    <div class="snap-card">
+      <div class="snap-section-title">
+        <span>细节微调</span>
         <button type="button" class="snap-btn compact" id="snap-skin-reset-btn">恢复默认</button>
       </div>
-      <div class="snap-color-grid">
-        <label class="snap-color-item">
-          <span>面板主色</span>
-          <input type="color" id="snap-skin-panel-color" value="${escapeHtml(skin.panelColor || (skin.preset === 'obsidian' ? '#131619' : '#f4f5f2'))}" />
-          <span id="snap-skin-panel-hex">${escapeHtml(skin.panelColor || '#f4f5f2')}</span>
-        </label>
-        <label class="snap-color-item">
-          <span>主文本色</span>
-          <input type="color" id="snap-skin-ink-color" value="${escapeHtml(skin.inkColor || (skin.preset === 'obsidian' ? '#f0f0ed' : '#293238'))}" />
-          <span id="snap-skin-ink-hex">${escapeHtml(skin.inkColor || '#293238')}</span>
-        </label>
-        <label class="snap-color-item">
-          <span>强调色</span>
-          <input type="color" id="snap-skin-accent-color" value="${escapeHtml(skin.accentColor || (skin.preset === 'obsidian' ? '#bbcdd1' : '#526d77'))}" />
-          <span id="snap-skin-accent-hex">${escapeHtml(skin.accentColor || '#526d77')}</span>
-        </label>
-      </div>
-
       <div class="snap-slider-row">
-        <div class="snap-slider-head"><span>面板透明度</span><strong id="snap-skin-opacity-val">${skin.opacity}%</strong></div>
+        <div class="snap-slider-head"><span>通透度</span><strong id="snap-skin-opacity-val">${skin.opacity}%</strong></div>
         <input type="range" id="snap-skin-opacity" min="15" max="100" step="1" value="${skin.opacity}" />
       </div>
       <div class="snap-slider-row">
-        <div class="snap-slider-head"><span>毛玻璃模糊度</span><strong id="snap-skin-blur-val">${skin.blur}px</strong></div>
+        <div class="snap-slider-head"><span>模糊度</span><strong id="snap-skin-blur-val">${skin.blur}px</strong></div>
         <input type="range" id="snap-skin-blur" min="0" max="40" step="1" value="${skin.blur}" />
+      </div>
+      <div class="snap-field">
+        <span>圆角风格</span>
+        <div class="snap-seg" role="radiogroup" aria-label="圆角风格">
+          ${RADIUS_STYLES.map(r => `
+            <button type="button" data-skin-radius="${r.id}" class="${skin.radiusStyle === r.id ? 'active' : ''}" aria-pressed="${skin.radiusStyle === r.id}">${escapeHtml(r.label)}</button>
+          `).join('')}
+        </div>
       </div>
     </div>
   `;

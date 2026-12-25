@@ -241,8 +241,8 @@ export function renderSnapshotsTab(shell, state) {
       <details class="snap-more">
         <summary aria-label="方案更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
-          <button type="button" id="snap-auto-bind-chip"><span class="snap-menu-ico" aria-hidden="true">${ICONS.spark}</span><span>自动切换：${autoOn ? '开' : '关'}</span></button>
-          ${snaps.length && !state.snapBatchMode ? `<button type="button" id="snap-batch-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.layers}</span><span>批量管理</span></button>` : ''}
+          <button type="button" id="snap-auto-bind-chip" data-keep-menu-open="true" aria-pressed="${autoOn}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.spark}</span><span class="snap-menu-label">自动切换</span><span class="snap-menu-state ${autoOn ? 'is-on' : ''}">${autoOn ? '开' : '关'}</span></button>
+          ${snaps.length && !state.snapBatchMode ? `<button type="button" id="snap-batch-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.layers}</span><span class="snap-menu-label">批量管理</span></button>` : ''}
         </div>
       </details>
     </div>
@@ -548,7 +548,7 @@ export function renderPresetTab(shell, state) {
         <div class="snap-more-menu">
           <button type="button" class="${saveArmed ? 'danger armed' : ''}" id="snap-pr-save-disk-btn" ${foreign ? 'disabled' : ''}><span class="snap-menu-ico" aria-hidden="true">${ICONS.save}</span><span>${saveArmed ? '确认写入文件' : '保存预设文件'}</span></button>
           ${groupNodes.length ? `<button type="button" id="snap-pr-fold-all-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.layers}</span><span>${anyExpanded ? '全部折叠' : '全部展开'}</span></button>` : ''}
-          ${groupNodes.length ? `<button type="button" id="snap-pr-def-fold-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.settings}</span><span>默认折叠：${defFoldOn ? '开' : '关'}</span></button>` : ''}
+          ${groupNodes.length ? `<button type="button" id="snap-pr-def-fold-btn" data-keep-menu-open="true" aria-pressed="${defFoldOn}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.settings}</span><span class="snap-menu-label">默认折叠</span><span class="snap-menu-state ${defFoldOn ? 'is-on' : ''}">${defFoldOn ? '开' : '关'}</span></button>` : ''}
           ${foreign ? `<button type="button" id="snap-pr-back-cur-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.undo}</span><span>看回当前预设</span></button>` : ''}
         </div>
       </details>

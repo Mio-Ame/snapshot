@@ -83,7 +83,8 @@ export function createPopoverManager({
       const det = closestInPath(path, n => matchesSelector(n, 'details.snap-more'));
       if (!det || !det.open) return;
       const keepOpen = (typeof isArmedButton === 'function' && isArmedButton(btn))
-        || btn.classList?.contains?.('armed');
+        || btn.classList?.contains?.('armed')
+        || btn.dataset?.keepMenuOpen === 'true';
       if (!keepOpen) {
         // Defer closing slightly so the action click listener sees the event cleanly.
         queueMicrotask(() => {

@@ -223,6 +223,7 @@ details > summary::marker {
   min-width: 360px;
   min-height: 460px;
   border-radius: 22px;
+  border-radius: var(--snap-radius-panel, 22px);
   border: 1px solid var(--snap-glass-border);
   background-color: var(--snap-glass);
   background-image: var(--snap-glass-glow);
@@ -306,6 +307,7 @@ details > summary::marker {
   min-height: 0;
   max-height: calc(var(--snap-vv-h, 100dvh) - 24px);
   border-radius: 22px;
+  border-radius: var(--snap-radius-panel, 22px);
   transform: translate3d(-50%, 10px, 0) scale(0.98);
 }
 .snap-root.is-open .snap-drawer.is-mobile-sheet {

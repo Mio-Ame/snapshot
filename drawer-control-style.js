@@ -209,6 +209,35 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   height: 14px;
   display: block;
 }
+.snap-menu-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-menu-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--snap-muted);
+  background: var(--snap-inset);
+  flex-shrink: 0;
+}
+.snap-menu-state.is-on {
+  color: var(--snap-ok);
+  background: var(--snap-ok-soft);
+}
+.snap-menu-state.is-on::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
 .snap-more-sep {
   height: 1px;
   margin: 4px 6px;

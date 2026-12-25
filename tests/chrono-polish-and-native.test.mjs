@@ -192,11 +192,11 @@ test('UI & CSS guards: Liquid Glass popovers, no Home footer, picker 14px/11.5px
 
 test('avatar 2:3 PNG sync, no mobile half-screen/corner mark, no flicker on group switch, clean Home actions & persona summary', () => {
   // Exact SillyTavern native 2:3 portrait dimensions
-  assert.deepEqual(CROP_ASPECTS['2:3'], { ratio: 2 / 3, outW: 400, outH: 600, label: '2:3 头像' });
+  assert.deepEqual(CROP_ASPECTS['2:3'], { ratio: 2 / 3, outW: 400, outH: 600, label: '2:3' });
 
   const peSrc = readFileSync(new URL('../persona-editor-subpage.js', import.meta.url), 'utf8');
   assert.match(peSrc, /aspect:\s*'2:3'/);
-  assert.match(peSrc, /allowAspectSwitch:\s*false/);
+  assert.match(peSrc, /allowAspectSwitch:\s*true/);
   assert.match(peSrc, /format:\s*'image\/png'/);
 
   const apiSrc = readFileSync(new URL('../api.js', import.meta.url), 'utf8');

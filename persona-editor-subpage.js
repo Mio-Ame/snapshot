@@ -42,8 +42,14 @@ export function createPersonaEditorSubpageData(state, persona) {
     pendingAvatarFile: null,
     previewAvatarUrl: '',
     deleteConfirmOpen: false,
-    descTall: false,
   };
+}
+
+function autoResizeTextarea(ta) {
+  if (!ta || !ta.style) return;
+  ta.style.height = 'auto';
+  const next = Math.min(360, Math.max(96, Number(ta.scrollHeight) || 96));
+  ta.style.height = `${next}px`;
 }
 
 export function renderPersonaEditorSubpage(shell, state, d) {
@@ -76,40 +82,37 @@ export function renderPersonaEditorSubpage(shell, state, d) {
   `;
 
   shell.elSubBody.innerHTML = `
-    <div class="snap-card">
-      <div class="snap-section-title">头像与身份</div>
-      <div class="snap-pe-avatar-row">
-        <div class="snap-pe-avatar-preview">
-          <img class="snap-thumb-img" src="${escapeHtml(avatarSrc)}" alt="" />
-        </div>
-        <div class="snap-pe-avatar-actions">
+    <div class="snap-card snap-pe-card">
+      <div class="snap-pe-id-card">
+        <div class="snap-pe-avatar-wrap">
           <input type="file" id="snap-pe-avatar-file" accept="image/*" hidden />
-          <button type="button" class="snap-btn compact soft" id="snap-pe-avatar-btn">${ICONS.upload}<span>${d.pendingAvatarFile ? '重新选择头像' : '更换头像'}</span></button>
-          <span class="snap-note">${d.pendingAvatarFile ? `待保存：${escapeHtml(d.pendingAvatarFile.name || '新头像')}` : '支持 PNG / JPG / WebP，保存后写回酒馆'}</span>
+          <button type="button" class="snap-pe-avatar-btn" id="snap-pe-avatar-btn" title="点击更换头像" aria-label="点击更换头像">
+            <img class="snap-thumb-img" src="${escapeHtml(avatarSrc)}" alt="" />
+            <span class="snap-pe-cam-badge ${d.pendingAvatarFile ? 'is-pending' : ''}" aria-hidden="true">${ICONS.camera}</span>
+          </button>
+        </div>
+        <div class="snap-pe-id-fields">
+          <label class="snap-field">
+            <span>人设名称</span>
+            <input type="text" class="snap-input" id="snap-pe-name" spellcheck="false" maxlength="60" value="${escapeHtml(d.name)}" placeholder="输入 User 名称…" />
+          </label>
+          <label class="snap-field">
+            <span>备注标题</span>
+            <input type="text" class="snap-input" id="snap-pe-title" spellcheck="false" maxlength="80" value="${escapeHtml(d.title)}" placeholder="可选，区分同名设定…" />
+          </label>
         </div>
       </div>
-      <label class="snap-field">
-        <span>人设名称</span>
-        <input type="text" class="snap-input" id="snap-pe-name" spellcheck="false" maxlength="60" value="${escapeHtml(d.name)}" placeholder="输入 User 名称…" />
-      </label>
-      <label class="snap-field">
-        <span>备注标题（可选）</span>
-        <input type="text" class="snap-input" id="snap-pe-title" spellcheck="false" maxlength="80" value="${escapeHtml(d.title)}" placeholder="用于区分同名不同设定…" />
-      </label>
     </div>
 
-    <div class="snap-card">
+    <div class="snap-card snap-pe-card">
       <div class="snap-section-title">
-        <span>人设描述（Description）</span>
+        <span>人设描述</span>
         <span class="snap-badge" id="snap-pe-desc-count">${String(d.description || '').length} 字</span>
       </div>
-      <textarea class="snap-textarea ${d.descTall ? 'is-tall' : ''}" id="snap-pe-desc" spellcheck="false" placeholder="编写该 User 的外貌、性格、背景等设定…">${escapeHtml(d.description)}</textarea>
-      <div class="snap-inline-foot">
-        <button type="button" class="snap-btn compact" id="snap-pe-desc-tall">${d.descTall ? '收起高度' : '加高编辑区'}</button>
-      </div>
+      <textarea class="snap-textarea snap-pe-desc-auto" id="snap-pe-desc" spellcheck="false" placeholder="编写该 User 的外貌、性格、背景等设定…">${escapeHtml(d.description)}</textarea>
     </div>
 
-    <div class="snap-card">
+    <div class="snap-card snap-pe-card">
       <div class="snap-section-title">提示词注入与世界书</div>
       <label class="snap-field">
         <span>注入位置</span>
@@ -184,6 +187,13 @@ export function renderPersonaEditorSubpage(shell, state, d) {
     <button type="button" class="snap-btn" id="snap-sub-cancel-btn">取消</button>
     <button type="button" class="snap-btn primary" id="snap-pe-save-btn">${ICONS.save}<span>保存人设</span></button>
   `;
+
+  if (typeof queueMicrotask === 'function') {
+    queueMicrotask(() => {
+      const ta = shell.shadow?.getElementById?.('snap-pe-desc');
+      if (ta) autoResizeTextarea(ta);
+    });
+  }
 }
 
 export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll, syncNativePersonaBar, glassSelector, signal }) {
@@ -197,6 +207,7 @@ export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll
     else if (el.id === 'snap-pe-title') d.title = el.value;
     else if (el.id === 'snap-pe-desc') {
       d.description = el.value;
+      autoResizeTextarea(el);
       const cnt = shell.shadow.getElementById('snap-pe-desc-count');
       if (cnt) cnt.textContent = `${el.value.length} 字`;
     } else if (el.id === 'snap-pe-depth') {
@@ -239,9 +250,9 @@ export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll
       el.value = '';
       openAvatarCropper(shell, file, {
         aspect: '2:3',
-        allowAspectSwitch: false,
+        allowAspectSwitch: true,
         format: 'image/png',
-        title: '裁剪 User 头像（酒馆 2:3）',
+        title: '裁剪头像',
         signal,
       }).then(croppedBlob => {
         if (!croppedBlob || shell.getSubpage() !== d) return;
@@ -300,14 +311,6 @@ export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll
     }
     if (t.closest('#snap-pe-avatar-btn')) {
       shell.shadow.getElementById('snap-pe-avatar-file')?.click();
-      return;
-    }
-    if (t.closest('#snap-pe-desc-tall')) {
-      d.descTall = !d.descTall;
-      const ta = shell.shadow.getElementById('snap-pe-desc');
-      if (ta) ta.classList.toggle('is-tall', d.descTall);
-      const btn = shell.shadow.getElementById('snap-pe-desc-tall');
-      if (btn) btn.textContent = d.descTall ? '收起高度' : '加高编辑区';
       return;
     }
     if (t.closest('#snap-pe-default')) {

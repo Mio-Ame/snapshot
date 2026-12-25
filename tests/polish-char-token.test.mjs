@@ -93,9 +93,11 @@ test('Appearance and Settings have clean boundaries without Custom CSS library o
   const appFn = subpagesSrc.match(/export function renderAppearanceSubpage[\s\S]*?\n\}/)?.[0] || '';
   const setFn = subpagesSrc.match(/export function renderSettingsSubpage[\s\S]*?\n\}/)?.[0] || '';
 
-  assert.match(appFn, /预设材质一键切换/);
-  assert.match(appFn, /自定义配色与磨砂参数/);
-  assert.doesNotMatch(appFn, /收起入口与快捷键|自定义 CSS 方案库|Alt \+ Shift \+ R|snap-css-|完成/);
+  assert.match(appFn, /明暗外观/);
+  assert.match(appFn, /质感预设/);
+  assert.match(appFn, /氛围色调/);
+  assert.match(appFn, /细节微调/);
+  assert.doesNotMatch(appFn, /收起入口与快捷键|自定义 CSS 方案库|Alt \+ Shift \+ R|snap-css-|snap-skin-panel-color|完成/);
   assert.match(appFn, /shell\.elSubFoot\.hidden = true;/);
 
   assert.match(setFn, /悬浮面板与收起入口/);

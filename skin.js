@@ -57,6 +57,157 @@ export const SKIN_PRESETS = Object.freeze([
 
 export const SKIN_PRESET_IDS = Object.freeze(SKIN_PRESETS.map(p => p.id));
 
+export const APPEARANCE_MODES = Object.freeze([
+  Object.freeze({ id: 'light', label: '浅色' }),
+  Object.freeze({ id: 'dark', label: '深色' }),
+  Object.freeze({ id: 'host', label: '跟随酒馆' }),
+]);
+
+export const TEXTURE_PRESETS = Object.freeze([
+  Object.freeze({
+    id: 'liquid',
+    label: '液态玻璃',
+    desc: '高通透 · 折射高光边',
+    opacity: 58,
+    blur: 36,
+    saturate: 185,
+  }),
+  Object.freeze({
+    id: 'frost',
+    label: '柔雾磨砂',
+    desc: '适中厚度 · 柔和哑光',
+    opacity: 68,
+    blur: 24,
+    saturate: 145,
+  }),
+  Object.freeze({
+    id: 'minimal',
+    label: '清透极简',
+    desc: '清爽轻透 · 高可读性',
+    opacity: 82,
+    blur: 16,
+    saturate: 125,
+  }),
+]);
+
+export const AMBIENT_SWATCHES = Object.freeze([
+  Object.freeze({ id: 'mist-blue', label: '冷雾蓝', hex: '#4e6e81' }),
+  Object.freeze({ id: 'sakura-mist', label: '樱花粉雾', hex: '#b57c8a' }),
+  Object.freeze({ id: 'sage-green', label: '鼠尾草绿', hex: '#5e7d71' }),
+  Object.freeze({ id: 'lilac-mist', label: '丁香紫雾', hex: '#7d7199' }),
+  Object.freeze({ id: 'warm-apricot', label: '暖杏奶茶', hex: '#9c7e63' }),
+  Object.freeze({ id: 'sea-salt', label: '海盐天青', hex: '#4c7c96' }),
+  Object.freeze({ id: 'rose-bean', label: '玫瑰豆沙', hex: '#a66e76' }),
+  Object.freeze({ id: 'graphite', label: '极简石墨', hex: '#4a515b' }),
+]);
+
+export const RADIUS_STYLES = Object.freeze([
+  Object.freeze({ id: 'rounded', label: '圆润', panel: '22px', card: '16px', ctrl: '12px' }),
+  Object.freeze({ id: 'crisp', label: '利落', panel: '14px', card: '10px', ctrl: '8px' }),
+]);
+
+const APPEARANCE_MODE_IDS = APPEARANCE_MODES.map(m => m.id);
+const TEXTURE_PRESET_IDS = TEXTURE_PRESETS.map(t => t.id);
+const RADIUS_STYLE_IDS = RADIUS_STYLES.map(r => r.id);
+
+export function hexToHsl(hex) {
+  const { r, g, b } = hexToRgb(hex, { r: 78, g: 110, b: 129 });
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  let h = 0;
+  let s = 0;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case rn: h = (gn - bn) / d + (gn < bn ? 6 : 0); break;
+      case gn: h = (bn - rn) / d + 2; break;
+      default: h = (rn - gn) / d + 4; break;
+    }
+    h *= 60;
+  }
+  return { h: Math.round(h), s: Math.round(s * 100), l: Math.round(l * 100) };
+}
+
+export function hslToRgb(h, s, l) {
+  const hn = (((Number(h) || 0) % 360) + 360) % 360;
+  const sn = Math.min(100, Math.max(0, Number(s) || 0)) / 100;
+  const ln = Math.min(100, Math.max(0, Number(l) || 0)) / 100;
+  const c = (1 - Math.abs(2 * ln - 1)) * sn;
+  const x = c * (1 - Math.abs(((hn / 60) % 2) - 1));
+  const m = ln - c / 2;
+  let rn = 0, gn = 0, bn = 0;
+  if (hn < 60) { rn = c; gn = x; }
+  else if (hn < 120) { rn = x; gn = c; }
+  else if (hn < 180) { gn = c; bn = x; }
+  else if (hn < 240) { gn = x; bn = c; }
+  else if (hn < 300) { rn = x; bn = c; }
+  else { rn = c; bn = x; }
+  return {
+    r: Math.round((rn + m) * 255),
+    g: Math.round((gn + m) * 255),
+    b: Math.round((bn + m) * 255),
+  };
+}
+
+export function hslToHex(h, s, l) {
+  const { r, g, b } = hslToRgb(h, s, l);
+  const toH = n => Math.min(255, Math.max(0, n)).toString(16).padStart(2, '0');
+  return `#${toH(r)}${toH(g)}${toH(b)}`;
+}
+
+export function getTexturePreset(id) {
+  return TEXTURE_PRESETS.find(t => t.id === id) || TEXTURE_PRESETS[0];
+}
+
+export function getRadiusStyle(id) {
+  return RADIUS_STYLES.find(r => r.id === id) || RADIUS_STYLES[0];
+}
+
+export function deriveAmbientPalette(ambientHex, { isDark = false, texture = 'liquid' } = {}) {
+  const cleanHex = normalizeHexColor(ambientHex, '#4e6e81');
+  const { h, s } = hexToHsl(cleanHex);
+  const isNeutral = s < 8;
+  const tex = getTexturePreset(texture);
+
+  // Tame any user-picked hue (even neon) into a refined low-saturation glass shell & readable accent.
+  const shellS = isNeutral ? 4 : (isDark ? Math.min(16, Math.max(8, Math.round(s * 0.42))) : Math.min(16, Math.max(10, Math.round(s * 0.42))));
+  const shellL = isDark ? 12.5 : (tex.id === 'minimal' ? 98 : 96.5);
+  const panelHex = hslToHex(h, shellS, shellL);
+
+  const accentS = isNeutral ? 10 : (isDark ? Math.min(34, Math.max(18, Math.round(s * 0.72))) : Math.min(38, Math.max(20, Math.round(s * 0.85))));
+  const accentL = isDark ? 72 : 39;
+  const accentHex = hslToHex(h, accentS, accentL);
+
+  const ctaL = isDark ? 42 : 40;
+  const ctaHex = hslToHex(h, isNeutral ? 12 : Math.min(38, Math.max(22, accentS)), ctaL);
+  const ctaRgb = hexToRgb(ctaHex, { r: 78, g: 110, b: 129 });
+
+  const solidHex = isDark ? hslToHex(h, Math.min(14, shellS), 11) : hslToHex(h, Math.min(12, shellS), 96);
+  const inkHex = isDark ? '#f0f1f3' : '#1f2429';
+  const tileAlphaLight = tex.id === 'minimal' ? 0.84 : (tex.id === 'frost' ? 0.72 : 0.76);
+  const tileAlphaDark = tex.id === 'minimal' ? 0.095 : 0.065;
+  const lineAlphaLight = tex.id === 'minimal' ? 0.1 : 0.085;
+  const lineRgb = hslToRgb(h, Math.min(20, shellS + 4), isDark ? 92 : 20);
+  const lineColor = isDark ? 'rgba(255, 255, 255, 0.10)' : `rgba(${lineRgb.r}, ${lineRgb.g}, ${lineRgb.b}, ${lineAlphaLight})`;
+
+  return {
+    panelHex,
+    solidHex,
+    inkHex,
+    accentHex,
+    ctaRgb,
+    tileAlphaLight,
+    tileAlphaDark,
+    lineColor,
+    saturate: tex.saturate,
+  };
+}
+
 const MAX_CSS_PROFILES = 30;
 const MAX_CSS_LENGTH = 65536;
 const IDB_NAME = 'snapshot_ext_media_v1';
@@ -154,6 +305,11 @@ export function createDefaultSkinSettings() {
   const def = SKIN_PRESETS[0];
   return {
     preset: def.id,
+    appearanceMode: 'light',
+    texture: 'liquid',
+    ambientColor: '#4e6e81',
+    radiusStyle: 'rounded',
+    useAmbientEngine: false,
     panelColor: def.panelColor,
     inkColor: def.inkColor,
     accentColor: def.accentColor,
@@ -175,6 +331,17 @@ export function sanitizeSkinSettings(raw) {
   const isLegacyHost = raw.preset === 'host';
   const presetId = isLegacyHost ? 'host' : (SKIN_PRESET_IDS.includes(raw.preset) ? raw.preset : 'liquid');
   const preset = presetId === 'host' ? SKIN_PRESETS[0] : getSkinPreset(presetId);
+
+  const inferredMode = presetId === 'obsidian' ? 'dark' : (presetId === 'host' ? 'host' : 'light');
+  base.appearanceMode = APPEARANCE_MODE_IDS.includes(raw.appearanceMode) ? raw.appearanceMode : inferredMode;
+
+  const inferredTexture = presetId === 'frost' ? 'frost' : 'liquid';
+  base.texture = TEXTURE_PRESET_IDS.includes(raw.texture) ? raw.texture : inferredTexture;
+
+  const inferredAmbient = presetId === 'warm' ? '#9c7e63' : '#4e6e81';
+  base.ambientColor = normalizeHexColor(raw.ambientColor, inferredAmbient);
+  base.radiusStyle = RADIUS_STYLE_IDS.includes(raw.radiusStyle) ? raw.radiusStyle : 'rounded';
+  base.useAmbientEngine = !!raw.useAmbientEngine;
   const legacyBlueAccents = new Set(['#2f6fed', '#0284c7', '#7ca2ff', '#2563eb']);
   const legacyDefaultCandidates = {
     liquid: [
@@ -248,12 +415,38 @@ export function applyPresetToSkin(currentSkin, presetId) {
   return {
     ...prev,
     preset: preset.id,
+    appearanceMode: preset.isDark ? 'dark' : 'light',
+    texture: preset.id === 'frost' ? 'frost' : 'liquid',
+    ambientColor: preset.id === 'warm' ? '#9c7e63' : '#4e6e81',
+    useAmbientEngine: false,
     panelColor: preset.panelColor,
     inkColor: preset.inkColor,
     accentColor: preset.accentColor,
     opacity: preset.opacity,
     blur: preset.blur,
     backdropOpacity: preset.backdropOpacity,
+  };
+}
+
+export function applyTexturePreset(currentSkin, textureId) {
+  const prev = sanitizeSkinSettings(currentSkin);
+  const tex = getTexturePreset(textureId);
+  return {
+    ...prev,
+    texture: tex.id,
+    opacity: tex.opacity,
+    blur: tex.blur,
+    useAmbientEngine: true,
+  };
+}
+
+export function resetSkinToDefaults(currentSkin) {
+  const def = createDefaultSkinSettings();
+  return {
+    ...def,
+    cssProfiles: Array.isArray(currentSkin?.cssProfiles) ? currentSkin.cssProfiles : [],
+    activeCssProfileId: currentSkin?.activeCssProfileId || '',
+    customCssEnabled: currentSkin?.customCssEnabled !== false,
   };
 }
 
@@ -297,18 +490,57 @@ export function readHostThemeSample() {
 
 export function buildSkinCssVars(skinSettings, hostSample = null) {
   const skin = sanitizeSkinSettings(skinSettings);
-  const useHost = skin.preset === 'host';
-  const fallbackPanel = useHost ? (hostSample?.panelColor || '#131619') : '#f4f5f2';
-  const fallbackInk = useHost ? (hostSample?.inkColor || '#f0f0ed') : '#293238';
-  const fallbackAccent = useHost ? (hostSample?.accentColor || '#bbcdd1') : '#526d77';
+  const tex = getTexturePreset(skin.texture);
+  const radius = getRadiusStyle(skin.radiusStyle);
+  const useHost = skin.appearanceMode === 'host' || skin.preset === 'host';
+  const isAmbient = !!skin.useAmbientEngine;
 
-  const panelHex = normalizeHexColor(skin.panelColor, fallbackPanel);
-  const inkHex = normalizeHexColor(skin.inkColor, fallbackInk);
-  const accentHex = normalizeHexColor(skin.accentColor, fallbackAccent);
+  let isDark;
+  let panelHex;
+  let solidHex;
+  let inkHex;
+  let accentHex;
+  let ctaRgb;
+  let tileLight;
+  let tileDark;
+  let lineColorOverride = null;
+  let saturateVal = null;
 
-  const isDark = useHost && typeof hostSample?.isDark === 'boolean' && !skin.panelColor
-    ? hostSample.isDark
-    : isDarkHex(panelHex);
+  if (isAmbient) {
+    isDark = useHost
+      ? (typeof hostSample?.isDark === 'boolean' ? hostSample.isDark : false)
+      : skin.appearanceMode === 'dark';
+    const seedHex = (useHost && hostSample?.accentColor && skin.ambientColor === '#4e6e81')
+      ? hostSample.accentColor
+      : skin.ambientColor;
+    const derived = deriveAmbientPalette(seedHex, { isDark, texture: tex.id });
+    panelHex = derived.panelHex;
+    solidHex = derived.solidHex;
+    inkHex = derived.inkHex;
+    accentHex = derived.accentHex;
+    ctaRgb = derived.ctaRgb;
+    tileLight = `rgba(255, 255, 255, ${derived.tileAlphaLight})`;
+    tileDark = `rgba(255, 255, 255, ${derived.tileAlphaDark})`;
+    lineColorOverride = derived.lineColor;
+    saturateVal = derived.saturate;
+  } else {
+    const fallbackPanel = useHost ? (hostSample?.panelColor || '#131619') : '#f4f5f2';
+    const fallbackInk = useHost ? (hostSample?.inkColor || '#f0f0ed') : '#293238';
+    const fallbackAccent = useHost ? (hostSample?.accentColor || '#bbcdd1') : '#526d77';
+
+    panelHex = normalizeHexColor(skin.panelColor, fallbackPanel);
+    inkHex = normalizeHexColor(skin.inkColor, fallbackInk);
+    accentHex = normalizeHexColor(skin.accentColor, fallbackAccent);
+    isDark = useHost && typeof hostSample?.isDark === 'boolean' && !skin.panelColor
+      ? hostSample.isDark
+      : isDarkHex(panelHex);
+    solidHex = isDark ? '#1a1e22' : '#f7f8f6';
+    const aRgbTmp = hexToRgb(accentHex, isDark ? { r: 187, g: 205, b: 209 } : { r: 82, g: 109, b: 119 });
+    const darkCtaRgb = isDarkHex(accentHex) ? aRgbTmp : { r: 92, g: 122, b: 134 };
+    ctaRgb = isDark ? darkCtaRgb : aRgbTmp;
+    tileLight = 'rgba(255, 255, 255, 0.76)';
+    tileDark = 'rgba(255, 255, 255, 0.065)';
+  }
 
   const pRgb = hexToRgb(panelHex, isDark ? { r: 19, g: 22, b: 25 } : { r: 244, g: 245, b: 242 });
   const iRgb = hexToRgb(inkHex, isDark ? { r: 240, g: 240, b: 237 } : { r: 41, g: 50, b: 56 });
@@ -316,15 +548,15 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
   const accentInk = isDarkHex(accentHex) ? '#ffffff' : '#131619';
   const alpha = (skin.opacity / 100).toFixed(2);
   const isDefaultLightInk = !isDark && inkHex === '#1f2429';
-  const isDefaultDarkInk = isDark && inkHex === '#f0f0ed';
+  const isDefaultDarkInk = isDark && (inkHex === '#f0f0ed' || inkHex === '#f0f1f3');
   const mutedColor = isDefaultLightInk
     ? '#5f6772'
     : (isDefaultDarkInk ? '#9ca5aa' : `rgba(${iRgb.r}, ${iRgb.g}, ${iRgb.b}, ${isDark ? '0.68' : '0.66'})`);
 
-  const darkCtaRgb = isDarkHex(accentHex) ? aRgb : { r: 92, g: 122, b: 134 };
-  const ctaRgb = isDark ? darkCtaRgb : aRgb;
   const ctaAlpha = isDark ? '0.84' : '1';
   const ctaHoverAlpha = isDark ? '0.94' : '0.92';
+  const lightSat = saturateVal || 185;
+  const darkSat = saturateVal ? Math.max(120, Math.min(180, saturateVal)) : 165;
 
   return {
     theme: isDark ? 'dark' : 'light',
@@ -332,11 +564,16 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
     inkColor: inkHex,
     accentColor: accentHex,
     vars: {
+      '--snap-radius-panel': radius.panel,
+      '--snap-radius-card': radius.card,
+      '--snap-radius-ctrl': radius.ctrl,
       '--snap-glass': `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, ${alpha})`,
       '--snap-glass-glow': isDark
-        ? 'linear-gradient(142deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.015) 36%, transparent 64%, rgba(124, 152, 162, 0.06) 100%), radial-gradient(circle at 12% 8%, rgba(187, 205, 209, 0.09) 0%, transparent 45%)'
-         : 'none',
-      '--snap-solid': isDark ? '#1a1e22' : '#f7f8f6',
+        ? `linear-gradient(142deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.015) 36%, transparent 64%, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.06) 100%), radial-gradient(circle at 12% 8%, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.10) 0%, transparent 45%)`
+        : (isAmbient && tex.id === 'liquid'
+          ? `linear-gradient(142deg, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0.06) 42%, transparent 72%, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.05) 100%)`
+          : 'none'),
+      '--snap-solid': solidHex,
       '--snap-menu-bg': isDark ? 'rgba(24, 27, 34, 0.84)' : 'rgba(255, 255, 255, 0.82)',
       '--snap-menu-border': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.92)',
       '--snap-menu-shadow': isDark
@@ -344,8 +581,8 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
         : '0 14px 36px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff',
       '--snap-ink': inkHex,
       '--snap-muted': mutedColor,
-      '--snap-card': isDark ? 'rgba(255, 255, 255, 0.065)' : 'rgba(255, 255, 255, 0.76)',
-      '--snap-tile': isDark ? 'rgba(255, 255, 255, 0.065)' : 'rgba(255, 255, 255, 0.76)',
+      '--snap-card': isDark ? tileDark : tileLight,
+      '--snap-tile': isDark ? tileDark : tileLight,
       '--snap-tile-hover': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.89)',
       '--snap-tile-border': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.9)',
       '--snap-tile-shadow': isDark
@@ -354,12 +591,12 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-row-bg': isDark ? 'rgba(255, 255, 255, 0.045)' : 'rgba(255, 255, 255, 0.44)',
       '--snap-card-strong': isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.76)',
       '--snap-inset': isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(34, 49, 59, 0.045)',
-      '--snap-line': isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(34, 49, 59, 0.085)',
+      '--snap-line': lineColorOverride || (isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(34, 49, 59, 0.085)'),
       '--snap-specular': isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.86)',
       '--snap-glass-border': isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.78)',
       '--snap-glass-filter': isDark
-        ? `blur(${skin.blur}px) saturate(165%) brightness(0.92)`
-        : `blur(${skin.blur}px) saturate(185%)`,
+        ? `blur(${skin.blur}px) saturate(${darkSat}%) brightness(0.92)`
+        : `blur(${skin.blur}px) saturate(${lightSat}%)`,
       '--snap-glass-shadow': isDark
         ? '0 0 0 1px rgba(0, 0, 0, 0.34), 0 22px 54px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 0.8px rgba(255, 255, 255, 0.08)'
         : '0 20px 50px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92)',
@@ -393,7 +630,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
 export function applySkinToShadow(rootEl, customStyleEl, skinSettings, bgObjectUrl = '') {
   if (!rootEl) return null;
   const skin = sanitizeSkinSettings(skinSettings);
-  const sample = skin.preset === 'host' ? readHostThemeSample() : null;
+  const sample = (skin.appearanceMode === 'host' || skin.preset === 'host') ? readHostThemeSample() : null;
   const resolved = buildSkinCssVars(skin, sample);
 
   rootEl.setAttribute('data-snap-theme', resolved.theme);

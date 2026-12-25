@@ -79,9 +79,11 @@ import {
 import { renderTokenBreakdownRows, renderTokenMicroBar } from './dashboard.js';
 
 import {
-  applyPresetToSkin,
+  AMBIENT_SWATCHES,
+  applyTexturePreset,
   applySkinToShadow,
   loadMediaBlob,
+  resetSkinToDefaults,
   sanitizeSkinSettings,
   saveMediaBlob,
 } from './skin.js';
@@ -1083,9 +1085,16 @@ function initExtension() {
     if (t.closest('#snap-auto-bind-chip')) {
       state.store.settings.autoApplyBindings = !state.store.settings.autoApplyBindings;
       persistStore(state.store);
+      const on = !!state.store.settings.autoApplyBindings;
       const chip = t.closest('#snap-auto-bind-chip');
-      if (chip) chip.textContent = `自动切换：${state.store.settings.autoApplyBindings ? '开' : '关'}`;
-      chip?.closest?.('details')?.removeAttribute?.('open');
+      if (chip) {
+        chip.setAttribute('aria-pressed', String(on));
+        const stEl = chip.querySelector('.snap-menu-state');
+        if (stEl) {
+          stEl.textContent = on ? '开' : '关';
+          stEl.classList.toggle('is-on', on);
+        }
+      }
       return;
     }
     if (t.closest('#snap-batch-btn') && state.store.snapshots.length) {
@@ -1209,10 +1218,20 @@ function initExtension() {
       return;
     }
     if (t.closest('#snap-pr-def-fold-btn')) {
-      state.store.settings.presetGroupsDefaultCollapsed = state.store.settings.presetGroupsDefaultCollapsed === false;
+      const on = state.store.settings.presetGroupsDefaultCollapsed === false;
+      state.store.settings.presetGroupsDefaultCollapsed = on;
       persistStore(state.store);
       state.presetFoldState = {};
-      renderPresetTab(shell, state);
+      const btn = t.closest('#snap-pr-def-fold-btn');
+      if (btn) {
+        btn.setAttribute('aria-pressed', String(on));
+        const stEl = btn.querySelector('.snap-menu-state');
+        if (stEl) {
+          stEl.textContent = on ? '开' : '关';
+          stEl.classList.toggle('is-on', on);
+        }
+      }
+      renderPresetBody(shell, state);
       return;
     }
     if (t.closest('#snap-pr-onlyon-btn')) {
@@ -1857,32 +1876,32 @@ function initExtension() {
     if (!d) return;
     if (isEventComposing(ev, subpageComposing)) return;
 
-    // Appearance real-time sliders & color pickers (no full re-render for silky drag!)
+    // Appearance real-time sliders & custom ambient swatch (no full re-render for silky drag!)
     if (d.type === 'appearance') {
       const skin = sanitizeSkinSettings(state.store.settings.skin);
       let changed = false;
-      if (el.id === 'snap-skin-panel-color') {
-        skin.panelColor = el.value;
-        const lbl = shell.shadow.getElementById('snap-skin-panel-hex');
-        if (lbl) lbl.textContent = el.value;
-        changed = true;
-      } else if (el.id === 'snap-skin-ink-color') {
-        skin.inkColor = el.value;
-        const lbl = shell.shadow.getElementById('snap-skin-ink-hex');
-        if (lbl) lbl.textContent = el.value;
-        changed = true;
-      } else if (el.id === 'snap-skin-accent-color') {
-        skin.accentColor = el.value;
-        const lbl = shell.shadow.getElementById('snap-skin-accent-hex');
-        if (lbl) lbl.textContent = el.value;
+      if (el.id === 'snap-skin-ambient-custom') {
+        skin.ambientColor = el.value;
+        skin.useAmbientEngine = true;
+        const lbl = shell.shadow.getElementById('snap-skin-ambient-label');
+        const matched = AMBIENT_SWATCHES.find(sw => sw.hex === String(el.value || '').toLowerCase());
+        if (lbl) lbl.textContent = matched ? matched.label : '自定义';
+        shell.elSubBody.querySelectorAll('[data-skin-ambient]').forEach(btn => {
+          btn.classList.remove('active');
+          btn.setAttribute('aria-pressed', 'false');
+        });
+        const customWrap = el.closest?.('.snap-swatch-custom');
+        if (customWrap) customWrap.classList.add('active');
         changed = true;
       } else if (el.id === 'snap-skin-opacity') {
         skin.opacity = Number(el.value);
+        skin.useAmbientEngine = true;
         const lbl = shell.shadow.getElementById('snap-skin-opacity-val');
         if (lbl) lbl.textContent = `${el.value}%`;
         changed = true;
       } else if (el.id === 'snap-skin-blur') {
         skin.blur = Number(el.value);
+        skin.useAmbientEngine = true;
         const lbl = shell.shadow.getElementById('snap-skin-blur-val');
         if (lbl) lbl.textContent = `${el.value}px`;
         changed = true;
@@ -2677,23 +2696,55 @@ function initExtension() {
       return;
     }
 
-    // Appearance / DIY glass skin subpage (pure visual settings)
+    // Appearance / Smart Ambient Glass subpage
     if (d.type === 'appearance') {
-      const presetCard = t.closest('[data-skin-preset]');
-      if (presetCard) {
-        state.store.settings.skin = applyPresetToSkin(state.store.settings.skin, presetCard.dataset.skinPreset);
+      const modeBtn = t.closest('[data-skin-mode]');
+      if (modeBtn) {
+        const skin = sanitizeSkinSettings(state.store.settings.skin);
+        skin.appearanceMode = modeBtn.dataset.skinMode;
+        skin.useAmbientEngine = true;
+        state.store.settings.skin = skin;
+        persistStore(state.store);
+        applySkinNow();
+        renderSubpage();
+        return;
+      }
+      const texBtn = t.closest('[data-skin-texture]');
+      if (texBtn) {
+        state.store.settings.skin = applyTexturePreset(state.store.settings.skin, texBtn.dataset.skinTexture);
+        persistStore(state.store);
+        applySkinNow();
+        renderSubpage();
+        return;
+      }
+      const ambBtn = t.closest('[data-skin-ambient]');
+      if (ambBtn) {
+        const skin = sanitizeSkinSettings(state.store.settings.skin);
+        skin.ambientColor = ambBtn.dataset.skinAmbient;
+        skin.useAmbientEngine = true;
+        state.store.settings.skin = skin;
+        persistStore(state.store);
+        applySkinNow();
+        renderSubpage();
+        return;
+      }
+      const radBtn = t.closest('[data-skin-radius]');
+      if (radBtn) {
+        const skin = sanitizeSkinSettings(state.store.settings.skin);
+        skin.radiusStyle = radBtn.dataset.skinRadius;
+        skin.useAmbientEngine = true;
+        state.store.settings.skin = skin;
         persistStore(state.store);
         applySkinNow();
         renderSubpage();
         return;
       }
       if (t.closest('#snap-skin-reset-btn')) {
-        const cur = sanitizeSkinSettings(state.store.settings.skin);
-        state.store.settings.skin = applyPresetToSkin(cur, cur.preset);
+        state.store.settings.skin = resetSkinToDefaults(state.store.settings.skin);
         persistStore(state.store);
         applySkinNow();
         renderSubpage();
-        shell.toast('已恢复当前材质默认参数', 'info');
+        shell.toast('已恢复默认外观参数', 'info');
         return;
       }
     }
