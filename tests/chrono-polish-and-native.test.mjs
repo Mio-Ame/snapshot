@@ -437,7 +437,7 @@ test('enlarged avatars, guide strip height, legacy backup rename, user tag nativ
   const styleCss = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   assert.doesNotMatch(styleCss, /object-position:\s*center top/);
   assert.match(styleCss, /\.chrono-inline-trigger\.is-user-group\s*\{[^}]*margin:\s*0 0 0 8px !important;/);
-  assert.match(styleCss, /\.chrono-native-popover\s*\{[\s\S]*?var\(--SmartThemeBlurTintColor/);
+  assert.match(styleCss, /\.chrono-native-popover\s*\{[\s\S]*?rgba\(255,\s*255,\s*255,\s*0\.92\)/);
   assert.doesNotMatch(styleCss, /\.chrono-native-char-row/);
   assert.match(nativeSrc, /const NATIVE_GROUP_ICON_SVG = '<svg class="chrono-inline-ico" width="14" height="14"/);
   assert.doesNotMatch(nativeSrc, /fa-folder-open/);
@@ -552,8 +552,8 @@ test('native group popover inline create/assign, 0-tag visibility, pagination sl
   const nativeSrc = readFileSync(new URL('../native-tavern-ui.js', import.meta.url), 'utf8');
   const styleCss = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   assert.match(nativeSrc, /还没有分组，可在下方直接新建/);
-  assert.match(nativeSrc, /\+ 新建分组/);
-  assert.match(nativeSrc, /批量整理…/);
+  assert.match(nativeSrc, /<span>新建分组<\/span>/);
+  assert.match(nativeSrc, /<span>批量整理<\/span>/);
   assert.match(nativeSrc, /data-chrono-create-input/);
   assert.match(nativeSrc, /data-chrono-assign-tag/);
   assert.match(nativeSrc, /attributes:\s*true,\s*attributeFilter:\s*\['class'\]/);

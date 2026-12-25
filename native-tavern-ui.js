@@ -13,12 +13,16 @@ export const NATIVE_USER_FILTER_LIST_ID = 'chrono-native-user-filter-list';
 export const NATIVE_CHAR_TAGS_ID = 'chrono-native-char-tags';
 export const NATIVE_CHAR_FILTER_LIST_ID = 'chrono-native-char-filter-list';
 export const NATIVE_POPOVER_ID = 'chrono-native-inline-popover';
+export const NATIVE_BACKDROP_ID = 'chrono-native-popover-backdrop';
 
 export const NATIVE_CHAR_FILTER_PAGE_SIZE = 50;
 export const NATIVE_USER_FILTER_PAGE_SIZE = 5;
 
 const NATIVE_GROUP_ICON_SVG = '<svg class="chrono-inline-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>';
 const NATIVE_CHEVRON_DOWN_SVG = '<svg class="chrono-inline-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+const NATIVE_PLUS_SVG = '<svg class="chrono-native-btn-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+const NATIVE_BATCH_SVG = '<svg class="chrono-native-btn-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
+const NATIVE_CHECK_SVG = '<svg class="chrono-native-check-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
 
 export function sortCharactersForNativeBar(chars = [], { field = 'name', order = 'asc' } = {}) {
   if (!Array.isArray(chars)) return [];
@@ -458,6 +462,7 @@ export function createNativeTavernUiController({
   let openPopoverKind = ''; // '' | 'char' | 'user' | 'version'
   let openPopoverAnchor = null;
   let popoverCreateOpen = false;
+  let popoverTab = 'filter'; // 'filter' | 'assign'
   let userObs = null;
   let userObsRoot = null;
   let charObs = null;
@@ -489,11 +494,36 @@ export function createNativeTavernUiController({
     ? !!isPersonaBarEnabled()
     : (typeof isEnabled === 'function' ? !!isEnabled() : false);
 
+  function detectHostIsDark() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+    try {
+      const style = window.getComputedStyle(document.documentElement);
+      const parseRgb = str => {
+        const m = String(str || '').match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+        if (!m) return null;
+        const a = m[4] == null ? 1 : Number(m[4]);
+        if (a < 0.1) return null;
+        return [Number(m[1]), Number(m[2]), Number(m[3])];
+      };
+      const tint = parseRgb(style.getPropertyValue('--SmartThemeBlurTintColor'));
+      const bg = tint || parseRgb(window.getComputedStyle(document.body).backgroundColor);
+      if (bg) {
+        const lum = (0.2126 * bg[0] + 0.7152 * bg[1] + 0.0722 * bg[2]) / 255;
+        return lum < 0.5;
+      }
+      return !!window.matchMedia?.('(prefers-color-scheme: dark)')?.matches;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function closePopover() {
     openPopoverKind = '';
     openPopoverAnchor = null;
     popoverCreateOpen = false;
+    popoverTab = 'filter';
     if (typeof document === 'undefined') return;
+    document.getElementById(NATIVE_BACKDROP_ID)?.remove();
     document.getElementById(NATIVE_POPOVER_ID)?.remove();
     document.querySelectorAll('.chrono-inline-trigger.is-open').forEach(el => {
       el.classList.remove('is-open');
@@ -502,18 +532,28 @@ export function createNativeTavernUiController({
   }
 
   function positionPopover(pop, anchor) {
-    if (!pop || !anchor || typeof anchor.getBoundingClientRect !== 'function') return;
-    const rect = anchor.getBoundingClientRect();
+    if (!pop) return;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
-    const popW = pop.offsetWidth || 210;
-    const popH = pop.offsetHeight || 240;
+    const isSheet = vw <= 680;
+    pop.classList.toggle('is-sheet', isSheet);
+    if (isSheet) {
+      pop.style.left = '';
+      pop.style.top = '';
+      return;
+    }
+    if (!anchor || typeof anchor.getBoundingClientRect !== 'function') return;
+    const rect = anchor.getBoundingClientRect();
+    const popW = pop.offsetWidth || 296;
+    const popH = pop.offsetHeight || 280;
     let left = rect.right - popW;
-    if (left < 8) left = Math.max(8, rect.left);
-    if (left + popW > vw - 8) left = Math.max(8, vw - popW - 8);
-    let top = rect.bottom + 5;
-    if (top + popH > vh - 8 && rect.top - popH - 5 >= 8) {
-      top = rect.top - popH - 5;
+    if (left < 10) left = Math.max(10, rect.left);
+    if (left + popW > vw - 10) left = Math.max(10, vw - popW - 10);
+    let top = rect.bottom + 6;
+    if (top + popH > vh - 10 && rect.top - popH - 6 >= 10) {
+      top = rect.top - popH - 6;
+    } else if (top + popH > vh - 10) {
+      top = Math.max(10, vh - popH - 10);
     }
     pop.style.left = `${Math.round(left)}px`;
     pop.style.top = `${Math.round(top)}px`;
@@ -527,15 +567,29 @@ export function createNativeTavernUiController({
     }
     closePopover();
     popoverCreateOpen = false;
+    popoverTab = 'filter';
     openPopoverKind = kind;
     openPopoverAnchor = anchor;
     anchor.classList.add('is-open');
     anchor.setAttribute('aria-expanded', 'true');
 
+    const backdrop = document.createElement('div');
+    backdrop.id = NATIVE_BACKDROP_ID;
+    backdrop.className = 'chrono-native-backdrop';
+    backdrop.setAttribute('aria-hidden', 'true');
+    const closeOnBackdrop = ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      closePopover();
+    };
+    backdrop.addEventListener('pointerdown', closeOnBackdrop, { signal });
+    backdrop.addEventListener('click', closeOnBackdrop, { signal });
+
+    const isDark = detectHostIsDark();
     const pop = document.createElement('div');
     pop.id = NATIVE_POPOVER_ID;
-    pop.className = 'chrono-native-popover';
-    pop.setAttribute('role', 'menu');
+    pop.className = `chrono-native-popover ${isDark ? 'is-dark' : 'is-light'}`;
+    pop.setAttribute('role', kind === 'version' ? 'menu' : 'dialog');
     pop.innerHTML = itemsHtml;
 
     const stop = ev => ev.stopPropagation();
@@ -551,6 +605,7 @@ export function createNativeTavernUiController({
       onItemClick?.(ev, pop);
     }, { signal });
 
+    document.body.appendChild(backdrop);
     document.body.appendChild(pop);
     positionPopover(pop, anchor);
   }
@@ -773,54 +828,77 @@ export function createNativeTavernUiController({
     const curTags = new Set(Array.isArray(curMeta?.tags) ? curMeta.tags : []);
     if (isChar && curMeta?.series) curTags.add(String(curMeta.series).trim());
 
-    const filterRows = `
-      <div class="chrono-native-pop-sec">筛选</div>
-      <button type="button" class="chrono-native-pop-item ${activeTag === '' ? 'is-active' : ''}" ${dataAttr}="">
-        <span class="chrono-native-pop-label">全部</span>
-        <span class="chrono-native-pop-count">${counts.total}</span>
-      </button>
-      <button type="button" class="chrono-native-pop-item ${activeTag === ungroupedKey ? 'is-active' : ''}" ${dataAttr}="${ungroupedKey}">
-        <span class="chrono-native-pop-label">${ungroupedLabel}</span>
-        <span class="chrono-native-pop-count">${counts.ungrouped}</span>
-      </button>
+    const activeTab = curId ? popoverTab : 'filter';
+
+    const headerHtml = curId
+      ? `
+        <div class="chrono-native-seg" role="tablist" aria-label="分组操作">
+          <button type="button" role="tab" aria-selected="${activeTab === 'filter'}" class="chrono-native-seg-btn ${activeTab === 'filter' ? 'is-active' : ''}" data-chrono-pop-tab="filter">筛选</button>
+          <button type="button" role="tab" aria-selected="${activeTab === 'assign'}" class="chrono-native-seg-btn ${activeTab === 'assign' ? 'is-active' : ''}" data-chrono-pop-tab="assign" title="给「${escapeHtml(curName)}」分组"><span class="chrono-native-seg-label">给「${escapeHtml(truncateLabel(curName, 7))}」分组</span></button>
+        </div>`
+      : '<div class="chrono-native-pop-title">按分组筛选</div>';
+
+    const filterBody = `
+      <div class="chrono-native-chip-grid is-top-row">
+        <button type="button" class="chrono-native-chip ${activeTag === '' ? 'is-active' : ''}" ${dataAttr}="">
+          <span class="chrono-native-chip-label">全部</span>
+          <span class="chrono-native-chip-count">${counts.total}</span>
+        </button>
+        <button type="button" class="chrono-native-chip ${activeTag === ungroupedKey ? 'is-active' : ''}" ${dataAttr}="${ungroupedKey}">
+          <span class="chrono-native-chip-label">${ungroupedLabel}</span>
+          <span class="chrono-native-chip-count">${counts.ungrouped}</span>
+        </button>
+      </div>
       ${groups.length
-        ? groups.map(tg => `
-          <button type="button" class="chrono-native-pop-item ${activeTag === tg ? 'is-active' : ''}" ${dataAttr}="${escapeHtml(tg)}">
-            <span class="chrono-native-pop-label">${escapeHtml(tg)}</span>
-            <span class="chrono-native-pop-count">${counts.byGroup[tg] ?? 0}</span>
-          </button>`).join('')
+        ? `<div class="chrono-native-chip-grid">
+            ${groups.map(tg => `
+              <button type="button" class="chrono-native-chip ${activeTag === tg ? 'is-active' : ''}" ${dataAttr}="${escapeHtml(tg)}" title="${escapeHtml(tg)}">
+                <span class="chrono-native-chip-label">${escapeHtml(tg)}</span>
+                <span class="chrono-native-chip-count">${counts.byGroup[tg] ?? 0}</span>
+              </button>`).join('')}
+          </div>`
         : '<div class="chrono-native-pop-hint">还没有分组，可在下方直接新建</div>'}
     `;
 
-    const assignSection = curId && groups.length ? `
-      <div class="chrono-native-pop-sec is-assign" title="给当前「${escapeHtml(curName)}」分组">给当前「${escapeHtml(truncateLabel(curName, 10))}」分组</div>
-      <div class="chrono-native-pop-assign-list">
-        ${groups.map(tg => `
-          <label class="chrono-native-pop-check">
-            <input type="checkbox" data-chrono-assign-tag="${escapeHtml(tg)}" data-chrono-target-id="${escapeHtml(curId)}" ${curTags.has(tg) ? 'checked' : ''} />
-            <span class="chrono-native-pop-label">${escapeHtml(tg)}</span>
-          </label>`).join('')}
-      </div>
-    ` : '';
+    const assignBody = groups.length
+      ? `<div class="chrono-native-chip-grid is-assign-grid">
+          ${groups.map(tg => {
+            const checked = curTags.has(tg);
+            return `
+              <button type="button" class="chrono-native-chip is-assign ${checked ? 'is-active' : ''}" data-chrono-assign-tag="${escapeHtml(tg)}" data-chrono-target-id="${escapeHtml(curId)}" aria-pressed="${checked ? 'true' : 'false'}" title="${escapeHtml(tg)}">
+                <span class="chrono-native-chip-label">${escapeHtml(tg)}</span>
+                <span class="chrono-native-chip-check" aria-hidden="true">${checked ? NATIVE_CHECK_SVG : ''}</span>
+              </button>`;
+          }).join('')}
+        </div>`
+      : '<div class="chrono-native-pop-hint">还没有分组，可在下方新建并自动加入</div>';
 
     const createBlock = popoverCreateOpen
       ? `
         <div class="chrono-native-pop-create">
-          <input type="text" class="chrono-native-pop-input" data-chrono-create-input="1" maxlength="24" placeholder="输入分组名…" />
-          ${curId ? `<label class="chrono-native-pop-check is-compact"><input type="checkbox" data-chrono-create-assign="1" checked /><span>同时加入当前「${escapeHtml(truncateLabel(curName, 8))}」</span></label>` : ''}
-          <div class="chrono-native-pop-create-actions">
-            <button type="button" class="chrono-native-pop-btn" data-chrono-create-cancel="1">取消</button>
+          <div class="chrono-native-pop-create-row">
+            <input type="text" class="chrono-native-pop-input" data-chrono-create-input="1" maxlength="24" placeholder="输入分组名…" />
             <button type="button" class="chrono-native-pop-btn is-primary" data-chrono-create-confirm="1">确定</button>
+            <button type="button" class="chrono-native-pop-btn" data-chrono-create-cancel="1">取消</button>
           </div>
+          ${curId ? `<label class="chrono-native-pop-check is-compact"><input type="checkbox" class="chrono-native-sr-check" data-chrono-create-assign="1" checked /><span class="chrono-native-check-box" aria-hidden="true">${NATIVE_CHECK_SVG}</span><span>同时加入当前「${escapeHtml(truncateLabel(curName, 8))}」</span></label>` : ''}
         </div>`
-      : `<button type="button" class="chrono-native-pop-item is-action" data-chrono-create-open="1">+ 新建分组</button>`;
+      : '';
 
-    const footerBlock = `
-      <div class="chrono-native-pop-sep" role="separator"></div>
-      <button type="button" class="chrono-native-pop-item is-action is-footer" data-chrono-batch-open="1">批量整理…</button>
+    const footerHtml = `
+      <div class="chrono-native-pop-foot">
+        <button type="button" class="chrono-native-foot-btn" data-chrono-create-open="1">${NATIVE_PLUS_SVG}<span>新建分组</span></button>
+        <button type="button" class="chrono-native-foot-btn" data-chrono-batch-open="1">${NATIVE_BATCH_SVG}<span>批量整理</span></button>
+      </div>
     `;
 
-    return `${filterRows}<div class="chrono-native-pop-sep" role="separator"></div>${assignSection}${createBlock}${footerBlock}`;
+    return `
+      <div class="chrono-native-sheet-grip" aria-hidden="true"></div>
+      <div class="chrono-native-pop-head">${headerHtml}</div>
+      <div class="chrono-native-pop-body">${activeTab === 'assign' ? assignBody : filterBody}</div>
+      ${createBlock}
+      ${footerHtml}
+    `;
   }
 
   function normalizeClonedAvatarImg(img, src, alt) {
@@ -1484,12 +1562,12 @@ export function createNativeTavernUiController({
     }
   }
 
-  function refreshOpenGroupPopover(kind, anchor) {
+  function refreshOpenGroupPopover(kind, anchor, { focusCreate = false } = {}) {
     const pop = document.getElementById(NATIVE_POPOVER_ID);
     if (!pop || openPopoverKind !== kind) return;
     pop.innerHTML = buildGroupPopoverHtml(kind);
     positionPopover(pop, anchor);
-    if (popoverCreateOpen) {
+    if (focusCreate && popoverCreateOpen && typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches) {
       const inp = pop.querySelector('[data-chrono-create-input]');
       if (inp) {
         try { inp.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
@@ -1502,7 +1580,9 @@ export function createNativeTavernUiController({
     const inp = pop.querySelector('[data-chrono-create-input]');
     const name = String(inp?.value || '').trim();
     if (!name) {
-      inp?.focus?.({ preventScroll: true });
+      if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches) {
+        inp?.focus?.({ preventScroll: true });
+      }
       return;
     }
     const assignCheck = pop.querySelector('[data-chrono-create-assign]');
@@ -1533,14 +1613,25 @@ export function createNativeTavernUiController({
       btn,
       buildGroupPopoverHtml(kind),
       (clickEv, pop) => {
-        // 1. Toggle assign checkbox
-        const assignBox = clickEv.target?.closest?.('[data-chrono-assign-tag]');
-        if (assignBox) {
-          const tg = assignBox.getAttribute('data-chrono-assign-tag') || '';
-          const tid = assignBox.getAttribute('data-chrono-target-id') || '';
+        // 0. Segmented tab switch ('filter' | 'assign')
+        const tabBtn = clickEv.target?.closest?.('[data-chrono-pop-tab]');
+        if (tabBtn) {
+          const nextTab = tabBtn.getAttribute('data-chrono-pop-tab') === 'assign' ? 'assign' : 'filter';
+          if (nextTab !== popoverTab) {
+            popoverTab = nextTab;
+            refreshOpenGroupPopover(kind, btn);
+          }
+          return;
+        }
+        // 1. Toggle assign pill button (no native checkbox)
+        const assignBtn = clickEv.target?.closest?.('[data-chrono-assign-tag]');
+        if (assignBtn) {
+          const tg = assignBtn.getAttribute('data-chrono-assign-tag') || '';
+          const tid = assignBtn.getAttribute('data-chrono-target-id') || '';
+          const nextChecked = assignBtn.getAttribute('aria-pressed') !== 'true';
           if (tg && tid) {
-            if (isChar) onToggleCharTag?.(tid, tg, !!assignBox.checked);
-            else onTogglePersonaTag?.(tid, tg, !!assignBox.checked);
+            if (isChar) onToggleCharTag?.(tid, tg, nextChecked);
+            else onTogglePersonaTag?.(tid, tg, nextChecked);
             refreshOpenGroupPopover(kind, btn);
             if (isChar && activeCharTag) applyCharFilter();
             if (!isChar && activeUserTag) applyUserFilter();
@@ -1551,10 +1642,10 @@ export function createNativeTavernUiController({
         if (clickEv.target?.closest?.('[data-chrono-create-assign]') || clickEv.target?.closest?.('[data-chrono-create-input]')) {
           return;
         }
-        // 2. Open inline create input
+        // 2. Toggle inline create input
         if (clickEv.target?.closest?.('[data-chrono-create-open]')) {
-          popoverCreateOpen = true;
-          refreshOpenGroupPopover(kind, btn);
+          popoverCreateOpen = !popoverCreateOpen;
+          refreshOpenGroupPopover(kind, btn, { focusCreate: popoverCreateOpen });
           return;
         }
         // 3. Cancel inline create
@@ -1643,6 +1734,8 @@ export function createNativeTavernUiController({
           && (!v.displayName || v.displayName === latestP?.name),
         );
         const listHtml = `
+          <div class="chrono-native-sheet-grip" aria-hidden="true"></div>
+          <div class="chrono-native-pop-title">切换版本</div>
           ${latestVers.map(v => {
             const label = normalizePersonaVersionName(v.name);
             const active = matched && matched.id === v.id;

@@ -78,3 +78,33 @@ test('visual audit P1 & P2 fixes: ambient neutral graphite, unified glass/button
   assert.match(pagerHtml, /polyline points="9 18 15 12 9 6"/);
   assert.doesNotMatch(pagerHtml, /[‹›]/);
 });
+
+test('native group popover: segmented tabs, 2-col chip grid, custom check SVG, backdrop, and mobile bottom sheet', () => {
+  const hostCss = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  const nativeSrc = readFileSync(new URL('../native-tavern-ui.js', import.meta.url), 'utf8');
+
+  // Module exports backdrop ID and manages popoverTab reset on close
+  assert.match(nativeSrc, /export const NATIVE_BACKDROP_ID = 'chrono-native-popover-backdrop'/);
+  assert.match(nativeSrc, /let popoverTab = 'filter'/);
+  assert.match(nativeSrc, /document\.getElementById\(NATIVE_BACKDROP_ID\)\?\.remove\(\)/);
+
+  // Segmented control + 2-column chip grid + assign toggle button with check icon SVG (no raw checkbox)
+  assert.match(nativeSrc, /class="chrono-native-seg"/);
+  assert.match(nativeSrc, /data-chrono-pop-tab="filter"/);
+  assert.match(nativeSrc, /data-chrono-pop-tab="assign"/);
+  assert.match(nativeSrc, /class="chrono-native-chip-grid"/);
+  assert.match(nativeSrc, /class="chrono-native-check-icon"/);
+  assert.match(nativeSrc, /class="chrono-native-pop-foot"/);
+  assert.match(nativeSrc, /class="chrono-native-sheet-grip"/);
+  assert.match(nativeSrc, /matchMedia\?\.\('\(pointer: fine\)'\)\.matches/);
+  assert.doesNotMatch(nativeSrc, /批量整理…/);
+
+  // CSS rules for backdrop, desktop 296px glass, mobile bottom sheet, and 2-col chip grid
+  assert.match(hostCss, /\.chrono-native-backdrop\s*\{[^}]*rgba\(15,\s*20,\s*28,\s*0\.22\)/);
+  assert.match(hostCss, /\.chrono-native-popover\s*\{[^}]*width:\s*296px;[^}]*rgba\(255,\s*255,\s*255,\s*0\.92\)/);
+  assert.match(hostCss, /\.chrono-native-popover\.is-dark\s*\{[^}]*rgba\(26,\s*29,\s*36,\s*0\.92\)/);
+  assert.match(hostCss, /\.chrono-native-popover\.is-sheet\s*\{[^}]*position:\s*fixed;[^}]*left:\s*10px;[^}]*right:\s*10px;[^}]*max-height:\s*62vh;[^}]*border-radius:\s*22px;/);
+  assert.match(hostCss, /\.chrono-native-chip-grid\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);[^}]*gap:\s*8px;/);
+  assert.match(hostCss, /\.chrono-native-chip\s*\{[^}]*height:\s*34px;[^}]*border-radius:\s*12px;/);
+});
+

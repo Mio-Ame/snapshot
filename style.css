@@ -80,45 +80,396 @@
   border-color: color-mix(in srgb, var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor, currentColor)) 44%, transparent);
 }
 
-/* Floating popover (inherits SillyTavern native theme variables cleanly) */
+/* Full-screen anti-bleed backdrop for native inline popover / bottom sheet */
+.chrono-native-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2147480999;
+  background: rgba(15, 20, 28, 0.22);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  touch-action: none;
+}
+
+/* Floating popover (Desktop Liquid Glass / Mobile iOS Bottom Sheet) */
 .chrono-native-popover {
+  --chrono-pop-accent: var(--SmartThemeQuoteColor, rgb(78, 110, 129));
+  --chrono-pop-accent-soft: color-mix(in srgb, var(--chrono-pop-accent) 14%, transparent);
+  --chrono-pop-accent-border: color-mix(in srgb, var(--chrono-pop-accent) 34%, transparent);
+  --chrono-pop-surface: rgba(15, 20, 28, 0.05);
+  --chrono-pop-surface-hover: rgba(15, 20, 28, 0.09);
+  --chrono-pop-border: rgba(15, 20, 28, 0.08);
+  --chrono-pop-muted: rgba(31, 36, 48, 0.62);
+  --chrono-pop-sep: rgba(15, 20, 28, 0.08);
+
   position: fixed;
   z-index: 2147481000;
-  min-width: 184px;
-  max-width: min(268px, 86vw);
-  max-height: min(420px, 72vh);
-  overflow-y: auto;
+  width: 296px;
+  max-width: calc(100vw - 20px);
+  max-height: min(440px, 72vh);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 6px;
-  border-radius: 10px;
-  border: 1px solid var(--SmartThemeBorderColor, color-mix(in srgb, var(--SmartThemeBodyColor, currentColor) 18%, transparent));
-  background: var(--SmartThemeBlurTintColor, color-mix(in srgb, Canvas 94%, transparent));
-  backdrop-filter: blur(var(--SmartThemeBlurStrength, 16px));
-  -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength, 16px));
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.20);
-  color: var(--SmartThemeBodyColor, inherit);
+  gap: 8px;
+  padding: 10px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18), 0 1px 0 rgba(255, 255, 255, 0.8) inset;
+  color: #1f2430;
+  box-sizing: border-box;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+}
+.chrono-native-popover.is-dark {
+  --chrono-pop-accent: #7da6be;
+  --chrono-pop-accent-soft: rgba(125, 166, 190, 0.22);
+  --chrono-pop-accent-border: rgba(125, 166, 190, 0.44);
+  --chrono-pop-surface: rgba(255, 255, 255, 0.07);
+  --chrono-pop-surface-hover: rgba(255, 255, 255, 0.12);
+  --chrono-pop-border: rgba(255, 255, 255, 0.1);
+  --chrono-pop-muted: rgba(226, 232, 240, 0.62);
+  --chrono-pop-sep: rgba(255, 255, 255, 0.1);
+
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(26, 29, 36, 0.92);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.46), 0 1px 0 rgba(255, 255, 255, 0.08) inset;
+  color: #eef2f7;
+}
+@media (prefers-color-scheme: dark) {
+  .chrono-native-popover:not(.is-light) {
+    --chrono-pop-accent: #7da6be;
+    --chrono-pop-accent-soft: rgba(125, 166, 190, 0.22);
+    --chrono-pop-accent-border: rgba(125, 166, 190, 0.44);
+    --chrono-pop-surface: rgba(255, 255, 255, 0.07);
+    --chrono-pop-surface-hover: rgba(255, 255, 255, 0.12);
+    --chrono-pop-border: rgba(255, 255, 255, 0.1);
+    --chrono-pop-muted: rgba(226, 232, 240, 0.62);
+    --chrono-pop-sep: rgba(255, 255, 255, 0.1);
+
+    border-color: rgba(255, 255, 255, 0.12);
+    background: rgba(26, 29, 36, 0.92);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.46), 0 1px 0 rgba(255, 255, 255, 0.08) inset;
+    color: #eef2f7;
+  }
+}
+
+/* Mobile iOS Bottom Sheet */
+.chrono-native-popover.is-sheet {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  top: auto;
+  width: auto;
+  max-width: none;
+  max-height: 62vh;
+  border-radius: 22px;
+  padding: 8px 12px 12px;
+}
+.chrono-native-sheet-grip {
+  display: none;
+  width: 36px;
+  height: 4px;
+  margin: 0 auto 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+  flex-shrink: 0;
+}
+.chrono-native-popover.is-sheet .chrono-native-sheet-grip {
+  display: block;
+}
+
+.chrono-native-pop-head {
+  flex: 0 0 auto;
+}
+.chrono-native-pop-title {
+  padding: 2px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: inherit;
+  opacity: 0.9;
+}
+
+/* Apple-style segmented control */
+.chrono-native-seg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--chrono-pop-surface);
+  border: 1px solid var(--chrono-pop-border);
   box-sizing: border-box;
 }
-.chrono-native-pop-sec {
-  padding: 3px 8px 2px;
-  font-size: 11px;
-  font-weight: 600;
-  opacity: 0.62;
+.chrono-native-seg-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--chrono-pop-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
-.chrono-native-pop-sec.is-assign {
-  margin-top: 1px;
+.chrono-native-seg-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+.chrono-native-seg-btn.is-active {
+  background: rgba(255, 255, 255, 0.96);
+  color: #1f2430;
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
+}
+.chrono-native-popover.is-dark .chrono-native-seg-btn.is-active {
+  background: rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+  box-shadow: none;
+}
+
+/* Scrollable body containing 2-column chip grids */
+.chrono-native-pop-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 1px 0;
+  scrollbar-width: thin;
+}
+.chrono-native-chip-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.chrono-native-chip-grid.is-top-row {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--chrono-pop-sep);
+}
+.chrono-native-chip {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 34px;
+  min-width: 0;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1px solid var(--chrono-pop-border);
+  background: var(--chrono-pop-surface);
+  color: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.chrono-native-chip:hover {
+  background: var(--chrono-pop-surface-hover);
+}
+.chrono-native-chip.is-active {
+  background: var(--chrono-pop-accent-soft);
+  border-color: var(--chrono-pop-accent-border);
+  color: var(--chrono-pop-accent);
+  font-weight: 600;
+}
+.chrono-native-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chrono-native-chip-count {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--chrono-pop-muted);
+}
+.chrono-native-chip.is-active .chrono-native-chip-count {
+  color: var(--chrono-pop-accent);
+}
+.chrono-native-chip-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1px solid var(--chrono-pop-border);
+  background: transparent;
+  color: transparent;
+  box-sizing: border-box;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.chrono-native-chip.is-assign.is-active .chrono-native-chip-check {
+  border-color: var(--chrono-pop-accent);
+  background: var(--chrono-pop-accent);
+  color: #fff;
+}
+.chrono-native-check-icon {
+  width: 11px;
+  height: 11px;
+  display: block;
+  flex-shrink: 0;
+}
+
 .chrono-native-pop-hint {
-  padding: 5px 8px;
-  font-size: 11.5px;
-  line-height: 1.4;
-  opacity: 0.62;
+  padding: 10px 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--chrono-pop-muted);
 }
+
+/* Inline create block above footer */
+.chrono-native-pop-create {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--chrono-pop-surface);
+  border: 1px solid var(--chrono-pop-border);
+}
+.chrono-native-pop-create-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chrono-native-pop-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--chrono-pop-border);
+  background: rgba(255, 255, 255, 0.72);
+  color: #1f2430;
+  font-size: 12.5px;
+  box-sizing: border-box;
+  outline: none;
+}
+.chrono-native-popover.is-dark .chrono-native-pop-input {
+  background: rgba(15, 18, 24, 0.65);
+  color: #eef2f7;
+}
+.chrono-native-pop-input:focus {
+  border-color: var(--chrono-pop-accent-border);
+}
+.chrono-native-pop-btn {
+  appearance: none;
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--chrono-pop-border);
+  background: var(--chrono-pop-surface);
+  color: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.chrono-native-pop-btn.is-primary {
+  font-weight: 600;
+  background: var(--chrono-pop-accent);
+  border-color: var(--chrono-pop-accent);
+  color: #fff;
+}
+.chrono-native-pop-check.is-compact {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px;
+  font-size: 11.5px;
+  color: var(--chrono-pop-muted);
+  cursor: pointer;
+  user-select: none;
+}
+.chrono-native-sr-check {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.chrono-native-check-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid var(--chrono-pop-border);
+  background: transparent;
+  color: transparent;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.chrono-native-sr-check:checked + .chrono-native-check-box {
+  background: var(--chrono-pop-accent);
+  border-color: var(--chrono-pop-accent);
+  color: #fff;
+}
+
+/* Fixed bottom action bar */
+.chrono-native-pop-foot {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--chrono-pop-sep);
+}
+.chrono-native-foot-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--chrono-pop-border);
+  background: var(--chrono-pop-surface);
+  color: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+.chrono-native-foot-btn:hover {
+  background: var(--chrono-pop-surface-hover);
+}
+.chrono-native-btn-ico {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  opacity: 0.78;
+}
+
+/* Legacy list items (used by persona version popover) */
 .chrono-native-pop-item {
   appearance: none;
   display: flex;
@@ -126,11 +477,11 @@
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  padding: 6px 9px;
+  padding: 7px 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 10px;
   background: transparent;
-  color: var(--SmartThemeBodyColor, inherit);
+  color: inherit;
   font-size: 12.5px;
   font-weight: 400;
   text-align: left;
@@ -141,116 +492,22 @@
   transition: background-color 0.12s ease;
   box-sizing: border-box;
 }
-.chrono-native-pop-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.chrono-native-pop-count {
-  flex-shrink: 0;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  opacity: 0.58;
-}
 .chrono-native-pop-item:hover {
-  background: color-mix(in srgb, var(--SmartThemeBodyColor, currentColor) 10%, transparent);
+  background: var(--chrono-pop-surface-hover);
 }
 .chrono-native-pop-item.is-active {
   font-weight: 600;
-  background: color-mix(in srgb, var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor, currentColor)) 20%, transparent);
-}
-.chrono-native-pop-item.is-active .chrono-native-pop-count {
-  opacity: 0.85;
+  background: var(--chrono-pop-accent-soft);
+  color: var(--chrono-pop-accent);
 }
 .chrono-native-pop-item.is-action {
   justify-content: flex-start;
-  opacity: 0.86;
-}
-.chrono-native-pop-item.is-footer {
-  font-size: 12px;
-  opacity: 0.72;
-}
-.chrono-native-pop-assign-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  max-height: 128px;
-  overflow-y: auto;
-  margin-bottom: 2px;
-}
-.chrono-native-pop-check {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 9px;
-  border-radius: 6px;
-  font-size: 12px;
-  cursor: pointer;
-  user-select: none;
-  transition: background-color 0.12s ease;
-}
-.chrono-native-pop-check:hover {
-  background: color-mix(in srgb, var(--SmartThemeBodyColor, currentColor) 8%, transparent);
-}
-.chrono-native-pop-check.is-compact {
-  padding: 2px 2px;
-  font-size: 11.5px;
-  opacity: 0.82;
-}
-.chrono-native-pop-check input[type="checkbox"] {
-  width: 13px;
-  height: 13px;
-  margin: 0;
-  flex-shrink: 0;
-  cursor: pointer;
-}
-.chrono-native-pop-create {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 4px 6px 2px;
-}
-.chrono-native-pop-input {
-  width: 100%;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor, currentColor) 24%, transparent);
-  background: color-mix(in srgb, var(--SmartThemeBodyColor, currentColor) 7%, transparent);
-  color: var(--SmartThemeBodyColor, inherit);
-  font-size: 12px;
-  box-sizing: border-box;
-  outline: none;
-}
-.chrono-native-pop-input:focus {
-  border-color: color-mix(in srgb, var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor, currentColor)) 62%, transparent);
-}
-.chrono-native-pop-create-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}
-.chrono-native-pop-btn {
-  appearance: none;
-  height: 24px;
-  padding: 0 10px;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor, currentColor) 22%, transparent);
-  background: color-mix(in srgb, var(--SmartThemeBodyColor, currentColor) 8%, transparent);
-  color: var(--SmartThemeBodyColor, inherit);
-  font-size: 11.5px;
-  cursor: pointer;
-}
-.chrono-native-pop-btn.is-primary {
-  font-weight: 600;
-  background: color-mix(in srgb, var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor, currentColor)) 22%, transparent);
-  border-color: color-mix(in srgb, var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor, currentColor)) 46%, transparent);
+  opacity: 0.88;
 }
 .chrono-native-pop-sep {
   height: 1px;
-  margin: 3px 6px;
-  background: color-mix(in srgb, var(--SmartThemeBodyColor, currentColor) 12%, transparent);
+  margin: 2px 4px;
+  background: var(--chrono-pop-sep);
 }
 
 .chrono-native-user-filter-list {
