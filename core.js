@@ -62,7 +62,7 @@ export function createEmptyStore() {
       handleY: 0.38,
       showNativeCharBar: true,
       showNativeUserTagBar: true,
-      showNativePersonaBar: false,
+      showNativePersonaBar: true,
       showGreetingLoreHint: true,
       showHeaderCat: true,
       wbSort: 'custom',
@@ -178,7 +178,7 @@ export function sanitizeStore(raw) {
   base.settings.handleY = clampHandleY(st.handleY, 0.38);
   base.settings.showNativeCharBar = st.showNativeCharBar !== false;
   base.settings.showNativeUserTagBar = st.showNativeUserTagBar !== false;
-  base.settings.showNativePersonaBar = st.showNativePersonaBar === true;
+  base.settings.showNativePersonaBar = st.showNativePersonaBar !== false;
   const ecoRaw = st.ecosystem && typeof st.ecosystem === 'object' ? st.ecosystem : {};
   base.settings.ecosystem = {
     wbSource: ['auto', 'wbo', 'st_mate', 'default'].includes(ecoRaw.wbSource) ? ecoRaw.wbSource : 'auto',

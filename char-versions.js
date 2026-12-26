@@ -35,7 +35,7 @@ export function pickCharVersionFields(raw = {}) {
 
 export function normalizeSnapshotCharVersion(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = String(raw.id || '').trim().slice(0, 64);
+  const id = String(raw.id || raw.versionId || '').trim().slice(0, 64);
   const nested = raw.fields;
   const entries = CHAR_VERSION_TEXT_FIELDS.flatMap(key => {
     // Older detail editors wrote changes at the top level of an otherwise nested snapshot.

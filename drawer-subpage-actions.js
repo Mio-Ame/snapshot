@@ -1131,6 +1131,16 @@ export function bindDrawerSubpageEvents(shell, state, {
           shell.toast('已移除自定义图标并恢复为「沙漏猫」', 'info');
           return;
         }
+        if (t.closest('[data-skin-mobile-glass]')) {
+          const skin = sanitizeSkinSettings(state.store.settings.skin);
+          skin.mobileGlass = !skin.mobileGlass;
+          state.store.settings.skin = skin;
+          persistStore(state.store);
+          applySkinNow();
+          renderSubpage();
+          shell.toast(skin.mobileGlass ? '已开启移动端通透质感（可配合上方质感与通透度微调）' : '已切回移动端清晰实底', 'success');
+          return;
+        }
         if (t.closest('[data-skin-header-cat]')) {
           state.store.settings.showHeaderCat = state.store.settings.showHeaderCat === false;
           persistStore(state.store);
@@ -1213,7 +1223,7 @@ export function bindDrawerSubpageEvents(shell, state, {
           return;
         }
         if (t.closest('#snap-set-native-bar')) {
-          state.store.settings.showNativePersonaBar = state.store.settings.showNativePersonaBar !== true;
+          state.store.settings.showNativePersonaBar = state.store.settings.showNativePersonaBar === false;
           persistStore(state.store);
           syncNativePersonaBar();
           renderSubpage();

@@ -685,7 +685,7 @@ export const LAYOUT_POLISH_STYLE = `
   }
 }
 @media (max-width: 768px), (hover: none) and (pointer: coarse) {
-  .snap-root .snap-drawer,
+  .snap-root:not(.is-mobile-glass) .snap-drawer,
   .snap-root .snap-group-head,
   .snap-root .snap-ss-wb-row,
   .snap-root .snap-vd-overlay,
@@ -714,7 +714,13 @@ export const LAYOUT_POLISH_STYLE = `
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
-  .snap-root .snap-drawer,
+  .snap-root.is-mobile-glass .snap-drawer {
+    background-color: var(--snap-glass) !important;
+    background-image: var(--snap-glass-glow) !important;
+    backdrop-filter: blur(min(var(--snap-blur, 14px), 16px)) saturate(145%) !important;
+    -webkit-backdrop-filter: blur(min(var(--snap-blur, 14px), 16px)) saturate(145%) !important;
+  }
+  .snap-root:not(.is-mobile-glass) .snap-drawer,
   .snap-root .snap-vd-sheet,
   .snap-root .snap-greet-zoom-sheet,
   .snap-root .snap-bg-picker-sheet,
@@ -725,9 +731,10 @@ export const LAYOUT_POLISH_STYLE = `
   .snap-root .snap-batch-tag-pop,
   .snap-root .snap-local-schemes-sheet,
   .snap-root .snap-tp-sheet {
-    background: rgba(248, 250, 253, 0.96);
+    background-color: rgba(248, 250, 253, 0.99) !important;
+    background-image: none !important;
   }
-  .snap-root.is-dark .snap-drawer,
+  .snap-root.is-dark:not(.is-mobile-glass) .snap-drawer,
   .snap-root.is-dark .snap-vd-sheet,
   .snap-root.is-dark .snap-greet-zoom-sheet,
   .snap-root.is-dark .snap-bg-picker-sheet,
@@ -738,15 +745,184 @@ export const LAYOUT_POLISH_STYLE = `
   .snap-root.is-dark .snap-batch-tag-pop,
   .snap-root.is-dark .snap-local-schemes-sheet,
   .snap-root.is-dark .snap-tp-sheet {
-    background: rgba(22, 25, 34, 0.96);
+    background-color: rgba(22, 25, 34, 0.99) !important;
+    background-image: none !important;
   }
   .snap-root .snap-group-head,
   .snap-root .snap-ss-wb-row {
-    background: rgba(246, 248, 252, 0.96);
+    background-color: rgba(246, 248, 252, 0.99) !important;
   }
   .snap-root.is-dark .snap-group-head,
   .snap-root.is-dark .snap-ss-wb-row {
-    background: rgba(24, 27, 36, 0.96);
+    background-color: rgba(24, 27, 36, 0.99) !important;
   }
+}
+
+/* =========================================================
+ * Toolbar Search/Actions Rows & Native Persona Remark Title
+ * ========================================================= */
+.snap-tb-search-row {
+  flex-wrap: nowrap;
+}
+.snap-tb-search-row > .snap-input-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.snap-tb-search-row > .snap-more {
+  flex-shrink: 0;
+}
+.snap-tb-actions-row {
+  gap: 6px;
+}
+.snap-persona-native-title {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--snap-muted);
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 1;
+  min-width: 0;
+  padding: 0;
+  margin-left: 1px;
+  background: transparent;
+  border: none;
+}
+
+/* =========================================================
+ * Active Snapshot Badge, Persona Title Badge & Token Drilldown
+ * ========================================================= */
+.snap-plan-card.is-active-snapshot {
+  border-color: color-mix(in srgb, var(--snap-accent) 52%, var(--snap-line)) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--snap-accent) 22%, transparent), var(--snap-card-shadow, none);
+}
+.snap-plan-active-badge {
+  flex-shrink: 0;
+  font-size: 11px;
+  padding: 1px 7px;
+}
+.snap-persona-title-badge {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.88;
+}
+.snap-tok-book-name.is-clickable {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  text-align: left;
+}
+.snap-tok-book-chev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  transform: rotate(-90deg);
+  transition: transform 0.16s ease;
+}
+.snap-tok-book-chev svg {
+  width: 11px;
+  height: 11px;
+}
+.snap-tok-book-chev.is-open {
+  transform: none;
+}
+.snap-tok-book-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.snap-tok-book-unmount {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--snap-danger, #c94b4b) 35%, var(--snap-line));
+  background: color-mix(in srgb, var(--snap-danger, #c94b4b) 10%, transparent);
+  color: var(--snap-danger, #c94b4b);
+  font-size: 10.5px;
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.snap-tok-book-unmount:active {
+  opacity: 0.75;
+}
+.snap-tok-entry-list {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--snap-line);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.snap-tok-empty-sub {
+  font-size: 11px;
+  color: var(--snap-muted);
+  text-align: center;
+  padding: 4px 0;
+}
+.snap-tok-entry-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.snap-tok-entry-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.snap-tok-entry-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+}
+.snap-tok-entry-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-tok-entry-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-tok-entry-switch {
+  display: flex;
+  align-items: center;
+  transform: scale(0.84);
+  transform-origin: right center;
+  flex-shrink: 0;
+}
+.snap-tok-entry-switch input { accent-color: var(--snap-accent); cursor: pointer; }
+.snap-tok-show-all-btn {
+  align-self: center;
+  font-size: 11px;
+  padding: 3px 10px;
+  margin-top: 2px;
 }
 `;

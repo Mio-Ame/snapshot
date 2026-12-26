@@ -377,6 +377,7 @@ export function createDefaultSkinSettings() {
     backdropOpacity: def.backdropOpacity,
     hasBgImage: false,
     bgDim: 24,
+    mobileGlass: false,
     customCssEnabled: true,
     activeCssProfileId: '',
     cssProfiles: [],
@@ -452,6 +453,7 @@ export function sanitizeSkinSettings(raw) {
   base.backdropOpacity = clampInt(raw.backdropOpacity, 0, 90, preset.backdropOpacity);
   base.hasBgImage = !!raw.hasBgImage;
   base.bgDim = clampInt(raw.bgDim, 0, 80, 24);
+  base.mobileGlass = raw.mobileGlass === true;
   base.customCssEnabled = raw.customCssEnabled !== false;
 
   const seenIds = new Set();
@@ -718,8 +720,8 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-cta-ink': '#ffffff',
       '--snap-cta-border': isDark ? 'rgba(255, 255, 255, 0.20)' : 'rgba(255, 255, 255, 0.35)',
       '--snap-cta-shadow': `0 1px 3px rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.08)`,
-      '--snap-btn-bg': isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.30)',
-      '--snap-btn-bg-hover': isDark ? 'rgba(255, 255, 255, 0.13)' : 'rgba(255, 255, 255, 0.48)',
+      '--snap-btn-bg': isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.56)',
+      '--snap-btn-bg-hover': isDark ? 'rgba(255, 255, 255, 0.13)' : 'rgba(255, 255, 255, 0.78)',
       '--snap-btn-border': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(15, 23, 42, 0.11)',
       '--snap-accent': accentHex,
       '--snap-accent-soft': `rgba(${(isAmbient ? glowRgb : aRgb).r}, ${(isAmbient ? glowRgb : aRgb).g}, ${(isAmbient ? glowRgb : aRgb).b}, ${isDark ? '0.20' : '0.14'})`,
@@ -749,6 +751,7 @@ export function applySkinToShadow(rootEl, customStyleEl, skinSettings, bgObjectU
   rootEl.setAttribute('data-snap-theme', resolved.theme);
   rootEl.setAttribute('data-snap-font', resolved.fontStyle);
   rootEl.classList.toggle('is-dark', resolved.theme === 'dark');
+  rootEl.classList.toggle('is-mobile-glass', skin.mobileGlass === true);
   Object.entries(resolved.vars).forEach(([k, v]) => {
     rootEl.style.setProperty(k, v);
   });

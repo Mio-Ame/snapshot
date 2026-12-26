@@ -536,6 +536,7 @@ export function createQuickSwitcherController(shell, state, {
     busy = true;
     panelEl?.classList.add('is-busy');
     try {
+      if (kind === 'snapshot') await new Promise(resolve => window.setTimeout(resolve, 16));
       let apply;
       let activeKind;
       if (kind === 'snapshot') apply = () => onApplySnapshot?.(id, itemName);

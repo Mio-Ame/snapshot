@@ -1259,6 +1259,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         await Host.updateCharacterTextFieldsInPlace(charId, undo.fields);
         if (!state.store.activeCharVersions) state.store.activeCharVersions = {};
         if (undo.activeVersionId) state.store.activeCharVersions[charId] = undo.activeVersionId;
+        else delete state.store.activeCharVersions[charId];
         state.lastCharOverwriteUndo = null;
         persistStore(state.store);
         renderCharBodyPreservingScroll();

@@ -800,7 +800,7 @@ export function renderPersonaCardHtml(shell, state, p) {
           <div class="snap-item-info">
             <div class="snap-item-title-row">
               <span class="snap-item-name">${escapeHtml(p.name)}</span>
-              ${p.title ? `<span class="snap-badge snap-persona-title-badge" title="用户设定标题：${escapeHtml(p.title)}">${escapeHtml(p.title)}</span>` : ''}
+              ${p.title ? `<span class="snap-persona-native-title" title="酒馆原生备注标题：${escapeHtml(p.title)}">· ${escapeHtml(p.title)}</span>` : ''}
               ${p.isActive ? '<span class="snap-badge ok">酒馆当前</span>' : ''}
               ${p.isDefault ? '<span class="snap-badge accent">默认</span>' : ''}
               ${p.isBoundToCurrentChar ? '<span class="snap-badge">绑角色</span>' : ''}
@@ -1119,11 +1119,20 @@ export function renderUserTab(shell, state) {
   if (shell.elToolbar) shell.elToolbar.hidden = !showToolbar;
   withPreservedHorizontalScroll(shell.elToolbar, () => {
     shell.elToolbar.innerHTML = state.userView === 'main' ? `
-    <div class="snap-tb-row">
+    <div class="snap-tb-row snap-tb-search-row">
       <div class="snap-input-wrap">
         ${ICONS.search}
         <input type="text" id="snap-user-search" spellcheck="false" placeholder="搜索 User 名称、标签或简介正文…" value="${escapeHtml(state.userSearch)}" />
       </div>
+      <details class="snap-more">
+        <summary aria-label="User 更多操作">${ICONS.more}</summary>
+        <div class="snap-more-menu">
+          <button type="button" data-user-view="merge"><span class="snap-menu-ico" aria-hidden="true">${ICONS.merge}</span><span>整理分身${dupGroups.length ? ` · ${dupGroups.length}` : ''}</span></button>
+          <button type="button" data-user-view="trash"><span class="snap-menu-ico" aria-hidden="true">${ICONS.archive}</span><span>回收站 · ${trash.length}</span></button>
+        </div>
+      </details>
+    </div>
+    <div class="snap-tb-row snap-tb-actions-row">
       <button type="button" class="snap-chip" id="snap-user-create-btn" title="新建酒馆原生 User 人设">${ICONS.plus}<span>新建</span></button>
       <button type="button" class="snap-chip ${state.userBatchMode ? 'active' : ''}" id="snap-user-batch-btn" title="批量添加或移除 User 标签">${state.userBatchMode ? '退出批量' : '批量打标'}</button>
       <div class="snap-tag-create-wrap">
@@ -1136,13 +1145,6 @@ export function renderUserTab(shell, state) {
           </div>
         ` : ''}
       </div>
-      <details class="snap-more">
-        <summary aria-label="User 更多操作">${ICONS.more}</summary>
-        <div class="snap-more-menu">
-          <button type="button" data-user-view="merge"><span class="snap-menu-ico" aria-hidden="true">${ICONS.merge}</span><span>整理分身${dupGroups.length ? ` · ${dupGroups.length}` : ''}</span></button>
-          <button type="button" data-user-view="trash"><span class="snap-menu-ico" aria-hidden="true">${ICONS.archive}</span><span>回收站 · ${trash.length}</span></button>
-        </div>
-      </details>
     </div>
     <div class="snap-chip-strip">
       <button type="button" class="snap-chip ${state.userView === 'main' && state.userTagFilter === '' ? 'active' : ''}" data-user-tag="">全部 ${state.personas.length}</button>

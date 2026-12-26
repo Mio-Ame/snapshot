@@ -362,35 +362,6 @@ export const EDITOR_POLISH_STYLE = `
   min-width: 0;
   overflow: hidden;
 }
-/* Expanded live worldbook rows retain the existing token card layout. */
-.snap-tok-book-name.is-clickable {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  cursor: pointer;
-  text-align: left;
-  color: var(--snap-ink);
-}
-.snap-tok-book-chev { display: inline-flex; flex-shrink: 0; transform: rotate(-90deg); }
-.snap-tok-book-chev.is-open { transform: none; }
-.snap-tok-book-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.snap-tok-book-unmount {
-  border: 1px solid var(--snap-line);
-  background: var(--snap-tile);
-  color: var(--snap-ink);
-  font-size: 11px;
-  border-radius: 6px;
-  cursor: pointer;
-  padding: 3px 5px;
-}
-.snap-tok-entry-list { display: grid; gap: 5px; margin: 4px 0 4px 8px; }
-.snap-tok-entry-row { display: flex; align-items: center; gap: 8px; }
-.snap-tok-entry-main { flex: 1; min-width: 0; }
-.snap-tok-entry-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.snap-tok-entry-name { display: flex; align-items: center; min-width: 0; gap: 5px; font-size: 11.5px; }
-.snap-tok-entry-name > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.snap-tok-entry-switch { flex-shrink: 0; display: flex; align-items: center; }
-.snap-tok-entry-switch input { accent-color: var(--snap-accent); cursor: pointer; }
 .snap-tok-role-tag {
   display: inline-flex;
   align-items: center;

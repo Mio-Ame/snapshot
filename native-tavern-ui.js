@@ -8,6 +8,7 @@
 import { escapeHtml, normalizePersonaVersionName } from './core.js';
 
 export const NATIVE_VER_BAR_ID = 'snapshot-native-persona-bar';
+export const NATIVE_CHAR_VER_BAR_ID = 'chrono-native-char-version';
 export const NATIVE_USER_TAGS_ID = 'chrono-native-user-tags';
 export const NATIVE_USER_FILTER_LIST_ID = 'chrono-native-user-filter-list';
 export const NATIVE_CHAR_TAGS_ID = 'chrono-native-char-tags';
@@ -300,6 +301,12 @@ function findPersonaVersionAnchor() {
 
   const isActionIconRow = el => !el || el.classList?.contains('persona_controls_buttons_block') || !!el.closest?.('.persona_controls_buttons_block');
 
+  // 0. Prefer direct placement beside #persona_duplicate_button (proven reliable on SillyTavern & TauriTavern 2.4.0)
+  const dupPersonaBtn = scope.querySelector('#persona_duplicate_button');
+  if (dupPersonaBtn?.parentElement && !dupPersonaBtn.closest?.('#snapshot-ext-root')) {
+    return { container: dupPersonaBtn.parentElement, insertAfter: dupPersonaBtn, isHeading: false };
+  }
+
   // 1. Prefer the header row containing `更多...` / `More...` button (if outside the 6-icon row)
   const moreBtn = Array.from(scope.querySelectorAll('#persona_more_button, #show_persona_controls, .persona_management_current_persona button, .persona_management_current_persona .menu_button, .persona_controls_header button, .persona_controls_header .menu_button'))
     .find(el => !el.closest?.('#snapshot-ext-root') && !isActionIconRow(el) && /更多|more/i.test(String(el.textContent || '')));
@@ -333,6 +340,47 @@ function findPersonaVersionAnchor() {
     return { container: heading, isHeading: true };
   }
 
+  // 4. Fallback: persona controls header or current persona name/description container
+  const fallbackWrap = scope.querySelector(
+    '.persona_management_current_persona .flex-container, .persona_management_current_persona, #persona_controls, #persona_description_block .flex-container'
+  );
+  if (fallbackWrap && !isActionIconRow(fallbackWrap) && !fallbackWrap.closest?.('#snapshot-ext-root')) {
+    return { container: fallbackWrap, isHeading: false };
+  }
+
+  return null;
+}
+
+function findCharVersionAnchor() {
+  if (typeof document === 'undefined') return null;
+  const scope = document.getElementById('rm_ch_create_block')
+    || document.getElementById('form_create')
+    || document.getElementById('character_popup')
+    || document.getElementById('right-nav-panel')
+    || document;
+
+  const btnSelectors = [
+    '#dupe_button',
+    '#character_more_button',
+    '#rm_button_selected_ch',
+    '#character_popup_ok',
+    '#create_button',
+    '#export_button',
+    '#avatar_controls .menu_button',
+    '#form_create .character_name_block_buttons .menu_button',
+  ];
+  for (const sel of btnSelectors) {
+    const el = scope.querySelector(sel);
+    if (!el || el.closest?.('#snapshot-ext-root')) continue;
+    const row = el.parentElement;
+    if (!row || row.id === 'rm_print_characters_block' || row.id === 'right-nav-panel') continue;
+    return { container: row, insertAfter: el };
+  }
+
+  const nameInput = scope.querySelector('#character_name_pole');
+  if (nameInput?.parentElement && !nameInput.closest?.('#snapshot-ext-root')) {
+    return { container: nameInput.parentElement, insertAfter: nameInput };
+  }
   return null;
 }
 
@@ -443,6 +491,7 @@ export function createNativeTavernUiController({
   getPersonas,
   getCharacters,
   onSwitchVersion,
+  onSwitchCharVersion,
   onOpenUserTab,
   onOpenCharTab,
   onSelectPersona,
@@ -459,7 +508,7 @@ export function createNativeTavernUiController({
   let activeCharPage = 1;
   let activeUserTotalPages = 1;
   let activeCharTotalPages = 1;
-  let openPopoverKind = ''; // '' | 'char' | 'user' | 'version'
+  let openPopoverKind = ''; // '' | 'char' | 'user' | 'version' | 'char-version'
   let openPopoverAnchor = null;
   let popoverCreateOpen = false;
   let groupSearchTimer;
@@ -582,7 +631,7 @@ export function createNativeTavernUiController({
     const pop = document.createElement('div');
     pop.id = NATIVE_POPOVER_ID;
     pop.className = `chrono-native-popover ${isDark ? 'is-dark' : 'is-light'}`;
-    pop.setAttribute('role', kind === 'version' ? 'menu' : 'dialog');
+    pop.setAttribute('role', (kind === 'version' || kind === 'char-version') ? 'menu' : 'dialog');
     pop.innerHTML = itemsHtml;
 
     const stop = ev => ev.stopPropagation();
@@ -1356,9 +1405,9 @@ export function createNativeTavernUiController({
     }
 
     bindNativeCharListClick(nativeList);
-    bindViewToggleAndSearch('char');
+    if (isCharOn()) bindViewToggleAndSearch('char');
     const pagContainer = findCharPaginationContainer();
-    if (pagContainer) bindNativePagination('char', pagContainer);
+    if (isCharOn() && pagContainer) bindNativePagination('char', pagContainer);
     const pageSize = readPaginationPageSize(pagContainer, NATIVE_CHAR_FILTER_PAGE_SIZE);
 
     const store = getStore?.();
@@ -1549,7 +1598,7 @@ export function createNativeTavernUiController({
     const pagContainer = findCharPaginationContainer();
     if (pagContainer) bindNativePagination('char', pagContainer);
     const root = document.getElementById('rm_print_characters_block');
-    if (root && !(charObs && charObsRoot === root)) {
+    if (isCharOn() && root && !(charObs && charObsRoot === root)) {
       if (charObs) charObs.disconnect();
       charObs = new MutationObserver(records => {
         if (isMutatingCharList || !activeCharTag || !hasExternalListMutation(records)) return;
@@ -1567,13 +1616,15 @@ export function createNativeTavernUiController({
     if (panelRoot && !(charPanelObs && charPanelObsRoot === panelRoot)) {
       if (charPanelObs) charPanelObs.disconnect();
       charPanelObs = new MutationObserver(() => {
-        if (!isCharOn()) return;
-        const btn = document.getElementById(NATIVE_CHAR_TAGS_ID);
-        if (btn && btn.isConnected) return;
+        const needTag = isCharOn() && !document.getElementById(NATIVE_CHAR_TAGS_ID)?.isConnected;
+        const needVersion = (isCharOn() || isPersonaOn()) && getCurrentCharacter?.()?.id
+          && !document.getElementById(NATIVE_CHAR_VER_BAR_ID)?.isConnected;
+        if (!needTag && !needVersion) return;
         if (charPanelTimer) clearTimeout(charPanelTimer);
         charPanelTimer = setTimeout(() => {
           charPanelTimer = null;
           if (isCharOn()) syncCharTagButton();
+          if (isCharOn() || isPersonaOn()) syncCharVersionButton();
         }, 100);
       });
       charPanelObs.observe(panelRoot, { childList: true, subtree: true });
@@ -1732,7 +1783,7 @@ export function createNativeTavernUiController({
     const store = getStore?.();
     const curP = getCurrentPersona?.();
     const versions = curP ? (store?.personaVersions?.[curP.avatar_id] || []) : [];
-    if (!anchor?.container || !curP || !versions.length) {
+    if (!anchor?.container || !curP) {
       existing?.remove();
       if (openPopoverKind === 'version') closePopover();
       return;
@@ -1761,12 +1812,12 @@ export function createNativeTavernUiController({
           && (!v.displayName || v.displayName === latestP?.name),
         );
         const listHtml = `
-          <div class="chrono-native-pop-title">切换版本</div>
-          ${latestVers.map(v => {
+          <div class="chrono-native-pop-title">切换 User 版本</div>
+          ${latestVers.length ? latestVers.map(v => {
             const label = normalizePersonaVersionName(v.name);
             const active = matched && matched.id === v.id;
             return `<button type="button" class="chrono-native-pop-item ${active ? 'is-active' : ''}" data-chrono-ver-id="${escapeHtml(v.id)}">${escapeHtml(label)}${v.displayName ? ` · ${escapeHtml(v.displayName)}` : ''}</button>`;
-          }).join('')}
+          }).join('') : '<div class="chrono-native-pop-empty">当前人设还没有保存的版本</div>'}
           <div class="chrono-native-pop-sep" role="separator"></div>
           <button type="button" class="chrono-native-pop-item is-action" data-chrono-open-user="1">版本管理</button>
         `;
@@ -1857,6 +1908,75 @@ export function createNativeTavernUiController({
     btn.title = activeUserTag ? `当前筛选：${activeUserTag === '__uncategorized__' ? '未分类' : activeUserTag}` : '按分组筛选 / 新建与归组';
   }
 
+  function syncCharVersionButton() {
+    const existing = document.getElementById(NATIVE_CHAR_VER_BAR_ID);
+    const anchor = findCharVersionAnchor();
+    const store = getStore?.();
+    const curC = getCurrentCharacter?.();
+    const charId = curC?.id || '';
+    const versions = charId ? (store?.charVersions?.[charId] || []) : [];
+    if (!anchor?.container || !charId) {
+      existing?.remove();
+      if (openPopoverKind === 'char-version') closePopover();
+      return;
+    }
+
+    let btn = existing;
+    if (!btn || btn.tagName !== 'BUTTON') {
+      existing?.remove();
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = NATIVE_CHAR_VER_BAR_ID;
+      btn.className = 'menu_button chrono-inline-trigger is-version is-char-version';
+      btn.setAttribute('aria-haspopup', 'menu');
+      btn.setAttribute('aria-expanded', 'false');
+      const stop = ev => ev.stopPropagation();
+      btn.addEventListener('mousedown', stop, { signal });
+      btn.addEventListener('pointerdown', stop, { signal });
+      btn.addEventListener('touchstart', stop, { signal, passive: true });
+      btn.addEventListener('click', ev => {
+        ev.stopPropagation();
+        const latestStore = getStore?.();
+        const latestC = getCurrentCharacter?.();
+        const cid = latestC?.id || '';
+        const latestVers = cid ? (latestStore?.charVersions?.[cid] || []) : [];
+        const activeVid = cid ? (latestStore?.activeCharVersions?.[cid] || '') : '';
+        const listHtml = `
+          <div class="chrono-native-pop-title">切换角色版本</div>
+          ${latestVers.length ? latestVers.map(v => {
+            const label = String(v.name || '未命名版本');
+            const active = !!activeVid && activeVid === v.id;
+            return `<button type="button" class="chrono-native-pop-item ${active ? 'is-active' : ''}" data-chrono-char-ver-id="${escapeHtml(v.id)}">${escapeHtml(label)}</button>`;
+          }).join('') : '<div class="chrono-native-pop-empty">当前角色还没有保存的版本</div>'}
+          <div class="chrono-native-pop-sep" role="separator"></div>
+          <button type="button" class="chrono-native-pop-item is-action" data-chrono-open-char="1">版本管理</button>
+        `;
+        openInlinePopover('char-version', btn, listHtml, async clickEv => {
+          const verItem = clickEv.target?.closest?.('[data-chrono-char-ver-id]');
+          if (verItem) {
+            const vid = verItem.getAttribute('data-chrono-char-ver-id') || '';
+            closePopover();
+            if (cid && vid && typeof onSwitchCharVersion === 'function') {
+              await onSwitchCharVersion(cid, vid);
+            }
+            return;
+          }
+          if (clickEv.target?.closest?.('[data-chrono-open-char]')) {
+            closePopover();
+            onOpenCharTab?.();
+          }
+        });
+      }, { signal });
+    }
+
+    placeButtonAtAnchor(btn, anchor);
+    const activeVid = store?.activeCharVersions?.[charId] || '';
+    const activeVer = versions.find(v => v.id === activeVid);
+    btn.classList.toggle('is-filtered', !!activeVer);
+    setTriggerContent(btn, '版本', { withIcon: false });
+    btn.title = activeVer?.name ? `当前角色版本：${activeVer.name}` : '切换角色版本';
+  }
+
   function syncCharTagButton() {
     const existing = document.getElementById(NATIVE_CHAR_TAGS_ID);
     const listEl = document.getElementById('rm_print_characters_block');
@@ -1938,15 +2058,16 @@ export function createNativeTavernUiController({
     }
   }
 
-  function teardownCharUi() {
+  function teardownCharUi({ keepVersion = false } = {}) {
     if (charObs) { charObs.disconnect(); charObs = null; charObsRoot = null; }
-    if (charPanelObs) { charPanelObs.disconnect(); charPanelObs = null; charPanelObsRoot = null; }
+    if (!keepVersion && charPanelObs) { charPanelObs.disconnect(); charPanelObs = null; charPanelObsRoot = null; }
     if (charFilterTimer) { clearTimeout(charFilterTimer); charFilterTimer = null; }
-    if (charPanelTimer) { clearTimeout(charPanelTimer); charPanelTimer = null; }
+    if (!keepVersion && charPanelTimer) { clearTimeout(charPanelTimer); charPanelTimer = null; }
     activeCharTag = '';
-    if (openPopoverKind === 'char') closePopover();
+    if (openPopoverKind === 'char' || (!keepVersion && openPopoverKind === 'char-version')) closePopover();
     if (typeof document !== 'undefined') {
       document.getElementById(NATIVE_CHAR_TAGS_ID)?.remove();
+      if (!keepVersion) document.getElementById(NATIVE_CHAR_VER_BAR_ID)?.remove();
       removeCharFilterList();
     }
   }
@@ -1975,6 +2096,11 @@ export function createNativeTavernUiController({
     }
     if (isCharOn()) {
       syncCharTagButton();
+      syncCharVersionButton();
+    } else if (isPersonaOn()) {
+      teardownCharUi({ keepVersion: true });
+      syncCharVersionButton();
+      ensureCharObserver();
     } else {
       teardownCharUi();
     }

@@ -13,6 +13,7 @@ import {
   resolveBindingForContext,
   sanitizeTagList,
 } from './core.js';
+import { pickCharVersionFields } from './char-versions.js';
 import { createCardTabState, bindCardTabEvents } from './card-actions.js';
 import { bindListTabEvents } from './list-tab-actions.js';
 import { createSubpageBackHandler } from './subpage-back.js';
@@ -459,12 +460,16 @@ function initExtension() {
       }
       const snap = state.store.snapshots.find(s => s.id === snapId);
       if (!snap || !['char', 'chat'].includes(scope)) return false;
+      const alreadyBound = scope === 'chat' ? state.store.bindings.chats[chatId] === snapId
+        : state.store.bindings.characters[charId] === snapId;
+      const targetId = alreadyBound ? '' : snapId;
       const res = scope === 'chat'
-        ? assignChatBinding(state.store.bindings, chatId, snapId, charId, state.store.snapshots)
-        : assignCharacterBinding(state.store.bindings, charId, snapId, state.store.snapshots);
+        ? assignChatBinding(state.store.bindings, chatId, targetId, charId, state.store.snapshots)
+        : assignCharacterBinding(state.store.bindings, charId, targetId, state.store.snapshots);
       if (res.changed) persistStore(state.store);
       state.chatIdBound = !!state.store.bindings.chats[chatId];
-      shell.toast(res.replaced ? `已从「${res.prevSnapshotName || '其他方案'}」改绑至「${snap.name}」` : '已绑定当前方案', 'success');
+      shell.toast(alreadyBound ? `已取消「${snap.name}」与当前${scope === 'chat' ? '聊天' : '角色'}的绑定`
+        : res.replaced ? `已从「${res.prevSnapshotName || '其他方案'}」改绑至「${snap.name}」` : '已绑定当前方案', 'success');
       if (state.open) renderActiveTab();
       return true;
     },
@@ -676,6 +681,33 @@ function initExtension() {
       nativeTavernUi.sync();
       if (state.open) await refreshAll(false);
       shell.toast(`已切换至版本「${ver.name}」`, 'success');
+    },
+    onSwitchCharVersion: async (charId, vid) => {
+      if (!charId || readCurrentCharInfo().id !== charId) {
+        shell.toast('当前角色已切换，请重新选择版本', 'warning');
+        return;
+      }
+      const ver = (state.store.charVersions?.[charId] || []).find(v => v.id === vid);
+      const live = Host.getCharacterDetails(charId);
+      if (!ver || !live) return;
+      const undo = {
+        charId,
+        name: live.name || charId,
+        activeVersionId: state.store.activeCharVersions?.[charId] || '',
+        fields: pickCharVersionFields(live),
+      };
+      try {
+        await Host.updateCharacterTextFieldsInPlace(charId, ver);
+        state.lastCharOverwriteUndo = undo;
+        state.store.activeCharVersions ||= {};
+        state.store.activeCharVersions[charId] = ver.id;
+        persistStore(state.store);
+        nativeTavernUi.sync();
+        if (state.open) await refreshAll(false);
+        shell.toast(`已切换到角色版本「${ver.name}」`, 'success');
+      } catch (err) {
+        shell.toast(`角色版本切换失败：${formatUserError(err)}`, 'error');
+      }
     },
     onOpenUserTab: async () => {
       state.tab = 'user';

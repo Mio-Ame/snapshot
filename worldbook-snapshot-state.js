@@ -36,3 +36,9 @@ export function applyEntryState(entries, toggles = {}, strategies = {}) {
   }
   return { changed, skipped };
 }
+
+export function countMissingEnabledEntryStates(entries, toggles = {}, strategies = {}) {
+  const existing = new Set(Object.values(entries || {}).filter(e => e?.uid !== undefined).map(e => String(e.uid)));
+  return [...new Set([...Object.keys(toggles), ...Object.keys(strategies)])]
+    .filter(uid => !existing.has(uid) && (!Object.hasOwn(toggles, uid) || Boolean(toggles[uid]))).length;
+}

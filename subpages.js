@@ -1839,6 +1839,10 @@ export function renderAppearanceSubpage(shell, state) {
         </div>
       </div>
       <div class="snap-option-line" style="padding-top:2px;">
+        <span>移动端启用通透玻璃质感</span>
+        <button type="button" class="snap-switch" role="switch" id="snap-skin-mobile-glass" data-skin-mobile-glass="1" aria-label="移动端启用通透玻璃质感" aria-checked="${skin.mobileGlass === true}"></button>
+      </div>
+      <div class="snap-option-line" style="padding-top:2px;">
         <span>显示顶栏图标</span>
         <button type="button" class="snap-switch" role="switch" id="snap-skin-header-cat" data-skin-header-cat="1" aria-label="显示顶栏图标" aria-checked="${st.showHeaderCat !== false}"></button>
       </div>
@@ -1930,7 +1934,7 @@ export function renderSettingsSubpage(shell, state) {
       </div>
       <div class="snap-option-line">
         <span>在酒馆原生人设面板内联 Curio 版本按钮</span>
-        <button type="button" class="snap-switch" id="snap-set-native-bar" role="switch" aria-checked="${st.showNativePersonaBar === true}"></button>
+        <button type="button" class="snap-switch" id="snap-set-native-bar" role="switch" aria-checked="${st.showNativePersonaBar !== false}"></button>
       </div>
       <div class="snap-option-line">
         <span>显示开场白世界书配置变动提示</span>

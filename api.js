@@ -53,12 +53,12 @@ import {
 import { sanitizeSkinSettings, saveMediaBlob } from './skin.js';
 import { formatReasoningAffixes, getActiveReasoningTemplate, listAvailableReasoningTemplates, restoreReasoningTemplate } from './reasoning-format.js';
 import { getGreetingSwipe, hasGreetingIndex, readGreetingIndex, restoreHostTheme } from './host-snapshot-options.js';
-import { applyEntryState, captureEntryState } from './worldbook-snapshot-state.js';
+import { applyEntryState, captureEntryState, countMissingEnabledEntryStates } from './worldbook-snapshot-state.js';
 import { applyTavernBackground, captureTavernBackground } from './tavern-background.js';
 import { cleanChatDisplayName, cleanChatSnippetText, extractChatPreviewData, parseChatMessagesPayload } from './chat-preview.js';
 import { formatGreetingPreviewSync, applyRegexScriptFallback } from './greeting-preview.js';
 import { pushHistoryEntry } from './timelines.js';
-import { pickCharVersionFields, resolveSnapshotCharVersion } from './char-versions.js';
+import { ensureDefaultCharVersion, pickCharVersionFields, resolveSnapshotCharVersion } from './char-versions.js';
 import {
   applyHelperScriptStatesToList,
   captureHelperScriptStates,
@@ -487,7 +487,10 @@ export function isNativeUserTagBarEnabled() {
 
 export function isNativePersonaBarEnabled() {
   const raw = extension_settings?.[EXT_KEY];
-  return raw?.settings?.showNativePersonaBar === true;
+  if (raw?.settings && typeof raw.settings.showNativePersonaBar === 'boolean') {
+    return raw.settings.showNativePersonaBar;
+  }
+  return true;
 }
 
 // =========================
@@ -1574,7 +1577,9 @@ export const Host = {
     if (!data?.entries) return { changed: 0, skipped: count };
     const result = applyEntryState(data.entries, uidMap || {}, strategies);
     if (result.changed > 0) await saveWorldInfo(bookName, data, true);
-    return result;
+    // Missing disabled entries are already off; count only missing enabled/strategy-only requests.
+    return { changed: result.changed, skipped: result.skipped > 0
+      ? countMissingEnabledEntryStates(data.entries, uidMap || {}, strategies) : 0 };
   },
   async updateWorldbookEntry(bookName, uidNum, name, content, strategyType, metadata = {}) {
     const data = await loadWorldInfo(bookName);
@@ -1947,8 +1952,8 @@ export const Host = {
       }
     });
 
-    wantedPrompts.forEach(k => { if (!matchedPrompts.has(k)) skipped++; });
-    wantedGroups.forEach(k => { if (!matchedGroups.has(k)) skipped++; });
+    wantedPrompts.forEach(k => { if (!matchedPrompts.has(k) && !!promptMap[k]) skipped++; });
+    wantedGroups.forEach(k => { if (!matchedGroups.has(k) && !!groupMap[k]) skipped++; });
 
     if (changed > 0 || wantedGroups.length > 0) {
       saveSettingsDebounced();
@@ -2092,7 +2097,7 @@ export const Host = {
     } catch (_) {
       return { changed: 0, skipped: wanted.length };
     }
-    wanted.forEach(k => { if (!matched.has(k)) skipped++; });
+    wanted.forEach(k => { if (!matched.has(k) && !!idMap[k]) skipped++; });
     return { changed, skipped };
   },
 
@@ -2333,7 +2338,7 @@ export function getDefaultSnapshotBooks(store) {
 }
 
 export function findMatchingPersonaVersion(store, avatarId, liveDesc, liveName) {
-  const list = (store.personaVersions && store.personaVersions[avatarId]) || [];
+  const list = store?.personaVersions?.[avatarId] || [];
   const descStr = String(liveDesc || '');
   const nameStr = String(liveName || '').trim();
   const descMatches = list.filter(v => String(v.description || '') === descStr);
@@ -2431,11 +2436,19 @@ export async function captureLiveSnapshot(opts, store) {
     }
   }
   if (opts.scope.charVersion && curChar.id) {
-    const verId = store?.activeCharVersions?.[curChar.id];
-    const ver = verId ? (store.charVersions?.[curChar.id] || []).find(v => v.id === verId) : null;
+    let verId = store?.activeCharVersions?.[curChar.id];
+    let ver = verId ? (store.charVersions?.[curChar.id] || []).find(v => v.id === verId) : null;
+    if (!ver) {
+      const details = Host.getCharacterDetails(curChar.id);
+      if (details && store) {
+        ver = ensureDefaultCharVersion(store, curChar.id, details);
+        if (ver) persistStore(store);
+      }
+    }
     if (ver) {
       snap.scope.charVersion = true;
-      snap.charVersion = { id: ver.id, name: ver.name, fields: pickCharVersionFields(ver) };
+      // Store stable version ID reference (mirrors one-click-snapshot: edits to the version auto-reflect on apply)
+      snap.charVersion = { id: ver.id, name: ver.name };
     } else {
       const details = Host.getCharacterDetails(curChar.id);
       if (details) {
@@ -2452,7 +2465,15 @@ export async function captureLiveSnapshot(opts, store) {
   if (scope.persona) {
     const p = Host.getCurrentPersona();
     if (p) {
-      const matched = findMatchingPersonaVersion(store, p.avatar_id, p.description, p.name);
+      let matched = findMatchingPersonaVersion(store, p.avatar_id, p.description, p.name);
+      if (!matched && store) {
+        const existingList = store.personaVersions?.[p.avatar_id] || [];
+        if (!existingList.length) {
+          autoBackupPersonaBeforeOverwrite(store, p);
+          matched = findMatchingPersonaVersion(store, p.avatar_id, p.description, p.name);
+          if (matched) persistStore(store);
+        }
+      }
       snap.persona = {
         avatarId: p.avatar_id,
         name: p.name,
@@ -2806,6 +2827,29 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       }
     }
 
+    if (snap.scope.preset && snap.preset && snap.preset.name) {
+      try {
+        const wasSame = Host.getLoadedPresetName() === snap.preset.name;
+        const ok = await Host.selectPresetByName(snap.preset.name);
+        if (ok) {
+          if (!wasSame) {
+            for (let attempt = 0; attempt < 4; attempt++) {
+              await new Promise(r => window.setTimeout(r, 70));
+              if (Host.getLoadedPresetName() === snap.preset.name) break;
+            }
+          }
+          if (Host.getLoadedPresetName() !== snap.preset.name) throw new Error('当前预设已切换');
+          const res = await Host.batchTogglePresetStates(snap.preset.prompts || {}, snap.preset.groups || {});
+          recordSkipped(res.skipped, '预设条目');
+        } else {
+          recordSkipped(1, `预设「${snap.preset.name}」`);
+        }
+      } catch (err) {
+        console.warn('[Snapshot] 应用预设失败', err);
+        failedSteps.push('预设');
+      }
+    }
+
     if (snap.scope.api && snap.api) {
       try {
         const apiRes = await Host.applyApiConfig(snap.api);
@@ -2816,24 +2860,6 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       } catch (err) {
         console.warn('[Snapshot] 应用 API 配置失败', err);
         failedSteps.push('API 配置');
-      }
-    }
-
-    if (snap.scope.preset && snap.preset && snap.preset.name) {
-      try {
-        const wasSame = Host.getLoadedPresetName() === snap.preset.name;
-        const ok = await Host.selectPresetByName(snap.preset.name);
-        if (ok) {
-          if (!wasSame) await new Promise(r => window.setTimeout(r, 100));
-          if (Host.getLoadedPresetName() !== snap.preset.name) throw new Error('当前预设已切换');
-          const res = await Host.batchTogglePresetStates(snap.preset.prompts || {}, snap.preset.groups || {});
-          recordSkipped(res.skipped, '预设条目');
-        } else {
-          recordSkipped(1, `预设「${snap.preset.name}」`);
-        }
-      } catch (err) {
-        console.warn('[Snapshot] 应用预设失败', err);
-        failedSteps.push('预设');
       }
     }
 
@@ -2871,7 +2897,8 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       try {
         for (const sc of ['global', 'character', 'preset']) {
           if (sc === 'character' && !readCurrentCharInfo().name) {
-            recordSkipped(Object.keys(snap.regex[sc] || {}).length, '角色正则');
+            const activeCharRegexCount = Object.values(snap.regex[sc] || {}).filter(Boolean).length;
+            recordSkipped(activeCharRegexCount, '角色正则');
             continue;
           }
           const res = await Host.batchToggleRegexes(sc, snap.regex[sc] || {});
@@ -2898,12 +2925,19 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       }
     }
 
-    if (snap.scope?.charVersion !== false && snap.charVersion) {
-      const targetCharId = readCurrentCharInfo().id || '';
+    if (snap.scope?.charVersion !== false && snap.charVersion && (snap.charVersion.id || snap.charVersion.versionId || snap.charVersion.fields)) {
+      const curCharId = readCurrentCharInfo().id || '';
+      const snapCharId = String(snap.charId || '').trim();
+      const isDifferentChar = Boolean(curCharId && snapCharId && curCharId !== snapCharId);
+      const targetCharId = isDifferentChar ? '' : curCharId;
       const version = targetCharId
         ? resolveSnapshotCharVersion(snap.charVersion, store.charVersions?.[targetCharId] || [])
         : null;
-      if (!version) {
+      if (isDifferentChar) {
+        notes.push('当前为其他角色，已仅应用兼容项');
+      } else if (!targetCharId) {
+        notes.push('当前未打开角色，已跳过角色设定版本');
+      } else if (!version) {
         recordSkipped(1, '角色设定');
       } else {
         try {

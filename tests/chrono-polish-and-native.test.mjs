@@ -171,16 +171,16 @@ test('native-tavern-ui pure tag/category filtering helpers never touch native ta
   assert.equal(matchesNativeCharTag('c1.png', cMeta, '甜宠'), true);
   assert.equal(matchesNativeCharTag('c2.png', cMeta, '__ungrouped__'), true);
 
-  // 3 independent switches: tag/category bars default ON, version bar independent default OFF
+  // 3 independent switches: all default ON, each independently opt-out
   assert.equal(createEmptyStore().settings.showNativeCharBar, true);
   assert.equal(createEmptyStore().settings.showNativeUserTagBar, true);
-  assert.equal(createEmptyStore().settings.showNativePersonaBar, false);
+  assert.equal(createEmptyStore().settings.showNativePersonaBar, true);
   assert.equal(sanitizeStore({}).settings.showNativeCharBar, true);
   assert.equal(sanitizeStore({}).settings.showNativeUserTagBar, true);
-  assert.equal(sanitizeStore({}).settings.showNativePersonaBar, false);
+  assert.equal(sanitizeStore({}).settings.showNativePersonaBar, true);
   assert.equal(sanitizeStore({ settings: { showNativeCharBar: false } }).settings.showNativeCharBar, false);
   assert.equal(sanitizeStore({ settings: { showNativeUserTagBar: false } }).settings.showNativeUserTagBar, false);
-  assert.equal(sanitizeStore({ settings: { showNativePersonaBar: true } }).settings.showNativePersonaBar, true);
+  assert.equal(sanitizeStore({ settings: { showNativePersonaBar: false } }).settings.showNativePersonaBar, false);
 
   const allChars = [
     { id: 'c1.png', chid: 0, name: '角色A' },
