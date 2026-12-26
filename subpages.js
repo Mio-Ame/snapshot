@@ -2063,3 +2063,17 @@ export function renderImportBackupPreviewSubpage(shell, state, d) {
     <button type="button" class="snap-btn primary" id="snap-import-confirm-btn">${mode === 'overwrite' ? '确认覆盖导入' : '确认合并导入'}</button>
   `;
 }
+
+
+export function renderHistorySubpage(shell, state) {
+  const stack = state.store.historyStack || [];
+  shell.elSubHead.innerHTML = subHeadHtml('操作历史');
+  shell.elSubFoot.innerHTML = '';
+  shell.elSubBody.innerHTML = `<div class="snap-card"><button class="snap-btn danger" data-history-clear>清空历史</button></div>
+    ${stack.length >= 2 ? `<div class="snap-card"><button class="snap-btn" data-history-restore="${escapeHtml(stack[0].id)}">撤销上一步</button><button class="snap-btn" data-history-restore="${escapeHtml(stack.at(-1).id)}">回到最早记录</button></div>` : ''}
+    ${stack.map((e, i) => {
+      const st = e.state || {};
+      const details = [[ICONS.layers, st.presetName], [ICONS.user, e.personaName || st.personaId], [ICONS.book, e.bookCount ? `${e.bookCount} 本` : st.bookName], [ICONS.palette, st.themeName], [ICONS.edit, st.kind !== 'quick-snapshot' ? st.kind : '']];
+      return `<article class="snap-card"><div class="snap-card-title">${escapeHtml(e.fromSnapshotName || st.presetName || st.bookName || '操作前状态')} ${i === stack.length - 1 ? '<small>最早</small>' : ''}</div><p>${escapeHtml(e.label)}</p><time>${escapeHtml(new Date(e.createdAt).toLocaleString())}</time><div class="snap-plan-manifest">${details.filter(([,v]) => v).map(([icon,v]) => `<span class="snap-manifest-pill">${icon || ''}<span>${escapeHtml(String(v))}</span></span>`).join('')}</div><button class="snap-btn" data-history-restore="${escapeHtml(e.id)}">回到此步</button><button class="snap-btn danger" data-history-delete="${escapeHtml(e.id)}">删除</button></article>`;
+    }).join('') || '<div class="snap-empty">暂无操作历史</div>'}`;
+}

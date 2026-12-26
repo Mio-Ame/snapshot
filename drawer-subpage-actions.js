@@ -25,6 +25,9 @@ import {
   listAvailableBackgrounds,
   listInstalledThemes,
   persistStore,
+  restoreHistoryEntryById,
+  deleteHistoryEntry,
+  clearHistoryStack,
 } from './api.js';
 import { normalizeBallSize, normalizeLauncherMode } from './floating-panel.js';
 import {
@@ -75,6 +78,7 @@ export function bindDrawerSubpageEvents(shell, state, {
   syncSaveBindModeUi,
   updateHandleConfig,
 }) {
+  let historyBusy = false;
   const subpageComposing = new WeakSet();
 
   function syncSubpageDraftText(el) {
@@ -373,6 +377,28 @@ export function bindDrawerSubpageEvents(shell, state, {
 
   shell.elSubpage.addEventListener('click', async ev => {
     try {
+    const historyBtn = ev.target.closest('[data-history-restore], [data-history-delete], [data-history-clear]');
+    if (historyBtn) {
+      if (historyBusy) return;
+      if (historyBtn.hasAttribute('data-history-clear') && !shell.isConfirmArmed('history-clear')) {
+        shell.armConfirm('history-clear');
+        historyBtn.textContent = '确认清空历史';
+        return;
+      }
+      historyBusy = true;
+      historyBtn.disabled = true;
+      try {
+        if (historyBtn.hasAttribute('data-history-restore')) {
+          const res = await restoreHistoryEntryById(state.store, historyBtn.dataset.historyRestore);
+          if (!res.ok) shell.toast(res.busy ? '正在恢复，请稍候' : '恢复失败，请重试', 'warning');
+          else { await refreshAll(true); shell.toast('已回到所选记录', 'success'); }
+        } else if (historyBtn.hasAttribute('data-history-delete')) deleteHistoryEntry(state.store, historyBtn.dataset.historyDelete);
+        else clearHistoryStack(state.store);
+      } catch (err) { shell.toast(`历史操作失败：${formatUserError(err)}`, 'error'); }
+      finally { historyBusy = false; historyBtn.disabled = false; renderSubpage(); }
+      return;
+    }
+
       const t = ev.target;
       if (t.closest('#snap-sub-close-btn')) {
         closeDrawer();

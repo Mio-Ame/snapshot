@@ -18,6 +18,10 @@ export function sanitizeHistoryStack(raw) {
       label: String(item.label || '操作前状态').slice(0, 80),
       createdAt: Number(item.createdAt) || Date.now(),
       state: item.state,
+      fromSnapshotId: String(item.fromSnapshotId || ''),
+      fromSnapshotName: String(item.fromSnapshotName || ''),
+      personaName: String(item.personaName || ''),
+      bookCount: Number(item.bookCount) || 0,
     }));
 }
 
@@ -29,10 +33,18 @@ export function pushHistoryEntry(stack, entry) {
     label: String(entry.label || '操作前状态').slice(0, 80),
     createdAt: Number(entry.createdAt) || Date.now(),
     state: entry.state,
+    fromSnapshotId: String(entry.fromSnapshotId || ''),
+    fromSnapshotName: String(entry.fromSnapshotName || ''),
+    personaName: String(entry.personaName || ''),
+    bookCount: Number(entry.bookCount) || 0,
   };
-  if (clean.length && clean[0].label === node.label) {
+  if (clean.length) {
     try {
-      if (JSON.stringify(clean[0].state) === JSON.stringify(node.state)) return clean;
+      if (JSON.stringify(clean[0].state) === JSON.stringify(node.state)) {
+        clean[0].createdAt = node.createdAt;
+        clean[0].label = node.label;
+        return clean;
+      }
     } catch (_) {}
   }
   return [node, ...clean].slice(0, MAX_HISTORY_ENTRIES);

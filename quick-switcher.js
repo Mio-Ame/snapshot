@@ -73,6 +73,7 @@ export function createQuickSwitcherController(shell, state, {
   let centered = false;
   let lastActiveSchemeId = '';
   let lastActiveByKind = {};
+  let historyView = false;
   let undoBanner = null; // { label: string }
   let undoBannerTimer = null;
   let closeTimer = null;
@@ -550,7 +551,7 @@ export function createQuickSwitcherController(shell, state, {
       headEl.innerHTML = `
         <span class="snap-qs-title ${charName ? '' : 'is-brand'}" title="${escapeHtml(title)}">${titleHtml}</span>
         <div class="snap-qs-head-actions">
-          ${hasHistory ? `<button type="button" class="snap-qs-undo-pill" data-qs-action="undo" title="撤销上一步" aria-label="撤销上一步">${ICONS.undo}<span>撤销</span></button>` : ''}
+          ${hasHistory ? `<button type="button" class="snap-qs-undo-pill" data-qs-action="history" title="操作历史" aria-label="撤销上一步">${ICONS.undo}<span>撤销</span></button>` : ''}
           <button type="button" class="snap-qs-save-btn" data-qs-action="save" title="保存当前配置为新方案" aria-label="保存新方案">${ICONS.plus}<span>保存</span></button>
           <button type="button" class="snap-qs-full-btn" data-qs-action="full" title="展开完整时匣面板" aria-label="展开完整时匣面板"><span>完整面板</span><svg class="snap-qs-full-chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
         </div>
@@ -560,6 +561,11 @@ export function createQuickSwitcherController(shell, state, {
       }
     }
 
+    if (historyView) {
+      const stack = state.store.historyStack || [];
+      mainEl.innerHTML = `<div class="snap-qs-body">${stack.map(e => `<div class="snap-qs-preview-box"><strong>${escapeHtml(e.fromSnapshotName || e.state?.presetName || e.state?.bookName || e.label)}</strong><time>${escapeHtml(new Date(e.createdAt).toLocaleString())}</time><button class="snap-btn" data-qs-history-id="${escapeHtml(e.id)}" ${busy ? 'disabled' : ''}>回到此步</button></div>`).join('') || '暂无操作历史'}</div><div class="snap-qs-head-actions">${stack.length ? `<button class="snap-btn" data-qs-history-id="${escapeHtml(stack.at(-1).id)}" ${busy ? 'disabled' : ''}>回到最早</button>` : ''}<button class="snap-btn" data-qs-action="history-back">返回列表</button></div>`;
+      return;
+    }
     const prevBodyEl = mainEl.querySelector('.snap-qs-body');
     const prevFilterScroll = mainEl.querySelector('.snap-qs-filters')?.scrollLeft || 0;
     preserveScrollPosition(triggerEl || prevBodyEl, () => {
@@ -757,6 +763,7 @@ export function createQuickSwitcherController(shell, state, {
         await onOpenSave?.();
         return;
       }
+      if (act === 'history' || act === 'history-back') { historyView = act === 'history'; render(); applyPosition(); return; }
       if (act === 'undo') {
         if (busy) return;
         busy = true;
@@ -775,6 +782,18 @@ export function createQuickSwitcherController(shell, state, {
         }
         return;
       }
+    }
+    const historyBtn = t.closest('[data-qs-history-id]');
+    if (historyBtn) {
+      if (busy) return;
+      busy = true;
+      render();
+      try {
+        const res = await onUndo?.(historyBtn.dataset.qsHistoryId);
+        shell.toast(res?.ok ? '已回到所选记录' : '恢复失败或正在执行，请稍候', res?.ok ? 'success' : 'warning');
+      } catch (err) { shell.toast(`恢复失败：${err.message || '请重试'}`, 'error'); }
+      finally { busy = false; if (isOpen) { render(); applyPosition(); } }
+      return;
     }
     const itemBtn = t.closest('[data-qs-kind]');
     if (!itemBtn || busy) return;

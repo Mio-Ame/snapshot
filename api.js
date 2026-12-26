@@ -3565,6 +3565,10 @@ export async function pushSnapshotHistoryBackup(store, label = '切换方案前'
     }
     store.historyStack = pushHistoryEntry(store.historyStack, {
       label: String(label || '切换方案前').slice(0, 80),
+      fromSnapshotId: store.activeSnapshotId || '',
+      fromSnapshotName: store.snapshots?.find(s => s.id === store.activeSnapshotId)?.name || '',
+      personaName: Host.getCurrentPersona?.()?.name || '',
+      bookCount: new Set([...globalBooks, ...bookNames]).size,
       state: { kind: 'quick-snapshot', presetName, prompts, worldbooks, personaId, globalBooks, themeName },
     });
     persistStore(store);
@@ -3608,16 +3612,47 @@ async function ensurePresetLoadedForRestore(targetPresetName) {
   return String(Host.getLoadedPresetName?.() || '').trim() === target;
 }
 
+let historyRestoreInFlight = false;
+
+export function deleteHistoryEntry(store, entryId) {
+  if (historyRestoreInFlight) return false;
+  store.historyStack = (store.historyStack || []).filter(e => e.id !== entryId);
+  persistStore(store);
+  return true;
+}
+
+export function clearHistoryStack(store) {
+  if (historyRestoreInFlight) return false;
+  store.historyStack = [];
+  persistStore(store);
+  return true;
+}
+
 export async function restoreLastHistoryEntryLive(store) {
+  return restoreHistoryEntryById(store, store?.historyStack?.[0]?.id, { keepHistory: false });
+}
+
+export async function restoreHistoryEntryById(store, entryId, { keepHistory = true } = {}) {
+  if (historyRestoreInFlight) return { ok: false, busy: true, label: '' };
+  historyRestoreInFlight = true;
+  try {
+  return await restoreHistoryEntryUnlocked(store, entryId, keepHistory);
+  } finally { historyRestoreInFlight = false; }
+}
+
+async function restoreHistoryEntryUnlocked(store, entryId, keepHistory) {
   const stack = Array.isArray(store?.historyStack) ? store.historyStack : [];
   if (!stack.length) return { ok: false, label: '' };
-  const [top, ...rest] = stack;
+  const top = stack.find(e => e.id === entryId);
+  if (!top) return { ok: false, label: '' };
+  const rest = stack.filter(e => e.id !== entryId);
   const st = top?.state;
   if (!st || typeof st !== 'object') {
     store.historyStack = rest;
     persistStore(store);
     return { ok: false, label: top?.label || '' };
   }
+  if (keepHistory && !(await pushSnapshotHistoryBackup(store, '历史跳转前'))) return { ok: false, label: top.label };
   if (st.kind === 'worldbook-toggles' && st.bookName && st.entries) {
     await Host.batchToggleWorldbookEntries(st.bookName, st.entries, { fresh: true });
   } else if (st.kind === 'worldbook-local-scheme' && st.bookName && st.entries) {
@@ -3665,8 +3700,9 @@ export async function restoreLastHistoryEntryLive(store) {
     }
     await restoreWorldbookEntryMaps(st.worldbooks);
   }
-  store.historyStack = rest;
-  store.activeSnapshotId = '';
+  if (!keepHistory) store.historyStack = (store.historyStack || []).filter(e => e.id !== entryId);
+  else if (!store.historyStack.some(e => e.id === top.id)) store.historyStack = [...store.historyStack.slice(0, 7), top];
+  store.activeSnapshotId = top.fromSnapshotId || '';
   persistStore(store);
   return { ok: true, label: top.label || '上一步', kind: st.kind || '' };
 }

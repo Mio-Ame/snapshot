@@ -51,6 +51,7 @@ import {
   readCurrentChatGreetingState,
   readCurrentChatId,
   restoreLastHistoryEntryLive,
+  restoreHistoryEntryById,
   setApplyConfirmHooks,
   setAvatarOverlayHook,
   setToastHandler,
@@ -106,6 +107,7 @@ import {
   renderSaveSnapshotBookList,
   renderSaveSnapshotSubpage,
   renderSettingsSubpage,
+  renderHistorySubpage,
   renderViewSnapshotPresetList,
   renderViewSnapshotSubpage,
 } from './subpages.js';
@@ -458,8 +460,8 @@ function initExtension() {
     onModeChange: mode => {
       recordLastPanelMode(mode);
     },
-    onUndo: async () => {
-      const res = await restoreLastHistoryEntryLive(state.store);
+    onUndo: async entryId => {
+      const res = entryId ? await restoreHistoryEntryById(state.store, entryId) : await restoreLastHistoryEntryLive(state.store);
       if (res?.ok && state.open) await refreshAll(true);
       return res;
     },
@@ -1389,6 +1391,7 @@ function initExtension() {
         else if (d.type === 'bindingsConfirm') renderBindingsConfirmSubpage(shell, d);
         else if (d.type === 'bookPicker') renderBookPickerSubpage(shell, state, d);
         else if (d.type === 'appearance') renderAppearanceSubpage(shell, state, d);
+        else if (d.type === 'history') renderHistorySubpage(shell, state);
         else if (d.type === 'settings') renderSettingsSubpage(shell, state);
         else if (d.type === 'importBackupPreview') renderImportBackupPreviewSubpage(shell, state, d);
       }, { reset: isSubpageSwitch });
@@ -1506,11 +1509,8 @@ function initExtension() {
     }
     if (t.closest('#snap-close-btn')) { closeDrawer(); return; }
     if (t.closest('#snap-open-history-btn')) {
-      const res = await restoreLastHistoryEntryLive(state.store);
-      if (res?.ok) {
-        await refreshAll(true);
-        shell.toast(`已撤销：${res.label || '上一步'}`, 'success');
-      }
+      shell.openSubpage({ type: 'history' });
+      renderSubpage();
       return;
     }
     if (t.closest('#snap-switch-to-mini-btn')) {
