@@ -47,6 +47,54 @@ test('quick switcher includes full manifest items (preset, persona, books, regex
   assert.match(item.subtitle, /2 正则/);
   assert.match(item.subtitle, /API/);
   assert.ok(Array.isArray(item.manifestItems) && item.manifestItems.length >= 5);
+  assert.deepEqual(item.previewLines, [
+    '人设：程以窈',
+    '预设：Gemini-v0',
+    '推理：默认推理',
+    'API：gemini-2.5',
+    '世界书 2 本 · 正则 2 条',
+    '主题：浅雾',
+  ]);
+});
+
+test('quick switcher preview respects saved scopes and counts scoped and legacy entries', () => {
+  const { schemeItems } = buildQuickSwitcherItems({ store: { snapshots: [
+    {
+      id: 'current',
+      scope: { persona: false, api: true, globalWorldbooks: true, regex: true, theme: true, background: true, helperScripts: true, avatars: true, charVersion: true, greeting: true },
+      persona: { name: 'Excluded persona' },
+      api: { profileName: 'Profile', model: 'other/model', key: 'ignore' },
+      worldbooks: { global: ['A', 'B'], entries: { B: {} } },
+      regex: { global: { r1: true, r2: false }, character: { r1: false }, preset: {} },
+      theme: '浅雾',
+      background: { kind: 'chat', name: 'Clouds' },
+      helperScripts: { global: { script: true } },
+      avatars: { char: { blobKey: 'avatar' } },
+      charVersion: { id: 'version' },
+      greeting: 0,
+      note: '  场景备注  ',
+    },
+    {
+      id: 'legacy',
+      preset: { name: 'Old preset' },
+      worldbooks: { globalBooks: ['A'], charPrimary: 'B', charAdditional: ['C', 'A'] },
+      regex: { enabledIds: ['old'] },
+      themeName: 'Legacy theme',
+    },
+    {
+      id: 'disabled',
+      scope: { worldbooks: true, charWorldbooks: false, globalWorldbooks: false, regex: false },
+      worldbooks: { global: ['A'] },
+      regex: { global: { r1: true } },
+    },
+  ] } });
+  const preview = id => schemeItems.find(item => item.id === id).previewLines;
+  assert.deepEqual(preview('current'), [
+    'API：Profile', '世界书 2 本 · 正则 1/3 条', '主题：浅雾', '背景：Clouds',
+    '附带：助手脚本 · 专属头像(角色) · 角色设定 · 开场白', '备注：场景备注',
+  ]);
+  assert.deepEqual(preview('legacy'), ['预设：Old preset', '世界书 3 本 · 正则 1 条', '主题：Legacy theme']);
+  assert.deepEqual(preview('disabled'), ['完整配置方案']);
 });
 
 test('quick switcher top bar has + 保存 button and elastic 160ms closeTimer', () => {

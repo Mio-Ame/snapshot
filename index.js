@@ -386,6 +386,7 @@ function initExtension() {
     refreshAll,
     renderActiveTab,
     renderSubpage,
+    signal: ac.signal,
   });
 
   quickSwitcher = createQuickSwitcherController(shell, state, {

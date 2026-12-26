@@ -214,8 +214,35 @@ export const LAYOUT_POLISH_STYLE = `
   flex-direction: column;
   gap: 8px;
 }
+.snap-vs-inline-editor.is-fill {
+  flex: 1 0 auto;
+  min-height: calc(100% - 2px);
+}
 .snap-vs-inline-editor .snap-textarea {
   min-height: 108px;
+}
+.snap-vs-inline-editor.is-fill .snap-field.is-grow {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.snap-vs-inline-editor.is-fill .snap-field.is-grow .snap-textarea {
+  flex: 1 1 auto;
+  min-height: clamp(180px, 44dvh, 480px);
+}
+.snap-vs-rg-scope-strip {
+  margin-bottom: 6px;
+}
+.snap-vs-rg-char-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: var(--snap-inset);
 }
 .snap-token-green-section {
   margin-top: 4px;

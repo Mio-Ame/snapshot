@@ -11,12 +11,10 @@ import {
   sanitizeStore,
   resolveSnapshotTargetCharId,
   splitSnapshotRoute,
-  uid,
 } from './core.js';
 import { CHAR_VERSION_TEXT_FIELDS, normalizeSnapshotCharVersion, pickCharVersionFields, resolveSnapshotCharVersion } from './char-versions.js';
 import { isEventComposing } from './ime-search.js';
 import { buildCharacterSelectorItems, buildPersonaSelectorItems, buildPresetSelectorItems } from './selector-model.js';
-import { openAvatarCropper } from './avatar-cropper.js';
 import {
   Host,
   applySnapshotLive,
@@ -33,7 +31,6 @@ import {
   applyTexturePreset,
   resetSkinToDefaults,
   sanitizeSkinSettings,
-  saveMediaBlob,
 } from './skin.js';
 import { renderFooter, renderHeader, renderSnapshotsTab, renderWorldbookTab } from './tabs.js';
 import { recordRecentWorldbook, renderWorldbookPickerList } from './worldbook-picker.js';
@@ -244,36 +241,6 @@ export function bindDrawerSubpageEvents(shell, state, {
     }
 
     if (d.type === 'saveSnapshot') {
-      if (el.id === 'snap-ss-avatar-char-file' || el.id === 'snap-ss-avatar-user-file') {
-        const slot = el.id === 'snap-ss-avatar-char-file' ? 'char' : 'user';
-        const file = el.files?.[0];
-        el.value = '';
-        if (!file) return;
-        try {
-          const blob = await openAvatarCropper(shell, file, {
-            aspect: slot === 'char' ? '2:3' : '1:1',
-            allowAspectSwitch: true,
-            title: slot === 'char' ? '裁剪 Char 专属头像' : '裁剪 User 专属头像',
-            signal,
-          });
-          if (!blob || shell.getSubpage() !== d) return;
-          const wid = uid('aw');
-          const blobKey = `wardrobe:${wid}`;
-          await saveMediaBlob(blobKey, blob);
-          const name = String(file.name || (slot === 'char' ? 'Char 头像' : 'User 头像')).replace(/\.[^/.]+$/, '').slice(0, 40);
-          state.store.avatarWardrobe = state.store.avatarWardrobe || [];
-          state.store.avatarWardrobe.unshift({ id: wid, target: slot, name, blobKey, createdAt: Date.now() });
-          d.avatars = { ...(d.avatars || {}), [slot]: { wardrobeId: wid, blobKey, name } };
-          d.dirty = true;
-          d.scope.avatars = true;
-          persistStore(state.store);
-          renderSubpage();
-          shell.toast(`已设置${slot === 'char' ? '角色' : '用户'}专属临时头像`, 'success');
-        } catch (err) {
-          shell.toast(`头像裁剪失败：${formatUserError(err, '请稍后重试')}`, 'error');
-        }
-        return;
-      }
       if (el.dataset.ssScope) {
         const key = el.dataset.ssScope;
         const checked = !!el.checked;
@@ -656,28 +623,6 @@ export function bindDrawerSubpageEvents(shell, state, {
             openSaveAvatarModal(d);
             return;
           }
-        }
-        if (t.closest('#snap-ss-avatar-char-btn')) {
-          shell.shadow.getElementById('snap-ss-avatar-char-file')?.click();
-          return;
-        }
-        if (t.closest('#snap-ss-avatar-user-btn')) {
-          shell.shadow.getElementById('snap-ss-avatar-user-file')?.click();
-          return;
-        }
-        if (t.closest('#snap-ss-avatar-char-clear')) {
-          if (d.avatars) delete d.avatars.char;
-          d.dirty = true;
-          if (!d.avatars?.user) { d.avatars = null; delete d.scope.avatars; }
-          renderSubpage();
-          return;
-        }
-        if (t.closest('#snap-ss-avatar-user-clear')) {
-          if (d.avatars) delete d.avatars.user;
-          d.dirty = true;
-          if (!d.avatars?.char) { d.avatars = null; delete d.scope.avatars; }
-          renderSubpage();
-          return;
         }
         if (t.closest('#snap-ss-theme-btn')) {
           openSaveThemePicker();

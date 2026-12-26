@@ -1,7 +1,7 @@
 // Pure helpers for「迷你速切小面板（Quick Switcher）」.
 // Zero DOM / SillyTavern host dependencies — unit-testable in Node ESM.
 
-import { buildHomeSnapshotManifestItems } from './core.js';
+import { buildHomeSnapshotManifestItems, formatApiSourceLabel, formatSnapshotPersonaSummary, resolveWorldbookScopes } from './core.js';
 import { BALL_DEFAULT_SIZE, LAUNCHER_MARGIN } from './floating-panel.js';
 
 export const DEFAULT_OPEN_MODES = Object.freeze(['remember', 'full', 'mini']);
@@ -198,6 +198,79 @@ function buildSchemeBadgeAndSubtitle(snap, { isActive = false, tag = '' } = {}) 
   };
 }
 
+function formatWorldbookPreview(worldbooks) {
+  if (!worldbooks || typeof worldbooks !== 'object') return '';
+  const list = value => Array.isArray(value) ? value : [];
+  const names = new Set([
+    ...list(worldbooks.global),
+    ...list(worldbooks.globalBooks),
+    worldbooks.char?.primary,
+    worldbooks.charPrimary,
+    ...list(worldbooks.char?.additional),
+    ...list(worldbooks.charAdditional),
+    worldbooks.chat,
+    worldbooks.persona?.book,
+    ...Object.keys(worldbooks.entries || {}),
+  ].filter(Boolean));
+  return names.size ? `世界书 ${names.size} 本` : '';
+}
+
+function formatRegexPreview(regex) {
+  if (!regex || typeof regex !== 'object') return '';
+  const scopes = ['global', 'character', 'preset'];
+  const maps = scopes.map(key => regex[key]).filter(map => map && typeof map === 'object' && !Array.isArray(map));
+  if (maps.length) {
+    const states = maps.flatMap(map => Object.values(map));
+    if (!states.length) return '';
+    const enabled = states.filter(Boolean).length;
+    return enabled === states.length ? `正则 ${enabled} 条` : `正则 ${enabled}/${states.length} 条`;
+  }
+  const count = Array.isArray(regex.enabledIds)
+    ? regex.enabledIds.length
+    : (Array.isArray(regex.scripts) ? regex.scripts.length : Object.keys(regex.states || {}).length);
+  return count ? `正则 ${count} 条` : '';
+}
+
+function buildSchemePreviewLines(snap) {
+  const scope = snap.scope && typeof snap.scope === 'object' ? snap.scope : null;
+  const inScope = key => !scope || scope[key] === true;
+  const lines = [];
+  const text = value => String(value ?? '').trim();
+  const named = value => typeof value === 'string' ? text(value) : text(value?.name);
+  function add(label, value) {
+    if (value) lines.push(`${label}：${value}`);
+  }
+
+  if (inScope('persona')) add('人设', formatSnapshotPersonaSummary(snap.persona) || text(snap.persona?.avatarId));
+  if (inScope('preset')) add('预设', text(snap.preset?.name));
+  if (inScope('reasoning') && snap.reasoning) add('推理', named(snap.reasoning) || '已配置');
+  if (inScope('api') && snap.api) {
+    const model = text(snap.api.model).replace(/^(?:models|openai|anthropic|google|openrouter|custom)\//i, '').replace(/^[^/]+\//, '');
+    const label = text(snap.api.profileName) || model || formatApiSourceLabel(snap.api.source);
+    if (label !== '未指定') add('API', label);
+  }
+
+  const counts = [
+    !scope || resolveWorldbookScopes(scope).any ? formatWorldbookPreview(snap.worldbooks) : '',
+    inScope('regex') ? formatRegexPreview(snap.regex) : '',
+  ].filter(Boolean);
+  if (counts.length) lines.push(counts.join(' · '));
+  if (inScope('theme')) add('主题', named(snap.theme) || text(snap.themeName));
+  if (inScope('background')) add('背景', named(snap.background));
+
+  const extras = [];
+  if (inScope('helperScripts') && snap.helperScripts) extras.push('助手脚本');
+  if (inScope('avatars')) {
+    const slots = [snap.avatars?.char && '角色', snap.avatars?.user && '用户'].filter(Boolean);
+    if (slots.length) extras.push(`专属头像(${slots.join('/')})`);
+  }
+  if (inScope('charVersion') && snap.charVersion) extras.push('角色设定');
+  if (inScope('greeting') && Number.isInteger(snap.greeting) && snap.greeting >= 0) extras.push('开场白');
+  add('附带', extras.join(' · '));
+  add('备注', text(snap.note));
+  return lines.length ? lines : ['完整配置方案'];
+}
+
 export function buildQuickSwitcherItems({
   store = {},
   charId = '',
@@ -237,30 +310,6 @@ export function buildQuickSwitcherItems({
   const getValidGroup = snap => {
     const g = String(snap?.group || '').trim();
     return g && g !== '未分组' && g !== '无' ? g : '';
-  };
-
-  const buildSchemePreviewLines = snap => {
-    if (!snap || typeof snap !== 'object') return [];
-    const lines = [];
-    if (snap.preset?.name) lines.push(`预设：${snap.preset.name}`);
-    const wbCount = [
-      ...(Array.isArray(snap.worldbooks?.globalBooks) ? snap.worldbooks.globalBooks : []),
-      ...(snap.worldbooks?.charPrimary ? [snap.worldbooks.charPrimary] : []),
-      ...(Array.isArray(snap.worldbooks?.charAdditional) ? snap.worldbooks.charAdditional : []),
-      ...Object.keys(snap.worldbooks?.entries && typeof snap.worldbooks.entries === 'object' ? snap.worldbooks.entries : {}),
-    ].filter(Boolean);
-    const uniqueWb = new Set(wbCount).size;
-    const rgCount = Array.isArray(snap.regex?.enabledIds)
-      ? snap.regex.enabledIds.length
-      : (Array.isArray(snap.regex?.scripts) ? snap.regex.scripts.length : Object.keys(snap.regex?.states || {}).length);
-    const parts = [];
-    if (uniqueWb > 0) parts.push(`世界书 ${uniqueWb} 本`);
-    if (rgCount > 0) parts.push(`正则 ${rgCount} 条`);
-    if (parts.length) lines.push(parts.join(' · '));
-    if (snap.theme?.name || snap.themeName) lines.push(`主题：${snap.theme?.name || snap.themeName}`);
-    if (snap.note) lines.push(`备注：${String(snap.note).trim()}`);
-    if (!lines.length) lines.push('完整配置方案');
-    return lines;
   };
 
   const pushScheme = (snap, section, { isActive = false, tag = '' } = {}) => {

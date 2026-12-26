@@ -1,7 +1,7 @@
 import { escapeHtml, formatUserError, toggleDraftDimensionOff, uid } from './core.js';
 import { openAvatarCropper } from './avatar-cropper.js';
 import { Host, persistStore, readCurrentCharInfo } from './api.js';
-import { loadMediaBlob, saveMediaBlob } from './skin.js';
+import { deleteMediaBlob, loadMediaBlob, saveMediaBlob } from './skin.js';
 import { ICONS } from './drawer.js';
 import { renderCharTab, renderUserTab } from './card-tabs.js';
 
@@ -20,34 +20,43 @@ export function createTempAvatarActions(shell, state, {
     await avatarOverlay.setSlotOverride('user', userSlot?.blobKey || '', userId);
   }
 
-  let tempAvatarOverlayEl = null;
+  let closeTempAvatarModal;
   function openTempAvatarModal(opts = {}) {
-    if (tempAvatarOverlayEl) {
-      tempAvatarOverlayEl.remove();
-      tempAvatarOverlayEl = null;
-    }
+    if (signal?.aborted) return;
+    closeTempAvatarModal?.();
     const mode = opts.mode === 'scheme' ? 'scheme' : 'standalone';
     const overlay = document.createElement('div');
     overlay.className = 'snap-selector-overlay snap-temp-avatar-modal';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
-    tempAvatarOverlayEl = overlay;
     shell.elDrawer.appendChild(overlay);
     shell.elDrawer.classList.add('has-selector');
 
+    const lifecycle = new AbortController();
     const previewUrls = [];
-    const closeModal = () => {
-      previewUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch (_) {} });
+    const revokePreviews = () => {
+      for (const url of previewUrls) URL.revokeObjectURL(url);
       previewUrls.length = 0;
+    };
+    const closeModal = () => {
+      lifecycle.abort();
+      signal?.removeEventListener('abort', closeModal);
+      unregisterOverlay?.();
+      revokePreviews();
       overlay.remove();
-      if (tempAvatarOverlayEl === overlay) tempAvatarOverlayEl = null;
+      if (closeTempAvatarModal === closeModal) closeTempAvatarModal = undefined;
       shell.elDrawer.classList.remove('has-selector');
     };
+    const unregisterOverlay = shell.registerOverlay?.(closeModal);
+    closeTempAvatarModal = closeModal;
+    signal?.addEventListener('abort', closeModal, { once: true });
+    const isCurrent = () => overlay.isConnected
+      && (mode === 'standalone' || shell.getSubpage() === opts.draftSubpage);
 
     const resolveBlobPreview = async (blobKey, imgEl) => {
       if (!blobKey || !imgEl) return;
-      const blob = await loadMediaBlob(blobKey).catch(() => null);
-      if (!blob || !overlay.isConnected) return;
+      const blob = await loadMediaBlob(blobKey);
+      if (!blob || !isCurrent() || !imgEl.isConnected) return;
       const url = URL.createObjectURL(blob);
       previewUrls.push(url);
       imgEl.src = url;
@@ -55,6 +64,7 @@ export function createTempAvatarActions(shell, state, {
     };
 
     const renderModal = () => {
+      revokePreviews();
       if (mode === 'standalone') {
         const slot = opts.slot === 'user' ? 'user' : 'char';
         const targetId = String(opts.targetId || '');
@@ -134,18 +144,23 @@ export function createTempAvatarActions(shell, state, {
     };
 
     const handleUpload = async (slot, file) => {
-      if (!file) return;
+      if (!file || overlay.style.display === 'none') return;
+      overlay.style.display = 'none';
       try {
         const blob = await openAvatarCropper(shell, file, {
           aspect: slot === 'char' ? '2:3' : '1:1',
           allowAspectSwitch: true,
           title: slot === 'char' ? '裁剪角色临时头像' : '裁剪用户临时头像',
-          signal,
+          signal: lifecycle.signal,
         });
-        if (!blob) return;
+        if (!blob || !isCurrent()) return;
         const wid = uid('aw');
         const blobKey = `temp_avatar:${wid}`;
-        await saveMediaBlob(blobKey, blob);
+        if (!await saveMediaBlob(blobKey, blob)) throw new Error('未能保存头像文件');
+        if (!isCurrent()) {
+          await deleteMediaBlob(blobKey);
+          return;
+        }
         const name = String(file.name || (slot === 'char' ? '角色头像' : '用户头像')).replace(/\.[^/.]+$/, '').slice(0, 40);
         if (mode === 'standalone') {
           const targetId = String(opts.targetId || '');
@@ -156,7 +171,7 @@ export function createTempAvatarActions(shell, state, {
           if (activeId && activeId === targetId) {
             await avatarOverlay.setSlotOverride(slot, blobKey, targetId);
           }
-          renderModal();
+          if (isCurrent()) renderModal();
           if (state.tab === 'char') renderCharTab(shell, state);
           else if (state.tab === 'user') renderUserTab(shell, state);
           shell.toast('已更新临时头像（未覆盖酒馆原图）', 'success');
@@ -171,7 +186,10 @@ export function createTempAvatarActions(shell, state, {
           shell.toast('已设置方案专属头像，记得点击「保存修改」', 'success');
         }
       } catch (err) {
-        shell.toast(`头像裁剪失败：${formatUserError(err, '请稍后重试')}`, 'error');
+        if (isCurrent()) shell.toast(`头像处理失败：${formatUserError(err, '请稍后重试')}`, 'error');
+      } finally {
+        if (isCurrent()) overlay.style.display = '';
+        else if (!lifecycle.signal.aborted) closeModal();
       }
     };
 
@@ -234,7 +252,7 @@ export function createTempAvatarActions(shell, state, {
           renderSubpage();
         }
       }
-    }, { signal });
+    }, { signal: lifecycle.signal });
 
     overlay.addEventListener('change', ev => {
       const inp = ev.target;
@@ -248,7 +266,7 @@ export function createTempAvatarActions(shell, state, {
         inp.value = '';
         void handleUpload(slot, f);
       }
-    }, { signal });
+    }, { signal: lifecycle.signal });
 
     renderModal();
   }

@@ -100,6 +100,7 @@ export function sanitizeWorldbookSchemesMap(raw) {
         const rec = {
           id: String(it.id).slice(0, 64),
           name: String(it.name || '未命名方案').trim().slice(0, 60) || '未命名方案',
+          mode: it.mode === 'partial' ? 'partial' : 'full',
           updatedAt: Number(it.updatedAt) || Date.now(),
           entries: sanitizeWbEntriesMap(it.entries),
         };
@@ -131,6 +132,7 @@ export function sanitizePresetSchemesMap(raw) {
         const rec = {
           id: String(it.id).slice(0, 64),
           name: String(it.name || '未命名方案').trim().slice(0, 60) || '未命名方案',
+          mode: it.mode === 'partial' ? 'partial' : 'full',
           updatedAt: Number(it.updatedAt) || Date.now(),
           prompts,
         };
@@ -184,6 +186,7 @@ function captureBookEntryMapAndNames(entries = []) {
   for (const e of Array.isArray(entries) ? entries : []) {
     if (e == null || e.uid == null) continue;
     const uid = String(e.uid);
+    if (!isSafeKey(uid)) continue;
     const disable = e.disable !== undefined ? !!e.disable : e.enabled === false;
     const constant = e.constant !== undefined ? !!e.constant : e.strategyType === 'constant';
     entriesMap[uid] = { disable, constant };
@@ -193,11 +196,34 @@ function captureBookEntryMapAndNames(entries = []) {
   return { entriesMap, entryNames };
 }
 
-export function createWorldbookSchemeEntry(name, entries = []) {
-  const { entriesMap, entryNames } = captureBookEntryMapAndNames(entries);
+export function createWorldbookSchemeEntry(name, entries = [], { mode = 'full', selectedMap = null } = {}) {
+  const isPartial = mode === 'partial';
+  let entriesMap = {};
+  let entryNames = {};
+  if (isPartial) {
+    const liveByUid = new Map();
+    for (const e of Array.isArray(entries) ? entries : []) {
+      if (e != null && e.uid != null) liveByUid.set(String(e.uid), e);
+    }
+    for (const [uid, cfg] of Object.entries(selectedMap || {})) {
+      if (!isSafeKey(uid) || cfg == null) continue;
+      const live = liveByUid.get(uid);
+      if (typeof cfg === 'boolean') {
+        const constant = live ? (live.constant !== undefined ? !!live.constant : live.strategyType === 'constant') : false;
+        entriesMap[uid] = { disable: !cfg, constant };
+      } else if (typeof cfg === 'object' && !Array.isArray(cfg)) {
+        entriesMap[uid] = { disable: !!cfg.disable, constant: !!cfg.constant };
+      } else continue;
+      const nm = String(live?.name || live?.comment || cfg?.name || '').trim().slice(0, 80);
+      if (nm) entryNames[uid] = nm;
+    }
+  } else {
+    ({ entriesMap, entryNames } = captureBookEntryMapAndNames(entries));
+  }
   const rec = {
     id: makeLocalId('wbs'),
     name: String(name || '未命名方案').trim().slice(0, 60) || '未命名方案',
+    mode: isPartial ? 'partial' : 'full',
     updatedAt: Date.now(),
     entries: entriesMap,
   };
@@ -235,21 +261,39 @@ export function createWorldbookComboEntry(name, {
   };
 }
 
-export function createPresetSchemeEntry(name, prompts = []) {
+export function createPresetSchemeEntry(name, prompts = [], { mode = 'full', selectedMap = null } = {}) {
+  const isPartial = mode === 'partial';
   const map = {};
   const promptNames = {};
-  for (const p of Array.isArray(prompts) ? prompts : []) {
-    if (!p) continue;
-    const rawId = p.identifier ?? p.id;
-    if (rawId == null || rawId === '') continue;
-    const pid = String(rawId);
-    map[pid] = !!p.enabled;
-    const nm = String(p.name || '').trim().slice(0, 80);
-    if (nm) promptNames[pid] = nm;
+  if (isPartial) {
+    const liveById = new Map();
+    for (const p of Array.isArray(prompts) ? prompts : []) {
+      const rawId = p?.identifier ?? p?.id;
+      if (rawId != null && rawId !== '') liveById.set(String(rawId), p);
+    }
+    for (const [pid, val] of Object.entries(selectedMap || {})) {
+      if (!isSafeKey(pid) || (typeof val !== 'boolean' && typeof val?.enabled !== 'boolean')) continue;
+      map[pid] = typeof val === 'object' && val !== null ? !!val.enabled : !!val;
+      const live = liveById.get(pid);
+      const nm = String(live?.name || (typeof val === 'object' ? val?.name : '') || '').trim().slice(0, 80);
+      if (nm) promptNames[pid] = nm;
+    }
+  } else {
+    for (const p of Array.isArray(prompts) ? prompts : []) {
+      if (!p) continue;
+      const rawId = p.identifier ?? p.id;
+      if (rawId == null || rawId === '') continue;
+      const pid = String(rawId);
+      if (!isSafeKey(pid)) continue;
+      map[pid] = !!p.enabled;
+      const nm = String(p.name || '').trim().slice(0, 80);
+      if (nm) promptNames[pid] = nm;
+    }
   }
   const rec = {
     id: makeLocalId('prs'),
     name: String(name || '未命名方案').trim().slice(0, 60) || '未命名方案',
+    mode: isPartial ? 'partial' : 'full',
     updatedAt: Date.now(),
     prompts: map,
   };
@@ -260,33 +304,64 @@ export function createPresetSchemeEntry(name, prompts = []) {
 export function summarizeWorldbookSchemeDetail(scheme, liveEntries = []) {
   const map = scheme?.entries && typeof scheme.entries === 'object' ? scheme.entries : {};
   const cachedNames = scheme?.entryNames && typeof scheme.entryNames === 'object' ? scheme.entryNames : {};
+  const mode = scheme?.mode === 'partial' ? 'partial' : 'full';
   const liveByUid = new Map();
   for (const e of Array.isArray(liveEntries) ? liveEntries : []) {
     if (e?.uid != null) liveByUid.set(String(e.uid), e);
   }
   let enabledCount = 0;
+  let disabledCount = 0;
   let constantCount = 0;
   let totalCount = 0;
   let diffCount = 0;
   const enabledNames = [];
+  const disabledNames = [];
+  const willTurnOn = [];
+  const willTurnOff = [];
+  const items = [];
   for (const [uid, val] of Object.entries(map)) {
     totalCount += 1;
     const disable = typeof val === 'boolean' ? !val : !!val?.disable;
+    const enabled = !disable;
     const constant = !!(val && typeof val === 'object' && val.constant);
     const live = liveByUid.get(uid);
+    const nm = String(live?.name || live?.comment || cachedNames[uid] || `#${uid}`).trim();
+    let liveEnabled = null;
+    let changed = false;
     if (live) {
       const liveDisable = live.disable !== undefined ? !!live.disable : live.enabled === false;
       const liveConst = live.constant !== undefined ? !!live.constant : live.strategyType === 'constant';
-      if (liveDisable !== disable || liveConst !== constant) diffCount += 1;
+      liveEnabled = !liveDisable;
+      if (liveDisable !== disable || liveConst !== constant) {
+        diffCount += 1;
+        changed = true;
+      }
+      if (enabled && liveDisable) willTurnOn.push({ id: uid, name: nm, constant });
+      if (!enabled && !liveDisable) willTurnOff.push({ id: uid, name: nm });
     }
-    if (!disable) {
+    if (enabled) {
       enabledCount += 1;
       if (constant) constantCount += 1;
-      const nm = String(live?.name || live?.comment || cachedNames[uid] || `#${uid}`).trim();
       enabledNames.push({ name: nm, constant });
+    } else {
+      disabledCount += 1;
+      disabledNames.push({ name: nm, constant: false });
     }
+    items.push({ id: uid, name: nm, enabled, liveEnabled, changed, constant });
   }
-  return { enabledCount, constantCount, totalCount, diffCount, enabledNames };
+  return {
+    mode,
+    enabledCount,
+    disabledCount,
+    constantCount,
+    totalCount,
+    diffCount,
+    enabledNames,
+    disabledNames,
+    willTurnOn,
+    willTurnOff,
+    items,
+  };
 }
 
 export function summarizeWorldbookComboDetail(combo) {
@@ -330,27 +405,54 @@ export function summarizeWorldbookComboDetail(combo) {
 export function summarizePresetSchemeDetail(scheme, livePrompts = []) {
   const map = scheme?.prompts && typeof scheme.prompts === 'object' ? scheme.prompts : {};
   const cachedNames = scheme?.promptNames && typeof scheme.promptNames === 'object' ? scheme.promptNames : {};
+  const mode = scheme?.mode === 'partial' ? 'partial' : 'full';
   const liveById = new Map();
   for (const p of Array.isArray(livePrompts) ? livePrompts : []) {
     const rawId = p?.id ?? p?.identifier;
     if (rawId != null && rawId !== '') liveById.set(String(rawId), p);
   }
   let enabledCount = 0;
+  let disabledCount = 0;
   let totalCount = 0;
   let diffCount = 0;
   const enabledNames = [];
+  const disabledNames = [];
+  const willTurnOn = [];
+  const willTurnOff = [];
+  const items = [];
   for (const [pid, en] of Object.entries(map)) {
     totalCount += 1;
     const isOn = !!en;
     const live = liveById.get(pid);
-    if (live && !!live.enabled !== isOn) diffCount += 1;
+    const nm = String(live?.name || cachedNames[pid] || pid.slice(0, 12)).trim();
+    const liveEnabled = live ? !!live.enabled : null;
+    const changed = live ? liveEnabled !== isOn : false;
+    if (changed) {
+      diffCount += 1;
+      if (isOn) willTurnOn.push({ id: pid, name: nm });
+      else willTurnOff.push({ id: pid, name: nm });
+    }
     if (isOn) {
       enabledCount += 1;
-      const nm = String(live?.name || cachedNames[pid] || pid.slice(0, 12)).trim();
       enabledNames.push(nm);
+    } else {
+      disabledCount += 1;
+      disabledNames.push(nm);
     }
+    items.push({ id: pid, name: nm, enabled: isOn, liveEnabled, changed });
   }
-  return { enabledCount, totalCount, diffCount, enabledNames };
+  return {
+    mode,
+    enabledCount,
+    disabledCount,
+    totalCount,
+    diffCount,
+    enabledNames,
+    disabledNames,
+    willTurnOn,
+    willTurnOff,
+    items,
+  };
 }
 
 export function upsertLocalScheme(map, key, item) {

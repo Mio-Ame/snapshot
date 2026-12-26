@@ -26,6 +26,35 @@ import { extractLightSettings } from '../chrono-db.js';
 import { buildQuickSwitcherItems } from '../quick-switcher-model.js';
 import { CHRONO_POLISH_STYLE } from '../chrono-polish-style.js';
 
+test('partial entry schemes persist just the selected targets and report live differences', () => {
+  const entries = [
+    { uid: 1, name: '常驻', disable: true, constant: true },
+    { uid: 2, name: '普通', disable: false, constant: false },
+    { uid: 3, name: '未勾选', disable: false },
+  ];
+  const prompts = [
+    { id: 'a', name: 'A', enabled: true },
+    { identifier: 'b', name: 'B', enabled: false },
+    { id: 'c', name: 'C', enabled: true },
+  ];
+  const wb = createWorldbookSchemeEntry('局部世界书', entries, { mode: 'partial', selectedMap: { 1: true, 2: false } });
+  const pr = createPresetSchemeEntry('局部预设', prompts, { mode: 'partial', selectedMap: { a: false, b: true } });
+  const store = sanitizeStore(JSON.parse(JSON.stringify({
+    worldbookSchemes: { Book: [wb] },
+    presetSchemes: { Preset: [pr, { id: 'legacy', name: '旧方案', prompts: { c: true } }] },
+  })));
+  const [savedBook] = store.worldbookSchemes.Book;
+  const [savedPreset, legacy] = store.presetSchemes.Preset;
+  assert.equal(savedBook.mode, 'partial');
+  assert.equal(savedPreset.mode, 'partial');
+  assert.equal(legacy.mode, 'full');
+  assert.deepEqual(savedBook.entries, { 1: { disable: false, constant: true }, 2: { disable: true, constant: false } });
+  assert.deepEqual(savedPreset.prompts, { a: false, b: true });
+  assert.deepEqual(summarizeWorldbookSchemeDetail(savedBook, entries).willTurnOn.map(x => x.id), ['1']);
+  assert.deepEqual(summarizePresetSchemeDetail(savedPreset, prompts).willTurnOff.map(x => x.id), ['a']);
+  assert.deepEqual(createPresetSchemeEntry('空局部', prompts, { mode: 'partial' }).prompts, {});
+});
+
 test('preset dirty count follows the whole saved payload and keeps newer changes', () => {
   const preset = (first, second, groupEnabled = true, content = 'Original') => normalizeNativePreset({
     prompts: [

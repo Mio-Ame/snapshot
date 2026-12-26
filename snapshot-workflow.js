@@ -1,18 +1,25 @@
 import {
   computeSuggestedBindMode,
+  escapeHtml,
+  formatUserError,
   inspectSnapshotHealth,
   resolveWorldbookScopes,
   resolveSnapshotTargetCharId,
   suggestSnapshotNames,
+  uid,
 } from './core.js';
 import { Host, applySnapshotLive, captureLiveSnapshot, persistStore, runWithConcurrency } from './api.js';
+import { openAvatarCropper } from './avatar-cropper.js';
+import { ICONS } from './drawer.js';
 import { preserveScrollPosition } from './scroll-preserve.js';
+import { deleteMediaBlob, loadMediaBlob, saveMediaBlob } from './skin.js';
 
 export function createSnapshotWorkflow(shell, state, {
   ensureBookEntries,
   refreshAll,
   renderActiveTab,
   renderSubpage,
+  signal,
 }) {
   function getLiveCategoryBooks() {
     const charBooks = Array.from(new Set([
@@ -34,59 +41,126 @@ export function createSnapshotWorkflow(shell, state, {
     });
   }
 
+  let closeSaveAvatarModal;
   function openSaveAvatarModal(d) {
-    if (!d) return;
-    const host = shell.elOverlayRoot || shell.elDrawer || shell.root;
-    if (!host) return;
-    host.querySelector?.('.snap-ss-avatar-overlay')?.remove?.();
+    if (!d || !shell.elDrawer || signal?.aborted) return;
+    closeSaveAvatarModal?.();
     const overlay = document.createElement('div');
     overlay.className = 'snap-bg-picker-overlay snap-ss-avatar-overlay';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-label', '专属临时头像');
 
-    let closed = false;
-    let unregisterOverlay = () => {};
-    const close = () => {
-      if (closed) return;
-      closed = true;
-      unregisterOverlay();
-      overlay.remove();
+    const lifecycle = new AbortController();
+    const previewUrls = [];
+    const revokePreviews = () => {
+      for (const url of previewUrls) URL.revokeObjectURL(url);
+      previewUrls.length = 0;
     };
-    unregisterOverlay = shell.registerOverlay?.(close) || (() => {});
+    const close = () => {
+      lifecycle.abort();
+      signal?.removeEventListener('abort', close);
+      revokePreviews();
+      unregisterOverlay?.();
+      overlay.remove();
+      if (closeSaveAvatarModal === close) closeSaveAvatarModal = undefined;
+    };
+    const unregisterOverlay = shell.registerOverlay?.(close);
+    closeSaveAvatarModal = close;
+    signal?.addEventListener('abort', close, { once: true });
+
+    const isCurrent = () => overlay.isConnected && shell.getSubpage() === d;
+    const resolvePreview = async (slot, avatar) => {
+      const blobKey = avatar?.blobKey;
+      if (!blobKey) return;
+      const img = overlay.querySelector(`[data-sa-img="${slot}"]`);
+      const blob = await loadMediaBlob(blobKey);
+      if (!blob || !isCurrent() || !img?.isConnected) return;
+      const url = URL.createObjectURL(blob);
+      previewUrls.push(url);
+      img.src = url;
+      img.hidden = false;
+    };
 
     const draw = () => {
-      const hasChar = !!d.avatars?.char;
-      const hasUser = !!d.avatars?.user;
+      revokePreviews();
+      const renderSlot = (slot, title, avatar) => `
+        <div class="snap-temp-avatar-slot">
+          <div class="snap-temp-avatar-preview ${slot === 'user' ? 'is-square' : ''}">
+            ${ICONS.user}
+            <img data-sa-img="${slot}" alt="" hidden />
+          </div>
+          <div class="snap-temp-avatar-copy">
+            <div class="snap-item-name">${title}</div>
+            <div class="snap-note">${avatar ? escapeHtml(avatar.name || '已设置') : '未设置'}</div>
+            <div class="snap-temp-avatar-actions">
+              <label class="snap-btn compact ${avatar ? 'soft' : 'primary'} snap-ss-avatar-upload-label">
+                <input type="file" class="snap-sr-only" data-sa-file="${slot}" accept="image/*" aria-label="上传${title}" />
+                <span>${avatar ? '更换' : '上传并裁剪'}</span>
+              </label>
+              ${avatar ? `<button type="button" class="snap-btn compact" data-sa-clear="${slot}">清除</button>` : ''}
+            </div>
+          </div>
+        </div>
+      `;
       overlay.innerHTML = `
-        <div class="snap-bg-picker-sheet" style="max-width:340px;">
+        <div class="snap-bg-picker-sheet snap-ss-avatar-sheet">
           <div class="snap-bg-picker-head">
             <strong>专属临时头像</strong>
             <button type="button" class="snap-icon-btn" data-sa-close="1" aria-label="关闭">×</button>
           </div>
-          <div class="snap-note" style="margin:0 0 10px;">不覆盖原卡面与原头像，切回其他方案自动恢复。</div>
-          <div class="snap-col" style="gap:8px;">
-            <div class="snap-row" style="justify-content:space-between;align-items:center;gap:8px;">
-              <span>角色头像</span>
-              <div class="snap-row" style="gap:6px;">
-                <button type="button" class="snap-btn compact ${hasChar ? 'soft' : 'primary'}" data-sa-pick="char">${hasChar ? '更换' : '上传'}</button>
-                ${hasChar ? '<button type="button" class="snap-btn compact" data-sa-clear="char">清除</button>' : ''}
-              </div>
-            </div>
-            <div class="snap-row" style="justify-content:space-between;align-items:center;gap:8px;">
-              <span>User 头像</span>
-              <div class="snap-row" style="gap:6px;">
-                <button type="button" class="snap-btn compact ${hasUser ? 'soft' : 'primary'}" data-sa-pick="user">${hasUser ? '更换' : '上传'}</button>
-                ${hasUser ? '<button type="button" class="snap-btn compact" data-sa-clear="user">清除</button>' : ''}
-              </div>
-            </div>
+          <div class="snap-note">应用方案时临时换头像，切回其他方案自动恢复。</div>
+          <div class="snap-ss-avatar-list">
+            ${renderSlot('char', '角色头像', d.avatars?.char)}
+            ${renderSlot('user', 'User 头像', d.avatars?.user)}
           </div>
-          <div class="snap-row" style="justify-content:flex-end;margin-top:12px;">
+          <div class="snap-ss-avatar-foot">
             <button type="button" class="snap-btn compact primary" data-sa-close="1">完成</button>
           </div>
         </div>
       `;
+      void resolvePreview('char', d.avatars?.char);
+      void resolvePreview('user', d.avatars?.user);
     };
+
+    overlay.addEventListener('change', async ev => {
+      const input = ev.target;
+      const slot = input.dataset.saFile;
+      const file = input.files?.[0];
+      if (!file || (slot !== 'char' && slot !== 'user') || overlay.style.display === 'none') return;
+      input.value = '';
+      overlay.style.display = 'none';
+      try {
+        const blob = await openAvatarCropper(shell, file, {
+          aspect: slot === 'char' ? '2:3' : '1:1',
+          title: slot === 'char' ? '裁剪角色专属头像' : '裁剪用户专属头像',
+          signal: lifecycle.signal,
+        });
+        if (!blob || !isCurrent()) return;
+        const wid = uid('aw');
+        const blobKey = `wardrobe:${wid}`;
+        if (!await saveMediaBlob(blobKey, blob)) throw new Error('未能保存头像文件');
+        if (!isCurrent()) {
+          await deleteMediaBlob(blobKey);
+          return;
+        }
+        const name = String(file.name || (slot === 'char' ? '角色头像' : '用户头像')).replace(/\.[^/.]+$/, '').slice(0, 40);
+        state.store.avatarWardrobe ||= [];
+        state.store.avatarWardrobe.unshift({ id: wid, target: slot, name, blobKey, createdAt: Date.now() });
+        d.avatars = { ...(d.avatars || {}), [slot]: { wardrobeId: wid, blobKey, name } };
+        d.scope.avatars = true;
+        d.dirty = true;
+        persistStore(state.store);
+        renderSubpage();
+        draw();
+        shell.toast(`已设置${slot === 'char' ? '角色' : '用户'}专属临时头像`, 'success');
+      } catch (err) {
+        if (isCurrent()) shell.toast(`头像处理失败：${formatUserError(err, '请稍后重试')}`, 'error');
+      } finally {
+        if (isCurrent()) overlay.style.display = '';
+        else if (!lifecycle.signal.aborted) close();
+      }
+    }, { signal: lifecycle.signal });
 
     overlay.addEventListener('click', ev => {
       ev.stopPropagation();
@@ -95,17 +169,11 @@ export function createSnapshotWorkflow(shell, state, {
         close();
         return;
       }
-      const pickBtn = target.closest('[data-sa-pick]');
-      if (pickBtn) {
-        const slot = pickBtn.dataset.saPick === 'user' ? 'user' : 'char';
-        close();
-        shell.shadow.getElementById(slot === 'user' ? 'snap-ss-avatar-user-file' : 'snap-ss-avatar-char-file')?.click();
-        return;
-      }
       const clearBtn = target.closest('[data-sa-clear]');
       if (clearBtn) {
         const slot = clearBtn.dataset.saClear === 'user' ? 'user' : 'char';
         if (d.avatars) delete d.avatars[slot];
+        d.dirty = true;
         if (!d.avatars?.char && !d.avatars?.user) {
           d.avatars = null;
           d.scope.avatars = false;
@@ -113,9 +181,9 @@ export function createSnapshotWorkflow(shell, state, {
         renderSubpage();
         draw();
       }
-    });
+    }, { signal: lifecycle.signal });
 
-    host.appendChild(overlay);
+    shell.elDrawer.appendChild(overlay);
     draw();
   }
 
@@ -195,20 +263,22 @@ export function createSnapshotWorkflow(shell, state, {
       revealApiUrl: false,
     };
     shell.openSubpage(d);
+    const initialRegex = draft.regex;
     await loadSnapshotBookDetails(d, Object.keys(draft.worldbooks?.entries || {}));
     if (shell.getSubpage() !== d) return;
     try {
       const gList = await Host.getRegexes('global');
       if (shell.getSubpage() !== d) return;
-      const charId = draft.charId || draft.charAvatar || resolveSnapshotTargetCharId(draft, state.store.bindings);
-      const isCurrentChar = !!(state.charInfo?.id && (charId === state.charInfo.id || (!charId && draft.charName && draft.charName === state.charInfo.name)));
+      const charId = initialRegex?.characterSource?.id || draft.charId || draft.charAvatar || resolveSnapshotTargetCharId(draft, state.store.bindings);
+      const charName = initialRegex?.characterSource?.name || draft.charName;
+      const isCurrentChar = !!(state.charInfo?.id && (charId === state.charInfo.id || (!charId && charName && charName === state.charInfo.name)));
       let charCatalog = null;
       if (isCurrentChar) {
         const liveScoped = await Host.getRegexes('character');
         if (shell.getSubpage() !== d) return;
-        charCatalog = liveScoped.length ? liveScoped : Host.getCharacterRegexCatalog(charId, draft.charName);
+        charCatalog = liveScoped.length ? liveScoped : Host.getCharacterRegexCatalog(charId, charName);
       } else {
-        charCatalog = Host.getCharacterRegexCatalog(charId, draft.charName);
+        charCatalog = Host.getCharacterRegexCatalog(charId, charName);
       }
       let presetCatalog = Host.getPresetRegexCatalog(draft.preset?.name);
       if (draft.preset?.name && draft.preset.name === state.loadedPresetName) {
@@ -223,7 +293,7 @@ export function createSnapshotWorkflow(shell, state, {
       const toMap = list => list === null ? null : new Map(list.map(r => [r.id, String(r.name || r.script_name || '').trim()]));
       d.liveRegexNames = {
         global: toMap(gList),
-        character: toMap(charCatalog),
+        character: draft.regex === initialRegex && !d.regexSourceLoaded ? toMap(charCatalog) : (d.liveRegexNames?.character ?? null),
         preset: toMap(presetCatalog),
       };
     } catch (_) {}

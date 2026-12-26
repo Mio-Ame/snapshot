@@ -18,7 +18,6 @@ import {
   maskApiEndpoint,
   normalizePersonaVersionName,
   normalizeText,
-  resolveSnapshotRegexDisplay,
   resolveWorldbookScopes,
   resolveSnapshotTargetCharId,
   splitSnapshotRoute,
@@ -31,6 +30,7 @@ import {
   getEffectiveOrganizerSettings,
 } from './api.js';
 import { ICONS } from './drawer.js';
+import { buildSnapshotRegexRows, getSnapshotRegexGroups, SNAPSHOT_REGEX_SCOPES } from './snapshot-regex.js';
 import { detectThemeMgrConflict, getCachedThemeMgrData, isThemeMgrInstalled } from './theme-mgr-bridge.js';
 import {
   AMBIENT_SWATCHES,
@@ -398,7 +398,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
     const hasExtraFilled = ['personality', 'scenario', 'system_prompt', 'post_history_instructions']
       .some(key => fields[key]?.trim());
     body += `
-      <div class="snap-card snap-vs-inline-editor" id="snap-vs-charver-editor">
+      <div class="snap-card snap-vs-inline-editor is-fill" id="snap-vs-charver-editor">
         <div class="snap-section-title snap-vs-card-head">
           <span class="snap-vs-card-title" title="角色设定${snap.charName ? ` · ${escapeHtml(snap.charName)}` : ''}">角色设定${snap.charName ? ` · ${escapeHtml(snap.charName)}` : ''}</span>
           <button type="button" class="snap-btn compact" id="snap-vs-pick-char-inline-btn">更换角色</button>
@@ -412,7 +412,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
           <span>版本名称</span>
           <input type="text" class="snap-input" id="snap-vs-cv-name" spellcheck="false" value="${escapeHtml(cv?.name || '')}" placeholder="如：主线设定 / 现代版" />
         </label>
-        <label class="snap-field">
+        <label class="snap-field is-grow">
           <span>角色描述</span>
           <textarea class="snap-textarea snap-vs-editor-textarea" id="snap-vs-cv-desc" data-vs-cv-field="description" spellcheck="false" placeholder="角色设定正文…">${escapeHtml(fields.description || '')}</textarea>
         </label>
@@ -446,7 +446,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
     const curPv = snap.persona && typeof snap.persona === 'object' ? snap.persona : {};
     const pVers = curPv.avatarId ? (state.store?.personaVersions?.[curPv.avatarId] || []) : [];
     body += `
-      <div class="snap-card snap-vs-inline-editor" id="snap-vs-persona-editor">
+      <div class="snap-card snap-vs-inline-editor is-fill" id="snap-vs-persona-editor">
         <div class="snap-section-title snap-vs-card-head">
           <span class="snap-vs-card-title" title="User 人设${curPv.name ? ` · ${escapeHtml(curPv.name)}` : ''}">User 人设${curPv.name ? ` · ${escapeHtml(curPv.name)}` : ''}</span>
           <button type="button" class="snap-btn compact" id="snap-vs-pick-persona-btn">更换 User</button>
@@ -464,7 +464,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
           <span>User 名称</span>
           <input type="text" class="snap-input" id="snap-vs-persona-name" spellcheck="false" value="${escapeHtml(curPv.name || '')}" placeholder="User 显示名…" />
         </label>
-        <label class="snap-field">
+        <label class="snap-field is-grow">
           <span>人设正文</span>
           <textarea class="snap-textarea snap-vs-editor-textarea" id="snap-vs-persona-desc" spellcheck="false" placeholder="用户人设正文…">${escapeHtml(curPv.description || '')}</textarea>
         </label>
@@ -610,34 +610,88 @@ export function renderViewSnapshotSubpage(shell, state, d) {
       </div>
     `;
     if (rgOn) {
-      body += ['global', 'character', 'preset'].map(sc => {
-        const label = sc === 'global' ? '全局' : sc === 'character' ? '角色' : '预设';
-        const map = snap.regex[sc] || {};
-        const ids = Object.keys(map);
-        const onCnt = ids.filter(k => map[k]).length;
-        const liveMap = d.liveRegexNames?.[sc] ?? null;
-        const cachedNames = snap.regex?.names?.[sc] || null;
+      const rgScopes = SNAPSHOT_REGEX_SCOPES;
+      const scopeCounts = Object.fromEntries(rgScopes.map(sc => {
+        const m = snap.regex[sc] || {};
+        const ks = Object.keys(m);
+        return [sc, { on: ks.filter(k => m[k]).length, total: ks.length }];
+      }));
+      if (!rgScopes.includes(d.regexScope)) {
+        d.regexScope = rgScopes.find(sc => scopeCounts[sc].total > 0) || 'global';
+      }
+      const activeSc = d.regexScope;
+      const scopeLabels = { global: '全局', character: '角色', preset: '预设' };
+      const activeMap = snap.regex[activeSc] || {};
+      const liveMap = d.liveRegexNames?.[activeSc] ?? null;
+      const charTitle = snap.regex.characterSource?.name || snap.charName || state.charInfo?.name || '';
+
+      const scriptObjs = buildSnapshotRegexRows(snap, activeSc, liveMap);
+      const grouped = getSnapshotRegexGroups(snap, activeSc, state.loadedPresetName, scriptObjs);
+      const collapsedMap = (d.regexGroupCollapsed && typeof d.regexGroupCollapsed === 'object') ? d.regexGroupCollapsed : {};
+
+      const renderRgRow = item => {
+        const id = item.id;
+        const tip = item.deleted ? `原 ID: ${id}` : item.script_name;
         return `
-          <div class="snap-card snap-vs-regex-card" data-vs-rg-card="${sc}">
-            <div class="snap-section-title"><span>${label}正则</span><span class="snap-badge" data-vs-rg-count="${sc}">${onCnt}/${ids.length}</span></div>
-            ${ids.length ? ids.map(id => {
-              const info = resolveSnapshotRegexDisplay(id, liveMap, cachedNames);
-              const tip = info.deleted ? `原 ID: ${id}` : info.name;
-              return `
-                <div class="snap-entry-row ${map[id] ? 'is-on' : ''}" data-entry-id="vs-rg:${sc}::${escapeHtml(id)}" data-anchor-id="vs-rg:${sc}::${escapeHtml(id)}">
-                  <div class="snap-entry-text">
-                    <div class="snap-entry-name snap-rg-resolved-name" title="${escapeHtml(tip)}">
-                      <span>${escapeHtml(info.name)}</span>
-                      ${info.deleted ? '<span class="snap-removed-mark">已移除</span>' : ''}
-                    </div>
-                  </div>
-                  <button type="button" class="snap-switch" role="switch" aria-checked="${!!map[id]}" data-vs-rg-toggle="${sc}::${escapeHtml(id)}"></button>
-                </div>
-              `;
-            }).join('') : '<div class="snap-vs-regex-empty">无记录</div>'}
+          <div class="snap-entry-row ${activeMap[id] ? 'is-on' : ''}" data-entry-id="vs-rg:${activeSc}::${escapeHtml(id)}" data-anchor-id="vs-rg:${activeSc}::${escapeHtml(id)}">
+            <div class="snap-entry-text">
+              <div class="snap-entry-name snap-rg-resolved-name" title="${escapeHtml(tip)}">
+                <span>${escapeHtml(item.script_name)}</span>
+                ${item.deleted ? '<span class="snap-removed-mark">已移除</span>' : ''}
+              </div>
+            </div>
+            <button type="button" class="snap-switch" role="switch" aria-checked="${!!activeMap[id]}" data-vs-rg-toggle="${activeSc}::${escapeHtml(id)}"></button>
           </div>
         `;
-      }).join('');
+      };
+
+      body += `
+        <div class="snap-card snap-vs-regex-card" data-vs-rg-card="${activeSc}">
+          <div class="snap-chip-strip snap-vs-rg-scope-strip">
+            ${rgScopes.map(sc => {
+              const c = scopeCounts[sc];
+              const isSel = sc === activeSc;
+              return `<button type="button" class="snap-chip ${isSel ? 'active' : ''}" data-vs-rg-scope="${sc}" aria-pressed="${isSel}">${scopeLabels[sc]} <span data-vs-rg-count="${sc}">${c.on}/${c.total}</span></button>`;
+            }).join('')}
+          </div>
+          ${activeSc === 'character' ? `
+            <div class="snap-row snap-vs-rg-char-bar">
+              <span class="snap-note">角色正则来源：${charTitle ? escapeHtml(charTitle) : '未指定角色'}</span>
+              <button type="button" class="snap-btn compact soft" id="snap-vs-rg-pick-char-btn">切换角色正则</button>
+            </div>
+          ` : ''}
+          ${!scriptObjs.length ? `<div class="snap-vs-regex-empty">${activeSc === 'character' ? '当前方案未记录角色正则，可点击上方「切换角色正则」加载任意角色的正则' : '无记录'}</div>` : (
+            grouped ? `
+              <div class="snap-entry-list snap-regex-groups">
+                ${grouped.map(group => {
+                  const collapseKey = `${activeSc}:${group.id}`;
+                  const collapsed = Object.prototype.hasOwnProperty.call(collapsedMap, collapseKey)
+                    ? !!collapsedMap[collapseKey]
+                    : !!group.collapsed;
+                  const onCount = group.scripts.filter(s => !!activeMap[s.id]).length;
+                  const allOn = group.scripts.length > 0 && onCount === group.scripts.length;
+                  const gid = escapeHtml(group.id);
+                  return `
+                    <section class="snap-group-box snap-preset-group-box ${collapsed ? 'is-collapsed' : ''}" data-vs-rg-group="${gid}">
+                      <div class="snap-group-head">
+                        <button type="button" class="snap-group-toggle" data-vs-rg-group-fold="${gid}" aria-expanded="${!collapsed}">
+                          <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
+                          <span class="snap-group-name">${escapeHtml(group.name)}</span>
+                        </button>
+                        <div class="snap-group-tools">
+                          <span class="snap-badge ${allOn ? 'accent' : ''}" data-vs-rg-group-count="${gid}">${onCount}/${group.scripts.length}</span>
+                          <button type="button" class="snap-switch" role="switch" aria-label="${escapeHtml(group.name)}" aria-checked="${allOn}" data-vs-rg-group-toggle="${activeSc}::${gid}"></button>
+                        </div>
+                      </div>
+                      <div class="snap-group-items snap-preset-group-items">${collapsed ? '' : group.scripts.map(renderRgRow).join('')}</div>
+                    </section>
+                  `;
+                }).join('')}
+              </div>
+            ` : `<div class="snap-entry-list">${scriptObjs.map(renderRgRow).join('')}</div>`
+          )}
+        </div>
+      `;
     }
   } else if (curTab === 'api') {
     const apiOn = !!(snap.scope.api && snap.api);
@@ -1140,8 +1194,6 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
 
     <div class="snap-card">
       <div class="snap-section-title">包含内容</div>
-      <input type="file" id="snap-ss-avatar-char-file" accept="image/*" hidden />
-      <input type="file" id="snap-ss-avatar-user-file" accept="image/*" hidden />
       <div class="snap-scope-grid">
         ${scopeEntries.map(([k, lbl, iconKey]) => {
           const checked = !!d.scope[k];

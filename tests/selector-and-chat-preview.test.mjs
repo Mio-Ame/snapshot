@@ -212,7 +212,9 @@ test('UI guards: brand header, streamlined picker, zero long-list native selects
   assert.doesNotMatch(subpagesSrc, /免进聊天/);
   assert.match(subpagesSrc, /绑定到聊天档/);
   assert.match(subpagesSrc, /data-bind-chat-preview=/);
-  assert.match(subpagesSrc, /resolveSnapshotRegexDisplay/);
+  assert.match(subpagesSrc, /buildSnapshotRegexRows/);
+  const snapshotRegexSrc = readFileSync(new URL('../snapshot-regex.js', import.meta.url), 'utf8');
+  assert.match(snapshotRegexSrc, /resolveSnapshotRegexDisplay/);
 
   // Unified Glass Selector replaces long-list native <select> dropdowns
   assert.doesNotMatch(vmSrc, /<select/);

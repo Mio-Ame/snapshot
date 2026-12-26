@@ -431,6 +431,12 @@ export function sanitizeStore(raw) {
                 global: sanitizeBoolMap(rgRaw.global),
                 character: sanitizeBoolMap(rgRaw.character),
                 preset: sanitizeBoolMap(rgRaw.preset),
+                ...(typeof rgRaw.characterSource?.id === 'string' && rgRaw.characterSource.id.trim()
+                  ? { characterSource: {
+                      id: rgRaw.characterSource.id.trim().slice(0, 120),
+                      name: String(rgRaw.characterSource.name || '').trim().slice(0, 80),
+                    } }
+                  : {}),
                 ...(rgRaw.names && typeof rgRaw.names === 'object' && !Array.isArray(rgRaw.names)
                   ? {
                       names: {

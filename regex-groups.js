@@ -1,4 +1,5 @@
 import { getContext } from './api.js';
+import { findCharacterByAvatarOrId } from './core.js';
 import { extension_settings } from '../../../extensions.js';
 import { characters, this_chid } from '../../../../script.js';
 import { getPresetManager } from '../../../preset-manager.js';
@@ -7,9 +8,9 @@ import { normalizeRegexGrouping, scopedGroupLayout } from './group-compat.js';
 
 export { groupRegexScripts, isRegexScriptInGroup };
 
-export function getCurrentRegexScopeKey(scope, presetName = '') {
+export function getCurrentRegexScopeKey(scope, presetName = '', characterId = '') {
   if (scope === 'character') {
-    const avatar = characters?.[this_chid]?.avatar || 'none';
+    const avatar = characterId || characters?.[this_chid]?.avatar || 'none';
     return `scoped:${avatar}`;
   }
   if (scope === 'preset') {
@@ -19,10 +20,10 @@ export function getCurrentRegexScopeKey(scope, presetName = '') {
   return 'global';
 }
 
-export function getRegexGroupDefinition(scope, presetName = '', scripts = []) {
+export function getRegexGroupDefinition(scope, presetName = '', scripts = [], { characterId = '' } = {}) {
   const settings = getContext()?.extensionSettings || extension_settings || {};
   const ids = scripts.map(script => String(script.id));
-  const scopeKey = getCurrentRegexScopeKey(scope, presetName);
+  const scopeKey = getCurrentRegexScopeKey(scope, presetName, characterId);
   const baiRuntime = scopedGroupLayout(settings.baiBaiToolkit?.regexListGroups, scopeKey, scope);
   const nativeRuntime = normalizeRegexGrouping(baiRuntime, ids);
   if (nativeRuntime) return nativeRuntime;
@@ -37,7 +38,8 @@ export function getRegexGroupDefinition(scope, presetName = '', scripts = []) {
   const nativePortable = normalizeRegexGrouping(scopedGroupLayout(portable, scopeKey, scope, true), ids);
   if (nativePortable) return nativePortable;
 
-  const characterExtensions = scope === 'character' ? characters?.[this_chid]?.data?.extensions : null;
+  const character = scope === 'character' && (characterId ? findCharacterByAvatarOrId(characters, characterId) : characters?.[this_chid]);
+  const characterExtensions = character?.data?.extensions;
   const sources = [
     ...Object.values(settings).map(data => [data, scope === 'global']),
     ...[preset?.extensions, characterExtensions].filter(Boolean)

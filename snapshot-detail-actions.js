@@ -29,6 +29,7 @@ import { listAvailableReasoningTemplates } from './reasoning-format.js';
 import { openBackgroundPickerModal } from './background-picker.js';
 import { openThemePickerModal } from './theme-picker.js';
 import { openPresetSchemesModal } from './local-entry-schemes-modal.js';
+import { buildSnapshotRegexRows, getSnapshotRegexGroups, SNAPSHOT_REGEX_SCOPES } from './snapshot-regex.js';
 import {
   buildViewSnapshotPresetInlinePanelHtml,
   buildViewSnapshotWbInlinePanelHtml,
@@ -189,16 +190,17 @@ export function createSnapshotDetailClickHandler(shell, state, {
 
     const openDraftReasoningPicker = () => {
       if (!glassSelector) return;
-      const templates = listAvailableReasoningTemplates(document.getElementById('reasoning_select'));
+      const select = document.getElementById('reasoning_select');
+      const templates = listAvailableReasoningTemplates(select);
       glassSelector.open({
         title: '选择推理格式模板',
-        items: templates.map(tpl => ({
-          id: tpl.name,
-          name: tpl.name,
-          subtitle: tpl.prefix || tpl.suffix ? `前缀 ${tpl.prefix ? '有' : '无'} · 后缀 ${tpl.suffix ? '有' : '无'}` : '酒馆推理模板',
-          badges: tpl.selected ? [{ label: '当前', tone: 'ok' }] : [],
+        items: templates.map(name => ({
+          id: name,
+          name,
+          subtitle: '酒馆推理模板',
+          badges: name === select?.value ? [{ label: '当前', tone: 'ok' }] : [],
           initial: 'R',
-          searchText: tpl.name.toLowerCase(),
+          searchText: name.toLowerCase(),
         })),
         selectedId: (typeof d.draft.reasoning === 'string' ? d.draft.reasoning : d.draft.reasoning?.name) || '',
         showAvatar: false,
@@ -210,8 +212,7 @@ export function createSnapshotDetailClickHandler(shell, state, {
           if (!item) {
             toggleDraftDimensionOff(d.draft, 'reasoning');
           } else {
-            const tpl = templates.find(x => x.name === item.id);
-            d.draft.reasoning = { name: item.id, prefix: tpl?.prefix || '', suffix: tpl?.suffix || '' };
+            d.draft.reasoning = item.id;
             d.draft.scope.reasoning = true;
           }
           d.dirty = true;
@@ -761,21 +762,111 @@ export function createSnapshotDetailClickHandler(shell, state, {
       syncVsPresetCountersInPlace(prSw.closest('.snap-group-box'));
       return;
     }
+    const rgScopeBtn = t.closest('[data-vs-rg-scope]');
+    if (rgScopeBtn) {
+      const scope = rgScopeBtn.dataset.vsRgScope;
+      if (SNAPSHOT_REGEX_SCOPES.includes(scope) && scope !== d.regexScope) {
+        d.regexScope = scope;
+        renderSubpage();
+      }
+      return;
+    }
+    if (t.closest('#snap-vs-rg-pick-char-btn') && glassSelector) {
+      const chars = Host.listAllCharacters();
+      glassSelector.open({
+        title: '选择角色正则来源',
+        items: buildCharacterSelectorItems(chars, state.store.charMeta),
+        selectedId: d.draft.regex?.characterSource?.id || d.draft.charId || '',
+        showAvatar: true,
+        alwaysSearch: true,
+        allowEmpty: false,
+        placeholder: '搜索角色名…',
+        onSelect: async item => {
+          if (!item?.id || shell.getSubpage() !== d) return;
+          const regex = d.draft.regex;
+          const request = Symbol();
+          d.regexSourceRequest = request;
+          let catalog = Host.getCharacterRegexCatalog(item.id);
+          if (!catalog) {
+            const raw = await Host.fetchRawCharacterCard(item.id);
+            catalog = raw?.regex_scripts?.filter(script => script?.id).map(script => ({
+              id: String(script.id), name: String(script.scriptName || script.script_name || ''), enabled: !script.disabled,
+            }));
+          }
+          if (shell.getSubpage() !== d || d.regexSourceRequest !== request || d.draft.regex !== regex) return;
+          if (!catalog) {
+            shell.toast('未能读取所选角色的正则', 'warning');
+            return;
+          }
+          const previous = regex?.character || {};
+          const character = Object.fromEntries(catalog.map(({ id, enabled }) => [
+            id, Object.hasOwn(previous, id) ? !!previous[id] : !!enabled,
+          ]));
+          const names = new Map(catalog.map(({ id, name }) => [id, name]));
+          d.draft.regex = {
+            ...regex,
+            character,
+            characterSource: { id: item.id, name: item.name || item.id },
+            names: { ...regex?.names, character: Object.fromEntries(names) },
+          };
+          d.liveRegexNames = { ...d.liveRegexNames, character: names };
+          d.regexSourceLoaded = true;
+          d.regexScope = 'character';
+          d.draft.scope.regex = true;
+          markSnapshotDraftDirty(shell, d);
+          renderSubpage();
+          shell.toast(`已载入「${item.name || item.id}」的 ${catalog.length} 条角色正则`, catalog.length ? 'success' : 'info');
+        },
+      });
+      return;
+    }
+    const regexScope = d.regexScope;
+    const regexMap = SNAPSHOT_REGEX_SCOPES.includes(regexScope) && d.draft.regex?.[regexScope];
+    const rgGroupFold = t.closest('[data-vs-rg-group-fold]');
+    const regexGroup = t.closest('[data-vs-rg-group]');
+    if (rgGroupFold && regexGroup && regexMap) {
+      d.regexGroupCollapsed ||= {};
+      d.regexGroupCollapsed[`${regexScope}:${regexGroup.dataset.vsRgGroup}`] = rgGroupFold.getAttribute('aria-expanded') === 'true';
+      preserveScrollPosition(rgGroupFold, renderSubpage, { scrollEl: shell.elSubBody, root: shell.shadow });
+      return;
+    }
+    const rgGroupSw = t.closest('[data-vs-rg-group-toggle]');
+    if (rgGroupSw && regexGroup && regexMap) {
+      const rows = buildSnapshotRegexRows(d.draft, regexScope, d.liveRegexNames?.[regexScope]);
+      const group = getSnapshotRegexGroups(d.draft, regexScope, state.loadedPresetName, rows)
+        ?.find(candidate => String(candidate.id) === regexGroup.dataset.vsRgGroup);
+      if (group?.scripts.length) {
+        const nextVal = rgGroupSw.getAttribute('aria-checked') !== 'true';
+        for (const { id } of group.scripts) regexMap[id] = nextVal;
+        markSnapshotDraftDirty(shell, d);
+        preserveScrollPosition(rgGroupSw, renderSubpage, { scrollEl: shell.elSubBody, root: shell.shadow });
+      }
+      return;
+    }
     const rgSw = t.closest('[data-vs-rg-toggle]');
-    if (rgSw && d.draft.regex) {
-      const [sc, id] = rgSw.dataset.vsRgToggle.split('::');
-      if (!d.draft.regex[sc]) d.draft.regex[sc] = {};
+    if (rgSw && regexMap) {
+      const id = rgSw.dataset.vsRgToggle.slice(regexScope.length + 2);
+      if (!Object.hasOwn(regexMap, id)) return;
       const nextVal = rgSw.getAttribute('aria-checked') !== 'true';
-      d.draft.regex[sc][id] = nextVal;
+      regexMap[id] = nextVal;
       markSnapshotDraftDirty(shell, d);
       rgSw.setAttribute('aria-checked', nextVal ? 'true' : 'false');
       rgSw.closest('.snap-entry-row')?.classList.toggle('is-on', nextVal);
-      const cntEl = shell.shadow.querySelector(`[data-vs-rg-count="${escAttr(sc)}"]`);
+      const cntEl = shell.shadow.querySelector(`[data-vs-rg-count="${escAttr(regexScope)}"]`);
       if (cntEl) {
-        const map = d.draft.regex[sc] || {};
+        const map = regexMap;
         const keys = Object.keys(map);
         const onCnt = keys.filter(k => map[k]).length;
         cntEl.textContent = `${onCnt}/${keys.length}`;
+      }
+      if (regexGroup) {
+        const switches = Array.from(regexGroup.querySelectorAll('[data-vs-rg-toggle]'));
+        const onCount = switches.filter(el => el.getAttribute('aria-checked') === 'true').length;
+        const allOn = onCount === switches.length;
+        const badge = regexGroup.querySelector('[data-vs-rg-group-count]');
+        badge.textContent = `${onCount}/${switches.length}`;
+        badge.classList.toggle('accent', allOn);
+        regexGroup.querySelector('[data-vs-rg-group-toggle]')?.setAttribute('aria-checked', String(allOn));
       }
       return;
     }

@@ -1942,6 +1942,7 @@ export const Host = {
     if (!Array.isArray(scripts)) return null;
     return scripts.filter(r => r?.id).map(r => ({
       id: String(r.id), name: String(r.scriptName || r.script_name || ''),
+      enabled: !r.disabled,
     }));
   },
 
@@ -3078,6 +3079,7 @@ export async function applyWorldbookLocalSchemeLive(bookName, scheme, store) {
   const prevState = {};
   Object.values(data.entries).forEach(e => {
     if (e?.uid == null) return;
+    if (scheme.mode === 'partial' && !Object.hasOwn(scheme.entries, String(e.uid))) return;
     prevState[String(e.uid)] = { disable: !!e.disable, constant: !!e.constant };
   });
   let changed = 0;
@@ -3114,6 +3116,7 @@ export async function applyPresetLocalSchemeLive(presetName, scheme, store) {
   const order = pickActivePromptOrder(oai.prompt_order);
   const prevPrompts = {};
   order.forEach(item => {
+    if (scheme.mode === 'partial' && !Object.hasOwn(scheme.prompts, String(item.identifier))) return;
     prevPrompts[String(item.identifier)] = !!item.enabled;
   });
   const res = await Host.batchTogglePresetStates(scheme.prompts, {});
