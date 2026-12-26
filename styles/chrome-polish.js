@@ -275,7 +275,9 @@ export const CHROME_POLISH_STYLE = `
 .snap-cropper-overlay.is-darkroom {
   background: rgba(248, 250, 252, 0.92);
   backdrop-filter: blur(28px) saturate(165%);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(28px) saturate(165%);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   color: #1E293B;
 }
 .snap-root.is-dark .snap-cropper-overlay.is-darkroom {

@@ -1,3 +1,4 @@
+import { createFrameScheduler } from './frame-scheduler.js';
 // Unified「迷你速切小面板（Quick Switcher）」component shared by all entries:
 // edge side-bar, floating orb, and #extensionsMenu.
 // Renders inside the extension Shadow DOM to inherit Liquid Glass theme & dark mode cleanly.
@@ -878,7 +879,7 @@ export function createQuickSwitcherController(shell, state, {
     if (isOpen) close();
   }, { capture: true, signal });
 
-  const repositionForViewport = () => { previewPinnedPos = null; applyPosition(); };
+  const repositionForViewport = createFrameScheduler(() => { previewPinnedPos = null; applyPosition(); }, signal);
   window.addEventListener('resize', repositionForViewport, { signal });
   window.visualViewport?.addEventListener('resize', repositionForViewport, { signal });
   window.visualViewport?.addEventListener('scroll', repositionForViewport, { signal });

@@ -222,7 +222,9 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   border-radius: 14px;
   background: var(--snap-menu-bg, rgba(255, 255, 255, 0.82));
   backdrop-filter: blur(28px) saturate(185%);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   box-shadow: var(--snap-menu-shadow, 0 14px 36px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff);
   isolation: isolate;
 }
@@ -333,7 +335,9 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   border: 1px solid var(--snap-menu-border, rgba(255, 255, 255, 0.92));
   background: var(--snap-menu-bg, rgba(255, 255, 255, 0.82));
   backdrop-filter: blur(28px) saturate(185%);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   box-shadow: var(--snap-menu-shadow, 0 14px 36px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff);
   isolation: isolate;
 }

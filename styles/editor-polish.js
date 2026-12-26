@@ -26,7 +26,9 @@ export const EDITOR_POLISH_STYLE = `
   background: var(--snap-tile);
   box-shadow: var(--snap-tile-shadow);
   backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   overflow: hidden;
 }
 .snap-token-bar-toggle {
@@ -478,7 +480,9 @@ export const EDITOR_POLISH_STYLE = `
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.75);
   backdrop-filter: blur(8px);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
 }
 .snap-pe-cam-badge svg {
   width: 12px;
@@ -664,7 +668,9 @@ export const EDITOR_POLISH_STYLE = `
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.70);
   backdrop-filter: blur(18px);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   border: 1px solid rgba(255, 255, 255, 0.78);
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
   padding: 0 6px;

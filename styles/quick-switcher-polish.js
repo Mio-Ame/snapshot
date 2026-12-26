@@ -16,7 +16,9 @@ export const QUICK_SWITCHER_POLISH_STYLE = `
   border: 1px solid var(--snap-glass-border, rgba(255, 255, 255, 0.88));
   background: var(--snap-glass-glow), var(--snap-glass, rgba(250, 251, 253, 0.88));
   backdrop-filter: blur(26px) saturate(185%);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   box-shadow: var(--snap-glass-shadow, 0 8px 26px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9));
   color: var(--snap-ink);
   font-variant-numeric: tabular-nums;
@@ -626,7 +628,9 @@ export const QUICK_SWITCHER_POLISH_STYLE = `
   border: 1px solid var(--snap-btn-border);
   background: color-mix(in srgb, var(--snap-tile) 90%, transparent);
   backdrop-filter: blur(14px);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   font-size: 11.5px;
   color: var(--snap-ink);
 }

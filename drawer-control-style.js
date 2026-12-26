@@ -59,7 +59,9 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   color: var(--snap-cta-ink);
   border: 1px solid var(--snap-cta-border);
   backdrop-filter: blur(12px);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   box-shadow: var(--snap-cta-shadow);
 }
 .snap-btn.primary:hover:not(:disabled),
@@ -167,7 +169,9 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   border-radius: 14px;
   background: var(--snap-menu-bg, rgba(255, 255, 255, 0.82));
   backdrop-filter: blur(28px) saturate(185%);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   box-shadow: var(--snap-menu-shadow, 0 14px 36px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff);
 }
 .snap-more[open] .snap-more-menu {
@@ -1292,7 +1296,9 @@ input[type="checkbox"] {
   border: 1px solid var(--snap-menu-border, var(--snap-line));
   box-shadow: var(--snap-menu-shadow, 0 8px 28px rgba(0, 0, 0, 0.28));
   backdrop-filter: blur(18px);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   text-align: center;
   word-break: break-word;
   pointer-events: auto;

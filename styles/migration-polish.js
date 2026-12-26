@@ -11,7 +11,9 @@ export const MIGRATION_POLISH_STYLE = `
   border-radius: 11px;
   background: var(--snap-menu-bg);
   backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
 }
 .snap-ss-wb-entry-wrap.is-expanded > .snap-ss-wb-row {
   position: sticky;
@@ -19,7 +21,9 @@ export const MIGRATION_POLISH_STYLE = `
   z-index: 5;
   background: var(--snap-menu-bg);
   backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   border-radius: 10px;
   padding: 2px 4px;
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
@@ -465,7 +469,9 @@ export const MIGRATION_POLISH_STYLE = `
   box-sizing: border-box;
   background: rgba(255, 255, 255, 0.48);
   backdrop-filter: blur(8px);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   pointer-events: auto;
 }
 .snap-root.is-dark .snap-vd-overlay {
@@ -481,7 +487,9 @@ export const MIGRATION_POLISH_STYLE = `
   border: 1px solid var(--snap-tile-border);
   background: var(--snap-tile);
   backdrop-filter: blur(32px) saturate(180%);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(32px) saturate(180%);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   box-shadow: 0 24px 64px rgba(15, 23, 42, 0.22);
   color: var(--snap-ink);
   overflow: hidden;
@@ -599,7 +607,9 @@ export const MIGRATION_POLISH_STYLE = `
   border: 1px solid var(--snap-menu-border, rgba(255, 255, 255, 0.92));
   background: var(--snap-menu-bg, rgba(255, 255, 255, 0.94));
   backdrop-filter: blur(28px) saturate(185%);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   box-shadow: var(--snap-menu-shadow, 0 18px 44px rgba(15, 23, 42, 0.20));
   z-index: 40;
   box-sizing: border-box;

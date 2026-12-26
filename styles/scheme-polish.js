@@ -87,7 +87,9 @@ export const SCHEME_POLISH_STYLE = `
   padding: 14px;
   background: rgba(255, 255, 255, 0.48);
   backdrop-filter: blur(8px);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
 }
 .snap-root.is-dark .snap-greet-zoom-overlay {
   background: rgba(10, 14, 22, 0.56);
@@ -107,7 +109,9 @@ export const SCHEME_POLISH_STYLE = `
   border: 1px solid var(--snap-menu-border, rgba(255, 255, 255, 0.92));
   background: var(--snap-menu-bg, rgba(255, 255, 255, 0.90));
   backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   box-shadow: 0 18px 44px rgba(15, 23, 42, 0.18);
   min-height: 0;
 }
@@ -313,7 +317,9 @@ export const SCHEME_POLISH_STYLE = `
   padding: 10px;
   background: rgba(15, 23, 42, 0.24);
   backdrop-filter: blur(8px);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
 }
 .snap-root.is-dark .snap-bg-picker-overlay {
   background: rgba(4, 8, 16, 0.62);
@@ -329,7 +335,9 @@ export const SCHEME_POLISH_STYLE = `
   border: 1px solid var(--snap-line-strong, rgba(15, 23, 42, 0.14));
   background: var(--snap-menu-bg, rgba(255, 255, 255, 0.96));
   backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   box-shadow: 0 20px 50px rgba(15, 23, 42, 0.24);
   min-height: 0;
   box-sizing: border-box;

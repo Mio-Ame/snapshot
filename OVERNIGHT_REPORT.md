@@ -27,3 +27,11 @@
 - 新增单测：内容幂等写入、列表观察器事务守卫共 2 项。
 - Commit Hash：Round 2 为 99453d0；本轮见最终索引。
 - 跳过或需人工确认项：Light DOM 样式以 chrono 专属节点为边界；无宿主可运行，闪烁/崩溃仍需真实酒馆验证，不能据静态审查宣称彻底消除。
+
+## Round 4
+- 完成项：视口事件 rAF 合并并在 abort 取消；Shadow DOM 硬编码 blur 后加统一变量覆盖；iOS/无模糊使用不透明主题壳层。
+- 扫描发现：首页/子页已有 IME 控制器，原生分组搜索已有 isComposing + 120ms 防抖；主题 resize 已 150ms 合并。保留原材质声明作为 CSS 回退以维持既有契约测试。
+- 修改文件：frame-scheduler.js、drawer.js、native-tavern-ui.js、quick-switcher.js、skin.js、drawer 样式与 polish 样式。
+- 新增单测：rAF 合并和生命周期取消 1 项。
+- Commit Hash：Round 3 为 2c3b8b6；本轮见最终索引。
+- 跳过或需人工确认项：真实 WKWebView GPU 性能与软键盘动画需要真机；尚未测量帧率。

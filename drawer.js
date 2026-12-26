@@ -1,3 +1,4 @@
+import { createFrameScheduler } from './frame-scheduler.js';
 // Shadow DOM independent floating panel shell, liquid glass styles,
 // 3-way collapsed launcher (edge strip / floating ball / hidden),
 // drag-to-move, edge/corner resize, double-click reset, sub-page slide-over router,
@@ -567,11 +568,12 @@ export function createDrawerShell({
   elDrawer.addEventListener('pointercancel', finishPanelResize, { signal });
   elDrawer.addEventListener('lostpointercapture', finishPanelResize, { signal });
 
+  const scheduleViewport = createFrameScheduler(syncViewport, signal);
   // Bind viewport listeners
-  window.addEventListener('resize', syncViewport, { signal });
-  window.addEventListener('orientationchange', syncViewport, { signal });
-  window.visualViewport?.addEventListener('resize', syncViewport, { signal });
-  window.visualViewport?.addEventListener('scroll', syncViewport, { signal });
+  window.addEventListener('resize', scheduleViewport, { signal });
+  window.addEventListener('orientationchange', scheduleViewport, { signal });
+  window.visualViewport?.addEventListener('resize', scheduleViewport, { signal });
+  window.visualViewport?.addEventListener('scroll', scheduleViewport, { signal });
 
   syncViewport();
 

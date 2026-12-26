@@ -1,3 +1,4 @@
+import { createFrameScheduler } from './frame-scheduler.js';
 // Zero-extra-row inline native SillyTavern controls (button + floating popover):
 // 1. Native User version inline button (`版本`) in current persona header row
 // 2. Native User tag filter inline button (`分组`) in view-toggle row
@@ -609,9 +610,10 @@ export function createNativeTavernUiController({
     const pop = document.getElementById(NATIVE_POPOVER_ID);
     if (pop && openPopoverAnchor?.isConnected) positionPopover(pop, openPopoverAnchor);
   }
-  window.addEventListener('resize', repositionOpenPopover, { signal });
-  window.visualViewport?.addEventListener('resize', repositionOpenPopover, { signal });
-  window.visualViewport?.addEventListener('scroll', repositionOpenPopover, { signal });
+  const schedulePopoverPosition = createFrameScheduler(repositionOpenPopover, signal);
+  window.addEventListener('resize', schedulePopoverPosition, { signal });
+  window.visualViewport?.addEventListener('resize', schedulePopoverPosition, { signal });
+  window.visualViewport?.addEventListener('scroll', schedulePopoverPosition, { signal });
 
   function openInlinePopover(kind, anchor, itemsHtml, onItemClick, onKeyDown) {
     if (typeof document === 'undefined' || !anchor) return;

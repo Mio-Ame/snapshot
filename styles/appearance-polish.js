@@ -15,7 +15,9 @@ export const APPEARANCE_POLISH_STYLE = `
   border: 1px solid var(--snap-tile-border);
   background: var(--snap-tile);
   backdrop-filter: blur(16px) saturate(155%);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(16px) saturate(155%);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
   overflow: visible;
   opacity: 1;
@@ -412,5 +414,16 @@ export const APPEARANCE_POLISH_STYLE = `
     font-size: 13.5px;
     line-height: 1.55;
   }
+}
+
+/* Opaque shells protect readability when heavy blur is unavailable or disabled. */
+.snap-root.is-no-blur .snap-drawer,
+.snap-root.is-no-blur .snap-qs-panel { background: var(--snap-solid) !important; }
+@supports (-webkit-touch-callout: none) {
+  .snap-root { --snap-glass-filter: none !important; }
+  .snap-root .snap-drawer, .snap-root .snap-qs-panel { background: var(--snap-solid) !important; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .snap-root .snap-drawer, .snap-root .snap-qs-panel { background: var(--snap-solid) !important; }
 }
 `;

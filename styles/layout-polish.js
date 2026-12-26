@@ -85,7 +85,9 @@ export const LAYOUT_POLISH_STYLE = `
   border: 1px solid var(--snap-menu-border, rgba(255, 255, 255, 0.92));
   background: var(--snap-menu-bg, rgba(255, 255, 255, 0.82));
   backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   box-shadow: var(--snap-menu-shadow, 0 10px 28px rgba(15, 23, 42, 0.08));
 }
 .snap-group-popover .snap-input-wrap {
@@ -101,7 +103,9 @@ export const LAYOUT_POLISH_STYLE = `
 .snap-root.is-dark .snap-group-popover {
   background: rgba(18, 20, 27, 0.86);
   backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
@@ -121,7 +125,9 @@ export const LAYOUT_POLISH_STYLE = `
   border: 1px solid var(--snap-tile-border);
   box-shadow: var(--snap-tile-shadow);
   backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: var(--snap-glass-filter);
 }
 .snap-group-popover.is-inline .snap-input-wrap,
 .snap-root.is-dark .snap-group-popover.is-inline .snap-input-wrap,
@@ -726,7 +732,9 @@ export const LAYOUT_POLISH_STYLE = `
     background-color: var(--snap-glass);
     background-image: var(--snap-glass-glow);
     backdrop-filter: blur(min(var(--snap-blur, 14px), 16px)) saturate(145%);
+    backdrop-filter: var(--snap-glass-filter);
     -webkit-backdrop-filter: blur(min(var(--snap-blur, 14px), 16px)) saturate(145%);
+    -webkit-backdrop-filter: var(--snap-glass-filter);
   }
   .snap-root .snap-vd-sheet,
   .snap-root .snap-greet-zoom-sheet,
