@@ -22,7 +22,7 @@ import { CHRONO_POLISH_STYLE } from '../chrono-polish-style.js';
 
 test('smart ambient HSL engine tames neon colors and derives light/dark glass & radius vars', () => {
   assert.equal(APPEARANCE_MODES.length, 3);
-  assert.equal(TEXTURE_PRESETS.length, 3);
+  assert.equal(TEXTURE_PRESETS.length, 4);
   assert.equal(AMBIENT_SWATCHES.length, 8);
   assert.equal(RADIUS_STYLES.length, 2);
 
@@ -60,6 +60,12 @@ test('smart ambient HSL engine tames neon colors and derives light/dark glass & 
   assert.equal(tex.texture, 'frost');
   assert.equal(tex.opacity, 68);
   assert.equal(tex.blur, 24);
+
+  const solidTex = applyTexturePreset(skin, 'solid');
+  assert.equal(solidTex.texture, 'solid');
+  assert.equal(solidTex.opacity, 99);
+  assert.equal(solidTex.blur, 0);
+  assert.equal(buildSkinCssVars(solidTex).vars['--snap-glass-filter'], 'none');
 
   const reset = resetSkinToDefaults(tex);
   assert.deepEqual(reset.appearanceMode, createDefaultSkinSettings().appearanceMode);

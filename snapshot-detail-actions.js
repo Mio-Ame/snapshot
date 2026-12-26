@@ -4,6 +4,7 @@ import {
   formatUserError,
   resolveWorldbookScopes,
   resolveSnapshotTargetCharId,
+  shouldSwitchSnapshotCharacter,
   toggleDraftDimensionOff,
 } from './core.js';
 import { pickCharVersionFields } from './char-versions.js';
@@ -667,7 +668,7 @@ export function createSnapshotDetailClickHandler(shell, state, {
       shell.openSubpage({
         type: 'missingAudit',
         snapshot: d.draft,
-        switchChar: !!d.switchChar,
+        switchChar: d.switchChar ?? null,
         switchCharId: d.switchCharId || '',
       });
       return;
@@ -1114,18 +1115,25 @@ export function createSnapshotDetailClickHandler(shell, state, {
     }
     const applyRoleBtn = t.closest('[data-apply-role]');
     if (applyRoleBtn) {
-      const cur = d.switchChar === null || d.switchChar === undefined
-        ? state.store.settings.defaultApply?.switchCharacter === true
-        : d.switchChar === true;
-      d.switchChar = !cur;
+      const cur = shouldSwitchSnapshotCharacter(d.draft, state.store.settings.defaultApply, d.switchChar);
+      const nextVal = !cur;
+      d.switchChar = nextVal;
       d.switchCharId = applyRoleBtn.dataset.applyRole || '';
-      applyRoleBtn.setAttribute('aria-checked', String(d.switchChar));
+      if (d.draft) d.draft.switchCharacter = nextVal;
+      d.dirty = true;
+      applyRoleBtn.setAttribute('aria-checked', String(nextVal));
+      const saveBtn = shell.shadow.getElementById('snap-vs-save-btn');
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.classList.add('primary');
+      }
       return;
     }
     if (t.closest('#snap-vs-apply-btn')) {
-      const override = d.switchChar === false
+      const effSwitch = d.switchChar ?? d.draft?.switchCharacter;
+      const override = effSwitch === false
         ? false
-        : (d.switchChar === true ? (d.switchCharId || resolveSnapshotTargetCharId(d.draft, state.store.bindings)) : undefined);
+        : (effSwitch === true ? (d.switchCharId || resolveSnapshotTargetCharId(d.draft, state.store.bindings)) : undefined);
       await requestApplySnapshot(d.draft, override);
       return;
     }

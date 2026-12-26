@@ -89,6 +89,14 @@ export const TEXTURE_PRESETS = Object.freeze([
     blur: 16,
     saturate: 125,
   }),
+  Object.freeze({
+    id: 'solid',
+    label: '清晰实底',
+    desc: '纯色不透 · 极致流畅',
+    opacity: 99,
+    blur: 0,
+    saturate: 100,
+  }),
 ]);
 
 export const AMBIENT_SWATCHES = Object.freeze([
@@ -377,7 +385,6 @@ export function createDefaultSkinSettings() {
     backdropOpacity: def.backdropOpacity,
     hasBgImage: false,
     bgDim: 24,
-    mobileGlass: false,
     customCssEnabled: true,
     activeCssProfileId: '',
     cssProfiles: [],
@@ -453,7 +460,6 @@ export function sanitizeSkinSettings(raw) {
   base.backdropOpacity = clampInt(raw.backdropOpacity, 0, 90, preset.backdropOpacity);
   base.hasBgImage = !!raw.hasBgImage;
   base.bgDim = clampInt(raw.bgDim, 0, 80, 24);
-  base.mobileGlass = raw.mobileGlass === true;
   base.customCssEnabled = raw.customCssEnabled !== false;
 
   const seenIds = new Set();
@@ -707,9 +713,11 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-glass-border': isDark
         ? (isAmbient ? `rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.20)` : 'rgba(255, 255, 255, 0.12)')
         : (isAmbient ? `rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.28)` : 'rgba(255, 255, 255, 0.78)'),
-      '--snap-glass-filter': isDark
-        ? `blur(${skin.blur}px) saturate(${darkSat}%) brightness(0.92)`
-        : `blur(${skin.blur}px) saturate(${lightSat}%)`,
+      '--snap-glass-filter': skin.blur <= 0
+        ? 'none'
+        : (isDark
+          ? `blur(${skin.blur}px) saturate(${darkSat}%) brightness(0.92)`
+          : `blur(${skin.blur}px) saturate(${lightSat}%)`),
       '--snap-glass-shadow': isDark
         ? '0 16px 40px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.09)'
         : '0 20px 50px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92)',
@@ -751,7 +759,7 @@ export function applySkinToShadow(rootEl, customStyleEl, skinSettings, bgObjectU
   rootEl.setAttribute('data-snap-theme', resolved.theme);
   rootEl.setAttribute('data-snap-font', resolved.fontStyle);
   rootEl.classList.toggle('is-dark', resolved.theme === 'dark');
-  rootEl.classList.toggle('is-mobile-glass', skin.mobileGlass === true);
+  rootEl.classList.toggle('is-solid-texture', skin.texture === 'solid' || (skin.opacity >= 98 && skin.blur <= 0));
   Object.entries(resolved.vars).forEach(([k, v]) => {
     rootEl.style.setProperty(k, v);
   });

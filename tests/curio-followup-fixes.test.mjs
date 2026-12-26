@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createEmptyStore, sanitizeStore, assignCharacterBinding, assignChatBinding } from '../core.js';
+import { createEmptyStore, sanitizeStore, assignCharacterBinding, assignChatBinding, shouldSwitchSnapshotCharacter } from '../core.js';
 import { ensureDefaultCharVersion, normalizeSnapshotCharVersion, resolveSnapshotCharVersion } from '../char-versions.js';
 import { countMissingEnabledEntryStates } from '../worldbook-snapshot-state.js';
-import { sanitizeSkinSettings, applySkinToShadow } from '../skin.js';
+import { sanitizeSkinSettings, applySkinToShadow, applyTexturePreset, buildSkinCssVars } from '../skin.js';
 import { LAYOUT_POLISH_STYLE } from '../styles/layout-polish.js';
 
 const src = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
@@ -27,15 +27,48 @@ test('Stable character version references resolve updated text, preserve legacy 
   assert.match(src('api.js'), /snap\.charVersion = \{ id: ver\.id, name: ver\.name \}/);
 });
 
-test('Independent native defaults and mobile glass option round-trip', () => {
+test('Independent native defaults and solid texture round-trip', () => {
   assert.equal(createEmptyStore().settings.showNativePersonaBar,true);
   assert.equal(sanitizeStore({settings:{showNativePersonaBar:false}}).settings.showNativePersonaBar,false);
-  assert.equal(sanitizeSkinSettings({}).mobileGlass,false);
-  assert.equal(sanitizeSkinSettings({mobileGlass:true}).mobileGlass,true);
-  assert.match(LAYOUT_POLISH_STYLE,/\.snap-root:not\(\.is-mobile-glass\) \.snap-drawer/);
-  assert.match(LAYOUT_POLISH_STYLE,/\.snap-root\.is-mobile-glass \.snap-drawer/);
-  assert.match(src('skin.js'),/classList\.toggle\('is-mobile-glass', skin\.mobileGlass === true\)/);
-  assert.match(src('drawer-subpage-actions.js'),/skin\.mobileGlass = !skin\.mobileGlass/);
+  const solid = sanitizeSkinSettings(applyTexturePreset({}, 'solid'));
+  assert.equal(solid.texture,'solid');
+  assert.equal(solid.opacity,99);
+  assert.equal(solid.blur,0);
+  assert.equal(buildSkinCssVars(solid).vars['--snap-glass-filter'],'none');
+  assert.equal(buildSkinCssVars({...solid,appearanceMode:'dark'}).vars['--snap-glass-filter'],'none');
+  const classes = new Set();
+  const root = {setAttribute(){},style:{setProperty(){}},classList:{toggle(k,on){on?classes.add(k):classes.delete(k)},add(k){classes.add(k)},remove(k){classes.delete(k)}}};
+  applySkinToShadow(root,null,solid);
+  assert.equal(classes.has('is-solid-texture'),true);
+  applySkinToShadow(root,null,applyTexturePreset(solid,'frost'));
+  assert.equal(classes.has('is-solid-texture'),false);
+  assert.match(LAYOUT_POLISH_STYLE,/\.snap-root\.is-solid-texture \.snap-drawer\s*\{[^}]*background-color: var\(--snap-solid\)[^}]*backdrop-filter: none/);
+  assert.doesNotMatch(src('subpages.js'),/data-skin-mobile-glass/);
+});
+
+test('Per-snapshot switch preference survives sanitization and overrides the global default in detail and audit', () => {
+  const st = sanitizeStore({snapshots:[{id:'a',name:'A',switchCharacter:false},{id:'b',name:'B',switchCharacter:true},{id:'c',name:'Legacy'}]});
+  const [a,b,c] = st.snapshots;
+  assert.equal(a.switchCharacter,false);
+  assert.equal(b.switchCharacter,true);
+  assert.equal(c.switchCharacter,undefined);
+  assert.equal(shouldSwitchSnapshotCharacter(a,{switchCharacter:true}),false);
+  assert.equal(shouldSwitchSnapshotCharacter(b,{switchCharacter:false}),true);
+  assert.equal(shouldSwitchSnapshotCharacter(c,{switchCharacter:true}),true);
+  assert.equal(shouldSwitchSnapshotCharacter(c,{}),false);
+  assert.equal(shouldSwitchSnapshotCharacter(b,{},false),false);
+  assert.equal(shouldSwitchSnapshotCharacter(a,{},true),true);
+  assert.match(src('snapshot-workflow.js'),/shouldSwitchSnapshotCharacter\(snap, state.store.settings.defaultApply\)/);
+  assert.match(src('drawer-subpage-actions.js'),/shouldSwitchSnapshotCharacter\(patched, state.store.settings.defaultApply, d.switchChar\)/);
+  assert.match(src('snapshot-detail-actions.js'),/switchChar: d.switchChar \?\? null/);
+  assert.match(src('snapshot-workflow.js'),/fresh.switchCharacter = old.switchCharacter/);
+});
+
+test('Token bar scroll compensation is limited to bars above the viewport', () => {
+  const source = src('drawer-token-stats.js');
+  assert.match(source,/prevRect.bottom <= scrollRect.top \+ 1/);
+  assert.match(source,/if \(isAboveViewport && prevH > 0\)/);
+  assert.match(source,/interactive: true,\s*expandedTokenBooks/);
 });
 
 test('Quick binding toggles both canonical keys and native Char version uses complete five-field undo', () => {

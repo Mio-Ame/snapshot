@@ -10,6 +10,7 @@ import {
   mergeStores,
   sanitizeStore,
   resolveSnapshotTargetCharId,
+  shouldSwitchSnapshotCharacter,
   splitSnapshotRoute,
 } from './core.js';
 import { CHAR_VERSION_TEXT_FIELDS, normalizeSnapshotCharVersion, pickCharVersionFields, resolveSnapshotCharVersion } from './char-versions.js';
@@ -926,9 +927,7 @@ export function bindDrawerSubpageEvents(shell, state, {
         }
         const applyRoleBtn = t.closest('[data-apply-role]');
         if (applyRoleBtn) {
-          const cur = d.switchChar === null || d.switchChar === undefined
-            ? state.store.settings.defaultApply?.switchCharacter === true
-            : d.switchChar === true;
+          const cur = shouldSwitchSnapshotCharacter(d.snapshot, state.store.settings.defaultApply, d.switchChar);
           d.switchChar = !cur;
           d.switchCharId = applyRoleBtn.dataset.applyRole || '';
           applyRoleBtn.setAttribute('aria-checked', String(d.switchChar));
@@ -947,11 +946,8 @@ export function bindDrawerSubpageEvents(shell, state, {
             }
           }
           const targetCharId = d.switchCharId || resolveSnapshotTargetCharId(patched, state.store.bindings);
-          const effSwitch = d.switchChar === false
-            ? ''
-            : (d.switchChar === true || (d.switchChar == null && state.store.settings.defaultApply?.switchCharacter === true)
-              ? (targetCharId && targetCharId !== state.charInfo?.id ? targetCharId : '')
-              : '');
+          const effSwitch = shouldSwitchSnapshotCharacter(patched, state.store.settings.defaultApply, d.switchChar)
+            && targetCharId && targetCharId !== state.charInfo?.id ? targetCharId : '';
           shell.closeSubpage();
           await applySnapshotLive(patched, state.store, '已应用方案', {
             interactive: true,
@@ -1129,16 +1125,6 @@ export function bindDrawerSubpageEvents(shell, state, {
           renderHeader(shell, state);
           renderSubpage();
           shell.toast('已移除自定义图标并恢复为「沙漏猫」', 'info');
-          return;
-        }
-        if (t.closest('[data-skin-mobile-glass]')) {
-          const skin = sanitizeSkinSettings(state.store.settings.skin);
-          skin.mobileGlass = !skin.mobileGlass;
-          state.store.settings.skin = skin;
-          persistStore(state.store);
-          applySkinNow();
-          renderSubpage();
-          shell.toast(skin.mobileGlass ? '已开启移动端通透质感（可配合上方质感与通透度微调）' : '已切回移动端清晰实底', 'success');
           return;
         }
         if (t.closest('[data-skin-header-cat]')) {

@@ -389,7 +389,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         </div>
       </div>
 
-      ${renderAdvancedRoleOption(targetChar, 'snap-vs-switch-char', d.switchChar ?? state.store.settings.defaultApply?.switchCharacter, !!d.advOpen)}
+      ${renderAdvancedRoleOption(targetChar, 'snap-vs-switch-char', d.switchChar ?? d.draft?.switchCharacter ?? state.store.settings.defaultApply?.switchCharacter, !!d.advOpen)}
     `;
   } else if (curTab === 'charver') {
     const cv = normalizeSnapshotCharVersion(snap.charVersion);
@@ -1528,7 +1528,7 @@ export function renderMissingAuditSubpage(shell, state, d) {
   const switchCharHtml = renderAdvancedRoleOption(
     targetChar,
     'snap-ma-switch-char',
-    d.switchChar ?? state.store.settings.defaultApply?.switchCharacter,
+    d.switchChar ?? snap?.switchCharacter ?? state.store.settings.defaultApply?.switchCharacter,
   );
 
   const altPersonaObj = d.altPersona ? state.personas.find(p => p.avatar_id === d.altPersona) : null;
@@ -1837,10 +1837,6 @@ export function renderAppearanceSubpage(shell, state) {
             <button type="button" data-skin-radius="${r.id}" class="${skin.radiusStyle === r.id ? 'active' : ''}" aria-pressed="${skin.radiusStyle === r.id}">${escapeHtml(r.label)}</button>
           `).join('')}
         </div>
-      </div>
-      <div class="snap-option-line" style="padding-top:2px;">
-        <span>移动端启用通透玻璃质感</span>
-        <button type="button" class="snap-switch" role="switch" id="snap-skin-mobile-glass" data-skin-mobile-glass="1" aria-label="移动端启用通透玻璃质感" aria-checked="${skin.mobileGlass === true}"></button>
       </div>
       <div class="snap-option-line" style="padding-top:2px;">
         <span>显示顶栏图标</span>

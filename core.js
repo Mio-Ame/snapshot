@@ -377,6 +377,7 @@ export function sanitizeStore(raw) {
           charName: String(s.charName || '').trim().slice(0, 80),
           ...(s.charAvatar ? { charAvatar: String(s.charAvatar).slice(0, 200) } : {}),
           ...(s.starred ? { starred: true } : {}),
+          ...(typeof s.switchCharacter === 'boolean' ? { switchCharacter: s.switchCharacter } : {}),
           ...(Number(s.createdAt) ? { createdAt: Number(s.createdAt) } : {}),
           ...(Number(s.lastUsedAt) ? { lastUsedAt: Number(s.lastUsedAt) } : {}),
           updatedAt: Number(s.updatedAt) || Date.now(),
@@ -2701,6 +2702,13 @@ export function filterAndSortPersonas(personas, personaMeta = {}, opts = {}) {
       return String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN');
     })
     .map(({ _versionNames, ...rest }) => rest);
+}
+
+// An explicit detail/audit choice wins, then the saved scheme choice, then the global default.
+export function shouldSwitchSnapshotCharacter(snap, defaultApply, override) {
+  if (typeof override === 'boolean') return override;
+  if (typeof snap?.switchCharacter === 'boolean') return snap.switchCharacter;
+  return defaultApply?.switchCharacter === true;
 }
 
 export function resolveSnapshotTargetCharId(snap, bindings = {}) {

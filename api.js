@@ -2761,11 +2761,15 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
     }
 
     const skippedLabels = [];
+    const charContextSkipped = [];
     const recordSkipped = (count, label) => {
       const n = Number(count) || 0;
       if (n <= 0) return;
       totalSkipped += n;
       if (label && !skippedLabels.includes(label)) skippedLabels.push(label);
+    };
+    const recordCharContextSkip = label => {
+      if (label && !charContextSkipped.includes(label)) charContextSkipped.push(label);
     };
 
     if (snap.scope.persona && snap.persona && snap.persona.avatarId) {
@@ -2898,7 +2902,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
         for (const sc of ['global', 'character', 'preset']) {
           if (sc === 'character' && !readCurrentCharInfo().name) {
             const activeCharRegexCount = Object.values(snap.regex[sc] || {}).filter(Boolean).length;
-            recordSkipped(activeCharRegexCount, '角色正则');
+            if (activeCharRegexCount > 0) recordCharContextSkip('角色正则');
             continue;
           }
           const res = await Host.batchToggleRegexes(sc, snap.regex[sc] || {});
@@ -2915,13 +2919,17 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       try { await reloadCurrentChat?.(); } catch (_) {}
     }
     if (snap.scope.greeting && snap.greeting != null) {
-      try {
-        const gStatus = {};
-        const gOk = await restoreSnapshotGreeting(snap, gStatus);
-        if (!gOk && gStatus.reason) notes.push(gStatus.reason);
-      } catch (err) {
-        console.warn('[Snapshot] 切换开场白失败', err);
-        failedSteps.push('开场白');
+      if (!readCurrentCharInfo().id) {
+        recordCharContextSkip('开场白');
+      } else {
+        try {
+          const gStatus = {};
+          const gOk = await restoreSnapshotGreeting(snap, gStatus);
+          if (!gOk && gStatus.reason) notes.push(gStatus.reason);
+        } catch (err) {
+          console.warn('[Snapshot] 切换开场白失败', err);
+          failedSteps.push('开场白');
+        }
       }
     }
 
@@ -2936,7 +2944,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       if (isDifferentChar) {
         notes.push('当前为其他角色，已仅应用兼容项');
       } else if (!targetCharId) {
-        notes.push('当前未打开角色，已跳过角色设定版本');
+        recordCharContextSkip('角色设定');
       } else if (!version) {
         recordSkipped(1, '角色设定');
       } else {
@@ -2982,6 +2990,11 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       }
     }
 
+    if (charContextSkipped.length > 0) {
+      const hasBoundChar = Boolean(snap.charId || snap.charName);
+      const hint = hasBoundChar ? '，可在方案详情「高级选项」或设置中开启自动切换角色' : '';
+      notes.unshift(`因未打开角色，未应用${charContextSkipped.join('、')}${hint}`);
+    }
     const prefix = silentPrefix || '已应用方案';
     const tailParts = [];
     if (failedSteps.length > 0) tailParts.push(`部分失败：${failedSteps.join('、')}`);

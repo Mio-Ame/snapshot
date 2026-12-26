@@ -5,6 +5,7 @@ import {
   inspectSnapshotHealth,
   resolveWorldbookScopes,
   resolveSnapshotTargetCharId,
+  shouldSwitchSnapshotCharacter,
   suggestSnapshotNames,
   uid,
 } from './core.js';
@@ -309,8 +310,11 @@ export function createSnapshotWorkflow(shell, state, {
       effectiveSwitchCharId = '';
     } else if (typeof switchOverride === 'string' && switchOverride) {
       effectiveSwitchCharId = switchOverride;
-    } else if (switchOverride === undefined && state.store.settings.defaultApply?.switchCharacter === true && targetCharId && targetCharId !== state.charInfo?.id) {
-      effectiveSwitchCharId = targetCharId;
+    } else if (switchOverride === undefined) {
+      const shouldAutoSwitch = shouldSwitchSnapshotCharacter(snap, state.store.settings.defaultApply);
+      if (shouldAutoSwitch && targetCharId && targetCharId !== state.charInfo?.id) {
+        effectiveSwitchCharId = targetCharId;
+      }
     }
     const health = inspectSnapshotHealth(snap, {
       personas: state.personas,
@@ -350,6 +354,7 @@ export function createSnapshotWorkflow(shell, state, {
       scope: old.scope,
       selectedBooks: Object.keys(old.worldbooks?.entries || {}).filter(b => state.worldbooks.includes(b)),
     }, state.store);
+    if (typeof old.switchCharacter === 'boolean') fresh.switchCharacter = old.switchCharacter;
     const idx = state.store.snapshots.findIndex(s => s.id === sid);
     if (idx >= 0) state.store.snapshots[idx] = fresh;
     persistStore(state.store);

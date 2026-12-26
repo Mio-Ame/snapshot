@@ -117,7 +117,13 @@ export function createDrawerTokenStats(shell, state, {
   function patchLiveTokenBarInPlace() {
     const existing = shell.elToolbar?.querySelector?.('#snap-token-bar');
     if (!existing || !state.liveTokenStats) return;
-    const prevH = existing.getBoundingClientRect?.().height || 0;
+    const scrollEl = shell.elContentScroll;
+    const prevRect = existing.getBoundingClientRect?.();
+    const scrollRect = scrollEl?.getBoundingClientRect?.();
+    const prevH = prevRect?.height || 0;
+    // Only compensate scrollTop when the token bar is already scrolled completely ABOVE the viewport;
+    // when the user is looking at & tapping it, keep its top edge anchored in place.
+    const isAboveViewport = Boolean(scrollEl && scrollEl.scrollTop > 0 && prevRect && scrollRect && prevRect.bottom <= scrollRect.top + 1);
     const tpl = document.createElement('div');
     tpl.innerHTML = renderTokenMicroBar(state.liveTokenStats, !!state.tokenBarExpanded, {
       viewMode: state.tokenViewMode || 'estimate',
@@ -131,11 +137,11 @@ export function createDrawerTokenStats(shell, state, {
     const nextEl = tpl.firstElementChild;
     if (nextEl) {
       existing.replaceWith(nextEl);
-      if (shell.elContentScroll && shell.elContentScroll.scrollTop > 0 && prevH > 0) {
+      if (isAboveViewport && prevH > 0) {
         const nextH = nextEl.getBoundingClientRect?.().height || 0;
         const delta = nextH - prevH;
         if (Math.abs(delta) > 0.5) {
-          shell.elContentScroll.scrollTop = Math.max(0, shell.elContentScroll.scrollTop + delta);
+          scrollEl.scrollTop = Math.max(0, scrollEl.scrollTop + delta);
         }
       }
     }

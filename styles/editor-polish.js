@@ -515,7 +515,7 @@ export const EDITOR_POLISH_STYLE = `
 /* Smart Ambient Appearance panel */
 .snap-texture-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 .snap-texture-card {
@@ -559,6 +559,10 @@ export const EDITOR_POLISH_STYLE = `
   background: linear-gradient(135deg, #ffffff 0%, color-mix(in srgb, var(--snap-accent) 8%, #ffffff) 100%);
   border-color: var(--snap-line);
 }
+.snap-texture-preview.is-solid {
+  background: #f5f7fa;
+  border-color: var(--snap-line);
+}
 .snap-root.is-dark .snap-texture-preview {
   border-color: rgba(255, 255, 255, 0.16);
 }
@@ -571,6 +575,10 @@ export const EDITOR_POLISH_STYLE = `
 }
 .snap-root.is-dark .snap-texture-preview.is-minimal {
   background: linear-gradient(135deg, #252c38 0%, color-mix(in srgb, var(--snap-accent) 14%, #181d26) 100%);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.snap-root.is-dark .snap-texture-preview.is-solid {
+  background: #171a23;
   border-color: rgba(255, 255, 255, 0.14);
 }
 .snap-root.is-dark .snap-seg button:not(.active),
