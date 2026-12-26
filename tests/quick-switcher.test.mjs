@@ -92,11 +92,11 @@ test('computeQuickSwitcherPosition docks cleanly for edge, ball, and menu on des
     viewport: mobile,
     panelHeight: 260,
   });
-  assert.equal(mobileBall.width, 340);
-  assert.equal(mobileBall.maxHeight, Math.round(mobile.height * 0.56));
-  assert.equal(mobileBall.left, Math.round(25 + (375 - 340) / 2));
-  assert.equal(mobileBall.top, 40 + (667 - 260) / 2);
-  assert.equal(mobileBall.centered, true);
+  assert.equal(mobileBall.width, 352);
+  assert.equal(mobileBall.maxHeight, Math.round(mobile.height * 0.62));
+  assert.equal(mobileBall.left, Math.round(25 + (375 - 352) / 2));
+  assert.equal(mobileBall.top, 40 + 667 * 0.3);
+  assert.equal(mobileBall.centered, false);
 
   // At 639px a ball against the left edge has room to dock, but phone layout still centers.
   const narrow = computeQuickSwitcherPosition({
@@ -104,8 +104,8 @@ test('computeQuickSwitcherPosition docks cleanly for edge, ball, and menu on des
     anchorRect: { left: 22.25, top: 300, width: 48, height: 48 },
     viewport: { width: 639, height: 667, offsetLeft: 12.25 },
   });
-  assert.equal(narrow.centered, true);
-  assert.equal(narrow.left, Math.round(12.25 + (639 - 340) / 2));
+  assert.equal(narrow.centered, false);
+  assert.equal(narrow.left, Math.round(12.25 + (639 - 352) / 2));
 
   const noRoom = computeQuickSwitcherPosition({
     source: 'ball',
@@ -120,8 +120,8 @@ test('computeQuickSwitcherPosition docks cleanly for edge, ball, and menu on des
     source: 'ball',
     viewport: { width: 320, height: 550, offsetLeft: 7.75 },
   });
-  assert.equal(slim.width, 296);
-  assert.equal(slim.left, 20);
+  assert.equal(slim.width, 300);
+  assert.equal(slim.left, 18);
 
   const desktop = { width: 1024, height: 600, offsetLeft: 30, offsetTop: 20 };
   const desktopBall = computeQuickSwitcherPosition({
@@ -277,8 +277,8 @@ test('Quick Switcher drag position normalization, clamping, and light-config per
     panelWidth: 300,
     panelHeight: 240,
   });
-  assert.equal(clampedLow.left, 12);
-  assert.equal(clampedLow.width, 340);
+  assert.equal(clampedLow.left, 10);
+  assert.equal(clampedLow.width, 352);
   assert.equal(clampedLow.top, 30);
 
   assert.equal(createEmptyStore().settings.quickSwitcherPos, null);

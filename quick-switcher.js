@@ -316,10 +316,6 @@ export function createQuickSwitcherController(shell, state, {
     const pos = computeQuickSwitcherPosition({ ...trigger, viewport, panelHeight });
     const savedPos = normalizeQuickSwitcherPos(state.store?.settings?.quickSwitcherPos);
     const initial = { x: pos.left, y: pos.top };
-    // Preserve the model's default contract, while letting mobile first-open follow its launcher.
-    if (!savedPos && viewport.width < 640 && Number.isFinite(trigger.anchorRect?.top)) {
-      initial.y = trigger.anchorRect.top;
-    }
     const placed = savedPos || size || initial.y !== pos.top
       ? clampQuickSwitcherPos(savedPos || initial, { viewport, panelHeight, customSize: size })
       : pos;

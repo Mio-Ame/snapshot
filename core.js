@@ -3260,12 +3260,13 @@ export function buildHomeSnapshotManifestItems(snap, bindings = null, {
     }
   }
 
-  // 6. Lightweight modules
-  if (sc.charVersion && snap.charVersion) items.push({ kind: 'charVersion', label: '角色设定' });
-  if (sc.reasoning && snap.reasoning) items.push({ kind: 'reasoning', label: '推理' });
-  if (sc.theme && snap.theme) items.push({ kind: 'theme', label: '主题' });
-  if (sc.background && snap.background) items.push({ kind: 'background', label: '背景' });
-  if (sc.helperScripts && snap.helperScripts) items.push({ kind: 'scripts', label: '脚本' });
+  // Keep labels stable for consumers; names are separate display values.
+  const named = v => String(typeof v === 'string' ? v : (v?.name || v?.label || v?.title || '')).trim();
+  if (sc.charVersion && snap.charVersion) items.push({ kind: 'charVersion', label: '角色设定', value: named(snap.charVersion) });
+  if (sc.reasoning && snap.reasoning) items.push({ kind: 'reasoning', label: '推理', value: named(snap.reasoning) });
+  if (sc.theme && (snap.theme || snap.themeName)) items.push({ kind: 'theme', label: '主题', value: named(snap.theme) || named(snap.themeName) });
+  if (sc.background && snap.background) items.push({ kind: 'background', label: '背景', value: named(snap.background).replace(/\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i, '') });
+  if (sc.helperScripts && snap.helperScripts) items.push({ kind: 'scripts', label: '脚本', value: named(snap.helperScripts) });
 
   // Global binding badges (always shown even if no active character is open)
   const bindingItems = [];

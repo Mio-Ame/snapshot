@@ -1081,10 +1081,10 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
 .snap-manifest-pill {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  max-width: 165px;
+  gap: 4px;
+  max-width: 152px;
   height: 21px;
-  padding: 0 7px;
+  padding: 0 6.5px;
   border-radius: 6px;
   border: 1px solid var(--snap-line);
   background: var(--snap-inset);
@@ -1103,6 +1103,8 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.snap-manifest-ico { display: inline-flex; flex: 0 0 11px; }
+.snap-manifest-val { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .snap-manifest-pill.is-warn {
   color: var(--snap-warn);
   border-color: color-mix(in srgb, var(--snap-warn) 34%, transparent);

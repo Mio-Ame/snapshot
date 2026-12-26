@@ -21,6 +21,7 @@ import {
   isRegexModuleEnabled,
 } from './api.js';
 import { ICONS } from './drawer.js';
+const MANIFEST_KIND_ICON = { preset: 'layers', persona: 'user', worldbook: 'book', regex: 'code', api: 'cpu', charVersion: 'edit', reasoning: 'spark', theme: 'palette', background: 'image', scripts: 'shield' };
 import { renderDashboard } from './dashboard.js';
 import { getRegexGroupDefinition } from './regex-groups.js';
 import { groupRegexScripts } from './regex-group-model.js';
@@ -245,9 +246,10 @@ function renderSnapshotsBodyInner(shell, state) {
     const manifestHtml = (manifestItems.length || bindingItems.length) ? `
       <div class="snap-plan-manifest">
         ${manifestItems.map(it => {
-          const text = it.value ? `${it.label} · ${it.value}` : it.label;
+          const text = it.value || (it.kind === 'worldbook' ? it.label.replace('本书', '本') : it.kind === 'regex' ? it.label.replace('正则', '条') : it.label);
+          const title = it.value ? `${it.label}：${it.value}` : it.label;
           const warnHtml = it.warn ? `<span class="snap-manifest-pill is-warn" title="${escapeHtml(it.warn)}">${escapeHtml(it.warn)}</span>` : '';
-          return `<span class="snap-manifest-pill" title="${escapeHtml(text)}"><span>${escapeHtml(text)}</span></span>${warnHtml}`;
+          return `<span class="snap-manifest-pill" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}"><span class="snap-manifest-ico" aria-hidden="true">${ICONS[MANIFEST_KIND_ICON[it.kind]] || ''}</span><span class="snap-manifest-val">${escapeHtml(text)}</span></span>${warnHtml}`;
         }).join('')}
         ${bindingItems.map(b => `<span class="snap-manifest-pill is-bind ${b.isCurrent ? 'is-current' : ''}" title="${escapeHtml(b.label)}">${ICONS.link}<span>${escapeHtml(b.label)}</span></span>`).join('')}
       </div>

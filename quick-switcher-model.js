@@ -92,15 +92,15 @@ function resolveQsBox(viewport, panelWidth, panelHeight) {
   const offsetLeft = Number(viewport?.offsetLeft) || 0;
   const offsetTop = Number(viewport?.offsetTop) || 0;
   const isMobile = vw < 640;
-  const edgePad = 12;
+  const edgePad = isMobile ? 10 : 12;
   const topPad = offsetTop + (isMobile ? 10 : 12);
   const bottomPad = isMobile ? 10 : 12;
   const availH = Math.max(1, vh - (topPad - offsetTop) - bottomPad);
 
-  const preferredWidth = isMobile ? 340 : Math.min(312, Math.max(288, panelWidth || QS_WIDTH));
+  const preferredWidth = isMobile ? Math.min(352, vw - 20) : Math.min(312, Math.max(288, panelWidth || QS_WIDTH));
   const width = Math.min(preferredWidth, Math.max(1, vw - edgePad * 2));
-  const maxHeight = Math.min(QS_MAX_HEIGHT, isMobile ? Math.max(1, Math.round(vh * 0.56)) : availH, availH);
-  const estHeight = Math.min(maxHeight, Math.max(QS_MIN_HEIGHT, panelHeight || QS_MIN_HEIGHT));
+  const maxHeight = Math.min(isMobile ? 480 : QS_MAX_HEIGHT, isMobile ? Math.max(1, Math.round(vh * 0.62)) : availH, availH);
+  const estHeight = Math.min(maxHeight, Math.max(isMobile ? 340 : QS_MIN_HEIGHT, panelHeight || QS_MIN_HEIGHT));
   const clampX = x => Math.max(offsetLeft + edgePad, Math.min(offsetLeft + vw - width - edgePad, x));
   const clampY = y => Math.max(topPad, Math.min(offsetTop + vh - estHeight - bottomPad, y));
 
@@ -154,7 +154,10 @@ export function computeQuickSwitcherPosition({
     anchorClass: 'from-top',
     centered: true,
   });
-  if (captured || (source === 'ball' && isMobile)) return centered();
+  if (captured) return centered();
+  if (isMobile) return { left: Math.round(offsetLeft + (vw - width) / 2),
+    top: clampY(Math.min(anchorRect?.top ?? offsetTop + 54, offsetTop + vh * 0.3)),
+    width, maxHeight, anchorClass: 'from-top', centered: false };
 
   if (source === 'ball' || source === 'edge') {
     const size = source === 'ball' ? BALL_DEFAULT_SIZE : 16;
