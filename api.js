@@ -2992,19 +2992,23 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
 
     if (charContextSkipped.length > 0) {
       const hasBoundChar = Boolean(snap.charId || snap.charName);
-      const hint = hasBoundChar ? '，可在方案详情「高级选项」或设置中开启自动切换角色' : '';
-      notes.unshift(`因未打开角色，未应用${charContextSkipped.join('、')}${hint}`);
+      notes.unshift(`未打开角色，已跳过${charContextSkipped.join('、')}`);
+      if (hasBoundChar) {
+        notes.push('可在方案详情「高级选项」或设置中开启自动切换角色');
+      }
     }
     const prefix = silentPrefix || '已应用方案';
-    const tailParts = [];
-    if (failedSteps.length > 0) tailParts.push(`部分失败：${failedSteps.join('、')}`);
+    const tailLines = [];
+    if (failedSteps.length > 0) tailLines.push(`部分失败：${failedSteps.join('、')}`);
     if (totalSkipped > 0) {
       const detail = skippedLabels.length ? `（${skippedLabels.slice(0, 3).join('、')}${skippedLabels.length > 3 ? '等' : ''}）` : '';
-      tailParts.push(`跳过 ${totalSkipped} 项缺失${detail}`);
+      tailLines.push(`跳过 ${totalSkipped} 项缺失${detail}`);
     }
-    if (notes.length > 0) tailParts.push(notes.join('；'));
-    const toastMsg = tailParts.length
-      ? `${prefix}「${snap.name}」（${tailParts.join('，')}）`
+    for (const n of notes) {
+      if (n) tailLines.push(n);
+    }
+    const toastMsg = tailLines.length
+      ? `${prefix}「${snap.name}」\n${tailLines.join('\n')}`
       : `${prefix}「${snap.name}」`;
     if (store) {
       store.activeSnapshotId = failedSteps.length === 0 && opts.trackActiveSnapshot !== false
@@ -3092,6 +3096,7 @@ function extractCardRegexScripts(rawCharOrDetails) {
   if (!rawCharOrDetails || typeof rawCharOrDetails !== 'object') return [];
   const list = rawCharOrDetails?.data?.extensions?.regex_scripts
     ?? rawCharOrDetails?.extensions?.regex_scripts
+    ?? rawCharOrDetails?.regex_scripts
     ?? rawCharOrDetails?.regexScripts;
   return Array.isArray(list) ? list : [];
 }
@@ -3117,7 +3122,7 @@ export async function formatGreetingForPreview(rawText, charName = '', opts = {}
   const placement = engine?.regex_placement?.AI_OUTPUT ?? 2;
 
   let cardRegexScripts = [];
-  if (charId && !isHostActiveCharacter(charId)) {
+  if (charId && (!isHostActiveCharacter(charId) || !engine?.getRegexedString)) {
     if (Array.isArray(options.regexScripts)) {
       cardRegexScripts = options.regexScripts;
     } else {
@@ -3131,13 +3136,19 @@ export async function formatGreetingForPreview(rawText, charName = '', opts = {}
           cardRegexScripts = extractCardRegexScripts(fetched);
         } catch (_) {}
       }
+      if (!cardRegexScripts.length && typeof Host.fetchRawCharacterCard === 'function') {
+        try {
+          const rawCard = await Host.fetchRawCharacterCard(charId);
+          cardRegexScripts = extractCardRegexScripts(rawCard);
+        } catch (_) {}
+      }
     }
   }
 
   const applyCardRegexFn = (engine && typeof engine.runRegexScript === 'function')
     ? (script, text) => {
         try {
-          return engine.runRegexScript(script, text);
+          return engine.runRegexScript(script, text, { characterOverride: charName || undefined });
         } catch (_) {
           return applyRegexScriptFallback(script, text, { charName, userName });
         }

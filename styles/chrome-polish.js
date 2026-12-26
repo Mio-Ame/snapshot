@@ -41,7 +41,7 @@ export const CHROME_POLISH_STYLE = `
 .snap-plan-card .snap-card-head > .snap-row { min-width: 0; flex: 1; flex-wrap: nowrap; }
 .snap-plan-card .snap-card-title { font-size: 13.5px !important; font-weight: 550 !important; color: var(--snap-ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; overflow-wrap: anywhere; line-height: 1.38; }
 .snap-plan-card .snap-star-btn { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.snap-plan-meta { display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.snap-plan-meta { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 110px; overflow: hidden; }
 .snap-plan-time { font-size: 11.5px; color: var(--snap-muted); font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; }
 .snap-plan-summary {
   display: block;
@@ -59,14 +59,14 @@ export const CHROME_POLISH_STYLE = `
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 6px 8px;
   min-width: 0;
   max-width: 100%;
   margin-top: 2px;
 }
 .snap-plan-group {
   flex: 0 1 auto;
-  max-width: 100%;
+  max-width: 110px;
   padding: 2px 8px;
   border-radius: 6px;
   color: var(--snap-accent);
@@ -94,6 +94,18 @@ export const CHROME_POLISH_STYLE = `
 .snap-plan-card .snap-card-actions .snap-btn:not(.primary) { background: var(--snap-btn-bg, var(--snap-card)); border-color: var(--snap-btn-border, var(--snap-line)); box-shadow: none; }
 .snap-plan-card .snap-more { display: inline-flex; align-items: center; flex-shrink: 0; }
 .snap-plan-card .snap-more > summary { width: 28px; height: 28px; min-height: 28px; border-radius: 50%; }
+.snap-plan-card .snap-plan-actions {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+@container snap-panel (max-width: 320px) {
+  .snap-plan-meta { flex: 1 1 100%; }
+  .snap-plan-card .snap-plan-actions { width: 100%; justify-content: flex-end; }
+}
 .snap-head-actions { gap: 2px; }
 .snap-head-actions .snap-icon-btn,
 .snap-sub-head .snap-icon-btn {

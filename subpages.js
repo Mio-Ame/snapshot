@@ -1753,6 +1753,7 @@ export function renderAppearanceSubpage(shell, state) {
           </button>
         `).join('')}
       </div>
+      <div class="snap-note" style="margin-top:8px;">磨砂与玻璃模糊会增加设备显存与耗电；如遇卡顿或闪退，可切换「清晰实底」。</div>
     </div>
 
     <div class="snap-card">

@@ -185,10 +185,11 @@ export function openWorldbookSchemesModal(shell, state, {
         enabled: e.disable !== undefined ? !e.disable : e.enabled !== false,
       }));
     const editingScheme = editingPartialId ? schemes.find(s => s.id === editingPartialId) : null;
+    const isEditingView = createMode === 'partial' || !!(editingScheme && editingSchemeMode === 'full');
     pickerEntries = partialPickerEntries(livePickerEntries, partialSelected, editingScheme?.entryNames);
     const mineHtml = `
       <div class="snap-ls-section">
-        <div class="snap-ls-section-title">当前书条目方案 · ${escapeHtml(bookName || '未选书')}</div>
+        ${isEditingView ? '' : `<div class="snap-ls-section-title">当前书条目方案 · ${escapeHtml(bookName || '未选书')}</div>`}
         <div class="snap-ls-save-row">
           <input type="text" class="snap-input" id="snap-ls-name-input" spellcheck="false" maxlength="60" placeholder="输入方案名称…" value="${escapeHtml(draftName)}" />
           <button type="button" class="snap-btn compact primary" id="snap-ls-save-btn">${editingScheme ? (editingSchemeMode === 'full' ? '更新全量方案' : '更新局部方案') : (createMode === 'partial' ? '保存局部方案' : '保存当前开关')}</button>
@@ -198,16 +199,16 @@ export function openWorldbookSchemesModal(shell, state, {
             <button type="button" data-ls-create-mode="full" class="${createMode === 'full' ? 'active' : ''}" aria-pressed="${createMode === 'full'}">全量开关</button>
             <button type="button" data-ls-create-mode="partial" class="${createMode === 'partial' ? 'active' : ''}" aria-pressed="${createMode === 'partial'}">自选局部条目</button>
           </div>
-          ${editingScheme ? '<button type="button" class="snap-btn compact" id="snap-ls-save-as-new-btn">另存为新</button><button type="button" class="snap-btn compact" id="snap-ls-cancel-edit">取消编辑</button>' : ''}
+          ${isEditingView ? `${editingScheme ? '<button type="button" class="snap-btn compact" id="snap-ls-save-as-new-btn">另存为新</button>' : ''}<button type="button" class="snap-btn compact" id="snap-ls-cancel-edit">返回列表</button>` : ''}
         </div>
-        ${(createMode === 'partial' || (editingScheme && editingSchemeMode === 'full')) ? renderPartialPickerHtml({
+        ${isEditingView ? renderPartialPickerHtml({
           entries: pickerEntries,
           selectedMap: partialSelected,
           query: partialQuery,
           editingName: editingScheme?.name || '',
           mode: editingScheme && editingSchemeMode === 'full' ? 'full' : 'partial',
         }) : ''}
-        ${schemes.length ? `
+        ${!isEditingView && schemes.length ? `
           <div class="snap-ls-list">
             ${schemes.map(sc => {
               const sid = escapeHtml(sc.id);
@@ -250,7 +251,7 @@ export function openWorldbookSchemesModal(shell, state, {
               `;
             }).join('')}
           </div>
-        ` : '<div class="snap-empty snap-ls-empty">暂无方案，输入名称后点击「保存当前开关」即可记录当前预设开关。</div>'}
+        ` : (isEditingView ? '' : '<div class="snap-empty snap-ls-empty">暂无方案，输入名称后点击「保存当前开关」即可记录当前条目开关。</div>')}
       </div>
     `;
     return authorHtml + mineHtml;
@@ -332,20 +333,23 @@ export function openWorldbookSchemesModal(shell, state, {
     const singleCount = bookName && Array.isArray(state.store?.worldbookSchemes?.[bookName])
       ? state.store.worldbookSchemes[bookName].length
       : 0;
+    const wbEditingView = mode === 'single' && (createMode === 'partial' || !!(editingPartialId && editingSchemeMode === 'full'));
     overlay.innerHTML = `
-      <div class="snap-local-schemes-sheet snap-bg-picker-sheet">
+      <div class="snap-local-schemes-sheet snap-bg-picker-sheet ${wbEditingView ? 'is-editing' : ''}">
         <div class="snap-bg-picker-head">
           <strong>${mode === 'combo' ? '多书组合' : `条目方案 · ${escapeHtml(bookName || '')}`}</strong>
           <button type="button" class="snap-icon-btn" id="snap-ls-close-btn" aria-label="关闭">${ICONS.close}</button>
         </div>
-        <div class="snap-seg snap-ls-seg" role="tablist" aria-label="世界书方案范围">
-          <button type="button" role="tab" aria-selected="${mode === 'single'}" class="${mode === 'single' ? 'active' : ''}" data-ls-mode="single">当前书条目${singleCount ? ` ${singleCount}` : ''}</button>
-          <button type="button" role="tab" aria-selected="${mode === 'combo'}" class="${mode === 'combo' ? 'active' : ''}" data-ls-mode="combo">多书组合${comboCount ? ` ${comboCount}` : ''}</button>
-        </div>
+        ${wbEditingView ? '' : `
+          <div class="snap-seg snap-ls-seg" role="tablist" aria-label="世界书方案范围">
+            <button type="button" role="tab" aria-selected="${mode === 'single'}" class="${mode === 'single' ? 'active' : ''}" data-ls-mode="single">当前书条目${singleCount ? ` ${singleCount}` : ''}</button>
+            <button type="button" role="tab" aria-selected="${mode === 'combo'}" class="${mode === 'combo' ? 'active' : ''}" data-ls-mode="combo">多书组合${comboCount ? ` ${comboCount}` : ''}</button>
+          </div>
+        `}
         <div class="snap-ls-scroll">
           ${mode === 'combo' ? renderComboMode() : renderSingleMode()}
         </div>
-        ${renderSaveFullFooterHtml(typeof onSaveFullSnapshot === 'function')}
+        ${wbEditingView ? '' : renderSaveFullFooterHtml(typeof onSaveFullSnapshot === 'function')}
       </div>
     `;
     const nextScroll = overlay.querySelector('.snap-ls-scroll');
@@ -833,18 +837,19 @@ export function openPresetSchemesModal(shell, state, {
         enabled: !!p.enabled,
         }));
     const editingScheme = schemes.find(s => s.id === editingPartialId);
+    const isEditingView = createMode === 'partial' || !!(editingScheme && editingSchemeMode === 'full');
     currentPresetNorm = resolvePresetNorm();
     pickerEntries = partialPickerEntries(livePickerEntries, partialSelected, editingScheme?.promptNames);
 
     overlay.innerHTML = `
-      <div class="snap-local-schemes-sheet snap-bg-picker-sheet">
+      <div class="snap-local-schemes-sheet snap-bg-picker-sheet ${isEditingView ? 'is-editing' : ''}">
         <div class="snap-bg-picker-head">
           <strong>条目方案 · ${escapeHtml(presetName)}</strong>
           <button type="button" class="snap-icon-btn" id="snap-ls-close-btn" aria-label="关闭">${ICONS.close}</button>
         </div>
         <div class="snap-ls-scroll">
           <div class="snap-ls-section">
-            <div class="snap-ls-section-title">我的条目方案</div>
+            ${isEditingView ? '' : '<div class="snap-ls-section-title">我的条目方案</div>'}
             <div class="snap-ls-save-row">
               <input type="text" class="snap-input" id="snap-ls-name-input" spellcheck="false" maxlength="60" placeholder="输入方案名称…" value="${escapeHtml(draftName)}" />
               <button type="button" class="snap-btn compact primary" id="snap-ls-save-btn">${editingScheme ? (editingSchemeMode === 'full' ? '更新全量方案' : '更新局部方案') : (createMode === 'partial' ? '保存局部方案' : '保存当前开关')}</button>
@@ -854,9 +859,9 @@ export function openPresetSchemesModal(shell, state, {
                 <button type="button" data-ls-create-mode="full" class="${createMode === 'full' ? 'active' : ''}" aria-pressed="${createMode === 'full'}">全量开关</button>
                 <button type="button" data-ls-create-mode="partial" class="${createMode === 'partial' ? 'active' : ''}" aria-pressed="${createMode === 'partial'}">自选局部条目</button>
               </div>
-              ${editingScheme ? '<button type="button" class="snap-btn compact" id="snap-ls-save-as-new-btn">另存为新</button><button type="button" class="snap-btn compact" id="snap-ls-cancel-edit">取消编辑</button>' : ''}
+              ${isEditingView ? `${editingScheme ? '<button type="button" class="snap-btn compact" id="snap-ls-save-as-new-btn">另存为新</button>' : ''}<button type="button" class="snap-btn compact" id="snap-ls-cancel-edit">返回列表</button>` : ''}
             </div>
-            ${(createMode === 'partial' || (editingScheme && editingSchemeMode === 'full')) ? renderPartialPickerHtml({
+            ${isEditingView ? renderPartialPickerHtml({
               entries: pickerEntries,
               selectedMap: partialSelected,
               query: partialQuery,
@@ -866,7 +871,7 @@ export function openPresetSchemesModal(shell, state, {
               groupFoldMap,
               groupSelectedMap,
             }) : ''}
-            ${schemes.length ? `
+            ${!isEditingView && schemes.length ? `
               <div class="snap-ls-list">
                 ${schemes.map(sc => {
                   const sid = escapeHtml(sc.id);
@@ -911,10 +916,10 @@ export function openPresetSchemesModal(shell, state, {
                   `;
                 }).join('')}
               </div>
-            ` : '<div class="snap-empty snap-ls-empty">暂无方案，输入名称后点击「保存当前开关」即可记录当前预设开关。</div>'}
+            ` : (isEditingView ? '' : '<div class="snap-empty snap-ls-empty">暂无方案，输入名称后点击「保存当前开关」即可记录当前预设开关。</div>')}
           </div>
         </div>
-        ${renderSaveFullFooterHtml(typeof onSaveFullSnapshot === 'function')}
+        ${isEditingView ? '' : renderSaveFullFooterHtml(typeof onSaveFullSnapshot === 'function')}
       </div>
     `;
     const nextScroll = overlay.querySelector('.snap-ls-scroll');

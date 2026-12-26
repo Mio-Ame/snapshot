@@ -273,7 +273,7 @@ function renderSnapshotsBodyInner(shell, state) {
             <time class="snap-plan-time">${formatTimeShort(s.updatedAt)}</time>
           </div>
           ${state.snapBatchMode ? '' : `
-            <div class="snap-card-actions">
+            <div class="snap-card-actions snap-plan-actions">
               <button type="button" class="snap-btn compact" data-snap-view="${sid}">详情</button>
               <button type="button" class="snap-btn compact ${isActiveSnap ? '' : 'primary'}" data-snap-apply="${sid}">${isActiveSnap ? '重新应用' : '应用'}</button>
               <details class="snap-more">
@@ -407,7 +407,7 @@ export function renderSnapshotsTab(shell, state) {
     </div>
     ${buildEntryGuideBarHtml(state.store?.settings)}
     <div class="snap-home-sticky-tools">
-      <div class="snap-tb-row snap-home-search-row">
+      <div class="snap-tb-row snap-home-search-row snap-tb-search-row">
         <div class="snap-input-wrap">
           ${ICONS.search}
           <input type="text" id="snap-search-input" spellcheck="false" placeholder="搜索方案名称、分组或备注…" value="${escapeHtml(state.snapSearch)}" />
@@ -717,7 +717,7 @@ export function renderWorldbookTab(shell, state, entries = []) {
         </div>
       </details>
     </div>
-    <div class="snap-tb-row snap-home-search-row">
+    <div class="snap-tb-row snap-home-search-row snap-tb-search-row">
       <div class="snap-input-wrap">
         ${ICONS.search}
         <input type="text" id="snap-wb-search" spellcheck="false" placeholder="搜索条目标题或正文…" value="${escapeHtml(state.wbEntrySearch)}" />
@@ -876,7 +876,7 @@ export function renderPresetTab(shell, state) {
           `}
       </div>
       </div>
-      <div class="snap-tb-row snap-home-search-row">
+      <div class="snap-tb-row snap-home-search-row snap-tb-search-row">
         <div class="snap-input-wrap">
           ${ICONS.search}
           <input type="text" id="snap-pr-search" spellcheck="false" placeholder="搜索分组、提示词标题或正文…" value="${escapeHtml(state.presetSearch)}" />
@@ -985,7 +985,7 @@ export function renderRegexTab(shell, state) {
 
   withPreservedHorizontalScroll(shell.elToolbar, () => {
     shell.elToolbar.innerHTML = `
-      <div class="snap-tb-row snap-home-search-row">
+      <div class="snap-tb-row snap-home-search-row snap-tb-search-row">
         <div class="snap-input-wrap">
           ${ICONS.search}
           <input type="text" id="snap-rg-search" spellcheck="false" placeholder="搜索正则名称或规则…" value="${escapeHtml(state.regexSearch)}" />

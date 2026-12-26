@@ -230,13 +230,35 @@ export function createDrawerShell({
     if (!elToastStack || !msg) return;
     const text = formatToastMessage(msg, type);
     if (!text) return;
+    const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+    const isMulti = lines.length > 1;
+    const autoMs = isMulti || text.length > 36
+      ? Math.max(duration, 5600)
+      : (text.length > 22 ? Math.max(duration, 3600) : duration);
     const item = document.createElement('div');
-    item.className = `snap-toast ${type}`;
-    item.textContent = text;
-    elToastStack.appendChild(item);
-    window.setTimeout(() => {
+    item.className = `snap-toast ${type}${isMulti ? ' is-multiline' : ''}`;
+    if (isMulti) {
+      const titleEl = document.createElement('div');
+      titleEl.className = 'snap-toast-title';
+      titleEl.textContent = lines[0];
+      item.appendChild(titleEl);
+      for (let i = 1; i < lines.length; i += 1) {
+        const subEl = document.createElement('div');
+        subEl.className = 'snap-toast-sub';
+        subEl.textContent = lines[i];
+        item.appendChild(subEl);
+      }
+    } else {
+      item.textContent = text;
+    }
+    const timer = window.setTimeout(() => {
       item.remove();
-    }, duration);
+    }, autoMs);
+    item.addEventListener('click', () => {
+      window.clearTimeout(timer);
+      item.remove();
+    });
+    elToastStack.appendChild(item);
   }
 
   // Two-click confirmation controller (zero native confirm())

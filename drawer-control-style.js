@@ -1282,7 +1282,7 @@ input[type="checkbox"] {
   display: -webkit-box;
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
-  line-height: 1.48;
+  line-height: 1.5;
   padding: 10px 16px;
   border-radius: 12px;
   font-size: 12.5px;
@@ -1295,7 +1295,30 @@ input[type="checkbox"] {
   -webkit-backdrop-filter: blur(18px);
   text-align: center;
   word-break: break-word;
+  pointer-events: auto;
+  cursor: pointer;
   animation: snapToastIn 0.18s ease-out;
+}
+.snap-toast.is-multiline {
+  display: flex;
+  max-height: 220px;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  padding: 11px 15px;
+  width: min(400px, 90vw);
+}
+.snap-toast-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.snap-toast-sub {
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.48;
+  color: var(--snap-ink);
+  opacity: 0.86;
 }
 .snap-toast.success { border-color: color-mix(in srgb, var(--snap-ok) 55%, var(--snap-line)); color: var(--snap-ok); }
 .snap-toast.warning { border-color: color-mix(in srgb, var(--snap-warn) 55%, var(--snap-line)); color: var(--snap-warn); }

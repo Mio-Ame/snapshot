@@ -765,13 +765,24 @@ export const LAYOUT_POLISH_STYLE = `
 /* =========================================================
  * Toolbar Search/Actions Rows & Native Persona Remark Title
  * ========================================================= */
-.snap-tb-search-row {
+.snap-tb-row.snap-tb-search-row {
+  display: flex;
   flex-wrap: nowrap;
-}
-.snap-tb-search-row > .snap-input-wrap {
-  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
+.snap-tb-search-row .snap-input-wrap {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+.snap-tb-search-row .snap-input-wrap input {
+  min-width: 0;
+  width: 100%;
+}
+.snap-tb-search-row > button,
+.snap-tb-search-row > .snap-tb-compact-actions,
 .snap-tb-search-row > .snap-more {
   flex-shrink: 0;
 }

@@ -305,14 +305,14 @@ export function bindCardTabEvents(shell, state, services, signal) {
       overlay.innerHTML = `
         <div class="snap-greet-zoom-sheet">
           <div class="snap-greet-zoom-head">
-            <strong class="snap-greet-zoom-title">${escapeHtml(c?.name || '')} · 开场白 ${drawIdx + 1}/${greetings.length}</strong>
+            <strong class="snap-greet-zoom-title" title="${escapeHtml(c?.name || '')}">开场白 ${drawIdx + 1}/${greetings.length}</strong>
             <div class="snap-row" style="gap:5px;flex-wrap:nowrap;">
               <div class="snap-seg" role="group" aria-label="预览模式">
                 <button type="button" class="snap-seg-btn ${drawMode === 'raw' ? 'active' : ''}" data-gz-mode="raw" aria-pressed="${drawMode === 'raw' ? 'true' : 'false'}">原文</button>
                 <button type="button" class="snap-seg-btn ${drawMode === 'rendered' ? 'active' : ''}" data-gz-mode="rendered" aria-pressed="${drawMode === 'rendered' ? 'true' : 'false'}">渲染</button>
               </div>
               <button type="button" class="snap-btn compact" data-gz-copy="1">复制</button>
-              <button type="button" class="snap-btn compact" data-gz-close="1">关闭</button>
+              <button type="button" class="snap-icon-btn" data-gz-close="1" aria-label="关闭">${ICONS.close}</button>
             </div>
           </div>
           ${greetings.length > 1 ? `

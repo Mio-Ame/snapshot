@@ -693,7 +693,7 @@ export function renderCharTab(shell, state) {
   );
   withPreservedHorizontalScroll(shell.elToolbar, () => {
     shell.elToolbar.innerHTML = `
-    <div class="snap-tb-row snap-char-tb-row">
+    <div class="snap-tb-row snap-char-tb-row snap-tb-search-row">
       <div class="snap-input-wrap">
         ${ICONS.search}
         <input type="text" id="snap-char-search" spellcheck="false" placeholder="搜索角色、系列或备注…" value="${escapeHtml(state.charSearch)}" />

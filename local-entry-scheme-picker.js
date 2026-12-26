@@ -74,9 +74,7 @@ function renderSinglePickerRow(e, selectedMap, isFullEdit) {
         <span class="snap-ls-partial-check" style="cursor:default;">
           <span title="${escapeHtml(e.name)}">${escapeHtml(e.name)}</span>
         </span>
-        <button type="button" class="snap-btn compact snap-ls-target-btn ${targetOn ? 'is-on' : 'is-off'}" data-ls-partial-target="${eid}" aria-pressed="${targetOn}">
-          ${targetOn ? '目标：开' : '目标：关'}
-        </button>
+        <button type="button" class="snap-switch" role="switch" data-ls-partial-target="${eid}" aria-pressed="${targetOn}" aria-checked="${targetOn}" aria-label="设定条目开关"></button>
       </div>
     `;
   }
@@ -89,9 +87,7 @@ function renderSinglePickerRow(e, selectedMap, isFullEdit) {
         <span title="${escapeHtml(e.name)}">${escapeHtml(e.name)}</span>
       </label>
       ${picked ? `
-        <button type="button" class="snap-btn compact snap-ls-target-btn ${targetOn ? 'is-on' : 'is-off'}" data-ls-partial-target="${eid}" aria-pressed="${targetOn}">
-          ${targetOn ? '目标：开' : '目标：关'}
-        </button>
+        <button type="button" class="snap-switch" role="switch" data-ls-partial-target="${eid}" aria-pressed="${targetOn}" aria-checked="${targetOn}" aria-label="设定条目开关"></button>
       ` : `<span class="snap-note" style="flex-shrink:0;">当前${e.enabled ? '开' : '关'}</span>`}
     </div>
   `;
@@ -133,9 +129,7 @@ export function renderPartialPickerRows(entries, selectedMap, query, opts = {}) 
           const onCount = targetIds.filter(id => selectedMap.has(id) ? !!selectedMap.get(id) : false).length;
           badgeText = `开 ${onCount}/${targetIds.length}`;
           actionHtml = `
-            <button type="button" class="snap-btn compact snap-ls-target-btn ${groupOn ? 'is-on' : 'is-off'}" data-ls-group-target="${gid}" aria-pressed="${groupOn}">
-              ${groupOn ? '组：开' : '组：关'}
-            </button>
+            <button type="button" class="snap-switch" role="switch" data-ls-group-target="${gid}" aria-pressed="${groupOn}" aria-checked="${groupOn}" aria-label="切换分组开关"></button>
           `;
         } else {
           const pickedCount = targetIds.filter(id => selectedMap.has(id)).length;
@@ -145,9 +139,7 @@ export function renderPartialPickerRows(entries, selectedMap, query, opts = {}) 
             <button type="button" class="snap-btn compact" data-ls-group-pick="${gid}">
               ${allPicked ? '取消该组' : '全选该组'}
             </button>
-            <button type="button" class="snap-btn compact snap-ls-target-btn ${groupOn ? 'is-on' : 'is-off'}" data-ls-group-target="${gid}" aria-pressed="${groupOn}" title="切换该柏宝箱分组在方案中的目标开关">
-              ${groupOn ? '组：开' : '组：关'}
-            </button>
+            <button type="button" class="snap-switch" role="switch" data-ls-group-target="${gid}" aria-pressed="${groupOn}" aria-checked="${groupOn}" aria-label="切换分组开关"></button>
           `;
         }
 
