@@ -532,7 +532,7 @@ export const SNAPSHOT_POLISH_STYLE = `
 .snap-char-detail-pane {
   position: sticky;
   top: 0;
-  background: var(--snap-card-strong);
+  background: transparent;
   border: 1px solid var(--snap-line);
   border-radius: 16px;
   padding: 12px;

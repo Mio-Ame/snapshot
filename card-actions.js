@@ -1,3 +1,4 @@
+import { createActionGate } from './action-gate.js';
 import { applyGreetingLoreSchemeLive, formatGreetingForPreview } from './api.js';
 import { buildGreetingLoreIndex, computeGreetingLorePatch } from './greeting-lore-scheme.js';
 import { applyBatchTagsToMeta, escapeHtml, formatUserError, needsLazyCharacterFetch, resolveCharacterDescriptionText, resolveMergeGroupForKeeper, sanitizeTagList, uid } from './core.js';
@@ -121,7 +122,7 @@ export async function movePersonaToTrash(state, persona, services) {
   } catch (error) {
     state.store.personaTrash = state.store.personaTrash.filter(item => item.id !== entry.id);
     services.persistStore(state.store);
-    await deleteTrashAvatar(avatarId).catch(() => {});
+    await deleteTrashAvatar(avatarId).catch(err => console.warn('[Chrono] 回滚头像失败', err));
     throw error;
   }
   if (state.userMerge) {
@@ -212,6 +213,8 @@ function syncBatchSelectionInPlace(shell, state, mode, changedId = null) {
 }
 
 export function bindCardTabEvents(shell, state, services, signal) {
+  const cardGate = createActionGate();
+  const bindingGate = createActionGate();
   const { Host, applySnapshotLive, persistStore, refreshAll, syncNativePersonaBar, glassSelector } = services;
 
   // IME-safe non-destructive search binding: updates ONLY the list body, never the toolbar/<input>.
@@ -286,13 +289,23 @@ export function bindCardTabEvents(shell, state, services, signal) {
     let curIdx = Math.min(Math.max(0, Number(state.charGreetingIdx?.[charId]) || 0), greetings.length - 1);
     let mode = state.charGreetingMode?.[charId] === 'rendered' ? 'rendered' : 'raw';
 
-    shell.elDrawer?.querySelector?.('.snap-greet-zoom-overlay')?.remove();
+    state.closeZoom?.();
     const overlay = document.createElement('div');
     overlay.className = 'snap-greet-zoom-overlay';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-label', '开场白放大阅读');
 
+    let drawing = false;
     let renderSeq = 0;
+    let unregister;
+    const dismiss = () => {
+      if (state.closeZoom !== dismiss) return;
+      state.closeZoom = undefined;
+      renderSeq++;
+      try { unregister?.(); } finally { overlay.remove(); }
+    };
+    state.closeZoom = dismiss;
+    unregister = shell.registerOverlay?.(dismiss);
     const draw = async () => {
       const seq = ++renderSeq;
       const drawIdx = curIdx;
@@ -341,7 +354,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         await draw();
       } catch (err) {
         renderSeq++;
-        overlay.remove();
+        dismiss();
         console.error('[Chrono] greeting zoom render failed:', err);
         shell.toast('开场白渲染失败', 'error');
       }
@@ -349,10 +362,15 @@ export function bindCardTabEvents(shell, state, services, signal) {
 
     overlay.addEventListener('click', async ev => {
       ev.stopPropagation();
+      if (drawing) {
+        if (ev.target === overlay || ev.target.closest('[data-gz-close]')) dismiss();
+        return;
+      }
+      drawing = true;
       try {
         const t = ev.target;
         if (t === overlay || t.closest('[data-gz-close]')) {
-          overlay.remove();
+          dismiss();
           updateCharPreviewZoneInPlace(charId);
           return;
         }
@@ -369,7 +387,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         if (t.closest('[data-gz-copy]')) {
           const text = greetings[curIdx] || '';
           try {
-            await navigator.clipboard?.writeText?.(text);
+            await navigator.clipboard.writeText(text);
             shell.toast('已复制开场白原文', 'success');
           } catch (_) {
             shell.toast('复制失败，请手动选中复制', 'error');
@@ -385,7 +403,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
       } catch (err) {
         console.error('[Chrono]', err);
         shell.toast?.(`预览开场白失败：${formatUserError(err, '请稍后重试')}`, 'error');
-      }
+      } finally { drawing = false; }
     }, { signal });
 
     shell.elDrawer?.appendChild?.(overlay);
@@ -393,7 +411,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
   }
 
   function updateCharPreviewZoneInPlace(charId) {
-    if (state.tab !== 'char' || state.selectedCharId !== charId) return;
+    if (state.open === false || state.tab !== 'char' || state.selectedCharId !== charId) return;
     const zone = shell.elBody?.querySelector?.(`[data-char-preview-zone="${CSS.escape ? CSS.escape(charId) : charId}"]`);
     const ch = state.characters.find(c => c.id === charId);
     if (!zone || !ch) return;
@@ -414,10 +432,9 @@ export function bindCardTabEvents(shell, state, services, signal) {
         state.charDetailsLoaded.add(charId);
         updateCharPreviewZoneInPlace(charId);
       })
-      .catch(() => {
+      .catch(err => {
         state.charDetailsLoading.delete(charId);
-        state.charDetailsLoaded.add(charId);
-        updateCharPreviewZoneInPlace(charId);
+        if (state.open && state.selectedCharId === charId) shell.toast(formatUserError(err, '角色详情加载失败'), 'warning');
       });
   }
 
@@ -560,6 +577,20 @@ export function bindCardTabEvents(shell, state, services, signal) {
     }
   }, { signal });
 
+  async function refreshOrphanAvatars() {
+    const revision = state.orphanRevision = (state.orphanRevision || 0) + 1;
+    const current = () => state.open && state.tab === 'user' && state.userView === 'merge'
+      && state.orphanRevision === revision;
+    try {
+      const ids = await Host.listOrphanAvatars();
+      if (!current()) return;
+      state.userMerge.orphanAvatars = ids;
+      preserveScrollPosition(shell.elBody, () => renderUserTab(shell, state), { root: shell.shadow });
+    } catch (err) {
+      if (current()) shell.toast(formatUserError(err, '头像列表读取失败'), 'warning');
+    }
+  }
+
   async function handleToolbarClick(event) {
     const target = event.target;
     if (target.closest('#snap-char-batch-btn, [data-tag-batch="char"]') || (state.charBatchMode && target.closest('#snap-char-new-tag-btn'))) {
@@ -656,14 +687,19 @@ export function bindCardTabEvents(shell, state, services, signal) {
         return;
       }
       shell.clearConfirm('trash-empty-all');
-      for (const entry of state.store.personaTrash) {
-        await deleteTrashAvatar(entry.avatarId).catch(() => {});
-        delete state.store.personaMeta[entry.avatarId];
-        delete state.store.personaVersions[entry.avatarId];
+      const removed = new Set();
+      try {
+        for (const entry of [...state.store.personaTrash]) {
+          await deleteTrashAvatar(entry.avatarId);
+          removed.add(entry.id);
+          delete state.store.personaMeta[entry.avatarId];
+          delete state.store.personaVersions[entry.avatarId];
+        }
+      } finally {
+        state.store.personaTrash = state.store.personaTrash.filter(entry => !removed.has(entry.id));
+        persistStore(state.store);
+        if (state.open && state.tab === 'user') renderUserTab(shell, state);
       }
-      state.store.personaTrash = [];
-      persistStore(state.store);
-      renderUserTab(shell, state);
       return;
     }
     const userView = target.closest('[data-user-view]');
@@ -682,12 +718,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         state.userMerge.activeGroupKey = synced.activeGroupKey;
         state.userMerge.activeGroupIds = synced.activeGroupIds;
         state.userMerge.activeGroupHits = synced.activeGroupHits;
-        Host.listOrphanAvatars().catch(() => []).then(ids => {
-          state.userMerge.orphanAvatars = ids;
-          if (state.tab === 'user' && state.userView === 'merge') {
-            preserveScrollPosition(shell.elBody, () => renderUserTab(shell, state), { root: shell.shadow });
-          }
-        });
+        void refreshOrphanAvatars();
       }
       renderHeader(shell, state);
       renderUserTab(shell, state);
@@ -695,10 +726,11 @@ export function bindCardTabEvents(shell, state, services, signal) {
   }
 
   shell.elToolbar.addEventListener('click', event => {
+    if (!['char', 'user'].includes(state.tab) || !cardGate.acquire(event)) return;
     void handleToolbarClick(event).catch(error => {
       console.error('[Chrono]', error);
       shell.toast(formatUserError(error, '请稍后重试'), 'error');
-    });
+    }).finally(() => cardGate.release(event));
   }, { signal });
 
   shell.elBody.addEventListener('change', event => {
@@ -774,6 +806,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
   shell.elBody.addEventListener('click', async event => {
     const target = event.target;
     try {
+      if (!['char', 'user'].includes(state.tab) || !cardGate.acquire(event)) return;
       const pRenameBtn = target.closest('#snap-p-rename-btn');
       if (pRenameBtn) {
         state.userInlineEditor = state.userInlineEditor === 'rename' ? '' : 'rename';
@@ -825,12 +858,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
           state.userMerge.activeGroupKey = synced.activeGroupKey;
           state.userMerge.activeGroupIds = synced.activeGroupIds;
           state.userMerge.activeGroupHits = synced.activeGroupHits;
-          Host.listOrphanAvatars().catch(() => []).then(ids => {
-            state.userMerge.orphanAvatars = ids;
-            if (state.tab === 'user' && state.userView === 'merge') {
-              preserveScrollPosition(shell.elBody, () => renderUserTab(shell, state), { root: shell.shadow });
-            }
-          });
+          void refreshOrphanAvatars();
         }
         renderHeader(shell, state);
         renderUserTab(shell, state);
@@ -855,6 +883,11 @@ export function bindCardTabEvents(shell, state, services, signal) {
           && previousCard.getBoundingClientRect().top < clickedCard.getBoundingClientRect().top;
         const keepAtStart = shell.elBody.scrollTop === 0 && !changedAbove;
         const nextCid = (!state.charWideSplit && prevCid === cid) ? '' : cid;
+        if (prevCid !== nextCid) {
+          state.charVerConflict = null;
+          shell.clearConfirm();
+          state.closeZoom?.();
+        }
         state.selectedCharId = nextCid;
         state.charSwitchApplySnap = false;
         if (!state.charWideSplit && typeof shell.elBody?.querySelector === 'function') {
@@ -995,6 +1028,8 @@ export function bindCardTabEvents(shell, state, services, signal) {
         const cid = wbBindingBtn.dataset.charWbPrimary || wbBindingBtn.dataset.charWbUnbind || wbBindingBtn.dataset.charWbAdd || wbBindingBtn.dataset.charWbRemove;
         const current = Host.getCharWorldbooksById(cid);
         const saveBinding = async (kind, book) => {
+          const request = {};
+          if (!bindingGate.acquire(request)) return;
           try {
             if (kind === 'primary') await Host.setCharPrimaryWorldbookById(cid, book);
             else {
@@ -1010,7 +1045,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
             shell.toast('已更新角色世界书绑定', 'success');
           } catch (err) {
             shell.toast(`世界书绑定失败：${formatUserError(err)}`, 'error');
-          }
+          } finally { bindingGate.release(request); }
         };
         if (wbBindingBtn.dataset.charWbUnbind) await saveBinding('primary', null);
         else if (wbBindingBtn.dataset.charWbRemove) await saveBinding('remove', wbBindingBtn.dataset.book);
@@ -1215,7 +1250,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
               if (bodyEl && state.charGreetingMode?.[cid] === 'rendered' && Number(state.charGreetingIdx?.[cid]) === idx) {
                 preserveAboveViewportHeight(bodyEl, () => { bodyEl.innerHTML = html; }, { scrollEl: bodyEl.closest?.('.snap-char-detail-pane') || shell.elBody });
               }
-            });
+            }).catch(err => shell.toast(formatUserError(err, '开场白加载失败'), 'error'));
           }
         }
         return;
@@ -1486,10 +1521,11 @@ export function bindCardTabEvents(shell, state, services, signal) {
           : null;
         const applyDefaultSnapshot = !!(state.charSwitchApplySnap && snapshot);
         if (applyDefaultSnapshot) {
-          await applySnapshotLive(snapshot, state.store, '已进入角色并应用默认方案', {
+          const result = await applySnapshotLive(snapshot, state.store, '已进入角色并应用默认方案', {
             interactive: true,
             switchCharacterId: charId,
           });
+          if (!result?.ok) return;
         } else {
           const switched = await Host.selectCharacterById(charId);
           if (!switched) throw new Error('角色切换未完成');
@@ -1657,7 +1693,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
       }
     } catch (error) {
       shell.toast(formatUserError(error, '操作失败，请稍后重试'), 'error');
-    }
+    } finally { cardGate.release(event); }
   }, { signal });
 
   shell.elBody.addEventListener('input', event => {

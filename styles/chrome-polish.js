@@ -341,7 +341,7 @@ export const CHROME_POLISH_STYLE = `
   gap: 10px;
   padding: 12px 14px calc(16px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--snap-line);
-  background: var(--snap-row-bg);
+  background: transparent;
 }
 .snap-cropper-slider-bar {
   display: flex;

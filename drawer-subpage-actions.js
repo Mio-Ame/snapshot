@@ -393,16 +393,23 @@ export function bindDrawerSubpageEvents(shell, state, {
       try {
         if (historyBtn.hasAttribute('data-history-restore')) {
           const res = await restoreHistoryEntryById(state.store, historyBtn.dataset.historyRestore);
-          if (!res.ok) shell.toast(res.busy ? '正在恢复，请稍候' : '恢复失败，请重试', 'warning');
-          else { await refreshAll(true); shell.toast('已回到所选记录', 'success'); }
+          if (!res.ok) shell.toast(res.message || (res.busy ? '正在恢复，请稍候' : '记录不存在或备份失败'), 'warning');
+          else { await refreshAll(true); shell.toast(res.message || '已回到所选记录', res.message ? 'warning' : 'success'); }
         } else {
           const changed = historyBtn.hasAttribute('data-history-delete')
             ? deleteHistoryEntry(state.store, historyBtn.dataset.historyDelete)
             : clearHistoryStack(state.store);
           if (!changed) shell.toast('操作未执行，历史已变化或正在恢复', 'warning');
+          else {
+            shell.clearConfirm('history-clear');
+            renderHeader(shell, state);
+          }
         }
       } catch (err) { shell.toast(`历史操作失败：${formatUserError(err)}`, 'error'); }
-      finally { historyBusy = false; historyBtn.disabled = false; renderSubpage(); }
+      finally {
+        historyBusy = false;
+        if (state.open && shell.getSubpage()?.type === 'history') renderSubpage();
+      }
       return;
     }
 

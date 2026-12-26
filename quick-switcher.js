@@ -791,7 +791,7 @@ export function createQuickSwitcherController(shell, state, {
       render();
       try {
         const res = await onUndo?.(historyBtn.dataset.qsHistoryId);
-        shell.toast(res?.ok ? '已回到所选记录' : '恢复失败或正在执行，请稍候', res?.ok ? 'success' : 'warning');
+        shell.toast(res?.message || (res?.ok ? '已回到所选记录' : '恢复失败或正在执行，请稍候'), res?.ok && !res.message ? 'success' : 'warning');
       } catch (err) { shell.toast(`恢复失败：${err.message || '请重试'}`, 'error'); }
       finally { busy = false; if (isOpen) { render(); applyPosition(); } }
       return;

@@ -1,3 +1,5 @@
+import { finishCleanup } from './cleanup.js';
+import { createFrameScheduler } from './frame-scheduler.js';
 // Unified popover/overlay mutual-exclusion & click-outside manager.
 // Handles <details class="snap-more"> menus and custom tag/batch popovers.
 
@@ -46,17 +48,15 @@ export function createPopoverManager({
 
   function closeAll({ exceptDetails = null, preserveCustom = false } = {}) {
     let closed = false;
-    const openDetails = queryOpenDetails();
-    for (const det of openDetails) {
-      if (det === exceptDetails) continue;
+    const steps = queryOpenDetails().filter(det => det !== exceptDetails).map(det => () => {
       det.open = false;
-      det.removeAttribute?.('open');
       closed = true;
-    }
+      det.removeAttribute?.('open');
+    });
     if (!preserveCustom && typeof onDismissCustom === 'function') {
-      const customClosed = onDismissCustom();
-      if (customClosed) closed = true;
+      steps.push(() => { if (onDismissCustom()) closed = true; });
     }
+    finishCleanup(steps, () => {});
     return closed;
   }
 
@@ -74,23 +74,41 @@ export function createPopoverManager({
     menu.style.bottom = '';
     menu.style.removeProperty('--snap-more-room');
     const drawer = root?.querySelector?.('.snap-drawer');
-    const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : Infinity;
-    const bounds = drawer?.getBoundingClientRect?.()
-      || (typeof window !== 'undefined' ? { left: 0, right: viewportWidth, top: 0, bottom: window.innerHeight } : null);
-    if (!bounds) return;
-    const pad = 8;
-    const minLeft = Math.max(0, bounds.left) + pad;
-    const maxRight = Math.min(viewportWidth, bounds.right) - pad;
-    menu.style.setProperty('--snap-more-room', `${Math.max(0, maxRight - minLeft)}px`);
-    const mr = menu.getBoundingClientRect();
-    if (!mr.width && !mr.height) return;
-    const shift = Math.max(minLeft, Math.min(maxRight - mr.width, mr.left)) - mr.left;
-    if (shift) menu.style.transform = `translateX(${shift}px)`;
-    if (mr.bottom > bounds.bottom - pad && mr.top - mr.height >= bounds.top + pad) {
+    const win = doc?.defaultView ?? globalThis.window;
+    const vp = win?.visualViewport;
+    const x = vp?.offsetLeft || 0, y = vp?.offsetTop || 0;
+    const right = x + (vp?.width || win?.innerWidth || Infinity);
+    const bottom = y + (vp?.height || win?.innerHeight || Infinity);
+    const bounds = drawer?.getBoundingClientRect?.() ?? { left:x, top:y, right, bottom };
+    const left = Math.max(x, bounds.left) + 8;
+    const top = Math.max(y, bounds.top) + 8;
+    const end = Math.min(right, bounds.right) - 8;
+    const floor = Math.min(bottom, bounds.bottom) - 8;
+    if (end - left < 16 || floor - top < 16) { det.open = false; return; }
+    menu.style.setProperty('--snap-more-room', (end - left) + 'px');
+    menu.style.maxHeight = (floor - top) + 'px';
+    menu.style.overflowY = 'auto';
+    let rect = menu.getBoundingClientRect();
+    if (rect.bottom > floor && rect.top - rect.height >= top) {
       menu.style.top = 'auto';
       menu.style.bottom = 'calc(100% + 6px)';
+      rect = menu.getBoundingClientRect();
     }
+    const dx = Math.max(left, Math.min(end - rect.width, rect.left)) - rect.left;
+    const dy = Math.max(top, Math.min(floor - rect.height, rect.top)) - rect.top;
+    if (dx || dy) menu.style.transform = `translate(${dx}px, ${dy}px)`;
   }
+
+  const win = doc?.defaultView ?? globalThis.window;
+  if (win?.requestAnimationFrame && win.cancelAnimationFrame) {
+    const reposition = createFrameScheduler(() => queryOpenDetails().forEach(flipMoreMenuWithinDrawer),
+      signal, win.requestAnimationFrame.bind(win), win.cancelAnimationFrame.bind(win));
+    win.addEventListener('resize', reposition, opts);
+    win.addEventListener('orientationchange', reposition, opts);
+    win.visualViewport?.addEventListener('resize', reposition, opts);
+    win.visualViewport?.addEventListener('scroll', reposition, opts);
+  }
+  signal?.addEventListener('abort', () => closeAll(), { once: true });
 
   if (root && typeof root.addEventListener === 'function') {
     // Mutual exclusion when any <details class="snap-more"> opens.

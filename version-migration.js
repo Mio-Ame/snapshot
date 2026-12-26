@@ -11,7 +11,7 @@ export function findBrokenSnapshotReferences(store, presets = [], characters = [
   const broken = new Map();
   for (const snap of store.snapshots) {
     const refs = [];
-    if (snap.scope.preset && snap.preset?.name && !presetNames.has(snap.preset.name)) {
+    if (snap.scope?.preset && snap.preset?.name && !presetNames.has(snap.preset.name)) {
       refs.push({ mode: 'preset', source: snap.preset.name, label: '预设已失效' });
     }
     const charId = (snap.charId && !charIds.has(snap.charId) && snap.charId) || missingDefaults.get(snap.id);
@@ -33,7 +33,7 @@ export function migrationSources(store, mode, characters) {
     }
   } else {
     for (const snap of store.snapshots) {
-      if (snap.scope.preset && snap.preset?.name) sources.set(snap.preset.name, snap.preset.name);
+      if (snap.scope?.preset && snap.preset?.name) sources.set(snap.preset.name, snap.preset.name);
     }
   }
   return sources;
@@ -50,7 +50,7 @@ export function migrationSnapshots(store, mode, source, { oldPrimaryWorldbook = 
   const defaultId = store.bindings.characters[source];
   const oldBook = String(oldPrimaryWorldbook || '').trim();
   return store.snapshots.filter(snap => {
-    if (mode !== 'character') return snap.scope.preset && snap.preset?.name === source;
+    if (mode !== 'character') return snap.scope?.preset && snap.preset?.name === source;
     if (snap.charId === source || snap.id === defaultId) return true;
     if (oldBook && snap.scope?.worldbooks && snap.worldbooks) {
       if (snap.worldbooks.char?.primary === oldBook) return true;
@@ -149,7 +149,8 @@ export function buildCharacterMigrationSummary(store, snap, source, target, cata
   const carried = [];
   const added = [];
   const removed = [];
-  const oldRegexIds = Array.isArray(snap?.regex?.character) ? snap.regex.character : [];
+  const oldRegex = snap?.regex?.character;
+  const oldRegexIds = Array.isArray(oldRegex) ? oldRegex : Object.keys(oldRegex || {});
   const oldRegexNames = snap?.regex?.names?.character || {};
   const liveRegexList = Array.isArray(catalog?.regexes)
     ? catalog.regexes
@@ -180,16 +181,17 @@ export function buildCharacterMigrationSummary(store, snap, source, target, cata
 export function countSourceReferences(store, mode, source) {
   if (!source) return 0;
   const ids = new Set();
+  const existing = new Set((store.snapshots || []).map(s => s?.id));
   if (mode === 'character') {
     for (const snap of store.snapshots || []) {
       if (snap?.charId === source) ids.add(snap.id);
     }
     const defaultId = store.bindings?.characters?.[source];
-    if (defaultId && (store.snapshots || []).some(s => s.id === defaultId)) ids.add(defaultId);
+    if (defaultId && existing.has(defaultId)) ids.add(defaultId);
     const chatChars = store.bindings?.chatChars || {};
     const chats = store.bindings?.chats || {};
     for (const [chatId, snapId] of Object.entries(chats)) {
-      if (chatChars[chatId] === source && (store.snapshots || []).some(s => s.id === snapId)) {
+      if (chatChars[chatId] === source && existing.has(snapId)) {
         ids.add(snapId);
       }
     }
@@ -228,7 +230,14 @@ export function planCharacterUpgrade(store, selected, source, target, catalog = 
 }
 
 export function applyMigration(store, mode, before, after, bindings = []) {
+  const live = new Map(store.snapshots.map(snap => [snap.id, snap]));
   const updates = new Map(after.map(snap => [snap.id, snap]));
+  if (bindings.some(change => (store.bindings?.characters?.[change.charId] || '') !== change.before)
+    || !before.length || updates.size !== before.length || after.length !== before.length
+    || before.some(snap => !updates.has(snap.id) || !live.has(snap.id)
+      || JSON.stringify(live.get(snap.id)) !== JSON.stringify(snap))) {
+    throw new Error('方案已变更或删除，请刷新后重试');
+  }
   store.migrationBackup = {
     name: '迁移前方案备份',
     mode,
@@ -259,11 +268,13 @@ function sameReference(mode, a, b) {
       && JSON.stringify(a.worldbooks?.char || null) === JSON.stringify(b.worldbooks?.char || null)
       && JSON.stringify(a.worldbooks?.entries || null) === JSON.stringify(b.worldbooks?.entries || null);
   }
-  return a.scope.preset === b.scope.preset && JSON.stringify(a.preset) === JSON.stringify(b.preset);
+  return a.scope?.preset === b.scope?.preset && JSON.stringify(a.preset) === JSON.stringify(b.preset);
 }
 
 export function undoMigration(store) {
-  const backup = store.migrationBackup;
+  const backup = store?.migrationBackup;
+  if (!Array.isArray(backup?.before) || !Array.isArray(backup.after)
+      || !Array.isArray(backup.bindings) || !Array.isArray(store.snapshots)) return { restored: 0, skipped: 1 };
   const current = new Map(store.snapshots.map(snap => [snap.id, snap]));
   const previous = new Map(backup.before.map(snap => [snap.id, snap]));
   const updated = new Map();

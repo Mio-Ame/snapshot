@@ -110,12 +110,12 @@ export const LAYOUT_POLISH_STYLE = `
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 .snap-root.is-dark .snap-group-popover .snap-input-wrap {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--snap-inset);
   border-color: rgba(255, 255, 255, 0.09);
   box-shadow: none;
 }
 .snap-root.is-dark .snap-group-popover .snap-chip:not(.active) {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--snap-tile);
   border-color: rgba(255, 255, 255, 0.09);
   box-shadow: none;
 }
@@ -248,7 +248,7 @@ export const LAYOUT_POLISH_STYLE = `
   padding: 6px 8px;
   margin-bottom: 8px;
   border-radius: 10px;
-  background: var(--snap-inset);
+  background: transparent;
 }
 .snap-token-green-section {
   margin-top: 4px;

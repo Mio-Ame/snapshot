@@ -55,14 +55,14 @@ export const SCHEME_POLISH_STYLE = `
 .snap-char-greet-rendered {
   padding: 9px 11px;
   border-radius: 10px;
-  background: rgba(15, 23, 42, 0.035);
+  background: transparent;
   color: var(--snap-ink);
   font-size: 12.5px;
   line-height: 1.6;
   word-break: break-word;
 }
 .snap-root.is-dark .snap-char-greet-rendered {
-  background: rgba(255, 255, 255, 0.05);
+  background: transparent;
 }
 .snap-char-greet-rendered.is-zoom {
   max-height: none;

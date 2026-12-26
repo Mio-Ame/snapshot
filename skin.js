@@ -244,7 +244,8 @@ export function deriveAmbientPalette(ambientHex, { isDark = false, texture = 'li
   const ctaRgb = hexToRgb(ctaHex, { r: 78, g: 110, b: 129 });
 
   const tintS = isNeutral ? 8 : Math.min(58, Math.max(26, Math.round(s * 0.92)));
-  const tintL = isDark ? 56 : Math.min(68, Math.max(44, seedL + 6));
+  // Reserve contrast for the header gradient composited over the glass glow.
+  const tintL = isDark ? 28 : Math.min(84, Math.max(74, seedL + 6));
   const tintRgb = hslToRgb(h, tintS, tintL);
 
   const solidHex = isDark ? hslToHex(h, Math.min(8, shellS), 8) : hslToHex(h, Math.min(18, shellS), 95.5);
@@ -645,7 +646,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
   const isDefaultLightInk = !isDark && inkHex === '#1f2429';
   const isDefaultDarkInk = isDark && ['#f0f0ed', '#f0f1f3', '#F1F5F9', '#f1f5f9'].includes(inkHex);
   const mutedColor = isDefaultLightInk
-    ? '#5f6772'
+    ? '#505965'
     : (isDefaultDarkInk ? '#CBD5E1' : `rgba(${iRgb.r}, ${iRgb.g}, ${iRgb.b}, ${isDark ? '0.82' : '0.66'})`);
 
   const ctaAlpha = isDark && !isAmbient ? '0.84' : '1';
@@ -695,7 +696,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
         : '0 14px 36px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff',
       '--snap-ink': inkHex,
       '--snap-muted': mutedColor,
-      '--snap-meta-ink': isDark ? '#CBD5E1' : '#64748B',
+      '--snap-meta-ink': isDark ? '#CBD5E1' : '#515c6a',
       '--chrono-accent': accentHex,
       '--chrono-accent-rgb': `${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}`,
       '--snap-card': isDark ? tileDark : tileLight,
@@ -721,8 +722,8 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-glass-shadow': isDark
         ? '0 16px 40px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.09)'
         : '0 20px 50px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92)',
-      '--snap-fine': isDark ? '#CBD5E1' : '#606a78',
-      '--snap-micro': isDark ? '#B6C2D2' : '#6e7785',
+      '--snap-fine': isDark ? '#CBD5E1' : '#505a67',
+      '--snap-micro': isDark ? '#B6C2D2' : '#525c68',
       '--snap-cta-bg': `rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, ${ctaAlpha})`,
       '--snap-cta-bg-hover': !isDark && accentHex === '#4e6e81' ? '#426072' : `rgb(${ctaHoverRgb.join(', ')})`,
       '--snap-cta-ink': '#ffffff',

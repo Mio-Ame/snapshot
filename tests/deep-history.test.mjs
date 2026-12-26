@@ -27,9 +27,9 @@ test('browser-normalized SVG stays intact and external edits are repaired', () =
 
 const src = readFileSync(new URL('../api.js',import.meta.url),'utf8');
 export function historyApi(backup = async () => true, host = {}) {
-  return new Function('pushSnapshotHistoryBackup','persistStore','Host','restoreWorldbookEntryMaps','isApplyingSnapshot','isCapturingSnapshot',
+  return new Function('pushSnapshotHistoryBackup','persistStore','Host','restoreWorldbookEntryMaps',
     src.slice(src.indexOf('function isRestorableState')).replaceAll('export ','') +
-    ';return {restoreHistoryEntryById,restoreLastHistoryEntryLive,clearHistoryStack,deleteHistoryEntry};')(backup,()=>{},host,async()=>{},false,false);
+    ';return {restoreHistoryEntryById,restoreLastHistoryEntryLive,clearHistoryStack,deleteHistoryEntry};')(backup,()=>{},host,async()=>{});
 }
 test('empty, invalid, deleted source, repeated jump and final undo', async () => {
   const api = historyApi();
@@ -50,4 +50,67 @@ test('empty, invalid, deleted source, repeated jump and final undo', async () =>
   }
   assert.ok((await api.restoreLastHistoryEntryLive(store)).ok);
   assert.deepEqual(store.historyStack,[]);
+});
+
+test('missing host resources block restore before backup or mutations',async()=>{
+  const api=historyApi(()=>assert.fail('backup started'),{
+    listWorldbooks:()=>[],getLoadedPresetName:()=>'new',listPresets:()=>['new'],
+  });
+  for (const state of [{kind:'quick-snapshot',globalBooks:['old']},{kind:'preset-local-scheme',presetName:'old',prompts:{}}]) {
+    const store={historyStack:[{id:'x',state}]};
+    const result=await api.restoreHistoryEntryById(store,'x');
+    assert.equal(result.ok,false);
+    assert.match(result.message,/old/);
+    assert.equal(store.historyStack.length,1);
+  }
+});
+
+test('50 concurrent restores execute once, preserve full-stack target on error, unlock and allow clear',async()=>{
+  let writes=0;
+  const host={listWorldbooks:()=>['A'],batchToggleWorldbookEntries:async()=>{writes++;throw Error('offline');}};
+  const api=historyApi(async store=>{
+    store.historyStack=pushHistoryEntry(store.historyStack,{id:'backup',state:{kind:'quick-snapshot',worldbooks:{}}});
+    return true;
+  },host);
+  const store={historyStack:Array.from({length:8},(_,i)=>({id:String(i),state:{kind:'worldbook-toggles',bookName:'A',entries:{1:true}}}))};
+  const t=performance.now();
+  const pending=Array.from({length:50},()=>api.restoreHistoryEntryById(store,'7'));
+  assert.equal(api.clearHistoryStack(store),false);
+  assert.equal(api.deleteHistoryEntry(store,'7'),false);
+  const results=await Promise.allSettled(pending);
+  assert.equal(results.filter(r=>r.value?.busy).length,49);
+  assert.equal(results[0].reason.message,'offline');
+  assert.equal(writes,1);
+  assert.equal(store.historyStack.at(-1).id,'7');
+  assert.ok(api.clearHistoryStack(store));
+  assert.deepEqual(store.historyStack,[]);
+  console.log('50 restores ms',performance.now()-t);
+});
+
+test('capture and history restore exclude each other even when capture fails',async()=>{
+  const factory=new Function('captureUnlocked','readCurrentCharInfo','readCurrentChatId','restoreHistoryEntryUnlocked',
+    src.slice(src.indexOf('export async function captureLiveSnapshot'),src.indexOf('async function captureUnlocked')).replaceAll('export ','')+
+    src.slice(src.indexOf('let historyRestoreInFlight'),src.indexOf('async function restoreHistoryEntryUnlocked')).replaceAll('export ','')+
+    ';return {captureLiveSnapshot,restoreHistoryEntryById};');
+  const api=factory(async()=>{throw Error('failed');},()=>({id:'a'}),()=>1,async()=>({ok:true}));
+  const save=api.captureLiveSnapshot({scope:{}},{});
+  assert.ok((await api.restoreHistoryEntryById({},'a')).busy);
+  await assert.rejects(save,/failed/);
+  const restore=api.restoreHistoryEntryById({},'a');
+  await assert.rejects(api.captureLiveSnapshot({scope:{}},{}),/正在/);
+  assert.ok((await restore).ok);
+});
+
+test('IDB hydration includes a save performed during the pending read',async()=>{
+  const make=new Function('loadHeavyStoreFromIdb','sanitizeStore','sanitizeSkinSettings','extension_settings','EXT_KEY',
+    'saveHeavyStoreToIdb','reportIdbWriteResult','hasHeavyDataInLegacyObject',
+    'let inMemoryStore,preHydrationDirty=false,idbHydrated=false;'+
+    src.slice(src.indexOf('function mergeByIdArray'),src.indexOf('export function persistStore')).replaceAll('export ','')+
+    ';return {hydrateStoreFromIdb,edit(store){inMemoryStore=store;preHydrationDirty=true;}};');
+  let finish;
+  const api=make(()=>new Promise(resolve=>{finish=resolve;}),s=>s,s=>s,{},'chrono',async()=>({ok:true}),()=>{},()=>false);
+  const pending=api.hydrateStoreFromIdb();
+  api.edit({snapshots:[{id:'new'}]});
+  finish({snapshots:[{id:'old'}]});
+  assert.deepEqual((await pending).snapshots.map(s=>s.id),['old','new']);
 });

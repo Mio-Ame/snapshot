@@ -98,7 +98,7 @@ export const APPEARANCE_POLISH_STYLE = `
   transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 .snap-entry-guide-pill:hover:not(.active) {
-  background: rgba(255, 255, 255, 0.85);
+  background: var(--snap-btn-bg-hover);
 }
 .snap-entry-guide-pill.active {
   background: var(--snap-tile);
@@ -135,12 +135,12 @@ export const APPEARANCE_POLISH_STYLE = `
   box-shadow: none;
 }
 .snap-root.is-dark .snap-entry-guide-pill {
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--snap-btn-bg);
   border-color: rgba(255, 255, 255, 0.12);
   color: #E2E8F0;
 }
 .snap-root.is-dark .snap-entry-guide-pill:hover:not(.active) {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--snap-btn-bg-hover);
   color: #F8FAFC;
 }
 .snap-root.is-dark .snap-entry-guide-pill.active {
@@ -168,21 +168,21 @@ export const APPEARANCE_POLISH_STYLE = `
   background: var(--snap-tile-hover, rgba(255, 255, 255, 0.09));
 }
 .snap-root.is-dark .snap-input-wrap {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--snap-inset);
   border-color: rgba(255, 255, 255, 0.09);
   box-shadow: none;
 }
 .snap-root.is-dark .snap-input-wrap:focus-within {
-  background: rgba(255, 255, 255, 0.09);
+  background: var(--snap-card-strong);
   border-color: var(--chrono-accent, var(--snap-accent));
 }
 .snap-root.is-dark .snap-chip:not(.active) {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--snap-inset);
   border-color: rgba(255, 255, 255, 0.09);
   box-shadow: none;
 }
 .snap-root.is-dark .snap-chip:hover:not(:disabled):not(.active) {
-  background: rgba(255, 255, 255, 0.09);
+  background: var(--snap-card-strong);
 }
 .snap-root.is-dark .snap-qs-filter-chip:not(.active) {
   background: var(--snap-btn-bg);

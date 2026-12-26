@@ -81,7 +81,11 @@ function attachEscClose(signal, overlay, closeFn) {
     }
   };
   document.addEventListener('keydown', onKey, { capture: true, signal });
-  return () => document.removeEventListener('keydown', onKey, { capture: true });
+  signal?.addEventListener('abort', closeFn, { once: true });
+  return () => {
+    signal?.removeEventListener('abort', closeFn);
+    document.removeEventListener('keydown', onKey, { capture: true });
+  };
 }
 
 function bindOverlayIsolation(overlay) {

@@ -361,7 +361,7 @@ export function sanitizeStore(raw) {
         const psRaw = s.persona && typeof s.persona === 'object' ? s.persona : null;
         const apiRaw = s.api && typeof s.api === 'object' ? s.api : null;
         const reasoning = typeof s.reasoning === 'string' ? s.reasoning.trim().slice(0, 200) : '';
-        const theme = typeof s.theme === 'string' ? s.theme.trim().slice(0, 200) : '';
+        const theme = typeof s.theme === 'string' ? s.theme.trim().slice(0, 200) : (typeof s.themeName === 'string' ? s.themeName.trim().slice(0, 200) : '');
         const bg = s.background;
         const background = typeof bg?.name === 'string' && bg.name && ['global', 'chat'].includes(bg.kind)
           ? { kind: bg.kind, name: bg.name.slice(0, 250), ...(bg.kind === 'chat' && typeof bg.path === 'string' ? { path: bg.path.slice(0, 700) } : {}) }
@@ -1897,19 +1897,18 @@ export function markStoreOnWorldbookDeleted(store, deletedNames) {
     }
   }
 
-  (store.snapshots || []).forEach(s => {
-    if (!s || !s.worldbooks) return;
-    const wb = s.worldbooks;
+  (Array.isArray(store.snapshots) ? store.snapshots : []).forEach(s => {
+    const wb = s?.worldbooks;
+    if (!wb || typeof wb !== 'object' || Array.isArray(wb)) return;
     const hitBooks = new Set(Array.isArray(wb.deletedBooks) ? wb.deletedBooks : []);
     let snapHit = false;
-    targets.forEach(name => {
-      const refsBook = (Array.isArray(wb.global) && wb.global.includes(name))
-        || wb.char?.primary === name
-        || (Array.isArray(wb.char?.additional) && wb.char.additional.includes(name))
-        || wb.chat === name
-        || wb.persona?.book === name
-        || (wb.entries && Object.prototype.hasOwnProperty.call(wb.entries, name));
-      if (refsBook && !hitBooks.has(name)) {
+    const refs = new Set([
+      ...(Array.isArray(wb.global) ? wb.global : []),
+      ...(Array.isArray(wb.char?.additional) ? wb.char.additional : []),
+      wb.char?.primary, wb.chat, wb.persona?.book, ...Object.keys(wb.entries || {}),
+    ]);
+    refs.forEach(name => {
+      if (targets.has(name) && !hitBooks.has(name)) {
         hitBooks.add(name);
         snapHit = true;
       }
@@ -1936,6 +1935,7 @@ export function inspectSnapshotHealth(snap, liveEnv = {}) {
   };
   if (!snap || typeof snap !== 'object') return result;
 
+  liveEnv ??= {};
   const livePersonas = Array.isArray(liveEnv.personas) ? liveEnv.personas : [];
   const liveBooks = new Set(Array.isArray(liveEnv.worldbooks) ? liveEnv.worldbooks : []);
   const livePresets = new Set(Array.isArray(liveEnv.presets) ? liveEnv.presets : []);
@@ -1952,7 +1952,7 @@ export function inspectSnapshotHealth(snap, liveEnv = {}) {
     }
   }
 
-  if (snap.scope?.worldbooks && snap.worldbooks) {
+  if (resolveWorldbookScopes(snap.scope).any && snap.worldbooks) {
     const missingSet = new Set();
     if (Array.isArray(snap.worldbooks.global)) {
       snap.worldbooks.global.forEach(bk => {

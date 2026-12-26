@@ -103,7 +103,7 @@ let toastHandler = null;
 let confirmGlobalBooksHook = null;
 let confirmBindingsHook = null;
 let avatarOverlayHook = null;
-let isApplyingSnapshot = false;
+
 let regexEngine = null;
 const pendingPresetWrites = new Map();
 let presetWriteRevision = 0;
@@ -136,7 +136,7 @@ export function setApplyConfirmHooks({ globalBooks, bindings } = {}) {
 }
 
 export function getIsApplyingSnapshot() {
-  return isApplyingSnapshot;
+  return snapshotBusy();
 }
 
 export function getRegexEngineState() {
@@ -386,8 +386,9 @@ export function loadStore() {
 
 export async function hydrateStoreFromIdb() {
   const legacyRaw = extension_settings?.[EXT_KEY];
-  const localBefore = preHydrationDirty ? inMemoryStore : null;
   const idbData = await loadHeavyStoreFromIdb();
+  // Include edits made while the IndexedDB read was pending.
+  const localBefore = preHydrationDirty ? inMemoryStore : null;
   if (idbData) {
     const combinedRaw = localBefore ? mergePreHydrationChanges(idbData, localBefore) : idbData;
     const merged = sanitizeStore({
@@ -435,6 +436,7 @@ export function persistStore(store) {
   clean.settings.skin = sanitizeSkinSettings(clean.settings.skin);
   if (store && typeof store === 'object') {
     store.version = clean.version;
+    store.activeSnapshotId = clean.activeSnapshotId;
     store.settings = clean.settings;
     store.snapshots = clean.snapshots;
     store.migrationBackup = clean.migrationBackup;
@@ -1461,8 +1463,9 @@ export const Host = {
   async setGlobalWorldbooks(names) {
     const $ = window.jQuery;
     if (!$ || !Array.isArray(world_names)) return;
-    const chosen = (names || []).filter(n => world_names.includes(n));
-    $('#world_info').val(chosen.map(n => String(world_names.indexOf(n))));
+    if (!Array.isArray(names)) return;
+    const indices = new Map(world_names.map((name, index) => [name, String(index)]));
+    $('#world_info').val(names.filter(n => indices.has(n)).map(n => indices.get(n)));
     try { onWorldInfoChange('__notSlashCommand__'); } catch (_) {}
   },
   getCharWorldbooks() {
@@ -1538,13 +1541,13 @@ export const Host = {
       return false;
     }
   },
-  setCharAdditionalWorldbooks(books) {
+  async setCharAdditionalWorldbooks(books) {
     if (typeof charSetAuxWorlds !== 'function') return false;
     const ch = readCurrentCharInfo();
     const fileName = ch.raw ? getCharaFileNameSafe(ch.raw) : '';
     if (!fileName) return false;
     try {
-      charSetAuxWorlds(fileName, Array.isArray(books) ? books.filter(Boolean) : []);
+      await charSetAuxWorlds(fileName, Array.isArray(books) ? books.filter(Boolean) : []);
       return true;
     } catch (err) {
       console.warn('[Snapshot] 设置角色附加世界书失败', err);
@@ -1564,7 +1567,7 @@ export const Host = {
     }
   },
   async fetchWorldInfoUncached(bookName) {
-    if (!bookName || !world_names.includes(bookName)) return null;
+    if (!bookName || !Array.isArray(world_names) || !world_names.includes(bookName)) return null;
     try {
       const resp = await fetch('/api/worldinfo/get', {
         method: 'POST',
@@ -1625,7 +1628,7 @@ export const Host = {
   },
   async batchToggleWorldbookEntries(bookName, uidMap, { fresh = false, strategies = {} } = {}) {
     const count = new Set([...Object.keys(uidMap || {}), ...Object.keys(strategies)]).size;
-    if (!world_names.includes(bookName)) return { changed: 0, skipped: count };
+    if (!Array.isArray(world_names) || !world_names.includes(bookName)) return { changed: 0, skipped: count };
     const data = fresh ? await this.fetchWorldInfoUncached(bookName) : await loadWorldInfo(bookName);
     if (!data?.entries) return { changed: 0, skipped: count };
     const result = applyEntryState(data.entries, uidMap || {}, strategies);
@@ -2378,7 +2381,7 @@ export const Host = {
 
 export function getDefaultSnapshotBooks(store) {
   const set = new Set();
-  (store.settings.pinnedWorldbooks || []).forEach(b => set.add(b));
+  if (Array.isArray(store?.settings?.pinnedWorldbooks)) store.settings.pinnedWorldbooks.forEach(b => set.add(b));
   Host.getGlobalWorldbooks().forEach(b => set.add(b));
   const cw = Host.getCharWorldbooks();
   if (cw.primary) set.add(cw.primary);
@@ -2424,6 +2427,21 @@ export function autoBackupPersonaBeforeOverwrite(store, persona) {
 }
 
 export async function captureLiveSnapshot(opts, store) {
+  if (!opts?.scope || typeof opts.scope !== 'object' || Array.isArray(opts.scope) || !store) throw new Error('缺少快照范围或存储');
+  if (snapshotBusy()) throw new Error('正在保存或恢复，请稍后重试');
+  isCapturingSnapshot = true;
+  try {
+    const charId = readCurrentCharInfo().id;
+    const chatId = readCurrentChatId();
+    const snap = await captureUnlocked(opts, store);
+    if (readCurrentCharInfo().id !== charId || readCurrentChatId() !== chatId) throw new Error('角色或聊天已切换，已取消保存');
+    return snap;
+  } finally {
+    isCapturingSnapshot = false;
+  }
+}
+
+async function captureUnlocked(opts, store) {
   const wbScopes = resolveWorldbookScopes(opts?.scope);
   const scope = {
     persona: !!opts.scope.persona,
@@ -2656,11 +2674,13 @@ export function diffSnapshotGlobalBooks(snap) {
   const rawSnap = Array.isArray(snap?.worldbooks?.global) ? snap.worldbooks.global : [];
   const target = rawSnap.filter(b => allBooks.has(b));
   const current = (Host.getGlobalWorldbooks() || []).filter(b => allBooks.has(b));
+  const currentSet = new Set(current);
+  const targetSet = new Set(target);
   return {
     target,
     current,
-    missing: target.filter(b => !current.includes(b)),
-    stray: current.filter(b => !target.includes(b)),
+    missing: target.filter(b => !currentSet.has(b)),
+    stray: current.filter(b => !targetSet.has(b)),
     invalid: rawSnap.length - target.length,
   };
 }
@@ -2724,7 +2744,7 @@ export async function restoreSnapshotBindings(diff) {
     notes.push(`角色主书 → ${diff.snapPrimary || '未绑定'}${ok ? '' : '（失败）'}`);
   }
   if (diff.changedAdditional) {
-    const ok = Host.setCharAdditionalWorldbooks(diff.snapAdditional);
+    const ok = await Host.setCharAdditionalWorldbooks(diff.snapAdditional);
     notes.push(`角色附加书 → ${diff.snapAdditional.length ? diff.snapAdditional.join('、') : '无'}${ok ? '' : '（失败）'}`);
   }
   if (diff.changedChat) {
@@ -2740,7 +2760,14 @@ export async function restoreSnapshotBindings(diff) {
 }
 
 export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
-  if (!snap || isApplyingSnapshot) return { ok: false };
+  if (!store || !snap?.scope || typeof snap.scope !== 'object' || Array.isArray(snap.scope)) {
+    notify('方案或存储数据不完整，已取消应用', 'warning');
+    return { ok: false };
+  }
+  if (snapshotBusy()) {
+    notify('正在保存或恢复，请稍后重试', 'warning');
+    return { ok: false, busy: true };
+  }
   isApplyingSnapshot = true;
   let totalSkipped = 0;
   let regexChanged = false;
@@ -2750,8 +2777,9 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
   try {
     // 仅在用户显式勾选「同时切换角色」时才调用原生角色切换接口
     if (opts.switchCharacterId && opts.switchCharacterId !== readCurrentCharInfo().id) {
-      await Host.selectCharacterById(opts.switchCharacterId);
+      if (!await Host.selectCharacterById(opts.switchCharacterId)) throw new Error('角色切换未完成');
       await new Promise(r => window.setTimeout(r, 120));
+      if (readCurrentCharInfo().id !== opts.switchCharacterId) throw new Error('目标角色不可用，已停止应用');
     }
 
     const wbScopes = resolveWorldbookScopes(snap.scope);
@@ -2807,7 +2835,8 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
     // 统一收口「回到上一刻」回溯栈：确认未取消后再记录一次完整轻量快照
     if (!opts.skipHistoryBackup && store) {
       try {
-        await pushSnapshotHistoryBackup(store, opts.historyLabel || `切换至「${snap.name || '方案'}」前`);
+        const backedUp = await pushSnapshotHistoryBackup(store, opts.historyLabel || `切换至「${snap.name || '方案'}」前`);
+        if (!backedUp) notes.push('未能记录切换前状态');
       } catch (err) {
         console.warn('[Snapshot] 记录回溯备份失败', err);
       }
@@ -2866,7 +2895,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
           const finalGlobals = globalDecision === 'merge'
             ? Array.from(new Set([...diff.target, ...diff.current]))
             : diff.target;
-          await Host.setGlobalWorldbooks(finalGlobals);
+          if (!diff.invalid || finalGlobals.length) await Host.setGlobalWorldbooks(finalGlobals);
         }
         const entriesMap = snap.worldbooks.entries || {};
         const strategies = snap.scope.worldbookStrategies ? snap.worldbooks.strategies || {} : {};
@@ -3065,7 +3094,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       : `${prefix}「${snap.name}」`;
     if (store) {
       store.activeSnapshotId = failedSteps.length === 0 && opts.trackActiveSnapshot !== false
-        && store.snapshots?.some(s => s.id === snap.id) ? snap.id : '';
+        && Array.isArray(store.snapshots) && store.snapshots.some(s => s?.id === snap.id) ? snap.id : '';
       persistStore(store);
     }
     notify(toastMsg, failedSteps.length > 0 ? 'warning' : 'success');
@@ -3465,6 +3494,7 @@ export async function applyWorldbookComboLive(combo, store) {
       label: `应用多书组合前：${combo.name || '未命名组合'}`,
       state: {
         kind: 'worldbook-combo',
+        charId: readCurrentCharInfo().id,
         globalBooks: prevGlobal,
         charPrimary: prevPrimary,
         charAdditional: prevAdditional,
@@ -3492,7 +3522,7 @@ export async function applyWorldbookComboLive(combo, store) {
       if (typeof charSetAuxWorlds === 'function') {
         const auxSame = prevAdditional.length === targetAdditional.length && prevAdditional.every((b, i) => b === targetAdditional[i]);
         if (!auxSame) {
-          await charSetAuxWorlds(targetAdditional);
+          if (!await Host.setCharAdditionalWorldbooks(targetAdditional)) throw new Error('附加书切换失败');
           booksChanged += 1;
         }
       }
@@ -3561,12 +3591,15 @@ export async function pushSnapshotHistoryBackup(store, label = '切换方案前'
           if (e?.uid != null) map[String(e.uid)] = { disable: !!e.disable, constant: !!e.constant };
         });
         worldbooks[bn] = map;
-      } catch (_) {}
+      } catch (err) {
+        console.warn('[Chrono] 历史备份读取失败', err);
+        return false;
+      }
     }
     store.historyStack = pushHistoryEntry(store.historyStack, {
       label: String(label || '切换方案前').slice(0, 80),
       fromSnapshotId: store.activeSnapshotId || '',
-      fromSnapshotName: store.snapshots?.find(s => s.id === store.activeSnapshotId)?.name || '',
+      fromSnapshotName: Array.isArray(store.snapshots) ? store.snapshots.find(s => s?.id === store.activeSnapshotId)?.name || '' : '',
       personaName: Host.getCurrentPersona?.()?.name || '',
       bookCount: new Set([...globalBooks, ...bookNames]).size,
       state: { kind: 'quick-snapshot', presetName, prompts, worldbooks, personaId, globalBooks, themeName },
@@ -3582,12 +3615,12 @@ async function restoreWorldbookEntryMaps(worldbooksObj) {
   if (!worldbooksObj || typeof worldbooksObj !== 'object') return;
   for (const [bn, entries] of Object.entries(worldbooksObj)) {
     const data = await Host.fetchWorldInfoUncached(bn);
-    if (!data?.entries) continue;
+    if (!data?.entries) throw new Error('无法读取世界书「' + bn + '」');
     let changed = 0;
     Object.values(data.entries).forEach(e => {
       if (e?.uid == null) return;
       const prev = entries[String(e.uid)];
-      if (!prev) return;
+      if (!prev || typeof prev.disable !== 'boolean' || typeof prev.constant !== 'boolean') return;
       if (!!e.disable !== !!prev.disable || !!e.constant !== !!prev.constant) {
         e.disable = !!prev.disable;
         e.constant = !!prev.constant;
@@ -3614,9 +3647,16 @@ async function ensurePresetLoadedForRestore(targetPresetName) {
 
 function isRestorableState(state) {
   const map = value => value && typeof value === 'object' && !Array.isArray(value);
-  switch (state?.kind) {
-    case 'worldbook-toggles':
-    case 'worldbook-local-scheme': return !!state.bookName && map(state.entries);
+  const entryMap = value => map(value) && Object.values(value).every(e =>
+    typeof e?.disable === 'boolean' && typeof e.constant === 'boolean');
+  const names = list => Array.isArray(list) && list.every(n => typeof n === 'string' && n.trim());
+  if (!map(state) || (state.globalBooks != null && !names(state.globalBooks))
+    || (state.charAdditional != null && !names(state.charAdditional))
+    || (state.prompts != null && (!map(state.prompts) || !Object.values(state.prompts).every(v => typeof v === 'boolean')))
+    || (state.worldbooks != null && (!map(state.worldbooks) || !Object.values(state.worldbooks).every(entryMap)))) return false;
+  switch (state.kind) {
+    case 'worldbook-toggles': return !!state.bookName && map(state.entries) && Object.values(state.entries).every(v => typeof v === 'boolean');
+    case 'worldbook-local-scheme': return !!state.bookName && entryMap(state.entries);
     case 'worldbook-combo': return Array.isArray(state.globalBooks) || map(state.worldbooks);
     case 'preset-local-scheme': return !!state.presetName && map(state.prompts);
     case 'quick-snapshot': return Array.isArray(state.globalBooks) || map(state.worldbooks)
@@ -3626,9 +3666,14 @@ function isRestorableState(state) {
 }
 
 let historyRestoreInFlight = false;
+let isApplyingSnapshot = false;
+let isCapturingSnapshot = false;
+function snapshotBusy() {
+  return historyRestoreInFlight || isApplyingSnapshot || isCapturingSnapshot;
+}
 
 export function deleteHistoryEntry(store, entryId) {
-  if (historyRestoreInFlight || !entryId || !Array.isArray(store?.historyStack)
+  if (snapshotBusy() || !entryId || !Array.isArray(store?.historyStack)
       || !store.historyStack.some(e => e?.id === entryId)) return false;
   store.historyStack = store.historyStack.filter(e => e?.id !== entryId);
   persistStore(store);
@@ -3636,7 +3681,7 @@ export function deleteHistoryEntry(store, entryId) {
 }
 
 export function clearHistoryStack(store) {
-  if (historyRestoreInFlight || !Array.isArray(store?.historyStack) || !store.historyStack.length) return false;
+  if (snapshotBusy() || !Array.isArray(store?.historyStack) || !store.historyStack.length) return false;
   store.historyStack = [];
   persistStore(store);
   return true;
@@ -3647,11 +3692,29 @@ export async function restoreLastHistoryEntryLive(store) {
 }
 
 export async function restoreHistoryEntryById(store, entryId, { keepHistory = true } = {}) {
-  if (historyRestoreInFlight) return { ok: false, busy: true, label: '' };
+  if (snapshotBusy()) return { ok: false, busy: true, label: '' };
   historyRestoreInFlight = true;
   try {
     const target = Array.isArray(store?.historyStack) && store.historyStack.find(e => e?.id === entryId);
-    if (target && !isRestorableState(target.state)) return { ok: false, label: target.label || '' };
+    if (target) {
+      const st = target.state;
+      const fail = message => ({ ok: false, label: target.label || '', message });
+      if (!isRestorableState(st)) return fail('历史记录损坏或版本不兼容，未恢复');
+      const names = [st.bookName, st.charPrimary, ...Object.keys(st.worldbooks || {}),
+        ...(Array.isArray(st.charAdditional) ? st.charAdditional : []),
+        ...(Array.isArray(st.globalBooks) ? st.globalBooks : [])].filter(Boolean);
+      if (names.length) {
+        const available = new Set(Host.listWorldbooks());
+        const missing = names.find(name => !available.has(name));
+        if (missing) return fail('世界书「' + missing + '」已不存在，未恢复');
+      }
+      if (st.presetName && st.presetName !== Host.getLoadedPresetName() && !Host.listPresets().includes(st.presetName)) {
+        return fail('预设「' + st.presetName + '」已不存在，未恢复');
+      }
+      if (st.kind === 'worldbook-combo' && st.charId && st.charId !== readCurrentCharInfo().id) {
+        return fail('当前角色与历史记录不符，请切回原角色');
+      }
+    }
     return await restoreHistoryEntryUnlocked(store, entryId, keepHistory);
   } finally { historyRestoreInFlight = false; }
 }
@@ -3661,65 +3724,69 @@ async function restoreHistoryEntryUnlocked(store, entryId, keepHistory) {
   if (!entryId || !stack.length) return { ok: false, label: '' };
   const top = stack.find(e => e?.id === entryId);
   if (!top) return { ok: false, label: '' };
-  const rest = stack.filter(e => e?.id !== entryId);
   const st = top?.state;
   if (!st || typeof st !== 'object') {
-    store.historyStack = rest;
-    persistStore(store);
     return { ok: false, label: top?.label || '' };
   }
-  if (keepHistory && !(await pushSnapshotHistoryBackup(store, '历史跳转前'))) return { ok: false, label: top.label };
+  if (keepHistory) {
+    if (!(await pushSnapshotHistoryBackup(store, '历史跳转前'))) return { ok: false, label: top.label };
+    // Pin the oldest target before host writes, even if a later write fails.
+    if (!store.historyStack.some(e => e?.id === top.id)) {
+      store.historyStack = [...store.historyStack.slice(0, 7), top];
+      persistStore(store);
+    }
+  }
   if (st.kind === 'worldbook-toggles' && st.bookName && st.entries) {
-    await Host.batchToggleWorldbookEntries(st.bookName, st.entries, { fresh: true });
+    const result = await Host.batchToggleWorldbookEntries(st.bookName, st.entries, { fresh: true });
+    if (result?.skipped) throw new Error('部分世界书条目已失效，历史记录已保留');
   } else if (st.kind === 'worldbook-local-scheme' && st.bookName && st.entries) {
     await restoreWorldbookEntryMaps({ [st.bookName]: st.entries });
   } else if (st.kind === 'worldbook-combo') {
     if (Array.isArray(st.globalBooks)) {
       await Host.setGlobalWorldbooks(st.globalBooks);
     }
-    const hasCharOpen = this_chid !== undefined && this_chid !== null && this_chid !== '';
-    if (hasCharOpen) {
-      try {
-        if (st.charPrimary !== undefined && typeof charUpdatePrimaryWorld === 'function') {
-          await charUpdatePrimaryWorld(st.charPrimary || '');
-        }
-        if (Array.isArray(st.charAdditional) && typeof charSetAuxWorlds === 'function') {
-          await charSetAuxWorlds(st.charAdditional);
-        }
-      } catch (_) {}
+    const currentChar = readCurrentCharInfo().id;
+    if (st.charId && st.charId !== currentChar) throw new Error('角色已切换，已停止恢复');
+    if (currentChar && st.charId !== '') {
+      if (st.charPrimary !== undefined && !await Host.setCharPrimaryWorldbook(st.charPrimary)) {
+        throw new Error('恢复角色主世界书失败');
+      }
+      if (Array.isArray(st.charAdditional) && !await Host.setCharAdditionalWorldbooks(st.charAdditional)) {
+        throw new Error('恢复角色附加书失败');
+      }
     }
     await restoreWorldbookEntryMaps(st.worldbooks);
   } else if (st.kind === 'preset-local-scheme' && st.prompts) {
     const presetReady = await ensurePresetLoadedForRestore(st.presetName);
     if (!presetReady) {
-      notify(`未找到原预设「${st.presetName}」，已跳过预设开关回溯以防串改`, 'warning');
+      throw new Error(`原预设「${st.presetName}」不可用，已跳过预设开关回溯以防串改`);
     } else {
       await Host.batchTogglePresetStates(st.prompts, st.groups || {});
     }
   } else if (st.kind === 'quick-snapshot') {
-    if (st.prompts && Object.keys(st.prompts).length) {
+    if (st.presetName || (st.prompts && Object.keys(st.prompts).length)) {
       const presetReady = await ensurePresetLoadedForRestore(st.presetName);
       if (!presetReady) {
-        notify(`未找到原预设「${st.presetName}」，已跳过预设开关回溯以防串改`, 'warning');
+        throw new Error(`原预设「${st.presetName}」不可用，已跳过预设开关回溯以防串改`);
       } else {
-        await Host.batchTogglePresetStates(st.prompts, {});
+        if (st.prompts) await Host.batchTogglePresetStates(st.prompts, {});
       }
     }
     if (Array.isArray(st.globalBooks)) {
-      try { await Host.setGlobalWorldbooks(st.globalBooks); } catch (_) {}
+      await Host.setGlobalWorldbooks(st.globalBooks);
     }
     if (st.personaId && st.personaId !== Host.getCurrentPersona?.()?.avatar_id) {
-      try { await Host.switchPersona(st.personaId); } catch (_) {}
+      if (!await Host.switchPersona(st.personaId)) throw new Error('原人设不可用');
     }
     if (st.themeName && st.themeName !== String(power_user?.theme || '')) {
-      try { restoreHostTheme({ name: st.themeName }, power_user, document, saveSettingsDebounced); } catch (_) {}
+      if (!restoreHostTheme(st.themeName, power_user, document, saveSettingsDebounced)) throw new Error('原主题不可用');
     }
     await restoreWorldbookEntryMaps(st.worldbooks);
   }
-  if (!keepHistory) store.historyStack = (store.historyStack || []).filter(e => e.id !== entryId);
-  else if (!store.historyStack.some(e => e.id === top.id)) store.historyStack = [...store.historyStack.slice(0, 7), top];
+  if (!keepHistory) store.historyStack = (store.historyStack || []).filter(e => e?.id !== entryId);
   const source = top.fromSnapshotId || '';
   store.activeSnapshotId = Array.isArray(store.snapshots) && !store.snapshots.some(s => s?.id === source) ? '' : source;
   persistStore(store);
-  return { ok: true, label: top.label || '上一步', kind: st.kind || '' };
+  const message = source && !store.activeSnapshotId ? '已恢复历史配置，原方案已删除，未关联方案' : '';
+  return { ok: true, message, label: top.label || '上一步', kind: st.kind || '' };
 }

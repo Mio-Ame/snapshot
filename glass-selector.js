@@ -1,3 +1,4 @@
+import { finishCleanup } from './cleanup.js';
 // Reusable Shadow DOM frosted-glass selector overlay for all long-list pickers
 // (Characters, Personas, Worldbooks, Presets, Snapshots).
 // Replaces native <select> dropdowns with IME-safe search, synced tag chips, and avatar cards.
@@ -83,7 +84,7 @@ export function createGlassSelector(shell, { signal } = {}) {
       },
     });
 
-    overlay.addEventListener('click', ev => {
+    overlay.addEventListener('click', async ev => {
       if (!active) return;
       const t = ev.target;
       if (t === overlay || t.closest('#snap-gs-close')) {
@@ -104,14 +105,13 @@ export function createGlassSelector(shell, { signal } = {}) {
       if (itemBtn) {
         const pickedId = itemBtn.dataset.gsPick;
         const cb = active.onSelect;
-        if (pickedId === '__empty__') {
-          close();
-          cb?.(null);
-          return;
-        }
-        const item = active.items.find(it => String(it.id) === pickedId);
+        const item = pickedId === '__empty__' ? null : active.items.find(it => String(it.id) === pickedId);
         close();
-        if (item) cb?.(item);
+        try {
+          if (item !== undefined) await cb?.(item);
+        } catch (err) {
+          shell.toast?.('选择操作失败：' + (err?.message || '请稍后重试'), 'error');
+        }
       }
     }, { signal });
 
@@ -189,7 +189,7 @@ export function createGlassSelector(shell, { signal } = {}) {
 
   function open(config = {}) {
     const el = ensureOverlay();
-    unregisterOverlay?.();
+    if (active) close();
     unregisterOverlay = shell.registerOverlay?.(close);
     const items = Array.isArray(config.items) ? config.items : [];
     const collectedTags = Array.isArray(config.tags) && config.tags.length
@@ -251,17 +251,18 @@ export function createGlassSelector(shell, { signal } = {}) {
   }
 
   function close() {
-    unregisterOverlay?.();
+    const unregister = unregisterOverlay;
     unregisterOverlay = undefined;
-    searchCtrl?.cancelAll?.();
     active = null;
-    shell.elDrawer?.classList?.remove('has-selector');
-    if (overlay) {
-      overlay.hidden = true;
-      overlay.setAttribute('aria-hidden', 'true');
-      overlay.innerHTML = '';
-    }
+    finishCleanup([
+      () => unregister?.(),
+      () => searchCtrl?.cancelAll?.(),
+      () => shell.elDrawer?.classList?.remove('has-selector'),
+      () => { if (overlay) overlay.hidden = true; },
+      () => overlay?.setAttribute('aria-hidden', 'true'),
+    ], () => { if (overlay) overlay.innerHTML = ''; });
   }
+  signal?.addEventListener('abort', close, { once: true });
 
   return {
     open,

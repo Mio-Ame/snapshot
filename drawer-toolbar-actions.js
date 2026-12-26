@@ -139,7 +139,7 @@ export function bindDrawerToolbarEvents(shell, state, {
           state.charWorldbooks = Host.getCharWorldbooks();
         } else if (role === 'additional') {
           const next = (Host.getCharWorldbooks().additional || []).filter(x => x !== bk);
-          ok = Host.setCharAdditionalWorldbooks(next);
+          ok = await Host.setCharAdditionalWorldbooks(next);
           if (ok && state.charWorldbooks) state.charWorldbooks.additional = next;
         } else if (role === 'chat') {
           if (Host.getChatWorldbook() === bk) {

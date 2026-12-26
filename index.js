@@ -1,3 +1,4 @@
+import { finishCleanup } from './cleanup.js';
 // 时匣 · Curio SillyTavern / TauriTavern 扩展入口
 
 import {
@@ -303,6 +304,13 @@ function initExtension() {
         closeDrawer({ recordMode: false });
         // Finish the synchronous subpage teardown before restoring the mini panel.
         queueMicrotask(() => { if (!state.open && !ac.signal.aborted) void quickSwitcher?.open(); });
+      }
+      if (popped?.type === 'bookPicker') {
+        finishCleanup([
+          () => subpageSearchCtrl.cancelAll(),
+          () => shell.elSubpage.classList.remove('is-book-picker'),
+          () => { shell.elSubFoot.hidden = false; },
+        ], () => shell.clearConfirm());
       }
       if (popped?.type === 'versionMigration') revokeMigrationThumbs(popped);
       if (popped?.previewAvatarUrl) {
@@ -1208,6 +1216,13 @@ function initExtension() {
     const prevCharId = state.wbLastCharId;
     state.charInfo = readCurrentCharInfo();
     if (state.charInfo.id !== prevCharId) {
+      state.charSwitchApplySnap = false;
+      state.charBatchMode = false;
+      state.charBatchDraftTags.clear();
+      state.charSelectedIds.clear();
+      state.charBatchPopover = '';
+      state.charVerConflict = null;
+      shell.clearConfirm();
       state.wbLastCharId = state.charInfo.id;
       state.wbManualSelectedBook = '';
     }
@@ -1430,6 +1445,20 @@ function initExtension() {
     tabSwitchSeq++;
     if (recordMode) recordLastPanelMode('full');
     state.open = false;
+    state.charSwitchApplySnap = false;
+    state.userConfirmDeleteId = '';
+    state.orphanRevision = (state.orphanRevision || 0) + 1;
+    state.charBatchDraftTags.clear();
+    state.userBatchDraftTags.clear();
+    state.charCreatingTag = state.userCreatingTag = false;
+    state.groupPopoverOpen = false;
+    shell.clearConfirm();
+    const page = shell.getSubpage();
+    if (page?.type === 'versionMigration') {
+      page.selectionRevision++;
+      page.loadingDiff = false;
+      revokeMigrationThumbs(page);
+    }
     state.snapBatchMode = false;
     state.snapSelectedIds.clear();
     state.charBatchMode = false;

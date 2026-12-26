@@ -1,3 +1,4 @@
+import { finishCleanup } from './cleanup.js';
 // Independent full-viewport WBO-style Version Diff Modal (desktop side-by-side / mobile draggable split).
 // Renders inside Chrono's Shadow DOM (.snap-root) to inherit Liquid Glass & light/dark mode tokens.
 
@@ -132,15 +133,19 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
 
   const isNarrow = () => (typeof window !== 'undefined' ? window.innerWidth < 768 : false);
 
+  let searchCtrl;
   let unregisterOverlay = () => {};
   const destroy = () => {
     if (destroyed) return;
     destroyed = true;
-    unregisterOverlay();
     if (activeDiffModalDestroy === destroy) activeDiffModalDestroy = null;
-    try { ac?.abort(); } catch (_) {}
-    overlay.remove();
-    if (typeof onClose === 'function') onClose();
+    finishCleanup([
+      unregisterOverlay,
+      () => searchCtrl?.cancelAll(),
+      () => ac?.abort(),
+      () => overlay.remove(),
+      () => onClose?.(),
+    ], () => diffCache.clear());
   };
   activeDiffModalDestroy = destroy;
   unregisterOverlay = shell?.registerOverlay?.(destroy) || (() => {});
@@ -412,7 +417,7 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
     if (viewMode === 'side') bindScrollSync();
   };
 
-  bindImeSearchRoot(overlay, {
+  searchCtrl = bindImeSearchRoot(overlay, {
     debounceMs: 120,
     signal: sig,
     matchInput: el => el?.id === 'snap-vd-dir-search',
@@ -537,7 +542,12 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
     window.addEventListener('keydown', onKeyDown, { signal: sig });
   }
 
-  mountRoot.appendChild(overlay);
-  render();
+  try {
+    mountRoot.appendChild(overlay);
+    render();
+  } catch (err) {
+    destroy();
+    throw err;
+  }
   return { destroy, overlay };
 }

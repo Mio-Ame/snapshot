@@ -59,7 +59,7 @@ export const MIGRATION_POLISH_STYLE = `
   outline: none;
 }
 .snap-root.is-dark .snap-bp-section-title {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--snap-tile);
 }
 @media (hover: hover) and (pointer: fine) {
   .snap-root.is-dark .snap-bp-section-title:hover {
@@ -70,7 +70,7 @@ export const MIGRATION_POLISH_STYLE = `
   background: rgba(var(--chrono-accent-rgb), 0.20);
 }
 .snap-root.is-dark .snap-bp-section-title:focus:not(:focus-visible) {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--snap-tile);
   outline: none;
 }
 .snap-bp-sec-chev {
@@ -327,7 +327,7 @@ export const MIGRATION_POLISH_STYLE = `
   overflow: hidden;
 }
 .snap-root.is-dark .snap-vm-item-card {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--snap-inset);
   border-color: rgba(255, 255, 255, 0.10);
 }
 .snap-vm-item-head {
@@ -405,7 +405,7 @@ export const MIGRATION_POLISH_STYLE = `
   padding: 8px 10px;
   border-radius: 11px;
   border: 1px solid rgba(var(--chrono-accent-rgb), 0.24);
-  background: rgba(var(--chrono-accent-rgb), 0.08);
+  background: transparent;
 }
 .snap-vm-compare-bar-text {
   font-size: 12px;

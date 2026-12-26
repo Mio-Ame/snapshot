@@ -10,8 +10,15 @@ export const TIMELINE_SCENE_TAGS = Object.freeze([
 
 export function sanitizeHistoryStack(raw) {
   if (!Array.isArray(raw)) return [];
+  const seen = new Set();
   return raw
-    .filter(item => item && typeof item === 'object' && item.id && item.state)
+    .filter(item => {
+      if (!item?.id || !item.state || typeof item.state !== 'object' || Array.isArray(item.state)) return false;
+      const id = String(item.id).slice(0, 64);
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    })
     .slice(0, MAX_HISTORY_ENTRIES)
     .map(item => ({
       id: String(item.id).slice(0, 64),
@@ -27,9 +34,9 @@ export function sanitizeHistoryStack(raw) {
 
 export function pushHistoryEntry(stack, entry) {
   const clean = sanitizeHistoryStack(stack);
-  if (!entry || !entry.state) return clean;
+  if (!entry?.state || typeof entry.state !== 'object' || Array.isArray(entry.state)) return clean;
   const node = {
-    id: String(entry.id || `his_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`),
+    id: String(entry.id || `his_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`).slice(0, 64),
     label: String(entry.label || '操作前状态').slice(0, 80),
     createdAt: Number(entry.createdAt) || Date.now(),
     state: entry.state,

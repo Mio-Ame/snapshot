@@ -1,3 +1,4 @@
+import { createActionGate } from './action-gate.js';
 import { Host, persistStore, runWithConcurrency } from './api.js';
 import { buildPresetRenderNodes, escapeHtml, formatTimeShort, formatUserError, normalizeText } from './core.js';
 import { ICONS } from './drawer.js';
@@ -279,7 +280,7 @@ export function revokeMigrationThumbs(page) {
   page.thumbSeq = (page.thumbSeq || 0) + 1;
   if (!page.cachedThumbUrls) return;
   for (const url of page.cachedThumbUrls.values()) {
-    try { URL.revokeObjectURL(url); } catch (_) {}
+    try { URL.revokeObjectURL(url); } catch (err) { console.warn('[Chrono] 缩略图释放失败', err); }
   }
   page.cachedThumbUrls.clear();
 }
@@ -525,6 +526,7 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
     const page = shell.getSubpage();
     if (page?.type !== 'versionMigration') return;
     const input = event.target;
+    if (page.applying) { renderVersionMigration(shell, state, page); return; }
     if (input.hasAttribute('data-vm-snapshot')) {
       if (input.checked) page.excluded.delete(input.dataset.vmSnapshot);
       else page.excluded.add(input.dataset.vmSnapshot);
@@ -536,10 +538,12 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
     }
   }, { signal });
 
+  const migrationGate = createActionGate();
   shell.elSubpage.addEventListener('click', async event => {
     try {
     const page = shell.getSubpage();
     if (page?.type !== 'versionMigration') return;
+    if (!migrationGate.acquire(event)) return;
     const target = event.target;
 
     if (target.closest('#snap-vm-inspect-back')) {
@@ -668,7 +672,10 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
         const missingIds = Array.from(sources.keys()).filter(id => !liveIds.has(id));
         await runWithConcurrency(missingIds, 4, async id => {
           if (!isCurrent()) return;
-          const blob = await loadMediaBlob(`char_thumb:${id}`).catch(() => null);
+          const blob = await loadMediaBlob(`char_thumb:${id}`).catch(err => {
+            console.warn('[Chrono] 缩略图不可用', err);
+            return null;
+          });
           if (!blob) return;
           const url = URL.createObjectURL(blob);
           if (isCurrent()) map.set(id, url);
@@ -731,7 +738,9 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
                 page.previewCatalog = cat;
                 renderVersionMigration(shell, state, page);
               }
-            } catch (_) {}
+            } catch (err) {
+              if (shell.getSubpage() === page && page.selectionRevision === revision) shell.toast(formatUserError(err, '角色校准预览失败'), 'warning');
+            }
           }
         },
       });
@@ -753,6 +762,8 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
       refreshVersions();
       const view = preview(state, page, { apply: true });
       if (view.ready) {
+        const before = structuredClone(view.selected);
+        const revision = page.selectionRevision;
         const startMode = page.mode;
         const startSource = page.source;
         const startTarget = view.target;
@@ -765,7 +776,7 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
           if (startMode === 'character') {
             const targetChar = getCharById(state, startTarget);
             const catalog = await Host.getCharacterCalibration(startTarget);
-            if (shell.getSubpage() !== page || page.mode !== startMode || page.source !== startSource || page.target !== startTarget) {
+            if (page.selectionRevision !== revision || shell.getSubpage() !== page || page.mode !== startMode || page.source !== startSource || page.target !== startTarget) {
               return;
             }
             plan = planCharacterUpgrade(state.store, view.selected, startSource, targetChar, catalog, { oldPrimaryWorldbook });
@@ -781,7 +792,7 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
             }));
           }
           const migratedIds = view.selected.map(s => s.id);
-          applyMigration(state.store, startMode, view.selected, plan.updated, plan.bindings);
+          applyMigration(state.store, startMode, before, plan.updated, plan.bindings);
           persistStore(state.store);
           resetSelection(state, page, startMode, startTarget);
           page.result = `已更新 ${plan.updated.length} 份方案`;
@@ -799,6 +810,6 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
     } catch (err) {
       console.error('[Chrono]', err);
       shell.toast?.(`操作失败：${formatUserError(err, '请稍后重试')}`, 'error');
-    }
+    } finally { migrationGate.release(event); }
   }, { signal });
 }
