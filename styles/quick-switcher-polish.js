@@ -242,11 +242,11 @@ export const QUICK_SWITCHER_POLISH_STYLE = `
   border: 1px solid var(--snap-line);
   border-radius: 999px;
   box-sizing: border-box;
-  background: rgba(15, 23, 42, 0.06);
+  background: var(--snap-inset);
   flex-shrink: 0;
 }
 .snap-root.is-dark .snap-qs-seg {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--snap-inset);
 }
 .snap-qs-seg button {
   appearance: none;
@@ -320,12 +320,12 @@ export const QUICK_SWITCHER_POLISH_STYLE = `
   background: rgba(var(--chrono-accent-rgb), 0.10);
 }
 .snap-root.is-dark .snap-qs-item {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--snap-tile, rgba(255, 255, 255, 0.06));
   border-color: rgba(255, 255, 255, 0.09);
   color: #F1F5F9;
 }
 .snap-root.is-dark .snap-qs-item:hover {
-  background: rgba(255, 255, 255, 0.09);
+  background: var(--snap-tile-hover);
 }
 .snap-root.is-dark .snap-qs-item.is-active {
   border-color: rgba(var(--chrono-accent-rgb), 0.45);
@@ -528,7 +528,7 @@ export const QUICK_SWITCHER_POLISH_STYLE = `
   font-weight: 500;
   white-space: nowrap;
   color: var(--snap-muted);
-  background: rgba(15, 23, 42, 0.06);
+  background: var(--snap-inset);
 }
 .snap-qs-status.is-primary {
   color: var(--snap-accent);
@@ -537,7 +537,7 @@ export const QUICK_SWITCHER_POLISH_STYLE = `
 }
 .snap-root.is-dark .snap-qs-status {
   color: #CBD5E1;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--snap-inset);
 }
 .snap-root.is-dark .snap-qs-status.is-primary {
   color: var(--snap-accent);
@@ -577,13 +577,13 @@ export const QUICK_SWITCHER_POLISH_STYLE = `
   margin: 0 2px 2px;
   border-radius: 10px;
   border: 1px solid var(--snap-line);
-  background: var(--snap-inset);
+  background: transparent;
   font-size: 11px;
   line-height: 1.45;
   color: var(--snap-muted);
 }
 .snap-root.is-dark .snap-qs-preview-box {
-  background: rgba(255, 255, 255, 0.05);
+  background: transparent;
   border-color: rgba(255, 255, 255, 0.08);
   color: #CBD5E1;
 }
@@ -635,7 +635,7 @@ export const QUICK_SWITCHER_POLISH_STYLE = `
   color: var(--snap-ink);
 }
 .snap-root.is-dark .snap-qs-undo-bar {
-  background: rgba(255, 255, 255, 0.09);
+  background: var(--snap-tile-hover);
   border-color: rgba(255, 255, 255, 0.12);
   color: #F8FAFC;
 }

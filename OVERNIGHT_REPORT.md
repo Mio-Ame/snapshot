@@ -35,3 +35,11 @@
 - 新增单测：rAF 合并和生命周期取消 1 项。
 - Commit Hash：Round 3 为 2c3b8b6；本轮见最终索引。
 - 跳过或需人工确认项：真实 WKWebView GPU 性能与软键盘动画需要真机；尚未测量帧率。
+
+## Round 5
+- 完成项：新增可重复 CSS 声明统计脚本；分页胶囊与小面板暗色条目/分段背景改用主题变量；预览包裹层去掉内嵌底色。
+- 扫描发现：背景并非都应删除，材质预览和遮罩承担明确功能，保留。脚本 scripts/audit-styles.mjs 可按当前版本重算每个文件的背景/亮白/模糊声明数。
+- 修改文件：scripts/audit-styles.mjs、styles/editor-polish.js、styles/quick-switcher-polish.js。
+- 新增单测：无；CSS 使用全量既有契约验证。
+- Commit Hash：Round 4 为 5e7568b；本轮见最终索引。
+- 跳过或需人工确认项：未完成所有自定义色、透明宿主背景的像素对比度测量，不能保证全站文字均达 4.5；无根据地全删背景会破坏信息层级，未执行。

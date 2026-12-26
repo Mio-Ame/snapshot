@@ -666,12 +666,12 @@ export const EDITOR_POLISH_STYLE = `
 .snap-page-pill {
   height: 32px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.70);
+  background: var(--snap-tile);
   backdrop-filter: blur(18px);
   backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(18px);
   -webkit-backdrop-filter: var(--snap-glass-filter);
-  border: 1px solid rgba(255, 255, 255, 0.78);
+  border: 1px solid var(--snap-tile-border);
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
   padding: 0 6px;
   display: inline-flex;
@@ -679,7 +679,7 @@ export const EDITOR_POLISH_STYLE = `
   gap: 4px;
 }
 .snap-root.is-dark .snap-page-pill {
-  background: rgba(30, 34, 42, 0.74);
+  background: var(--snap-tile);
   border-color: rgba(255, 255, 255, 0.14);
 }
 .snap-page-pill-sep {
