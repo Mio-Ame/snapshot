@@ -386,11 +386,11 @@ function findCharVersionAnchor() {
 
 function setTriggerContent(btn, label, { withIcon = false } = {}) {
   const safeLabel = escapeHtml(label);
-  if (withIcon) {
-    btn.innerHTML = `${NATIVE_GROUP_ICON_SVG}<span>${safeLabel}</span>${NATIVE_CHEVRON_DOWN_SVG}`;
-  } else {
-    btn.innerHTML = `<span>${safeLabel}</span>${NATIVE_CHEVRON_DOWN_SVG}`;
-  }
+  const content = withIcon
+    ? `${NATIVE_GROUP_ICON_SVG}<span>${safeLabel}</span>${NATIVE_CHEVRON_DOWN_SVG}`
+    : `<span>${safeLabel}</span>${NATIVE_CHEVRON_DOWN_SVG}`;
+  // Observers also see plugin insertions: avoid replacing unchanged trigger children.
+  if (btn.innerHTML !== content) btn.innerHTML = content;
 }
 
 function findUserPaginationContainer() {
