@@ -385,6 +385,7 @@ export function createDrawerShell({
 
   // Sub-page stack router
   function syncSubpageVisual() {
+    clearConfirm();
     const active = subpageStack.length > 0;
     elSubpage.classList.toggle('is-open', active);
     elSubpage.setAttribute('aria-hidden', active ? 'false' : 'true');

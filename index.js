@@ -1430,6 +1430,14 @@ function initExtension() {
     tabSwitchSeq++;
     if (recordMode) recordLastPanelMode('full');
     state.open = false;
+    state.snapBatchMode = false;
+    state.snapSelectedIds.clear();
+    state.charBatchMode = false;
+    state.charSelectedIds.clear();
+    state.charBatchPopover = '';
+    state.userBatchMode = false;
+    state.userSelectedIds.clear();
+    state.userBatchPopover = '';
     glassSelector.close();
     popoverManager.closeAll();
     shell.closeAllOverlays?.();

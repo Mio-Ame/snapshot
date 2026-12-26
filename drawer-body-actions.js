@@ -1,3 +1,4 @@
+import { createActionGate } from './action-gate.js';
 import {
   applyPersonaMergeToVersions,
   buildPersonaMergePlan,
@@ -251,8 +252,10 @@ export function bindDrawerBodyEvents(shell, state, {
     }
   }
 
+  const clickGate = createActionGate();
   shell.elBody.addEventListener('click', async ev => {
     try {
+      if (!clickGate.acquire(ev)) return;
       const t = ev.target;
 
       // Worldbook author greeting lore scheme actions (home drift banner & inline controls)
@@ -638,7 +641,7 @@ export function bindDrawerBodyEvents(shell, state, {
           try {
             await movePersonaToTrash(state, { avatar_id: id, name: '未命名残留头像' }, { Host, persistStore });
             cleaned++;
-          } catch (_) {}
+          } catch (err) { shell.toast(`部分人设操作失败：${formatUserError(err, '请重试')}`, 'warning'); }
         }
         state.userMerge.orphanAvatars = await Host.listOrphanAvatars();
         await refreshAll(false);
@@ -653,7 +656,7 @@ export function bindDrawerBodyEvents(shell, state, {
         for (const item of undo.removed || []) {
           const trashEntry = state.store.personaTrash.find(entry => entry.id === item.trashId);
           if (trashEntry) {
-            try { await restorePersonaFromTrash(state, trashEntry, { Host, persistStore }); } catch (_) {}
+            try { await restorePersonaFromTrash(state, trashEntry, { Host, persistStore }); } catch (err) { shell.toast(`部分人设操作失败：${formatUserError(err, '请重试')}`, 'warning'); }
           } else if (item.avatarBlob) {
             try {
               await Host.createNativePersona({
@@ -663,7 +666,7 @@ export function bindDrawerBodyEvents(shell, state, {
                 avatarBlob: item.avatarBlob,
                 suggestedAvatarId: item.avatar_id,
               });
-            } catch (_) {}
+            } catch (err) { shell.toast(`部分人设操作失败：${formatUserError(err, '请重试')}`, 'warning'); }
           }
         }
         await refreshAll(false);
@@ -1178,6 +1181,6 @@ export function bindDrawerBodyEvents(shell, state, {
     } catch (err) {
       console.error('[Chrono]', err);
       shell.toast?.(`操作失败：${formatUserError(err, '请稍后重试')}`, 'error');
-    }
+    } finally { clickGate.release(ev); }
   }, { signal });
 }

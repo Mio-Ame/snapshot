@@ -1,3 +1,4 @@
+import { createActionGate } from './action-gate.js';
 import {
   assignCharacterBinding,
   assignChatBinding,
@@ -375,8 +376,10 @@ export function bindDrawerSubpageEvents(shell, state, {
     }
   }, { signal });
 
+  const clickGate = createActionGate();
   shell.elSubpage.addEventListener('click', async ev => {
     try {
+      if (!clickGate.acquire(ev)) return;
     const historyBtn = ev.target.closest('[data-history-restore], [data-history-delete], [data-history-clear]');
     if (historyBtn) {
       if (historyBusy) return;
@@ -1318,6 +1321,6 @@ export function bindDrawerSubpageEvents(shell, state, {
     } catch (err) {
       console.error('[Chrono]', err);
       shell.toast?.(`操作失败：${formatUserError(err, '请稍后重试')}`, 'error');
-    }
+    } finally { clickGate.release(ev); }
   }, { signal });
 }
