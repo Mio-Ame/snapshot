@@ -533,12 +533,14 @@ export function createSnapshotDetailClickHandler(shell, state, {
       const uidKey = parts.slice(2).join('::');
       const entry = (d.wbDetails?.[bk] || []).find(item => String(item.uid) === uidKey);
       if (wrap && (!opening || entry)) {
-        wrap.classList.toggle('is-expanded', opening);
-        wbEntryExp.setAttribute('aria-expanded', opening ? 'true' : 'false');
-        wrap.querySelector('.snap-inline-panel')?.remove();
-        if (opening && entry) {
-          wrap.insertAdjacentHTML('beforeend', buildViewSnapshotWbInlinePanelHtml(entry));
-        }
+        preserveScrollPosition(wbEntryExp, () => {
+          wrap.classList.toggle('is-expanded', opening);
+          wbEntryExp.setAttribute('aria-expanded', opening ? 'true' : 'false');
+          wrap.querySelector('.snap-inline-panel')?.remove();
+          if (opening && entry) {
+            wrap.insertAdjacentHTML('beforeend', buildViewSnapshotWbInlinePanelHtml(entry));
+          }
+        }, { root: shell.shadow, scrollEl: shell.elSubBody });
       } else {
         preserveScrollPosition(wbEntryExp, () => renderSubpage(), { root: shell.shadow || shell.elSubBody });
       }
@@ -569,12 +571,14 @@ export function createSnapshotDetailClickHandler(shell, state, {
           }
         }
         if (!opening || item) {
-          wrap.classList.toggle('is-expanded', opening);
-          prExpand.setAttribute('aria-expanded', opening ? 'true' : 'false');
-          wrap.querySelector('.snap-inline-panel')?.remove();
-          if (opening && item) {
-            wrap.insertAdjacentHTML('beforeend', buildViewSnapshotPresetInlinePanelHtml(item));
-          }
+          preserveScrollPosition(prExpand, () => {
+            wrap.classList.toggle('is-expanded', opening);
+            prExpand.setAttribute('aria-expanded', opening ? 'true' : 'false');
+            wrap.querySelector('.snap-inline-panel')?.remove();
+            if (opening && item) {
+              wrap.insertAdjacentHTML('beforeend', buildViewSnapshotPresetInlinePanelHtml(item));
+            }
+          }, { root: shell.shadow, scrollEl: shell.elSubBody });
           return;
         }
       }

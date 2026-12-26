@@ -213,9 +213,33 @@ function isCharSectionOpen(state, charId, section) {
   return !!state?.charSectionOpen?.[`${charId}:${section}`];
 }
 
+function renderTagTools(state, scope) {
+  const batch = state[`${scope}BatchMode`];
+  const creating = state[`${scope}CreatingTag`];
+  return `<div class="snap-tag-create-wrap snap-card-tag-tools">
+    <button type="button" class="snap-chip snap-card-inline-tool ${batch || creating ? 'active' : ''} ${batch ? 'is-batch-exit' : ''}" id="snap-${scope}-new-tag-btn" aria-expanded="${creating}">${ICONS.tag}<span>${batch ? '退出批量' : '标签'}</span></button>
+    ${creating ? `<div class="snap-tag-create-pop snap-tag-tools-pop">
+      <div class="snap-row">
+        <input type="text" class="snap-input" id="snap-${scope}-new-tag-input" spellcheck="false" placeholder="新${scope === 'char' ? '角色' : 'User'}标签…" />
+        <button type="button" class="snap-btn compact soft" id="snap-${scope}-add-tag-confirm">添加</button>
+      </div>
+      <button type="button" class="snap-btn compact" data-tag-batch="${scope}">${ICONS.tag}<span>${batch ? '退出批量打标' : `批量给${scope === 'char' ? '角色' : 'User'}打标`}</span></button>
+      <button type="button" class="snap-btn compact" id="snap-${scope}-add-tag-cancel">关闭</button>
+    </div>` : ''}
+  </div>`;
+}
+
+function renderTagToolMenu(state, scope) {
+  return `<div class="snap-card-narrow-tools">
+    ${scope === 'user' ? `<button type="button" data-user-create="1"><span class="snap-menu-ico">${ICONS.plus}</span><span>新建 User</span></button>` : ''}
+    <button type="button" data-tag-tools="${scope}"><span class="snap-menu-ico">${ICONS.tag}</span><span>新建标签</span></button>
+    <button type="button" id="snap-${scope}-batch-btn"><span class="snap-menu-ico">${ICONS.tag}</span><span>${state[`${scope}BatchMode`] ? '退出批量打标' : '批量打标'}</span></button>
+  </div>`;
+}
+
 export function renderCharPreviewZoneHtml(state, c) {
   const cid = escapeHtml(c.id);
-  const details = c.details || (typeof state.getCharacterDetails === 'function' ? state.getCharacterDetails(c.id) : null);
+  const details = (typeof state.getCharacterDetails === 'function' ? state.getCharacterDetails(c.id) : null) || c.details;
   const isLoading = !!state.charDetailsLoading?.has?.(c.id);
   const descText = resolveCharacterDescriptionText(details);
   const greetings = details
@@ -228,6 +252,7 @@ export function renderCharPreviewZoneHtml(state, c) {
   const psOpen = isCharSectionOpen(state, c.id, 'persona_scene');
   const notesOpen = isCharSectionOpen(state, c.id, 'creator_notes');
 
+  const boundBooks = { primary: details?.primaryWorldbook || null, additional: [...new Set(details?.additionalWorldbooks || [])].filter(book => book !== details?.primaryWorldbook) };
   const hasTempCharAvatar = !!state.store?.settings?.tempAvatars?.char?.[c.id]?.blobKey;
   const isEditingDesc = state.charDescEditingId === c.id;
   const isSaveNewVerOpen = isEditingDesc && state.charDescSaveNewOpen;
@@ -248,6 +273,21 @@ export function renderCharPreviewZoneHtml(state, c) {
         <button type="button" class="snap-btn compact ${hasTempCharAvatar ? 'active' : ''}" data-char-temp-avatar="${cid}" title="设置或还原当前角色的临时头像（不覆盖原卡面）">${ICONS.camera}<span>临时头像</span></button>
         ${details?.primaryWorldbook ? `<button type="button" class="snap-btn compact soft" data-char-open-wb="${escapeHtml(details.primaryWorldbook)}" title="查看主世界书：${escapeHtml(details.primaryWorldbook)}">${ICONS.book}<span>主世界书</span></button>` : ''}
       </div>
+    </div>
+    <div class="snap-char-books" data-anchor-id="char-books:${cid}">
+      <span class="snap-char-preview-label">绑定世界书</span>
+      <div class="snap-char-book-row">
+        <span class="snap-badge">主书</span>
+        ${boundBooks.primary ? `<button type="button" class="snap-btn compact snap-char-book-name" data-char-open-wb="${escapeHtml(boundBooks.primary)}" title="${escapeHtml(boundBooks.primary)}">${escapeHtml(boundBooks.primary)}</button>` : '<span class="snap-note snap-char-book-name">未绑定</span>'}
+        <button type="button" class="snap-btn compact" data-char-wb-primary="${cid}">更换</button>
+        ${boundBooks.primary ? `<button type="button" class="snap-btn compact" data-char-wb-unbind="${cid}">解绑</button>` : ''}
+      </div>
+      ${boundBooks.additional.map(book => `<div class="snap-char-book-row">
+        <span class="snap-badge">附加</span>
+        <button type="button" class="snap-btn compact snap-char-book-name" data-char-open-wb="${escapeHtml(book)}" title="${escapeHtml(book)}">${escapeHtml(book)}</button>
+        <button type="button" class="snap-icon-btn" data-char-wb-remove="${cid}" data-book="${escapeHtml(book)}" aria-label="移除附加世界书 ${escapeHtml(book)}">${ICONS.close}</button>
+      </div>`).join('')}
+      <button type="button" class="snap-btn compact" data-char-wb-add="${cid}">${ICONS.plus}<span>添加附加书</span></button>
     </div>
     ${isEditingDesc ? `
       <div class="snap-char-desc-edit-wrap">
@@ -274,7 +314,7 @@ export function renderCharPreviewZoneHtml(state, c) {
       <pre class="snap-pre snap-char-preview-pre">${isLoading ? '加载中…' : escapeHtml(descText || '暂无角色描述')}</pre>
     `}
     ${(details?.personality || details?.scenario) ? `
-      <div class="snap-char-fold ${psOpen ? 'is-open' : ''}" data-char-fold="${cid}::persona_scene">
+      <div class="snap-char-fold ${psOpen ? 'is-open' : ''}" data-char-fold="${cid}::persona_scene" data-anchor-id="char-fold:${cid}::persona_scene">
         <button type="button" class="snap-char-fold-head" data-char-fold-toggle="${cid}::persona_scene" aria-expanded="${psOpen}">
           <span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span>
           <span>性格与场景</span>
@@ -286,7 +326,7 @@ export function renderCharPreviewZoneHtml(state, c) {
       </div>
     ` : ''}
     ${details?.creatorNotes ? `
-      <div class="snap-char-fold ${notesOpen ? 'is-open' : ''}" data-char-fold="${cid}::creator_notes">
+      <div class="snap-char-fold ${notesOpen ? 'is-open' : ''}" data-char-fold="${cid}::creator_notes" data-anchor-id="char-fold:${cid}::creator_notes">
         <button type="button" class="snap-char-fold-head" data-char-fold-toggle="${cid}::creator_notes" aria-expanded="${notesOpen}">
           <span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span>
           <span>作者备注</span>
@@ -367,7 +407,7 @@ function renderCharDetailSectionsHtml(shell, state, c) {
       })}
     </div>
 
-    <div class="snap-char-section snap-char-fold ${versionsOpen ? 'is-open' : ''}" data-char-fold="${cid}::versions">
+    <div class="snap-char-section snap-char-fold ${versionsOpen ? 'is-open' : ''}" data-char-fold="${cid}::versions" data-anchor-id="char-fold:${cid}::versions">
       <button type="button" class="snap-char-fold-head" data-char-fold-toggle="${cid}::versions" aria-expanded="${versionsOpen}">
         <span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span>
         <span>角色版本${charVersions.length ? ` (${charVersions.length})` : ''}</span>
@@ -436,7 +476,7 @@ function renderCharDetailSectionsHtml(shell, state, c) {
                       <label class="snap-field"><span>角色描述</span><textarea class="snap-textarea" spellcheck="false" data-cv-field="description" data-cv-ver="${vid}">${escapeHtml(v.description || '')}</textarea></label>
                       ${nonEmptyCold.map(([k, lbl]) => `<label class="snap-field"><span>${lbl}</span><textarea class="snap-textarea" style="min-height:64px;" spellcheck="false" data-cv-field="${k}" data-cv-ver="${vid}">${escapeHtml(v[k] || '')}</textarea></label>`).join('')}
                       ${emptyCold.length ? `
-                        <div class="snap-char-fold ${advOpen ? 'is-open' : ''}" data-char-fold="${cid}::${escapeHtml(advKey)}">
+                        <div class="snap-char-fold ${advOpen ? 'is-open' : ''}" data-char-fold="${cid}::${escapeHtml(advKey)}" data-anchor-id="char-fold:${cid}::${escapeHtml(advKey)}">
                           <button type="button" class="snap-char-fold-head" data-char-fold-toggle="${cid}::${escapeHtml(advKey)}" aria-expanded="${advOpen}">
                             <span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span>
                             <span>高级字段（性格 / 场景 / 系统提示词等）</span>
@@ -461,7 +501,7 @@ function renderCharDetailSectionsHtml(shell, state, c) {
       </div>
     </div>
 
-    <div class="snap-char-section snap-char-fold ${tagsNotesOpen ? 'is-open' : ''}" data-char-fold="${cid}::tags_notes">
+    <div class="snap-char-section snap-char-fold ${tagsNotesOpen ? 'is-open' : ''}" data-char-fold="${cid}::tags_notes" data-anchor-id="char-fold:${cid}::tags_notes">
       <button type="button" class="snap-char-fold-head" data-char-fold-toggle="${cid}::tags_notes" aria-expanded="${tagsNotesOpen}">
         <span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span>
         <span>标签与备注</span>
@@ -698,19 +738,11 @@ export function renderCharTab(shell, state) {
         ${ICONS.search}
         <input type="text" id="snap-char-search" spellcheck="false" placeholder="搜索角色、系列或备注…" value="${escapeHtml(state.charSearch)}" />
       </div>
-      <div class="snap-tb-compact-actions">
-        <button type="button" class="snap-chip ${state.charBatchMode ? 'active' : ''}" id="snap-char-batch-btn" title="批量添加或移除角色标签">${state.charBatchMode ? '退出' : '批量打标'}</button>
-        <div class="snap-tag-create-wrap">
-          <button type="button" class="snap-chip ${state.charCreatingTag ? 'active' : ''}" id="snap-char-new-tag-btn" title="新建角色标签">${ICONS.tag}<span>标签</span></button>
-          ${state.charCreatingTag ? `
-            <div class="snap-tag-create-pop">
-              <input type="text" class="snap-input" id="snap-char-new-tag-input" spellcheck="false" placeholder="新角色标签…" />
-              <button type="button" class="snap-btn compact soft" id="snap-char-add-tag-confirm">添加</button>
-              <button type="button" class="snap-btn compact" id="snap-char-add-tag-cancel">取消</button>
-            </div>
-          ` : ''}
-        </div>
-      </div>
+      ${renderTagTools(state, 'char')}
+      <details class="snap-more snap-char-tool-menu">
+        <summary aria-label="角色工具">${ICONS.more}</summary>
+        <div class="snap-more-menu">${renderTagToolMenu(state, 'char')}</div>
+      </details>
     </div>
     <div class="snap-chip-strip">
       <button type="button" class="snap-chip ${state.charTagFilter === '' ? 'active' : ''}" data-char-filter="">全部 ${view.totalCount}</button>
@@ -1124,27 +1156,17 @@ export function renderUserTab(shell, state) {
         ${ICONS.search}
         <input type="text" id="snap-user-search" spellcheck="false" placeholder="搜索 User 名称、标签或简介正文…" value="${escapeHtml(state.userSearch)}" />
       </div>
+      <button type="button" class="snap-chip snap-card-inline-tool" id="snap-user-create-btn" title="新建酒馆原生 User 人设">${ICONS.plus}<span>新建</span></button>
+      ${renderTagTools(state, 'user')}
       <details class="snap-more">
         <summary aria-label="User 更多操作">${ICONS.more}</summary>
         <div class="snap-more-menu">
+          ${renderTagToolMenu(state, 'user')}
+          <div class="snap-more-sep snap-card-narrow-tools"></div>
           <button type="button" data-user-view="merge"><span class="snap-menu-ico" aria-hidden="true">${ICONS.merge}</span><span>整理分身${dupGroups.length ? ` · ${dupGroups.length}` : ''}</span></button>
           <button type="button" data-user-view="trash"><span class="snap-menu-ico" aria-hidden="true">${ICONS.archive}</span><span>回收站 · ${trash.length}</span></button>
         </div>
       </details>
-    </div>
-    <div class="snap-tb-row snap-tb-actions-row">
-      <button type="button" class="snap-chip" id="snap-user-create-btn" title="新建酒馆原生 User 人设">${ICONS.plus}<span>新建</span></button>
-      <button type="button" class="snap-chip ${state.userBatchMode ? 'active' : ''}" id="snap-user-batch-btn" title="批量添加或移除 User 标签">${state.userBatchMode ? '退出批量' : '批量打标'}</button>
-      <div class="snap-tag-create-wrap">
-        <button type="button" class="snap-chip ${state.userCreatingTag ? 'active' : ''}" id="snap-user-new-tag-btn">${ICONS.tag}<span>+ 标签</span></button>
-        ${state.userCreatingTag ? `
-          <div class="snap-tag-create-pop">
-            <input type="text" class="snap-input" id="snap-user-new-tag-input" spellcheck="false" placeholder="新 User 标签…" />
-            <button type="button" class="snap-btn compact soft" id="snap-user-add-tag-confirm">添加</button>
-            <button type="button" class="snap-btn compact" id="snap-user-add-tag-cancel">取消</button>
-          </div>
-        ` : ''}
-      </div>
     </div>
     <div class="snap-chip-strip">
       <button type="button" class="snap-chip ${state.userView === 'main' && state.userTagFilter === '' ? 'active' : ''}" data-user-tag="">全部 ${state.personas.length}</button>

@@ -882,8 +882,10 @@ export const EDITOR_POLISH_STYLE = `
 .snap-user-preview-pre,
 .snap-char-preview-pre {
   padding: 10px 12px;
-  max-height: none;
-  overflow: visible;
+  max-height: clamp(220px, 46vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   line-height: 1.55;
   margin: 2px 0 0;
 }

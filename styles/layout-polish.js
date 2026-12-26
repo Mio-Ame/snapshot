@@ -692,8 +692,9 @@ export const LAYOUT_POLISH_STYLE = `
 }
 @media (max-width: 768px), (hover: none) and (pointer: coarse) {
   .snap-root.is-solid-texture .snap-drawer,
-  .snap-root .snap-group-head,
-  .snap-root .snap-ss-wb-row,
+  .snap-root .snap-ss-wb-list .snap-group-head,
+  .snap-root .snap-bp-list .snap-bp-section-title,
+  .snap-root .snap-ss-wb-entry-wrap.is-expanded > .snap-ss-wb-row,
   .snap-root .snap-vd-overlay,
   .snap-root .snap-vd-sheet,
   .snap-root .snap-vd-dir-pop,
@@ -702,7 +703,7 @@ export const LAYOUT_POLISH_STYLE = `
   .snap-root .snap-bg-picker-overlay,
   .snap-root .snap-bg-picker-sheet,
   .snap-root .snap-cropper-overlay.is-darkroom,
-  .snap-root .snap-qs-panel,
+  .snap-root.is-solid-texture .snap-qs-panel,
   .snap-root .snap-qs-undo-bar,
   .snap-root .snap-tag-create-pop,
   .snap-root .snap-batch-tag-pop,
@@ -720,7 +721,8 @@ export const LAYOUT_POLISH_STYLE = `
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
-  .snap-root:not(.is-solid-texture) .snap-drawer {
+  .snap-root:not(.is-solid-texture) .snap-drawer,
+  .snap-root:not(.is-solid-texture) .snap-qs-panel {
     background-color: var(--snap-glass);
     background-image: var(--snap-glass-glow);
     backdrop-filter: blur(min(var(--snap-blur, 14px), 16px)) saturate(145%);
@@ -729,36 +731,38 @@ export const LAYOUT_POLISH_STYLE = `
   .snap-root .snap-vd-sheet,
   .snap-root .snap-greet-zoom-sheet,
   .snap-root .snap-bg-picker-sheet,
-  .snap-root .snap-qs-panel,
+  .snap-root.is-solid-texture .snap-qs-panel,
   .snap-root .snap-more-menu,
   .snap-root .snap-group-popover,
   .snap-root .snap-tag-create-pop,
   .snap-root .snap-batch-tag-pop,
   .snap-root .snap-local-schemes-sheet,
   .snap-root .snap-tp-sheet {
-    background-color: rgba(248, 250, 253, 0.99) !important;
+    background-color: color-mix(in srgb, var(--snap-solid) 97%, transparent) !important;
     background-image: none !important;
   }
   .snap-root.is-dark .snap-vd-sheet,
   .snap-root.is-dark .snap-greet-zoom-sheet,
   .snap-root.is-dark .snap-bg-picker-sheet,
-  .snap-root.is-dark .snap-qs-panel,
+  .snap-root.is-dark.is-solid-texture .snap-qs-panel,
   .snap-root.is-dark .snap-more-menu,
   .snap-root.is-dark .snap-group-popover,
   .snap-root.is-dark .snap-tag-create-pop,
   .snap-root.is-dark .snap-batch-tag-pop,
   .snap-root.is-dark .snap-local-schemes-sheet,
   .snap-root.is-dark .snap-tp-sheet {
-    background-color: rgba(22, 25, 34, 0.99) !important;
+    background-color: color-mix(in srgb, var(--snap-solid) 97%, transparent) !important;
     background-image: none !important;
   }
-  .snap-root .snap-group-head,
-  .snap-root .snap-ss-wb-row {
-    background-color: rgba(246, 248, 252, 0.99) !important;
+  .snap-root .snap-ss-wb-list .snap-group-head,
+  .snap-root .snap-bp-list .snap-bp-section-title,
+  .snap-root .snap-ss-wb-entry-wrap.is-expanded > .snap-ss-wb-row {
+    background-color: color-mix(in srgb, var(--snap-solid) 94%, transparent) !important;
   }
-  .snap-root.is-dark .snap-group-head,
-  .snap-root.is-dark .snap-ss-wb-row {
-    background-color: rgba(24, 27, 36, 0.99) !important;
+  .snap-root.is-dark .snap-ss-wb-list .snap-group-head,
+  .snap-root.is-dark .snap-bp-list .snap-bp-section-title,
+  .snap-root.is-dark .snap-ss-wb-entry-wrap.is-expanded > .snap-ss-wb-row {
+    background-color: color-mix(in srgb, var(--snap-solid) 95%, transparent) !important;
   }
 }
 

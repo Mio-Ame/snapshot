@@ -234,7 +234,10 @@ export const APPEARANCE_POLISH_STYLE = `
 .snap-char-list-pane,
 .snap-char-detail-pane,
 .snap-scroll-list,
-.snap-ss-wb-list {
+.snap-ss-wb-list,
+.snap-bp-list,
+.snap-char-fold,
+.snap-selector-list {
   overflow-anchor: none;
 }
 

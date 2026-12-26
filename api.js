@@ -51,6 +51,7 @@ import {
   updatePersonaConnections,
 } from './core.js';
 import { sanitizeSkinSettings, saveMediaBlob } from './skin.js';
+import { cleanCharacterWorldbooks, readCharacterWorldbooks } from './char-worldbooks.js';
 import { formatReasoningAffixes, getActiveReasoningTemplate, listAvailableReasoningTemplates, restoreReasoningTemplate } from './reasoning-format.js';
 import { getGreetingSwipe, hasGreetingIndex, readGreetingIndex, restoreHostTheme } from './host-snapshot-options.js';
 import { applyEntryState, captureEntryState, countMissingEnabledEntryStates } from './worldbook-snapshot-state.js';
@@ -1091,6 +1092,7 @@ export const Host = {
       firstMes: String(d.first_mes ?? ch.first_mes ?? ''),
       alternateGreetings: altRaw.map(g => String(g || '')),
       primaryWorldbook: String(d?.extensions?.world || ''),
+      additionalWorldbooks: Host.getCharWorldbooksById(target).additional,
       _loaded: fullCharDetailsCache.has(target),
     };
     return mergeCharDetails(base, fullCharDetailsCache.get(target));
@@ -1104,7 +1106,7 @@ export const Host = {
     const ch = Array.isArray(characters)
       ? findCharacterByAvatarOrId(characters, target)
       : null;
-    const fallbackBase = Host.getCharacterDetails(target) || { id: target, name: '', description: '', personality: '', scenario: '', system_prompt: '', post_history_instructions: '', creatorNotes: '', firstMes: '', alternateGreetings: [], primaryWorldbook: '' };
+    const fallbackBase = Host.getCharacterDetails(target) || { id: target, name: '', description: '', personality: '', scenario: '', system_prompt: '', post_history_instructions: '', creatorNotes: '', firstMes: '', alternateGreetings: [], primaryWorldbook: '', additionalWorldbooks: [] };
     if (!ch?.avatar) {
       const done = { ...fallbackBase, _loaded: true };
       fullCharDetailsCache.set(target, done);
@@ -1136,6 +1138,7 @@ export const Host = {
         firstMes: String(d.first_mes ?? raw?.first_mes ?? cd.first_mes ?? ch.first_mes ?? ''),
         alternateGreetings: altRaw.map(g => String(g || '')),
         primaryWorldbook: String(d?.extensions?.world ?? cd?.extensions?.world ?? ''),
+        additionalWorldbooks: cleanCharacterWorldbooks(Host.getCharWorldbooksById(target).additional, String(d?.extensions?.world ?? cd?.extensions?.world ?? '')),
         _loaded: true,
       };
       fullCharDetailsCache.set(target, full);
@@ -1463,14 +1466,64 @@ export const Host = {
     try { onWorldInfoChange('__notSlashCommand__'); } catch (_) {}
   },
   getCharWorldbooks() {
-    const ch = readCurrentCharInfo();
-    if (!ch.raw) return { primary: null, additional: [] };
-    const primary = ch.raw?.data?.extensions?.world || null;
-    const charFile = getCharaFileNameSafe(ch.raw);
-    const charLore = getWorldInfoSettings()?.world_info?.charLore || [];
-    const entry = charLore.find(item => item.name === charFile);
-    const additional = Array.isArray(entry?.extraBooks) ? [...entry.extraBooks] : [];
-    return { primary: primary || null, additional };
+    return Host.getCharWorldbooksById(readCurrentCharInfo().id);
+  },
+  getCharWorldbooksById(charId) {
+    const card = findCharacterByAvatarOrId(characters, String(charId || ''));
+    if (!card) return { primary: null, additional: [] };
+    const cached = fullCharDetailsCache.get(String(charId || '')) || fullCharDetailsCache.get(String(card.avatar || card.name));
+    const source = card.data?.extensions?.world === undefined && cached
+      ? { ...card, data: { ...card.data, extensions: { ...card.data?.extensions, world: cached.primaryWorldbook || '' } } }
+      : card;
+    return readCharacterWorldbooks(source, getWorldInfoSettings()?.world_info?.charLore);
+  },
+  async setCharPrimaryWorldbookById(charId, bookName) {
+    const target = String(charId || '').trim();
+    const card = findCharacterByAvatarOrId(characters, target);
+    if (!card?.avatar) throw new Error('未找到目标角色卡');
+    const primary = String(bookName || '').trim();
+    if (card === characters[this_chid]) {
+      if (!await Host.setCharPrimaryWorldbook(primary || null)) throw new Error('设置角色主世界书失败');
+    } else {
+      const resp = await fetch('/api/characters/merge-attributes', {
+        method: 'POST', headers: getRequestHeaders(),
+        body: JSON.stringify({ avatar: card.avatar, data: { extensions: { world: primary } } }),
+      });
+      if (!resp.ok) throw new Error(`设置角色主世界书失败 (${resp.status})`);
+    }
+    card.data ||= {};
+    card.data.extensions ||= {};
+    card.data.extensions.world = primary;
+    for (const key of new Set([target, String(card.avatar || card.name)])) {
+      const cached = fullCharDetailsCache.get(key);
+      if (cached) fullCharDetailsCache.set(key, { ...cached, primaryWorldbook: primary,
+        additionalWorldbooks: Host.getCharWorldbooksById(target).additional });
+    }
+    return true;
+  },
+  async setCharAdditionalWorldbooksById(charId, books) {
+    const target = String(charId || '').trim();
+    const card = findCharacterByAvatarOrId(characters, target);
+    const fileName = getCharaFileNameSafe(card);
+    if (!fileName) throw new Error('未找到目标角色卡');
+    const cleanBooks = cleanCharacterWorldbooks(books, Host.getCharWorldbooksById(target).primary);
+    if (typeof charSetAuxWorlds === 'function') {
+      await charSetAuxWorlds(fileName, cleanBooks);
+    } else {
+      const settings = getWorldInfoSettings();
+      if (!settings?.world_info) throw new Error('无法读取世界书设置');
+      const lore = Array.isArray(settings.world_info.charLore) ? settings.world_info.charLore : [];
+      settings.world_info.charLore = [
+        ...lore.filter(item => item?.name !== fileName),
+        { ...(lore.find(item => item?.name === fileName) || {}), name: fileName, extraBooks: cleanBooks },
+      ];
+      saveSettingsDebounced();
+    }
+    for (const key of new Set([target, String(card.avatar || card.name)])) {
+      const cached = fullCharDetailsCache.get(key);
+      if (cached) fullCharDetailsCache.set(key, { ...cached, additionalWorldbooks: cleanBooks });
+    }
+    return true;
   },
   getChatWorldbook() {
     return chat_metadata?.world_info ? String(chat_metadata.world_info) : null;

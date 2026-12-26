@@ -738,20 +738,22 @@ export function bindDrawerBodyEvents(shell, state, {
         }
         const wrap = wbOpen.closest('.snap-entry-wrap');
         if (wrap && (!opening || entry)) {
-          wrap.classList.toggle('is-expanded', opening);
-          wbOpen.setAttribute('aria-expanded', opening ? 'true' : 'false');
-          const oldPanel = wrap.querySelector('.snap-inline-panel');
-          if (oldPanel) oldPanel.remove();
-          if (opening && entry) {
-            const h = inspectTagHygiene(entries).byUid[String(entry.uid)];
-            const warnList = h ? [
-              h.unclosed.length ? `未闭合: ${h.unclosed.join(', ')}` : '',
-              h.duplicateTags.length ? `重复: ${h.duplicateTags.join(', ')}` : '',
-            ].filter(Boolean) : [];
-            wrap.insertAdjacentHTML('beforeend', buildWorldbookInlinePanelHtml(entry, warnList, k));
-            const ta = wrap.querySelector('.snap-inline-panel textarea');
-            if (ta) ta.scrollTop = 0;
-          }
+          preserveScrollPosition(wbOpen, () => {
+            wrap.classList.toggle('is-expanded', opening);
+            wbOpen.setAttribute('aria-expanded', opening ? 'true' : 'false');
+            const oldPanel = wrap.querySelector('.snap-inline-panel');
+            if (oldPanel) oldPanel.remove();
+            if (opening && entry) {
+              const h = inspectTagHygiene(entries).byUid[String(entry.uid)];
+              const warnList = h ? [
+                h.unclosed.length ? `未闭合: ${h.unclosed.join(', ')}` : '',
+                h.duplicateTags.length ? `重复: ${h.duplicateTags.join(', ')}` : '',
+              ].filter(Boolean) : [];
+              wrap.insertAdjacentHTML('beforeend', buildWorldbookInlinePanelHtml(entry, warnList, k));
+              const ta = wrap.querySelector('.snap-inline-panel textarea');
+              if (ta) ta.scrollTop = 0;
+            }
+          }, { root: shell.shadow, scrollEl: shell.elBody });
         } else {
           preserveScrollPosition(wbOpen, () => renderWorldbookBody(shell, state, entries), { root: shell.shadow || shell.elBody });
         }
@@ -946,15 +948,17 @@ export function bindDrawerBodyEvents(shell, state, {
         }
         const wrap = prOpen.closest('.snap-entry-wrap');
         if (wrap && (!opening || prompt)) {
-          wrap.classList.toggle('is-expanded', opening);
-          prOpen.setAttribute('aria-expanded', opening ? 'true' : 'false');
-          const oldPanel = wrap.querySelector('.snap-inline-panel');
-          if (oldPanel) oldPanel.remove();
-          if (opening && prompt) {
-            wrap.insertAdjacentHTML('beforeend', buildPresetInlinePanelHtml(state, prompt));
-            const ta = wrap.querySelector(`[data-pr-content="${escAttr(pid)}"]`);
-            if (ta) ta.scrollTop = 0;
-          }
+          preserveScrollPosition(prOpen, () => {
+            wrap.classList.toggle('is-expanded', opening);
+            prOpen.setAttribute('aria-expanded', opening ? 'true' : 'false');
+            const oldPanel = wrap.querySelector('.snap-inline-panel');
+            if (oldPanel) oldPanel.remove();
+            if (opening && prompt) {
+              wrap.insertAdjacentHTML('beforeend', buildPresetInlinePanelHtml(state, prompt));
+              const ta = wrap.querySelector(`[data-pr-content="${escAttr(pid)}"]`);
+              if (ta) ta.scrollTop = 0;
+            }
+          }, { root: shell.shadow, scrollEl: shell.elBody });
         } else {
           preserveScrollPosition(prOpen, () => renderPresetBody(shell, state), { root: shell.shadow || shell.elBody });
         }

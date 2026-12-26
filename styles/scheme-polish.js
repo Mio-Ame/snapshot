@@ -46,6 +46,12 @@ export const SCHEME_POLISH_STYLE = `
   gap: 4px;
   box-sizing: border-box;
 }
+.snap-char-greet-rendered:not(.is-zoom) {
+  max-height: clamp(220px, 46vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
 .snap-char-greet-rendered {
   padding: 9px 11px;
   border-radius: 10px;
@@ -1226,4 +1232,22 @@ export const SCHEME_POLISH_STYLE = `
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* Char/User share one toolbar and move low-frequency actions into the narrow menu. */
+.snap-card-narrow-tools, .snap-char-tool-menu { display: none; }
+.snap-card-tag-tools { flex-shrink: 0; }
+.snap-tag-tools-pop { flex-direction: column; align-items: stretch; width: min(280px, calc(100vw - 48px)); box-sizing: border-box; }
+.snap-tag-tools-pop .snap-row { flex-wrap: nowrap; min-width: 0; }
+.snap-tag-tools-pop .snap-input { flex: 1 1 0; width: 0; min-width: 0; }
+@container snap-panel (max-width: 340px) {
+  .snap-tb-search-row .snap-card-inline-tool:not(.is-batch-exit) { display: none; }
+  .snap-card-narrow-tools { display: block; }
+  .snap-char-tool-menu { display: inline-flex; }
+  .snap-card-tag-tools { position: static; }
+  .snap-tag-tools-pop { right: 0; left: auto; max-width: 100%; }
+  .snap-tb-search-row .is-batch-exit { padding: 0 6px; }
+}
+.snap-char-books { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.snap-char-book-row { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.snap-char-book-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 `;

@@ -140,11 +140,13 @@ function getRootForAnchor(scrollEl, fallbackRoot) {
  * Universal scroll anchor lock for unavoidable re-renders.
  * 1. Walks up from triggerEl to find the actual scrollable ancestor (overflowY auto/scroll & scrollHeight > clientHeight).
  * 2. Records prevScrollTop and the clicked anchor row's viewport top (data-anchor-id / data-group-id / data-entry-id).
+ * keepAtStart is for callers that know no content above the clicked item changed.
  * 3. Runs renderFn() and synchronously restores scrollTop + applies anchor delta so the clicked row stays pinned in place.
  */
 export function preserveScrollPosition(triggerEl, renderFn, {
   scrollEl: explicitScrollEl = null,
   anchorEl: explicitAnchorEl = null,
+  keepAtStart = false,
   root = null,
   selectors = SCROLL_CONTAINER_SELECTORS,
 } = {}) {
@@ -175,7 +177,7 @@ export function preserveScrollPosition(triggerEl, renderFn, {
   if (targetScrollEl) {
     targetScrollEl.scrollTop = prevScrollTop;
 
-    if (anchorInfo && Number.isFinite(prevTop)) {
+    if (anchorInfo && Number.isFinite(prevTop) && !(keepAtStart && prevScrollTop === 0)) {
       const anchorRoot = getRootForAnchor(targetScrollEl, searchRoot);
       const newEl = queryAnchorElement(anchorRoot, anchorInfo.attr, anchorInfo.value);
       if (newEl && typeof newEl.getBoundingClientRect === 'function') {
@@ -190,6 +192,20 @@ export function preserveScrollPosition(triggerEl, renderFn, {
     }
   }
 
+  return result;
+}
+
+/** Async content fills keep the current viewport; only a wholly-above update needs height compensation. */
+export function preserveAboveViewportHeight(changedEl, renderFn, { scrollEl } = {}) {
+  if (!scrollEl || !changedEl?.getBoundingClientRect) return renderFn();
+  const prev = Number(scrollEl.scrollTop) || 0;
+  const before = changedEl.getBoundingClientRect();
+  const viewportTop = scrollEl.getBoundingClientRect?.().top ?? 0;
+  const above = prev > 0 && before.bottom <= viewportTop;
+  const result = renderFn();
+  const after = changedEl.getBoundingClientRect();
+  const delta = above ? after.height - before.height : 0;
+  scrollEl.scrollTop = Math.max(0, prev + (Number.isFinite(delta) ? delta : 0));
   return result;
 }
 

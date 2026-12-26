@@ -67,6 +67,7 @@ export function createQuickSwitcherController(shell, state, {
   let activeEntryFilter = '__all__';
   let greetingExpanded = false;
   let expandedPreviewKey = '';
+  let previewPinnedPos = null;
   let lastCharId = '';
   let lastTrigger = { source: 'edge' };
   let centered = false;
@@ -187,6 +188,7 @@ export function createQuickSwitcherController(shell, state, {
         // Force synchronous layout flush while .is-dragging (transition: none) is still active
         void panel.offsetWidth;
         panel.classList.remove('is-dragging');
+        previewPinnedPos = null;
         persistPos({ x: clamped.left, y: clamped.top });
         applyPosition();
       } else {
@@ -202,6 +204,7 @@ export function createQuickSwitcherController(shell, state, {
 
     head.addEventListener('dblclick', ev => {
       if (ev.target?.closest?.(QS_DRAG_IGNORE_SELECTOR)) return;
+      previewPinnedPos = null;
       persistSize(null);
       persistPos(null);
       applyPosition();
@@ -325,6 +328,11 @@ export function createQuickSwitcherController(shell, state, {
     panelEl.style.top = `${placed.top}px`;
     panelEl.style.width = `${placed.width}px`;
     panelEl.style.setProperty('--snap-qs-height', `${placed.maxHeight}px`);
+    if (previewPinnedPos && !size) {
+      panelEl.style.left = `${previewPinnedPos.x}px`;
+      panelEl.style.top = `${previewPinnedPos.y}px`;
+      panelEl.style.setProperty('--snap-qs-height', `${Math.max(1, Math.min(placed.maxHeight, viewport.offsetTop + viewport.height - previewPinnedPos.y - 12))}px`);
+    }
     panelEl.classList.remove('from-left', 'from-right', 'from-top');
     panelEl.classList.add(savedPos ? 'from-top' : pos.anchorClass);
     panelEl.classList.toggle('is-centered', centered);
@@ -708,6 +716,7 @@ export function createQuickSwitcherController(shell, state, {
     const previewToggleBtn = t.closest('[data-qs-preview]');
     if (previewToggleBtn) {
       ev.stopPropagation();
+      previewPinnedPos = { x: parseFloat(panelEl.style.left) || 0, y: parseFloat(panelEl.style.top) || 0 };
       const key = previewToggleBtn.dataset.qsPreview || '';
       expandedPreviewKey = expandedPreviewKey === key ? '' : key;
       render(previewToggleBtn);
@@ -775,6 +784,7 @@ export function createQuickSwitcherController(shell, state, {
     if (!itemBtn || busy) return;
     if (itemBtn.dataset.qsRowMode === 'preview') {
       const key = itemBtn.dataset.qsKey || `${itemBtn.dataset.qsKind}:${itemBtn.dataset.qsId || ''}`;
+      previewPinnedPos = { x: parseFloat(panelEl.style.left) || 0, y: parseFloat(panelEl.style.top) || 0 };
       expandedPreviewKey = expandedPreviewKey === key ? '' : key;
       render(itemBtn);
       applyPosition();
@@ -787,6 +797,7 @@ export function createQuickSwitcherController(shell, state, {
     const el = ensurePanel();
     if (!el) return;
     const revision = ++openRevision;
+    previewPinnedPos = null;
     lastTrigger = {
       source,
       anchorRect,
@@ -852,9 +863,10 @@ export function createQuickSwitcherController(shell, state, {
     if (isOpen) close();
   }, { capture: true, signal });
 
-  window.addEventListener('resize', applyPosition, { signal });
-  window.visualViewport?.addEventListener('resize', applyPosition, { signal });
-  window.visualViewport?.addEventListener('scroll', applyPosition, { signal });
+  const repositionForViewport = () => { previewPinnedPos = null; applyPosition(); };
+  window.addEventListener('resize', repositionForViewport, { signal });
+  window.visualViewport?.addEventListener('resize', repositionForViewport, { signal });
+  window.visualViewport?.addEventListener('scroll', repositionForViewport, { signal });
 
   return {
     open,

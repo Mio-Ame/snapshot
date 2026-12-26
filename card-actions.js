@@ -29,7 +29,7 @@ import { createPersonaSubpageData } from './persona-create-subpage.js';
 import { deleteTrashAvatar, loadTrashAvatar, saveTrashAvatar } from './persona-trash-assets.js';
 import { togglePersonaCardSelection } from './persona-card-selection.js';
 import { bindImeSearchRoot } from './ime-search.js';
-import { preserveScrollPosition } from './scroll-preserve.js';
+import { preserveAboveViewportHeight, preserveScrollPosition } from './scroll-preserve.js';
 import { buildPersonaSelectorItems, buildSnapshotSelectorItems } from './selector-model.js';
 
 export function createCardTabState() {
@@ -397,7 +397,9 @@ export function bindCardTabEvents(shell, state, services, signal) {
     const zone = shell.elBody?.querySelector?.(`[data-char-preview-zone="${CSS.escape ? CSS.escape(charId) : charId}"]`);
     const ch = state.characters.find(c => c.id === charId);
     if (!zone || !ch) return;
-    zone.innerHTML = renderCharPreviewZoneHtml(state, ch);
+    preserveAboveViewportHeight(zone, () => {
+      zone.innerHTML = renderCharPreviewZoneHtml(state, ch);
+    }, { scrollEl: zone.closest?.('.snap-char-detail-pane') || shell.elBody });
   }
 
   function maybeFetchCharDetails(charId) {
@@ -560,7 +562,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
 
   async function handleToolbarClick(event) {
     const target = event.target;
-    if (target.closest('#snap-char-batch-btn')) {
+    if (target.closest('#snap-char-batch-btn, [data-tag-batch="char"]') || (state.charBatchMode && target.closest('#snap-char-new-tag-btn'))) {
       state.charBatchMode = !state.charBatchMode;
       state.charSelectedIds.clear();
       state.charBatchPopover = '';
@@ -569,14 +571,14 @@ export function bindCardTabEvents(shell, state, services, signal) {
       renderCharTab(shell, state);
       return;
     }
-    if (target.closest('#snap-user-create-btn')) {
+    if (target.closest('#snap-user-create-btn, [data-user-create]')) {
       state.userCreatingTag = false;
       state.userBatchMode = false;
       state.userConfirmDeleteId = '';
       shell.openSubpage(createPersonaSubpageData());
       return;
     }
-    if (target.closest('#snap-user-batch-btn')) {
+    if (target.closest('#snap-user-batch-btn, [data-tag-batch="user"]') || (state.userBatchMode && target.closest('#snap-user-new-tag-btn'))) {
       state.userBatchMode = !state.userBatchMode;
       state.userSelectedIds.clear();
       state.userBatchPopover = '';
@@ -601,13 +603,13 @@ export function bindCardTabEvents(shell, state, services, signal) {
       renderCharTab(shell, state);
       return;
     }
-    if (target.closest('#snap-user-new-tag-btn')) {
+    if (target.closest('#snap-user-new-tag-btn, [data-tag-tools="user"]')) {
       state.userCreatingTag = !state.userCreatingTag;
       renderUserTab(shell, state);
       if (state.userCreatingTag && window.matchMedia?.('(pointer: fine)').matches) shell.shadow.getElementById('snap-user-new-tag-input')?.focus({ preventScroll: true });
       return;
     }
-    if (target.closest('#snap-char-new-tag-btn')) {
+    if (target.closest('#snap-char-new-tag-btn, [data-tag-tools="char"]')) {
       state.charCreatingTag = !state.charCreatingTag;
       renderCharTab(shell, state);
       if (state.charCreatingTag && window.matchMedia?.('(pointer: fine)').matches) shell.shadow.getElementById('snap-char-new-tag-input')?.focus({ preventScroll: true });
@@ -847,6 +849,11 @@ export function bindCardTabEvents(shell, state, services, signal) {
           return;
         }
         const prevCid = state.selectedCharId || '';
+        const clickedCard = charSelect.closest('.snap-item-card');
+        const previousCard = prevCid ? shell.elBody.querySelector(`[data-anchor-id="char:${CSS.escape(prevCid)}"]`) : null;
+        const changedAbove = previousCard && previousCard !== clickedCard
+          && previousCard.getBoundingClientRect().top < clickedCard.getBoundingClientRect().top;
+        const keepAtStart = shell.elBody.scrollTop === 0 && !changedAbove;
         const nextCid = (!state.charWideSplit && prevCid === cid) ? '' : cid;
         state.selectedCharId = nextCid;
         state.charSwitchApplySnap = false;
@@ -867,13 +874,16 @@ export function bindCardTabEvents(shell, state, services, signal) {
             const okPrev = prevCid && prevCid !== cid ? replaceCharCardInPlace(prevCid) : true;
             const okNext = replaceCharCardInPlace(cid);
             okAll = okPrev && okNext;
-          }, { root: shell.shadow || shell.elBody });
+          }, { root: shell.shadow || shell.elBody, scrollEl: shell.elBody, anchorEl: clickedCard, keepAtStart });
           if (okAll) {
             if (state.selectedCharId) maybeFetchCharDetails(state.selectedCharId);
             return;
           }
         }
-        preserveScrollPosition(charSelect, () => renderCharTab(shell, state), { root: shell.shadow || shell.elBody });
+        preserveScrollPosition(charSelect, () => renderCharTab(shell, state), {
+          root: shell.shadow || shell.elBody, keepAtStart,
+          scrollEl: state.charWideSplit ? charSelect.closest('.snap-char-list-pane') || shell.elBody : shell.elBody,
+        });
         if (state.selectedCharId) maybeFetchCharDetails(state.selectedCharId);
         return;
       }
@@ -890,8 +900,10 @@ export function bindCardTabEvents(shell, state, services, signal) {
         const nextOpen = !state.charSectionOpen[key];
         state.charSectionOpen[key] = nextOpen;
         const wrap = foldToggle.closest('.snap-char-fold');
-        if (wrap) wrap.classList.toggle('is-open', nextOpen);
-        foldToggle.setAttribute('aria-expanded', String(nextOpen));
+        preserveScrollPosition(foldToggle, () => {
+          if (wrap) wrap.classList.toggle('is-open', nextOpen);
+          foldToggle.setAttribute('aria-expanded', String(nextOpen));
+        }, { root: shell.elBody });
         return;
       }
       if (target.closest('.snap-char-fold-body') && (target.closest('button') || target.closest('input') || target.closest('textarea'))) {
@@ -975,6 +987,43 @@ export function bindCardTabEvents(shell, state, services, signal) {
           targetName: p?.name || avatarId,
           nativeSrc: `/User Avatars/${encodeURIComponent(avatarId)}${bust ? `?t=${encodeURIComponent(bust)}` : ''}`,
         });
+        return;
+      }
+      const wbBindingBtn = target.closest('[data-char-wb-primary], [data-char-wb-unbind], [data-char-wb-add], [data-char-wb-remove]');
+      if (wbBindingBtn) {
+        event.stopPropagation();
+        const cid = wbBindingBtn.dataset.charWbPrimary || wbBindingBtn.dataset.charWbUnbind || wbBindingBtn.dataset.charWbAdd || wbBindingBtn.dataset.charWbRemove;
+        const current = Host.getCharWorldbooksById(cid);
+        const saveBinding = async (kind, book) => {
+          try {
+            if (kind === 'primary') await Host.setCharPrimaryWorldbookById(cid, book);
+            else {
+              const latest = Host.getCharWorldbooksById(cid);
+              const books = kind === 'remove' ? latest.additional.filter(name => name !== book) : [...latest.additional, book];
+              await Host.setCharAdditionalWorldbooksById(cid, books);
+            }
+            const live = Host.getCharacterDetails(cid);
+            const card = state.characters.find(item => item.id === cid);
+            if (card?.details && live) card.details = live;
+            if (state.charInfo?.id === cid) state.charWorldbooks = Host.getCharWorldbooksById(cid);
+            updateCharPreviewZoneInPlace(cid);
+            shell.toast('已更新角色世界书绑定', 'success');
+          } catch (err) {
+            shell.toast(`世界书绑定失败：${formatUserError(err)}`, 'error');
+          }
+        };
+        if (wbBindingBtn.dataset.charWbUnbind) await saveBinding('primary', null);
+        else if (wbBindingBtn.dataset.charWbRemove) await saveBinding('remove', wbBindingBtn.dataset.book);
+        else if (glassSelector) {
+          const primary = !!wbBindingBtn.dataset.charWbPrimary;
+          const names = Host.listWorldbooks().filter(book => primary || (book !== current.primary && !current.additional.includes(book)));
+          glassSelector.open({
+            title: primary ? '更换角色主世界书' : '添加角色附加世界书',
+            items: names.map(name => ({ id: name, name, title: name })),
+            selectedId: primary ? current.primary || '' : '', showAvatar: false, alwaysSearch: true,
+            onSelect: item => { if (item?.id) return saveBinding(primary ? 'primary' : 'add', item.id); },
+          });
+        }
         return;
       }
       const openWbBtn = target.closest('[data-char-open-wb]');
@@ -1114,7 +1163,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
           const raw = greetings[idx] || '';
           const html = await ensureGreetingRendered(cid, idx, raw, c?.name || '');
           const bodyEl = shell.elBody.querySelector(`[data-char-greet-body="${CSS.escape(cid)}"]`);
-          if (bodyEl && state.charGreetingMode?.[cid] === 'rendered') bodyEl.innerHTML = html;
+          if (bodyEl && state.charGreetingMode?.[cid] === 'rendered') preserveAboveViewportHeight(bodyEl, () => { bodyEl.innerHTML = html; }, { scrollEl: bodyEl.closest?.('.snap-char-detail-pane') || shell.elBody });
         }
         return;
       }
@@ -1164,7 +1213,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
             ensureGreetingRendered(cid, idx, greetings[idx] || '', c?.name || '').then(html => {
               const bodyEl = shell.elBody?.querySelector?.(`[data-char-greet-body="${CSS.escape(cid)}"]`);
               if (bodyEl && state.charGreetingMode?.[cid] === 'rendered' && Number(state.charGreetingIdx?.[cid]) === idx) {
-                bodyEl.innerHTML = html;
+                preserveAboveViewportHeight(bodyEl, () => { bodyEl.innerHTML = html; }, { scrollEl: bodyEl.closest?.('.snap-char-detail-pane') || shell.elBody });
               }
             });
           }
