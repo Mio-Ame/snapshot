@@ -30,6 +30,11 @@ export function pushHistoryEntry(stack, entry) {
     createdAt: Number(entry.createdAt) || Date.now(),
     state: entry.state,
   };
+  if (clean.length && clean[0].label === node.label) {
+    try {
+      if (JSON.stringify(clean[0].state) === JSON.stringify(node.state)) return clean;
+    } catch (_) {}
+  }
   return [node, ...clean].slice(0, MAX_HISTORY_ENTRIES);
 }
 

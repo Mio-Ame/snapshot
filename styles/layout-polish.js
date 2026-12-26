@@ -661,4 +661,92 @@ export const LAYOUT_POLISH_STYLE = `
   min-width: 0;
   height: 30px;
 }
+
+/* =========================================================
+ * iOS WKWebView / Mobile GPU Memory Guard & Narrow Layout Polish
+ * ========================================================= */
+.snap-group-bar-wrap,
+.snap-chip-strip,
+.snap-pagination {
+  flex-shrink: 0;
+}
+.snap-card-foot .snap-more,
+.snap-row > .snap-more,
+.snap-row > .snap-icon-btn {
+  flex-shrink: 0;
+}
+@media (max-width: 420px) {
+  .snap-card-foot {
+    gap: 5px;
+  }
+  .snap-card-foot .snap-btn {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  .snap-root .snap-drawer,
+  .snap-root .snap-group-head,
+  .snap-root .snap-ss-wb-row,
+  .snap-root .snap-vd-overlay,
+  .snap-root .snap-vd-sheet,
+  .snap-root .snap-vd-dir-pop,
+  .snap-root .snap-greet-zoom-overlay,
+  .snap-root .snap-greet-zoom-sheet,
+  .snap-root .snap-bg-picker-overlay,
+  .snap-root .snap-bg-picker-sheet,
+  .snap-root .snap-cropper-overlay.is-darkroom,
+  .snap-root .snap-qs-panel,
+  .snap-root .snap-qs-undo-bar,
+  .snap-root .snap-tag-create-pop,
+  .snap-root .snap-batch-tag-pop,
+  .snap-root .snap-more-menu,
+  .snap-root .snap-toast,
+  .snap-root .snap-group-popover,
+  .snap-root .snap-group-popover.is-inline,
+  .snap-root .snap-token-bar,
+  .snap-root .snap-page-pill,
+  .snap-root .snap-local-schemes-overlay,
+  .snap-root .snap-local-schemes-sheet,
+  .snap-root .snap-theme-picker-overlay,
+  .snap-root .snap-tp-sheet,
+  .snap-root .snap-selector-overlay {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .snap-root .snap-drawer,
+  .snap-root .snap-vd-sheet,
+  .snap-root .snap-greet-zoom-sheet,
+  .snap-root .snap-bg-picker-sheet,
+  .snap-root .snap-qs-panel,
+  .snap-root .snap-more-menu,
+  .snap-root .snap-group-popover,
+  .snap-root .snap-tag-create-pop,
+  .snap-root .snap-batch-tag-pop,
+  .snap-root .snap-local-schemes-sheet,
+  .snap-root .snap-tp-sheet {
+    background: rgba(248, 250, 253, 0.96);
+  }
+  .snap-root.is-dark .snap-drawer,
+  .snap-root.is-dark .snap-vd-sheet,
+  .snap-root.is-dark .snap-greet-zoom-sheet,
+  .snap-root.is-dark .snap-bg-picker-sheet,
+  .snap-root.is-dark .snap-qs-panel,
+  .snap-root.is-dark .snap-more-menu,
+  .snap-root.is-dark .snap-group-popover,
+  .snap-root.is-dark .snap-tag-create-pop,
+  .snap-root.is-dark .snap-batch-tag-pop,
+  .snap-root.is-dark .snap-local-schemes-sheet,
+  .snap-root.is-dark .snap-tp-sheet {
+    background: rgba(22, 25, 34, 0.96);
+  }
+  .snap-root .snap-group-head,
+  .snap-root .snap-ss-wb-row {
+    background: rgba(246, 248, 252, 0.96);
+  }
+  .snap-root.is-dark .snap-group-head,
+  .snap-root.is-dark .snap-ss-wb-row {
+    background: rgba(24, 27, 36, 0.96);
+  }
+}
 `;

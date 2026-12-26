@@ -195,7 +195,7 @@ details > summary::marker {
 }
 .snap-root.is-open .snap-drawer {
   opacity: 1;
-  transform: translate3d(0, 0, 0) scale(1);
+  transform: none;
   pointer-events: auto;
 }
 .snap-drawer.is-dragging-panel,

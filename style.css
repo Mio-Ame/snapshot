@@ -566,3 +566,15 @@
     transform: translate(-50%, -50%);
   }
 }
+
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  .chrono-native-popover {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(248, 250, 253, 0.96);
+  }
+  body.dark-mode .chrono-native-popover,
+  .chrono-native-popover.is-dark {
+    background: rgba(22, 25, 34, 0.96);
+  }
+}

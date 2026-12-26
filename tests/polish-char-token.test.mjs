@@ -117,7 +117,7 @@ test('token-stats formats exact commas & 万 (zero k), caches host counts, build
   assert.match(expandedHtml, /上轮实际/);
   assert.match(expandedHtml, /世界书/);
   assert.match(expandedHtml, /预设/);
-  assert.match(expandedHtml, /角色卡/);
+  assert.match(expandedHtml, /Char 描述/);
   assert.match(expandedHtml, /User 人设/);
   assert.match(expandedHtml, /聊天历史/);
   assert.match(expandedHtml, /其他注入/);

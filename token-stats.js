@@ -8,7 +8,7 @@ const CJK_RE = /[\u2e80-\u9fff\u3000-\u303f\uff00-\uffef\u3040-\u30ff\uac00-\ud7
 export const TOKEN_CATEGORIES = Object.freeze([
   Object.freeze({ key: 'worldbook', label: '世界书', colorVar: '--snap-tok-wb' }),
   Object.freeze({ key: 'preset', label: '预设', colorVar: '--snap-tok-preset' }),
-  Object.freeze({ key: 'character', label: '角色卡', colorVar: '--snap-tok-char' }),
+  Object.freeze({ key: 'character', label: 'Char 描述', colorVar: '--snap-tok-char' }),
   Object.freeze({ key: 'persona', label: 'User 人设', colorVar: '--snap-tok-persona' }),
   Object.freeze({ key: 'chatHistory', label: '聊天历史', colorVar: '--snap-tok-chat' }),
   Object.freeze({ key: 'otherInject', label: '其他注入', colorVar: '--snap-tok-other' }),
@@ -118,12 +118,29 @@ export function createCachedTokenCounter(hostCountFn = null, maxEntries = 256) {
   };
 }
 
-export function collectPresetTokensText(prompts) {
+const ST_COMMENT_MACRO_RE = /\{\{\s*\/\/[\s\S]*?\}\}/g;
+
+export function stripCommentMacros(text) {
+  if (!text) return '';
+  return String(text).replace(ST_COMMENT_MACRO_RE, '');
+}
+
+export const stripPresetCommentMacros = stripCommentMacros;
+
+export function collectPresetTokensText(prompts, opts = null) {
   if (!Array.isArray(prompts) || !prompts.length) return '';
+  const groupsById = opts?.groupsById && typeof opts.groupsById === 'object' ? opts.groupsById : null;
+  const promptGroupMap = opts?.promptGroupMap && typeof opts.promptGroupMap === 'object' ? opts.promptGroupMap : null;
   const parts = [];
   for (const p of prompts) {
     if (!p || !p.enabled || p.marker) continue;
-    const text = String(p.content || '').trim();
+    if (groupsById && promptGroupMap) {
+      const pid = p.id || p.identifier;
+      const gid = pid ? promptGroupMap[pid] : '';
+      const grp = gid ? groupsById[gid] : null;
+      if (grp && grp.enabled === false) continue;
+    }
+    const text = stripCommentMacros(p.content || '').trim();
     if (text) parts.push(text);
   }
   return parts.join('\n');

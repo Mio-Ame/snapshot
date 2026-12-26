@@ -83,13 +83,14 @@ export function extractChatPreviewData(rawMessages, { charName = '角色', userN
     && typeof item.mes === 'string'
     && item.is_system !== true,
   );
-  const toEntry = item => {
+  const toEntry = (item, floor) => {
     const isUser = !!item.is_user;
     const speaker = String(item.name || (isUser ? userName : charName) || (isUser ? 'User' : '角色')).trim();
     const cleaned = cleanChatSnippetText(item.mes, isUser ? 160 : 180);
     return {
       speaker,
       isUser,
+      floor,
       text: cleaned || '（无可显示的纯文本内容）',
     };
   };
@@ -98,11 +99,12 @@ export function extractChatPreviewData(rawMessages, { charName = '角色', userN
     return { totalMessages: 0, opening: null, recent: [] };
   }
 
-  const opening = toEntry(realMessages[0]);
+  const opening = toEntry(realMessages[0], 1);
+  const recentStart = Math.max(1, realMessages.length - 3);
   const recentSlice = realMessages.length > 1
-    ? realMessages.slice(Math.max(1, realMessages.length - 3))
+    ? realMessages.slice(recentStart)
     : [];
-  const recent = recentSlice.map(toEntry);
+  const recent = recentSlice.map((item, idx) => toEntry(item, recentStart + idx + 1));
 
   return {
     totalMessages: realMessages.length,

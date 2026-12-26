@@ -14,7 +14,7 @@ export const DEFAULT_BRAND_ICON_ID = 'chrono-cat';
 export const BRAND_ICON_IDB_STORE = 'avatars';
 export const BRAND_ICON_IDB_KEY = 'brandIcon';
 
-const MAX_BRAND_CACHE_ENTRIES = 32;
+const MAX_BRAND_CACHE_ENTRIES = 12;
 const CUSTOM_ICON_SIZE = 256;
 
 export const BRAND_ICONS = Object.freeze([
@@ -259,11 +259,12 @@ export async function getTintedCrayonCatSrc(accentHex, { isDark = false } = {}) 
   if (pendingCrayonJobs.has(key)) return pendingCrayonJobs.get(key);
 
   const job = (async () => {
+    let canvas = null;
     try {
       const img = await loadBaseCrayonImage();
       if (!img || !img.naturalWidth || !img.naturalHeight) return CRAYON_CAT_URL;
 
-      const canvas = document.createElement('canvas');
+      canvas = document.createElement('canvas');
       canvas.width = img.naturalWidth;
       canvas.height = img.naturalHeight;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -299,6 +300,10 @@ export async function getTintedCrayonCatSrc(accentHex, { isDark = false } = {}) 
     } catch (_) {
       return CRAYON_CAT_URL;
     } finally {
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
       pendingCrayonJobs.delete(key);
     }
   })();

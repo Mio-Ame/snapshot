@@ -18,15 +18,18 @@ export function detectTavernHelperRuntime(win = null, extSettings = null) {
   }
 }
 
-function flattenScriptNodes(nodes, out = [], folderCtx = null) {
+export function flattenScriptNodes(nodes, out = [], folderCtx = null) {
   if (!Array.isArray(nodes)) return out;
   for (const node of nodes) {
     if (!node || typeof node !== 'object') continue;
-    if (node.type === 'folder' && Array.isArray(node.scripts)) {
+    const folderChildren = node.type === 'folder'
+      ? (Array.isArray(node.scripts) ? node.scripts : (Array.isArray(node.value) ? node.value : (Array.isArray(node.items) ? node.items : null)))
+      : null;
+    if (folderChildren) {
       const fId = String(node.id || node.uid || node.name || '').trim();
       const fName = String(node.name || node.title || '未命名文件夹').trim().slice(0, 64);
       const fEnabled = node.enabled !== undefined ? !!node.enabled : true;
-      flattenScriptNodes(node.scripts, out, { folderId: fId, folderName: fName, folderEnabled: fEnabled });
+      flattenScriptNodes(folderChildren, out, { folderId: fId, folderName: fName, folderEnabled: fEnabled });
       continue;
     }
     if (Array.isArray(node.children)) {
@@ -66,23 +69,24 @@ export function extractHelperScriptsFromSettings(extSettings = null, charRaw = n
   const globalRaw = [];
   const localRaw = [];
 
+  const collectFromContainer = (container, target) => {
+    if (!container || typeof container !== 'object') return;
+    flattenScriptNodes(container.script?.scripts, target);
+    flattenScriptNodes(container.scripts, target);
+  };
+
   if (extSettings && typeof extSettings === 'object') {
-    const th = extSettings.tavern_helper || extSettings['JS-Slash-Runner'];
-    if (th && typeof th === 'object') {
-      flattenScriptNodes(th.script?.scripts, globalRaw);
-      flattenScriptNodes(th.scripts, globalRaw);
-    }
+    collectFromContainer(extSettings.tavern_helper, globalRaw);
+    collectFromContainer(extSettings['JS-Slash-Runner'], globalRaw);
   }
 
-  const charTh = charRaw?.data?.extensions?.tavern_helper || charRaw?.extensions?.tavern_helper;
-  if (charTh && typeof charTh === 'object') {
-    flattenScriptNodes(charTh.scripts || charTh.script?.scripts, localRaw);
-  }
+  collectFromContainer(charRaw?.data?.extensions?.tavern_helper, localRaw);
+  collectFromContainer(charRaw?.data?.extensions?.['JS-Slash-Runner'], localRaw);
+  collectFromContainer(charRaw?.extensions?.tavern_helper, localRaw);
+  collectFromContainer(charRaw?.extensions?.['JS-Slash-Runner'], localRaw);
 
-  const presetTh = presetRaw?.extensions?.tavern_helper || presetRaw?.extensions?.['JS-Slash-Runner'];
-  if (presetTh && typeof presetTh === 'object') {
-    flattenScriptNodes(presetTh.scripts || presetTh.script?.scripts, localRaw);
-  }
+  collectFromContainer(presetRaw?.extensions?.tavern_helper, localRaw);
+  collectFromContainer(presetRaw?.extensions?.['JS-Slash-Runner'], localRaw);
 
   return {
     global: dedupeScripts(globalRaw),
@@ -183,8 +187,10 @@ export function applyHelperScriptStatesToList(scriptList, stateMap) {
   let changed = 0;
   for (const node of scriptList) {
     if (!node || typeof node !== 'object') continue;
-    if (node.type === 'folder' && Array.isArray(node.scripts)) {
-      changed += applyHelperScriptStatesToList(node.scripts, stateMap);
+    const folderChildren = node.type === 'folder'
+      ? [node.scripts, node.value, node.items].find(Array.isArray) : null;
+    if (folderChildren) {
+      changed += applyHelperScriptStatesToList(folderChildren, stateMap);
       continue;
     }
     if (Array.isArray(node.children)) {
@@ -193,8 +199,11 @@ export function applyHelperScriptStatesToList(scriptList, stateMap) {
     const id = String(node.id || node.uid || '').trim();
     if (!id || !Object.prototype.hasOwnProperty.call(stateMap, id)) continue;
     const nextEnabled = !!stateMap[id];
-    if (Boolean(node.enabled) !== nextEnabled) {
-      node.enabled = nextEnabled;
+    const current = node.enabled !== undefined ? !!node.enabled
+      : node.disabled !== undefined ? !node.disabled : true;
+    if (current !== nextEnabled) {
+      if (node.enabled !== undefined || node.disabled === undefined) node.enabled = nextEnabled;
+      if (node.disabled !== undefined) node.disabled = !nextEnabled;
       changed += 1;
     }
   }

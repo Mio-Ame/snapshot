@@ -64,6 +64,7 @@ import {
   captureHelperScriptStates,
   detectTavernHelperRuntime,
   extractHelperScriptsFromSettings,
+  flattenScriptNodes,
 } from './tavern-helper-scripts.js';
 import {
   extractLightSettings,
@@ -1293,17 +1294,32 @@ export const Host = {
         presetRaw = pm?.getCompletionPresetByName?.(presetName) || null;
       } catch (_) {}
     }
-    return extractHelperScriptsFromSettings(ext, curChar, presetRaw);
+    const extracted = extractHelperScriptsFromSettings(ext, curChar, presetRaw);
+    if (extracted.global.length === 0 && typeof window !== 'undefined' && window.TavernHelper) {
+      try {
+        const runtimeTrees =
+          window.TavernHelper.getScriptTrees?.({ type: 'global' })
+          || window.TavernHelper.getScriptTrees?.()
+          || window.TavernHelper.getScripts?.({ type: 'global' })
+          || window.TavernHelper.getScripts?.();
+        if (Array.isArray(runtimeTrees) && runtimeTrees.length) {
+          extracted.global = flattenScriptNodes(runtimeTrees, []);
+        }
+      } catch (_) {}
+    }
+    return extracted;
   },
   async applyTavernHelperScripts(savedStates) {
     if (!savedStates || !Host.isTavernHelperAvailable()) return { changed: 0, skipped: 0 };
     const ext = getContext()?.extensionSettings || extension_settings;
-    const th = ext?.tavern_helper || ext?.['JS-Slash-Runner'];
     let changed = 0;
     let skipped = 0;
-    if (th && savedStates.global && typeof savedStates.global === 'object') {
-      changed += applyHelperScriptStatesToList(th.script?.scripts, savedStates.global);
-      changed += applyHelperScriptStatesToList(th.scripts, savedStates.global);
+    if (savedStates.global && typeof savedStates.global === 'object') {
+      for (const th of [ext?.tavern_helper, ext?.['JS-Slash-Runner']]) {
+        if (!th || typeof th !== 'object') continue;
+        changed += applyHelperScriptStatesToList(th.script?.scripts, savedStates.global);
+        changed += applyHelperScriptStatesToList(th.scripts, savedStates.global);
+      }
     }
     const curChar = this_chid >= 0 && Array.isArray(characters) ? characters[this_chid] : null;
     const charTh = curChar?.data?.extensions?.tavern_helper || curChar?.extensions?.tavern_helper;
@@ -2943,6 +2959,11 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
     const toastMsg = tailParts.length
       ? `${prefix}「${snap.name}」（${tailParts.join('，')}）`
       : `${prefix}「${snap.name}」`;
+    if (store) {
+      store.activeSnapshotId = failedSteps.length === 0 && opts.trackActiveSnapshot !== false
+        && store.snapshots?.some(s => s.id === snap.id) ? snap.id : '';
+      persistStore(store);
+    }
     notify(toastMsg, failedSteps.length > 0 ? 'warning' : 'success');
     return { ok: failedSteps.length === 0 };
   } catch (err) {
@@ -3518,6 +3539,7 @@ export async function restoreLastHistoryEntryLive(store) {
     await restoreWorldbookEntryMaps(st.worldbooks);
   }
   store.historyStack = rest;
+  store.activeSnapshotId = '';
   persistStore(store);
   return { ok: true, label: top.label || '上一步', kind: st.kind || '' };
 }

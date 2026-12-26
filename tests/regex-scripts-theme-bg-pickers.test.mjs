@@ -92,7 +92,7 @@ test('UI wiring exposes smart scope counts, manual selection lock, theme selecto
   assert.match(bgSrc, /不切换背景/);
 
   const tpSrc = readFileSync(new URL('../theme-picker.js', import.meta.url), 'utf8');
-  assert.match(tpSrc, /emptyLabel = '不切换主题'/);
+  assert.match(tpSrc, /emptyLabel = '不收录主题（应用时不改当前主题）'/);
   assert.match(tpSrc, /snap-tp-check/);
 
   const apiSrc = readFileSync(new URL('../api.js', import.meta.url), 'utf8');

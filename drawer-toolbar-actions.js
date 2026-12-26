@@ -11,6 +11,7 @@ import {
   renderRegexBody,
   renderRegexTab,
   renderSnapshotsBody,
+  renderSnapshotsTab,
   renderWorldbookBody,
   renderWorldbookTab,
   visiblePresetGroupNodes,
@@ -40,6 +41,8 @@ export function bindDrawerToolbarEvents(shell, state, {
   refreshAll,
   renderAll,
   resolveDefaultActiveWorldbook,
+  scheduleLiveTokenStats,
+  setCachedBookEntries,
   setActiveBook,
   setHomeGroupPopoverOpen,
   signal,
@@ -67,6 +70,35 @@ export function bindDrawerToolbarEvents(shell, state, {
     }
   }, { signal });
 
+  shell.elToolbar.addEventListener('change', async ev => {
+    const inp = ev.target?.closest?.('[data-token-entry-toggle]');
+    if (!inp) return;
+    ev.stopPropagation();
+    const bk = inp.dataset.tokenEntryToggle;
+    const uidNum = Number(inp.dataset.uid);
+    const nextEnabled = !!inp.checked;
+    if (!bk || !Number.isFinite(uidNum)) return;
+    inp.disabled = true;
+    try {
+      await Host.toggleWorldbookEntry(bk, uidNum, nextEnabled);
+      const cached = getCachedBookEntries(bk);
+      if (Array.isArray(cached)) {
+        const hit = cached.find(e => Number(e.uid) === uidNum);
+        if (hit) {
+          hit.enabled = nextEnabled;
+          hit.disable = !nextEnabled;
+        }
+      }
+      scheduleLiveTokenStats();
+      patchLiveTokenBarInPlace();
+    } catch (err) {
+      inp.checked = !nextEnabled;
+      shell.toast('切换条目开关失败：' + formatUserError(err), 'error');
+    } finally {
+      inp.disabled = false;
+    }
+  }, { signal });
+
   shell.elToolbar.addEventListener('click', async ev => {
     try {
       const t = ev.target;
@@ -84,6 +116,85 @@ export function bindDrawerToolbarEvents(shell, state, {
       }
       if (t.closest('[data-token-wb-toggle]')) {
         state.tokenWbExpanded = !state.tokenWbExpanded;
+        patchLiveTokenBarInPlace();
+        return;
+      }
+      const tokUnmountBtn = t.closest('[data-token-book-unmount]');
+      if (tokUnmountBtn) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const bk = tokUnmountBtn.dataset.tokenBookUnmount;
+        const role = tokUnmountBtn.dataset.tokenBookRole || 'global';
+        if (!bk) return;
+        let ok = false;
+        if (role === 'global') {
+          const next = Host.getGlobalWorldbooks().filter(x => x !== bk);
+          await Host.setGlobalWorldbooks(next);
+          state.globalWorldbooks = Host.getGlobalWorldbooks();
+          ok = !state.globalWorldbooks.includes(bk);
+        } else if (role === 'primary') {
+          if (Host.getCharWorldbooks().primary === bk) {
+            ok = await Host.setCharPrimaryWorldbook(null);
+          }
+          state.charWorldbooks = Host.getCharWorldbooks();
+        } else if (role === 'additional') {
+          const next = (Host.getCharWorldbooks().additional || []).filter(x => x !== bk);
+          ok = Host.setCharAdditionalWorldbooks(next);
+          if (ok && state.charWorldbooks) state.charWorldbooks.additional = next;
+        } else if (role === 'chat') {
+          if (Host.getChatWorldbook() === bk) {
+            ok = await Host.setChatWorldbook(null);
+          }
+          state.chatWorldbook = Host.getChatWorldbook();
+        }
+        if (ok) {
+          state.tokenExpandedBooks?.delete?.(bk);
+          scheduleLiveTokenStats();
+          renderSnapshotsTab(shell, state);
+          shell.toast(`已${role === 'global' ? '关闭' : '解绑'}世界书「${bk}」`, 'success');
+        } else {
+          shell.toast(`未能${role === 'global' ? '关闭' : '解绑'}世界书「${bk}」`, 'warning');
+        }
+        return;
+      }
+      const tokBookExpBtn = t.closest('[data-token-book-expand]');
+      if (tokBookExpBtn) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const bk = tokBookExpBtn.dataset.tokenBookExpand;
+        if (!bk) return;
+        if (!(state.tokenExpandedBooks instanceof Set)) state.tokenExpandedBooks = new Set();
+        if (state.tokenExpandedBooks.has(bk)) {
+          state.tokenExpandedBooks.delete(bk);
+          patchLiveTokenBarInPlace();
+        } else {
+          state.tokenExpandedBooks.add(bk);
+          patchLiveTokenBarInPlace();
+          if (!Array.isArray(getCachedBookEntries(bk))) {
+            try {
+              const res = await Host.fetchWorldbookEntriesResult(bk);
+              if (res.ok && Array.isArray(res.entries)) {
+                setCachedBookEntries(bk, res.entries);
+                scheduleLiveTokenStats();
+                patchLiveTokenBarInPlace();
+              } else {
+                state.tokenExpandedBooks.delete(bk);
+                patchLiveTokenBarInPlace();
+                shell.toast('无法读取世界书条目', 'warning');
+              }
+            } catch (_) {}
+          }
+        }
+        return;
+      }
+      const tokShowAllBtn = t.closest('[data-token-book-show-all]');
+      if (tokShowAllBtn) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const bk = tokShowAllBtn.dataset.tokenBookShowAll;
+        if (!bk) return;
+        if (!(state.tokenShowAllEntries instanceof Set)) state.tokenShowAllEntries = new Set();
+        state.tokenShowAllEntries.add(bk);
         patchLiveTokenBarInPlace();
         return;
       }

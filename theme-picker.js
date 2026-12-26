@@ -18,7 +18,7 @@ export function openThemePickerModal(shell, {
   selectedName = '',
   currentHostTheme = '',
   title = '选择酒馆主题',
-  emptyLabel = '不切换主题',
+  emptyLabel = '不收录主题（应用时不改当前主题）',
   themeAdapter = null,
   onSelect,
   onSyncBackground,

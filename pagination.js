@@ -2,7 +2,7 @@
 // Used across all long lists & selectors exceeding 24 items.
 
 export const DEFAULT_PAGE_SIZE = 25;
-export const PAGE_SIZE_OPTIONS = Object.freeze([10, 15, 25, 50]);
+export const PAGE_SIZE_OPTIONS = Object.freeze([5, 10, 15, 25, 50]);
 
 export function normalizePageSize(val, fallback = DEFAULT_PAGE_SIZE) {
   const n = Math.round(Number(val));
@@ -42,12 +42,13 @@ export function renderPaginationBar({
 } = {}) {
   const total = Math.max(1, Math.round(Number(totalPages) || 1));
   const itemsCount = Number(totalItems) || 0;
-  // Hide pagination completely when total items <= 10 (always 1 page regardless of size)
-  if (itemsCount > 0 && itemsCount <= 10) return '';
+  const curSize = normalizePageSize(pageSize);
+  const hideFloor = curSize <= 5 ? 5 : 10;
+  if (itemsCount > 0 && itemsCount <= hideFloor && !showPageSize) return '';
+  if (itemsCount > 0 && itemsCount <= 5) return '';
   if (!showPageSize && total <= 1) return '';
   if (showPageSize && itemsCount <= 0) return '';
   const cur = Math.min(total, Math.max(1, Math.round(Number(page) || 1)));
-  const curSize = normalizePageSize(pageSize);
   const safeKey = String(key || '').replace(/"/g, '&quot;');
   const sizeHtml = showPageSize ? `
     <span class="snap-page-pill-sep" aria-hidden="true"></span>

@@ -341,7 +341,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
       <div class="snap-card">
         <div class="snap-section-title">方案信息</div>
         <div class="snap-note">分组：${escapeHtml(snap.group || '无')} · 备注：${escapeHtml(snap.note || '无')}</div>
-        <div class="snap-note" style="margin-top:2px;">已绑定：${escapeHtml(boundSummaryText)}</div>
+        <div class="snap-note" style="margin-top:2px;">${boundSummaryParts.length ? '已绑定' : '绑定情况'}：${escapeHtml(boundSummaryText)}</div>
         ${(boundChars.length || boundChats.length) ? `
           <div class="snap-bound-chips">
             ${boundChars.map(cid => {
@@ -1366,18 +1366,23 @@ function buildBindSnapshotChatListHtml(state, d) {
       } else if (pv.error) {
         previewBody = `<div class="snap-chat-preview-box"><div class="snap-note">${escapeHtml(pv.error)}</div></div>`;
       } else {
+        const recentList = Array.isArray(pv.recent) ? pv.recent : [];
+        const recentHtml = recentList.map((msg, idx) => {
+          const floorTag = Number.isFinite(msg.floor) ? `#${msg.floor} · ` : '';
+          const prefix = idx === recentList.length - 1 ? `最新 · ${floorTag}` : floorTag;
+          return `
+          <div class="snap-chat-msg ${msg.isUser ? 'is-user' : 'is-char'}">
+            <span class="snap-chat-speaker">${prefix}${escapeHtml(msg.speaker)}</span>
+            <p>${escapeHtml(msg.text)}</p>
+          </div>
+        `;
+        }).join('');
         const openingHtml = pv.opening ? `
           <div class="snap-chat-msg ${pv.opening.isUser ? 'is-user' : 'is-char'}">
             <span class="snap-chat-speaker">开场白 · ${escapeHtml(pv.opening.speaker)}</span>
             <p>${escapeHtml(pv.opening.text)}</p>
           </div>
         ` : '';
-        const recentHtml = (pv.recent || []).map(msg => `
-          <div class="snap-chat-msg ${msg.isUser ? 'is-user' : 'is-char'}">
-            <span class="snap-chat-speaker">${escapeHtml(msg.speaker)}</span>
-            <p>${escapeHtml(msg.text)}</p>
-          </div>
-        `).join('');
         previewBody = `<div class="snap-chat-preview-box">${openingHtml}${recentHtml || (!openingHtml ? `<div class="snap-note">${emptyMsg}</div>` : '')}</div>`;
       }
     }
@@ -1633,7 +1638,7 @@ export function buildSnapshotTokenParts(snap, state) {
         ...p,
         enabled: Object.prototype.hasOwnProperty.call(enabledMap, p.id) ? !!enabledMap[p.id] : !!p.enabled,
       }));
-      presetText = collectPresetTokensText(effectivePrompts);
+      presetText = collectPresetTokensText(effectivePrompts, { groupsById: norm.groupsById, promptGroupMap: norm.promptGroupMap });
     }
   }
   const primaryBook = snap.worldbooks?.char?.primary || '';

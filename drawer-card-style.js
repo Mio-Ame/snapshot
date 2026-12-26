@@ -370,7 +370,7 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   pointer-events: none;
 }
 .snap-subpage.is-open {
-  transform: translateX(0);
+  transform: none;
   pointer-events: auto;
 }
 .snap-sub-head {

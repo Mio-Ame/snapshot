@@ -127,7 +127,7 @@ export function renderHeader(shell, state) {
       ${onHome ? `<button type="button" class="snap-icon-btn" id="snap-open-migration-btn" data-open-migration="" title="版本升级迁移" aria-label="版本升级迁移">${ICONS.migrate}</button>` : ''}
       <button type="button" class="snap-icon-btn" id="snap-open-skin-btn" title="外观 / DIY 皮肤">${ICONS.palette}</button>
       <button type="button" class="snap-icon-btn" id="snap-open-settings-btn" title="设置与备份">${ICONS.settings}</button>
-      <button type="button" class="snap-icon-btn" id="snap-switch-to-mini-btn" title="收起到速切小面板" aria-label="收起到速切小面板">${ICONS.minimize}</button>
+      <button type="button" class="snap-icon-btn" id="snap-switch-to-mini-btn" title="切换到速切小面板" aria-label="切换到速切小面板">${ICONS.minimize}</button>
       <button type="button" class="snap-icon-btn" id="snap-close-btn" title="收起面板">${ICONS.close}</button>
     </div>
   `;
@@ -253,12 +253,14 @@ function renderSnapshotsBodyInner(shell, state) {
       </div>
     ` : '';
 
+    const isActiveSnap = !!state.store?.activeSnapshotId && state.store.activeSnapshotId === s.id;
     return `
-      <div class="snap-card snap-plan-card ${state.snapBatchMode && checked ? 'is-selected' : ''}" data-entry-id="${sid}" data-anchor-id="snap:${sid}">
+      <div class="snap-card snap-plan-card ${isActiveSnap ? 'is-active-snapshot' : ''} ${state.snapBatchMode && checked ? 'is-selected' : ''}" data-entry-id="${sid}" data-anchor-id="snap:${sid}">
         <div class="snap-card-head">
           <div class="snap-row ${state.snapBatchMode ? 'snap-check-row' : ''}">
             ${state.snapBatchMode ? `<input type="checkbox" data-snap-check="${sid}" ${checked ? 'checked' : ''} style="accent-color:var(--snap-accent);cursor:pointer;" />` : ''}
             <span class="snap-card-title">${escapeHtml(s.name)}</span>
+            ${isActiveSnap ? '<span class="snap-badge ok snap-plan-active-badge">当前</span>' : ''}
           </div>
           <button type="button" class="snap-star-btn ${s.starred ? 'is-starred' : ''}" data-snap-star="${sid}" aria-pressed="${!!s.starred}" title="${s.starred ? '取消收藏' : '收藏此方案'}" aria-label="${s.starred ? '取消收藏' : '收藏此方案'}">${s.starred ? ICONS.starFill : ICONS.star}</button>
         </div>
@@ -273,7 +275,7 @@ function renderSnapshotsBodyInner(shell, state) {
           ${state.snapBatchMode ? '' : `
             <div class="snap-card-actions">
               <button type="button" class="snap-btn compact" data-snap-view="${sid}">详情</button>
-              <button type="button" class="snap-btn compact primary" data-snap-apply="${sid}">应用</button>
+              <button type="button" class="snap-btn compact ${isActiveSnap ? '' : 'primary'}" data-snap-apply="${sid}">${isActiveSnap ? '重新应用' : '应用'}</button>
               <details class="snap-more">
                 <summary aria-label="${escapeHtml(s.name)} 更多操作">${ICONS.more}</summary>
                 <div class="snap-more-menu">
@@ -367,7 +369,7 @@ export function buildHomeGroupPopoverHtml(state) {
   const dims = [
     ['group', '按分组'],
     ['preset', '按预设'],
-    ['char', '按角色'],
+    ['char', '按 Char'],
     ['user', '按 User'],
   ];
   return `

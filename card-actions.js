@@ -1473,10 +1473,10 @@ export function bindCardTabEvents(shell, state, services, signal) {
             const okPrev = prevAid && prevAid !== aid ? replacePersonaCardInPlace(prevAid) : true;
             const okNext = replacePersonaCardInPlace(aid);
             okAll = okPrev && okNext;
-          }, { root: shell.shadow || shell.elBody });
+          }, { root: shell.shadow || shell.elBody, scrollEl: shell.elContentScroll || null });
           if (okAll) return;
         }
-        preserveScrollPosition(personaSelect, () => renderUserTab(shell, state), { root: shell.shadow || shell.elBody });
+        preserveScrollPosition(personaSelect, () => renderUserTab(shell, state), { root: shell.shadow || shell.elBody, scrollEl: shell.elContentScroll || null });
         return;
       }
       const personaTag = target.closest('[data-p-toggle-tag]');

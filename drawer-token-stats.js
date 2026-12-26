@@ -95,7 +95,8 @@ export function createDrawerTokenStats(shell, state, {
         status: 'ready',
       });
     }
-    const presetText = collectPresetTokensText((state.currentPresetNorm || state.livePresetNorm)?.prompts || []);
+    const activePresetNorm = state.currentPresetNorm || state.livePresetNorm;
+    const presetText = collectPresetTokensText(activePresetNorm?.prompts || [], { groupsById: activePresetNorm?.groupsById, promptGroupMap: activePresetNorm?.promptGroupMap });
     const charDetails = state.charInfo?.id && state.chatId ? Host.getCharacterDetails(state.charInfo.id) : null;
     const characterText = collectCharacterTokensText(charDetails);
     const personaText = String(state.currentPersona?.description || '');
@@ -122,6 +123,10 @@ export function createDrawerTokenStats(shell, state, {
       viewMode: state.tokenViewMode || 'estimate',
       actualStats: state.lastActualTokenStats || null,
       wbExpanded: !!state.tokenWbExpanded,
+      interactive: true,
+      expandedTokenBooks: state.tokenExpandedBooks,
+      tokenShowAllEntries: state.tokenShowAllEntries,
+      bookEntriesMap: state.bookEntriesCache,
     }).trim();
     const nextEl = tpl.firstElementChild;
     if (nextEl) {

@@ -301,15 +301,18 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
         splitPct = Math.min(85, Math.max(15, Math.round(pct * 10) / 10));
         splitEl.style.gridTemplateRows = `${splitPct}fr 22px ${100 - splitPct}fr`;
       };
-      const onUp = () => {
+      const onUp = upEv => {
+        try { handle.releasePointerCapture?.(upEv?.pointerId ?? ev.pointerId); } catch (_) {}
         handle.classList.remove('is-dragging');
         handle.removeEventListener('pointermove', onMove);
         handle.removeEventListener('pointerup', onUp);
         handle.removeEventListener('pointercancel', onUp);
+        handle.removeEventListener('lostpointercapture', onUp);
       };
       handle.addEventListener('pointermove', onMove);
       handle.addEventListener('pointerup', onUp);
       handle.addEventListener('pointercancel', onUp);
+      handle.addEventListener('lostpointercapture', onUp);
     }, { signal: sig });
   };
 

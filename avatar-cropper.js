@@ -362,6 +362,7 @@ export async function openAvatarCropper(shell, fileOrBlob, {
     };
     canvas.addEventListener('pointerup', stopPointer, { signal: ac.signal });
     canvas.addEventListener('pointercancel', stopPointer, { signal: ac.signal });
+    canvas.addEventListener('lostpointercapture', stopPointer, { signal: ac.signal });
 
     canvas.addEventListener('wheel', ev => {
       ev.preventDefault();

@@ -83,6 +83,7 @@ export function createEmptyStore() {
       bindingRestoreMode: 'ask',
       pinnedWorldbooks: [],
       pageSize: 25,
+      userPageSize: 10,
       tempAvatars: { char: {}, user: {} },
       skin: null,
     },
@@ -96,6 +97,7 @@ export function createEmptyStore() {
     activeCharVersions: {},
     timelines: {},
     historyStack: [],
+    activeSnapshotId: '',
     worldbookSchemes: {},
     worldbookCombos: [],
     presetSchemes: {},
@@ -216,7 +218,11 @@ export function sanitizeStore(raw) {
   const rawPageSize = Number(st.pageSize);
   base.settings.pageSize = rawPageSize === 12 ? 15
     : rawPageSize === 24 ? 25
-    : ([10, 15, 25, 50].includes(rawPageSize) ? rawPageSize : 25);
+    : ([5, 10, 15, 25, 50].includes(rawPageSize) ? rawPageSize : 25);
+  const rawUserPageSize = Number(st.userPageSize);
+  if ([5, 10, 15, 25, 50].includes(rawUserPageSize)) {
+    base.settings.userPageSize = rawUserPageSize;
+  }
   base.settings.snapshotSort = ['lastUsed', 'updatedAt', 'createdAt', 'name', 'tokens'].includes(st.snapshotSort)
     ? st.snapshotSort
     : 'lastUsed';
@@ -292,6 +298,7 @@ export function sanitizeStore(raw) {
   base.activeCharVersions = sanitizeActiveCharVersionsMap(raw.activeCharVersions);
   base.timelines = sanitizeTimelinesMap(raw.timelines);
   base.historyStack = sanitizeHistoryStack(raw.historyStack);
+  base.activeSnapshotId = typeof raw.activeSnapshotId === 'string' ? raw.activeSnapshotId.trim().slice(0, 64) : '';
   base.worldbookSchemes = sanitizeWorldbookSchemesMap(raw.worldbookSchemes);
   base.worldbookCombos = sanitizeWorldbookCombosList(raw.worldbookCombos);
   base.presetSchemes = sanitizePresetSchemesMap(raw.presetSchemes);
@@ -467,6 +474,7 @@ export function sanitizeStore(raw) {
 
   const bd = raw.bindings && typeof raw.bindings === 'object' ? raw.bindings : {};
   const validIds = new Set(base.snapshots.map(s => s.id));
+  if (!validIds.has(base.activeSnapshotId)) base.activeSnapshotId = '';
   const chatsMap = sanitizePlainMap(bd.chats);
   Object.keys(chatsMap).forEach(k => {
     const v = String(chatsMap[k] || '');

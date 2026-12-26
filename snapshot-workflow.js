@@ -194,6 +194,7 @@ export function createSnapshotWorkflow(shell, state, {
       scope.charWorldbooks = true;
       scope.globalWorldbooks = false;
     } else if (!state.charInfo?.id) {
+      scope.charVersion = false;
       scope.charWorldbooks = false;
       scope.globalWorldbooks = globalBooks.length > 0;
     } else {
@@ -328,7 +329,8 @@ export function createSnapshotWorkflow(shell, state, {
       });
       return;
     }
-    await applySnapshotLive(snap, state.store, '已应用方案', { interactive: true, switchCharacterId: effectiveSwitchCharId });
+    const result = await applySnapshotLive(snap, state.store, '已应用方案', { interactive: true, switchCharacterId: effectiveSwitchCharId });
+    if (!result.ok) { await refreshAll(true); return; }
     const storedSnap = state.store.snapshots.find(s => s.id === snap.id);
     if (storedSnap) {
       storedSnap.lastUsedAt = Date.now();

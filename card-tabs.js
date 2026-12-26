@@ -741,7 +741,7 @@ export function renderPersonaMergeCandidateList(shell, state) {
   const filtered = state.personas.filter(p => {
     if (p.avatar_id === m.keepId) return false;
     if (!q) return true;
-    return normalizeText(`${p.name} ${p.description}`).includes(q);
+    return normalizeText(`${p.name} ${p.title || ''} ${p.description}`).includes(q);
   });
   if (!filtered.length) {
     listEl.innerHTML = '<div class="snap-note">没有匹配的其他分身</div>';
@@ -800,6 +800,7 @@ export function renderPersonaCardHtml(shell, state, p) {
           <div class="snap-item-info">
             <div class="snap-item-title-row">
               <span class="snap-item-name">${escapeHtml(p.name)}</span>
+              ${p.title ? `<span class="snap-badge snap-persona-title-badge" title="用户设定标题：${escapeHtml(p.title)}">${escapeHtml(p.title)}</span>` : ''}
               ${p.isActive ? '<span class="snap-badge ok">酒馆当前</span>' : ''}
               ${p.isDefault ? '<span class="snap-badge accent">默认</span>' : ''}
               ${p.isBoundToCurrentChar ? '<span class="snap-badge">绑角色</span>' : ''}
@@ -845,7 +846,7 @@ export function renderPersonaCardHtml(shell, state, p) {
       ${selected ? `
         <div class="snap-card-expand snap-user-expand">
           <div class="snap-user-meta-bar">
-            <span class="snap-user-char-count">${String(p.description || '').length} 字${p.lorebook ? ` · 世界书: ${escapeHtml(p.lorebook)}` : ''}</span>
+            <span class="snap-user-char-count">${p.title ? `标题: ${escapeHtml(p.title)} · ` : ''}${String(p.description || '').length} 字${p.lorebook ? ` · 世界书: ${escapeHtml(p.lorebook)}` : ''}</span>
             <div class="snap-user-meta-actions">
               <button type="button" class="snap-btn compact snap-user-tool-btn ${state.store?.settings?.tempAvatars?.user?.[p.avatar_id]?.blobKey ? 'active' : ''}" data-p-temp-avatar="${aid}" title="设置或还原当前人设的临时头像（不覆盖原图）">${ICONS.camera}<span>临时头像</span></button>
               <button type="button" class="snap-btn compact soft snap-user-tool-btn" data-p-full-edit="${aid}">${ICONS.edit}<span>完整编辑</span></button>
@@ -1084,7 +1085,7 @@ function renderUserBodyInner(shell, state) {
     return;
   }
 
-  const pageSize = normalizePageSize(state.store?.settings?.pageSize);
+  const pageSize = normalizePageSize(state.store?.settings?.userPageSize ?? 10, 10);
   const paged = paginateList(items, state.userPage || 1, pageSize);
   state.userPage = paged.page;
   state.userPagination = {

@@ -463,10 +463,13 @@ export const MIGRATION_POLISH_STYLE = `
   justify-content: center;
   padding: 12px;
   box-sizing: border-box;
-  background: rgba(15, 23, 42, 0.36);
+  background: rgba(255, 255, 255, 0.48);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   pointer-events: auto;
+}
+.snap-root.is-dark .snap-vd-overlay {
+  background: rgba(10, 14, 22, 0.56);
 }
 .snap-vd-sheet {
   position: relative;

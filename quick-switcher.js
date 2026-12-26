@@ -53,6 +53,7 @@ export function createQuickSwitcherController(shell, state, {
   onEntryPrefChange,
   onModeChange,
   onOutsidePointerDown,
+  onBindSnapshot,
   refreshContext,
   signal,
 } = {}) {
@@ -333,10 +334,19 @@ export function createQuickSwitcherController(shell, state, {
         ? lines.map(l => `<div class="snap-qs-preview-line">${escapeHtml(l)}</div>`).join('')
         : '<div class="snap-qs-preview-line">暂无更多配置摘要</div>';
       const applyAttrs = `data-qs-apply-preview="1" data-qs-kind="${escapeHtml(it.kind)}" data-qs-id="${escapeHtml(it.id)}"${it.baseSchemeId ? ` data-qs-base="${escapeHtml(it.baseSchemeId)}"` : ''}${it.swipeIndex != null ? ` data-qs-swipe="${it.swipeIndex}"` : ''}`;
+      const canBindChar = it.kind === 'snapshot' && !!(state.charInfo?.id);
+      const canBindChat = it.kind === 'snapshot' && !!(state.charInfo?.id && state.chatId);
+      const isBoundCurChar = canBindChar && state.store?.bindings?.characters?.[state.charInfo.id] === it.id;
+      const isBoundCurChat = canBindChat && state.store?.bindings?.chats?.[state.chatId] === it.id;
+      const bindBtnsHtml = (canBindChar || canBindChat) ? `
+        ${canBindChar ? `<button type="button" class="snap-btn compact ${isBoundCurChar ? 'soft' : ''}" data-qs-bind-snap="${escapeHtml(it.id)}" data-qs-bind-scope="char">${isBoundCurChar ? '已绑当前角色' : '绑到当前角色'}</button>` : ''}
+        ${canBindChat ? `<button type="button" class="snap-btn compact ${isBoundCurChat ? 'soft' : ''}" data-qs-bind-snap="${escapeHtml(it.id)}" data-qs-bind-scope="chat">${isBoundCurChat ? '已绑当前聊天' : '绑到当前聊天'}</button>` : ''}
+      ` : '';
+      const hasActions = showApplyBtn || !!bindBtnsHtml;
       return `
         <div class="snap-qs-preview-box" data-qs-preview-box="${escapeHtml(key)}">
           ${content}
-          ${showApplyBtn ? `<div class="snap-qs-preview-actions"><button type="button" class="snap-btn compact primary" ${applyAttrs}>应用</button></div>` : ''}
+          ${hasActions ? `<div class="snap-qs-preview-actions">${bindBtnsHtml}${showApplyBtn ? `<button type="button" class="snap-btn compact primary" ${applyAttrs}>应用</button>` : ''}</div>` : ''}
         </div>
       `;
     };
@@ -623,6 +633,19 @@ export function createQuickSwitcherController(shell, state, {
       expandedPreviewKey = expandedPreviewKey === key ? '' : key;
       render(previewToggleBtn);
       applyPosition();
+      return;
+    }
+    const bindBtn = t.closest('[data-qs-bind-snap]');
+    if (bindBtn) {
+      ev.stopPropagation();
+      if (busy) return;
+      busy = true;
+      try {
+        await onBindSnapshot?.(bindBtn.dataset.qsBindSnap, bindBtn.dataset.qsBindScope);
+        if (isOpen) { render(bindBtn); applyPosition(); }
+      } catch (err) {
+        shell.toast(`绑定失败：${formatUserError(err)}`, 'error');
+      } finally { busy = false; }
       return;
     }
     const applyPreviewBtn = t.closest('[data-qs-apply-preview]');

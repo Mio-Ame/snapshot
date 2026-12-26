@@ -4,7 +4,7 @@
 
 export const CHRONO_CAT_URL = new URL('./assets/chrono-cat.png', import.meta.url).href;
 
-const MAX_CACHE_ENTRIES = 24;
+const MAX_CACHE_ENTRIES = 8;
 const tintedSrcCache = new Map();
 const pendingTintJobs = new Map();
 let baseImagePromise = null;
@@ -129,11 +129,12 @@ export async function getTintedChronoCatSrc(accentHex, whiteRatio = 0.40) {
   if (pendingTintJobs.has(key)) return pendingTintJobs.get(key);
 
   const job = (async () => {
+    let canvas = null;
     try {
       const img = await loadBaseCatImage();
       if (!img || !img.naturalWidth || !img.naturalHeight) return CHRONO_CAT_URL;
 
-      const canvas = document.createElement('canvas');
+      canvas = document.createElement('canvas');
       canvas.width = img.naturalWidth;
       canvas.height = img.naturalHeight;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -169,6 +170,10 @@ export async function getTintedChronoCatSrc(accentHex, whiteRatio = 0.40) {
       // Graceful fallback on tainted canvas / CORS / restricted environments
       return CHRONO_CAT_URL;
     } finally {
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
       pendingTintJobs.delete(key);
     }
   })();

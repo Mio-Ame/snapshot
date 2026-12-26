@@ -51,9 +51,12 @@ export const SCHEME_POLISH_STYLE = `
   align-items: center;
   justify-content: center;
   padding: 14px;
-  background: rgba(15, 23, 42, 0.28);
+  background: rgba(255, 255, 255, 0.48);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+}
+.snap-root.is-dark .snap-greet-zoom-overlay {
+  background: rgba(10, 14, 22, 0.56);
 }
 .snap-greet-zoom-sheet {
   width: 100%;
@@ -232,9 +235,12 @@ export const SCHEME_POLISH_STYLE = `
   align-items: center;
   justify-content: center;
   padding: 12px;
-  background: rgba(15, 23, 42, 0.30);
+  background: rgba(255, 255, 255, 0.48);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+}
+.snap-root.is-dark .snap-bg-picker-overlay {
+  background: rgba(10, 14, 22, 0.56);
 }
 .snap-bg-picker-sheet {
   width: 100%;
@@ -450,9 +456,10 @@ export const SCHEME_POLISH_STYLE = `
   min-width: 0;
   font-size: 12px;
   font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 .snap-tp-meta {
   font-size: 10.5px;

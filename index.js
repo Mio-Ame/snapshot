@@ -2,6 +2,8 @@
 
 import {
   applyBatchTagsToMeta,
+  assignCharacterBinding,
+  assignChatBinding,
   clampHandleY,
   createPresetDirtyTracker,
   escapeHtml,
@@ -393,7 +395,35 @@ function initExtension() {
     signal: ac.signal,
     onOutsidePointerDown: cancelLauncherTap,
     refreshContext: async () => {
-      try { await refreshAll(false, { isCurrent: () => true }); } catch (_) {}
+      try {
+        state.store = loadStore();
+        state.charInfo = readCurrentCharInfo();
+        state.chatId = readCurrentChatId();
+        state.currentPersona = Host.getCurrentPersona();
+        state.globalWorldbooks = Host.getGlobalWorldbooks();
+        state.charWorldbooks = Host.getCharWorldbooks();
+        state.chatWorldbook = Host.getChatWorldbook();
+        state.worldbooks = Host.listWorldbooks();
+        if (!state.wbManualSelectedBook || !state.worldbooks.includes(state.activeBook)) {
+          setActiveBook(resolveDefaultActiveWorldbook());
+        }
+        if (typeof Host.getLoadedPresetName === 'function') {
+          state.loadedPresetName = Host.getLoadedPresetName();
+        }
+        const chatState = readCurrentChatGreetingState();
+        state.greetingLoreSwipeId = chatState.swipeId;
+        const charDetails = state.charInfo?.id && state.charWorldbooks?.primary
+          ? Host.getCharacterDetails(state.charInfo.id) : null;
+        state.greetingLoreIndex = charDetails ? buildGreetingLoreIndex({
+          firstMes: charDetails.firstMes || '',
+          alternateGreetings: charDetails.alternateGreetings || [],
+          chatSwipes: chatState.swipes || [],
+        }) : null;
+        state.chatIdBound = !!(state.chatId && state.store?.bindings?.chats?.[state.chatId]);
+        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+          await new Promise(resolve => window.requestAnimationFrame(() => resolve()));
+        }
+      } catch (_) {}
     },
     onOpenFull: async () => {
       await openDrawer();
@@ -419,6 +449,24 @@ function initExtension() {
       const res = await restoreLastHistoryEntryLive(state.store);
       if (res?.ok && state.open) await refreshAll(true);
       return res;
+    },
+    onBindSnapshot: (snapId, scope) => {
+      const charId = readCurrentCharInfo().id;
+      const chatId = readCurrentChatId();
+      if (!charId || charId !== state.charInfo?.id || (scope === 'chat' && (!chatId || chatId !== state.chatId))) {
+        shell.toast('当前角色或聊天已切换，请重新打开速切面板', 'warning');
+        return false;
+      }
+      const snap = state.store.snapshots.find(s => s.id === snapId);
+      if (!snap || !['char', 'chat'].includes(scope)) return false;
+      const res = scope === 'chat'
+        ? assignChatBinding(state.store.bindings, chatId, snapId, charId, state.store.snapshots)
+        : assignCharacterBinding(state.store.bindings, charId, snapId, state.store.snapshots);
+      if (res.changed) persistStore(state.store);
+      state.chatIdBound = !!state.store.bindings.chats[chatId];
+      shell.toast(res.replaced ? `已从「${res.prevSnapshotName || '其他方案'}」改绑至「${snap.name}」` : '已绑定当前方案', 'success');
+      if (state.open) renderActiveTab();
+      return true;
     },
     onApplySnapshot: async (snapId, name) => {
       const snap = state.store.snapshots.find(s => s.id === snapId);
@@ -453,6 +501,7 @@ function initExtension() {
       const result = await applySnapshotLive(merged, state.store, `已切换至：${tl.name || name}`, {
         interactive: false,
         historyLabel: `切换时间线「${tl.name || name}」前`,
+        trackActiveSnapshot: false,
       });
       if (result.ok && state.open) await refreshAll(true);
       return result;
@@ -799,10 +848,14 @@ function initExtension() {
     },
     onPageSizeChange: (nextSize, key) => {
       if (key !== 'char' && key !== 'user') return;
-      state.store.settings.pageSize = nextSize;
+      if (key === 'user') {
+        state.store.settings.userPageSize = nextSize;
+        state.userPage = 1;
+      } else {
+        state.store.settings.pageSize = nextSize;
+        state.charPage = 1;
+      }
       persistStore(state.store);
-      state.charPage = 1;
-      state.userPage = 1;
       if (state.tab === 'char') renderCharTab(shell, state);
       else if (state.tab === 'user') renderUserTab(shell, state);
       shell.elBody.scrollTop = 0;
@@ -1559,6 +1612,8 @@ function initExtension() {
     refreshAll,
     renderAll,
     resolveDefaultActiveWorldbook,
+    scheduleLiveTokenStats,
+    setCachedBookEntries,
     setActiveBook,
     setHomeGroupPopoverOpen,
     signal: ac.signal,
