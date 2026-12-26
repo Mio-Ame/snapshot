@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { computeResizedPanelRect } from '../floating-panel.js';
 import { SKIN_PRESETS } from '../skin.js';
+import { CHRONO_POLISH_STYLE } from '../chrono-polish-style.js';
 
 const drawerSrc = readFileSync(new URL('../drawer.js', import.meta.url), 'utf8');
 const indexSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
@@ -14,7 +15,6 @@ const cropperSrc = readFileSync(new URL('../avatar-cropper.js', import.meta.url)
 const popoverSrc = readFileSync(new URL('../popover-manager.js', import.meta.url), 'utf8');
 const styleCss = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
 const baseStyleSrc = readFileSync(new URL('../drawer-base-style.js', import.meta.url), 'utf8');
-const polishSrc = readFileSync(new URL('../chrono-polish-style.js', import.meta.url), 'utf8');
 
 test('Batch 2.1: overlayStack, singleton diff modal, draft preservation on closeDrawer, and centralized onSubpageClose', () => {
   assert.match(drawerSrc, /function registerOverlay/);
@@ -24,7 +24,7 @@ test('Batch 2.1: overlayStack, singleton diff modal, draft preservation on close
   assert.match(indexSrc, /onSubpageClose:\s*popped\s*=>/);
   assert.match(indexSrc, /shell\.closeAllOverlays\?\.\(\)/);
   assert.match(indexSrc, /if \(shell\.closeTopOverlay\?\.\(\)\)/);
-  assert.match(indexSrc, /有未保存修改，再点一次返回放弃/);
+  assert.match(indexSrc, /requestSubpageBack\(\)/);
 
   // All 6 modal dialogs register with overlayStack
   assert.match(diffModalSrc, /let activeDiffModalDestroy = null/);
@@ -52,9 +52,9 @@ test('Batch 2.2: mobile left/bottom-left resize uses -dx and updates x; touch ta
 
   assert.match(drawerSrc, /tabindex="-1"/);
   assert.match(drawerSrc, /prevFocusEl/);
-  assert.match(polishSrc, /@media \(pointer: coarse\), \(max-width: 639px\)/);
-  assert.match(polishSrc, /min-width:\s*36px;/);
-  assert.match(polishSrc, /min-height:\s*36px;/);
+  assert.match(CHRONO_POLISH_STYLE, /@media \(pointer: coarse\), \(max-width: 640px\)/);
+  assert.match(CHRONO_POLISH_STYLE, /min-width:\s*36px;/);
+  assert.match(CHRONO_POLISH_STYLE, /min-height:\s*36px;/);
 });
 
 test('Batch 2.3: dark mode prefers-color-scheme overrides, light contrast tokens, and obsidian default opacity', () => {
@@ -62,7 +62,7 @@ test('Batch 2.3: dark mode prefers-color-scheme overrides, light contrast tokens
   assert.match(styleCss, /\.chrono-native-popover:not\(\.is-light\) \.chrono-native-pop-input/);
   assert.match(baseStyleSrc, /--snap-fine:\s*#606a78;/);
   assert.match(baseStyleSrc, /--snap-micro:\s*#6e7785;/);
-  assert.doesNotMatch(polishSrc, /\.snap-page-pill \.snap-page-btn\.is-round:hover:not\(:disabled\)[\s\S]{0,80}!important/);
+  assert.doesNotMatch(CHRONO_POLISH_STYLE, /\.snap-page-pill \.snap-page-btn\.is-round:hover:not\(:disabled\)[\s\S]{0,80}!important/);
 
   const obsidian = SKIN_PRESETS.find(p => p.id === 'obsidian');
   assert.equal(obsidian?.opacity, 86);
@@ -70,8 +70,8 @@ test('Batch 2.3: dark mode prefers-color-scheme overrides, light contrast tokens
 
 test('Batch 2.4: .snap-more-menu auto-flip, inset-inline diff dir popover, and no inline group nested scroll', () => {
   assert.match(popoverSrc, /function flipMoreMenuWithinDrawer/);
-  assert.match(polishSrc, /\.snap-vd-dir-pop\s*\{[\s\S]*?inset-inline:\s*12px;/);
-  assert.match(polishSrc, /\.snap-group-popover\.is-inline\s*\{[\s\S]*?max-height:\s*none;/);
-  assert.match(polishSrc, /\.snap-group-popover\.is-inline\s*\{[\s\S]*?overflow:\s*visible;/);
-  assert.doesNotMatch(polishSrc, /\.snap-group-pop-grid\s*\{[^}]*max-height:/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-vd-dir-pop\s*\{[\s\S]*?inset-inline:\s*12px;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-group-popover\.is-inline\s*\{[\s\S]*?max-height:\s*none;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-group-popover\.is-inline\s*\{[\s\S]*?overflow:\s*visible;/);
+  assert.doesNotMatch(CHRONO_POLISH_STYLE, /\.snap-group-pop-grid\s*\{[^}]*max-height:/);
 });

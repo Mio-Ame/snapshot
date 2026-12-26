@@ -263,7 +263,7 @@ function renderSnapshotsBodyInner(shell, state) {
           <button type="button" class="snap-star-btn ${s.starred ? 'is-starred' : ''}" data-snap-star="${sid}" aria-pressed="${!!s.starred}" title="${s.starred ? '取消收藏' : '收藏此方案'}" aria-label="${s.starred ? '取消收藏' : '收藏此方案'}">${s.starred ? ICONS.starFill : ICONS.star}</button>
         </div>
         ${manifestHtml}
-        ${(broken.get(s.id) || []).map(ref => `<button type="button" class="snap-migration-reference" ${migrationLink(ref)}>${ICONS.warn}<span>${ref.label} · 去迁移</span></button>`).join('')}
+        ${(broken.get(s.id) || []).map(ref => `<button type="button" class="snap-migration-reference" ${migrationLink(ref)}>${ICONS.warn}<span>${escapeHtml(ref.label)} · 去迁移</span></button>`).join('')}
         ${s.note ? `<div class="snap-note">${escapeHtml(s.note)}</div>` : ''}
         <div class="snap-plan-foot">
           <div class="snap-plan-meta">
@@ -426,7 +426,7 @@ export function renderSnapshotsTab(shell, state) {
       <div class="snap-group-bar-wrap">
         <div class="snap-chip-strip">
           <button type="button" class="snap-chip ${state.snapGroup === '' ? 'active' : ''}" data-snap-group="">全部 ${snaps.length}</button>
-          ${starredCount > 0 ? `<button type="button" class="snap-chip snap-star-filter-chip ${state.snapGroup === '__starred__' ? 'active' : ''}" data-snap-group="__starred__">★ 收藏 ${starredCount}</button>` : ''}
+          ${starredCount > 0 ? `<button type="button" class="snap-chip snap-star-filter-chip ${state.snapGroup === '__starred__' ? 'active' : ''}" data-snap-group="__starred__">${ICONS.star} 收藏 ${starredCount}</button>` : ''}
           ${groups.map(g => `<button type="button" class="snap-chip ${state.snapGroup === g ? 'active' : ''}" data-snap-group="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('')}
         </div>
         ${showFilterBtn ? `
@@ -529,6 +529,58 @@ export function buildWorldbookInlinePanelHtml(e, warnList, uidKey, { draft = nul
   `;
 }
 
+function renderWorldbookContext(state, entries) {
+  const activeBook = state.activeBook;
+  const org = getOrganizerSettings();
+  const charNameMap = buildCombinedCharNameMap(org);
+  const mountedChips = buildMountedWorldbookChips({
+    charPrimary: state.charWorldbooks?.primary,
+    charAdditional: state.charWorldbooks?.additional,
+    globalBooks: state.globalWorldbooks,
+    chatBook: state.chatWorldbook,
+    personaBook: state.currentPersona?.lorebook,
+    charNameMap,
+    organizerSettings: org,
+  });
+
+  const isActivePrimaryBook = !!(activeBook && state.charWorldbooks?.primary && activeBook === state.charWorldbooks.primary);
+  const glIndex = (isActivePrimaryBook && state.greetingLoreIndex?.hasAnyScheme) ? state.greetingLoreIndex : null;
+  const glCurSwipe = Number.isInteger(state.greetingLoreSwipeId) ? state.greetingLoreSwipeId : 0;
+  const glPatch = glIndex ? computeGreetingLorePatch(glIndex, glCurSwipe, entries) : null;
+  const glSchemes = glIndex ? glIndex.items.filter(it => it.hasLoreScheme) : [];
+  const glCurItem = glIndex ? (glIndex.items[glCurSwipe] || glSchemes[0] || null) : null;
+  const glBarHtml = glIndex ? `
+    <div class="snap-gl-bar" aria-label="作者开场世界书方案">
+      <div class="snap-gl-bar-head">
+        <span class="snap-gl-bar-title" title="${escapeHtml(glCurItem?.desc || glCurItem?.label || '')}">作者开场方案${glCurItem ? ` · 当前档：<strong>${escapeHtml(glCurItem.label)}</strong>` : ''}</span>
+        ${glCurItem?.hasLoreScheme ? `<button type="button" class="snap-btn compact ${glPatch?.diffCount ? 'primary' : 'soft'}" data-gl-apply="${glCurItem.swipeIndex}">${glPatch?.diffCount ? '还原当前档配置' : '已对齐'}</button>` : ''}
+      </div>
+      ${glSchemes.length > 1 ? `
+        <div class="snap-gl-bar-row">
+          <select class="snap-select snap-gl-select" data-gl-select="1" aria-label="切换其他开场白世界书方案">
+            ${glSchemes.map(it => `<option value="${it.swipeIndex}" ${glCurItem && glCurItem.swipeIndex === it.swipeIndex ? 'selected' : ''}>${escapeHtml(it.label)}${it.desc ? `（${escapeHtml(it.desc.slice(0, 18))}）` : ''}</option>`).join('')}
+          </select>
+          <button type="button" class="snap-btn compact soft" data-gl-apply-selected="1">套用</button>
+        </div>
+      ` : ''}
+    </div>
+  ` : '';
+
+  return `
+    ${mountedChips.length >= 2 ? `
+      <div class="snap-chip-strip snap-wb-mounted-strip" aria-label="已挂载世界书快捷切换">
+        ${mountedChips.map(c => `
+          <button type="button" class="snap-chip snap-wb-mounted-chip ${c.name === activeBook ? 'active' : ''}" data-wb-quick-pick="${escapeHtml(c.name)}" title="${escapeHtml(c.name)}">
+            <span class="snap-wb-chip-tag">${escapeHtml(c.tag)}</span>
+            <span class="snap-wb-chip-name">${escapeHtml(c.display.primary || c.name)}</span>
+          </button>
+        `).join('')}
+      </div>
+    ` : ''}
+    ${glBarHtml}
+  `;
+}
+
 export function renderWorldbookBody(shell, state, entries = []) {
   withPreservedScroll(shell.elBody, () => renderWorldbookBodyInner(shell, state, entries));
 }
@@ -548,7 +600,7 @@ function renderWorldbookBodyInner(shell, state, entries = []) {
     return true;
   }), state.store?.settings?.wbSort || 'custom');
 
-  let html = '';
+  let html = renderWorldbookContext(state, entries);
 
   if (hygiene.unclosedCount > 0 || hygiene.duplicateTags.length > 0) {
     const notes = [];
@@ -641,39 +693,6 @@ export function renderWorldbookTab(shell, state, entries = []) {
   const wbSchemeCount = activeBook && Array.isArray(state.store?.worldbookSchemes?.[activeBook])
     ? state.store.worldbookSchemes[activeBook].length
     : 0;
-  const mountedChips = buildMountedWorldbookChips({
-    charPrimary: state.charWorldbooks?.primary,
-    charAdditional: state.charWorldbooks?.additional,
-    globalBooks: state.globalWorldbooks,
-    chatBook: state.chatWorldbook,
-    personaBook: state.currentPersona?.lorebook,
-    charNameMap,
-    organizerSettings: org,
-  });
-
-  const isActivePrimaryBook = !!(activeBook && state.charWorldbooks?.primary && activeBook === state.charWorldbooks.primary);
-  const glIndex = (isActivePrimaryBook && state.greetingLoreIndex?.hasAnyScheme) ? state.greetingLoreIndex : null;
-  const glCurSwipe = Number.isInteger(state.greetingLoreSwipeId) ? state.greetingLoreSwipeId : 0;
-  const glPatch = glIndex ? computeGreetingLorePatch(glIndex, glCurSwipe, entries) : null;
-  const glSchemes = glIndex ? glIndex.items.filter(it => it.hasLoreScheme) : [];
-  const glCurItem = glIndex ? (glIndex.items[glCurSwipe] || glSchemes[0] || null) : null;
-  const glBarHtml = glIndex ? `
-    <div class="snap-gl-bar" aria-label="作者开场世界书方案">
-      <div class="snap-gl-bar-head">
-        <span class="snap-gl-bar-title" title="${escapeHtml(glCurItem?.desc || glCurItem?.label || '')}">作者开场方案${glCurItem ? ` · 当前档：<strong>${escapeHtml(glCurItem.label)}</strong>` : ''}</span>
-        ${glCurItem?.hasLoreScheme ? `<button type="button" class="snap-btn compact ${glPatch?.diffCount ? 'primary' : 'soft'}" data-gl-apply="${glCurItem.swipeIndex}">${glPatch?.diffCount ? '还原当前档配置' : '已对齐'}</button>` : ''}
-      </div>
-      ${glSchemes.length > 1 ? `
-        <div class="snap-gl-bar-row">
-          <select class="snap-select snap-gl-select" data-gl-select="1" aria-label="切换其他开场白世界书方案">
-            ${glSchemes.map(it => `<option value="${it.swipeIndex}" ${glCurItem && glCurItem.swipeIndex === it.swipeIndex ? 'selected' : ''}>${escapeHtml(it.label)}${it.desc ? `（${escapeHtml(it.desc.slice(0, 18))}）` : ''}</option>`).join('')}
-          </select>
-          <button type="button" class="snap-btn compact soft" data-gl-apply-selected="1">套用</button>
-        </div>
-      ` : ''}
-    </div>
-  ` : '';
-
   withPreservedHorizontalScroll(shell.elToolbar, () => {
     shell.elToolbar.innerHTML = `
     <div class="snap-tb-row snap-wb-head-row">
@@ -696,17 +715,6 @@ export function renderWorldbookTab(shell, state, entries = []) {
         </div>
       </details>
     </div>
-    ${mountedChips.length >= 2 ? `
-      <div class="snap-chip-strip snap-wb-mounted-strip" aria-label="已挂载世界书快捷切换">
-        ${mountedChips.map(c => `
-          <button type="button" class="snap-chip snap-wb-mounted-chip ${c.name === activeBook ? 'active' : ''}" data-wb-quick-pick="${escapeHtml(c.name)}" title="${escapeHtml(c.name)}">
-            <span class="snap-wb-chip-tag">${escapeHtml(c.tag)}</span>
-            <span class="snap-wb-chip-name">${escapeHtml(c.display.primary || c.name)}</span>
-          </button>
-        `).join('')}
-      </div>
-    ` : ''}
-    ${glBarHtml}
     <div class="snap-tb-row snap-home-search-row">
       <div class="snap-input-wrap">
         ${ICONS.search}
@@ -807,7 +815,7 @@ function renderPresetBodyInner(shell, state) {
     const gid = escapeHtml(g.id);
     return `
       <div class="snap-group-box snap-preset-group-box ${collapsed ? 'is-collapsed' : ''} ${g.enabled ? '' : 'is-disabled'}" data-group-id="${gid}" data-anchor-id="prg:${gid}">
-        ${renderGroupHead('prg', gid, g.name, node.enabledCount, node.totalCount, collapsed,
+        ${renderGroupHead('prg', g.id, g.name, node.enabledCount, node.totalCount, collapsed,
           g.managedByMembers ? node.enabledCount === node.totalCount : !!g.enabled, foreign)}
         <div class="snap-group-items snap-preset-group-items">
           ${collapsed ? '' : node.items.map(item => `<div class="snap-preset-member">${renderPresetPromptRowHtml(state, item)}</div>`).join('')}
@@ -833,6 +841,7 @@ export function renderPresetTab(shell, state) {
 
   withPreservedHorizontalScroll(shell.elToolbar, () => {
     shell.elToolbar.innerHTML = `
+      <div class="snap-pr-controls">
       <div class="snap-tb-row snap-pr-head-row">
         ${renderGlassSelectTrigger({
           id: 'snap-preset-picker-btn',
@@ -846,7 +855,7 @@ export function renderPresetTab(shell, state) {
           <summary aria-label="预设更多操作">${ICONS.more}</summary>
           <div class="snap-more-menu">
             <button type="button" class="${saveArmed ? 'danger armed' : ''}" id="snap-pr-save-disk-btn" ${foreign ? 'disabled' : ''}><span class="snap-menu-ico" aria-hidden="true">${ICONS.save}</span><span>${saveArmed ? '确认写入文件' : '保存预设文件'}</span></button>
-            <button type="button" id="snap-pr-save-as-menu-btn" ${foreign ? 'disabled' : ''}><span class="snap-menu-ico" aria-hidden="true">${ICONS.copy}</span><span>另存为新预设</span></button>
+            <button type="button" class="snap-pr-save-as-menu" id="snap-pr-save-as-menu-btn" ${foreign ? 'disabled' : ''}><span class="snap-menu-ico" aria-hidden="true">${ICONS.copy}</span><span>另存为新预设</span></button>
             <button type="button" data-open-save-snap="1"><span class="snap-menu-ico" aria-hidden="true">${ICONS.save}</span><span>存为整套方案</span></button>
             ${groupNodes.length ? `<button type="button" id="snap-pr-fold-all-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.layers}</span><span>${anyExpanded ? '全部折叠' : '全部展开'}</span></button>` : ''}
             ${groupNodes.length ? `<button type="button" id="snap-pr-def-fold-btn" data-keep-menu-open="true" aria-pressed="${defFoldOn}"><span class="snap-menu-ico" aria-hidden="true">${ICONS.settings}</span><span class="snap-menu-label">默认折叠</span><span class="snap-menu-state ${defFoldOn ? 'is-on' : ''}">${defFoldOn ? '开' : '关'}</span></button>` : ''}
@@ -863,6 +872,7 @@ export function renderPresetTab(shell, state) {
             <button type="button" class="snap-btn snap-tb-action-btn ${dirtyCount > 0 ? 'primary' : ''}" id="snap-pr-save-preset-btn" title="将当前预设改动写回酒馆预设文件" ${dirtyCount > 0 ? '' : 'hidden disabled'}>${dirtyCount > 0 ? `更新预设 · ${dirtyCount}` : '更新预设'}</button>
             <button type="button" class="snap-btn snap-tb-action-btn" id="snap-pr-save-as-btn" title="另存为新预设文件">另存为</button>
           `}
+      </div>
       </div>
       <div class="snap-tb-row snap-home-search-row">
         <div class="snap-input-wrap">
@@ -944,7 +954,7 @@ function renderRegexBodyInner(shell, state) {
       const enabled = group.scripts.length > 0 && onCount === group.scripts.length;
       const gid = escapeHtml(group.id);
       return `<section class="snap-group-box snap-preset-group-box ${collapsed ? 'is-collapsed' : ''}" data-group-id="${gid}" data-anchor-id="rg-grp:${gid}">
-        ${renderGroupHead('rg-group', gid, group.name, onCount, group.scripts.length, collapsed, enabled)}
+        ${renderGroupHead('rg-group', group.id, group.name, onCount, group.scripts.length, collapsed, enabled)}
         <div class="snap-group-items snap-preset-group-items">${collapsed ? '' : group.scripts.map(renderRow).join('')}</div>
       </section>`;
     }).join('')}</div>`;
@@ -1010,14 +1020,15 @@ export function buildRegexInlinePanelHtml(r) {
 }
 
 function renderGroupHead(prefix, id, name, enabledCount, totalCount, collapsed, enabled, disabled = false) {
+  const safeId = escapeHtml(id);
   return `<div class="snap-group-head">
-    <button type="button" class="snap-group-toggle" data-${prefix}-fold="${id}" aria-expanded="${!collapsed}">
+    <button type="button" class="snap-group-toggle" data-${prefix}-fold="${safeId}" aria-expanded="${!collapsed}">
       <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
       <span class="snap-group-name">${escapeHtml(name)}</span>
     </button>
     <div class="snap-group-tools">
-      <span class="snap-badge ${enabled ? 'accent' : ''}" data-${prefix}-count="${id}">${enabledCount}/${totalCount}</span>
-      <button type="button" class="snap-switch" role="switch" aria-label="${escapeHtml(name)}" aria-checked="${enabled}" data-${prefix}-toggle="${id}" ${disabled ? 'disabled' : ''}></button>
+      <span class="snap-badge ${enabled ? 'accent' : ''}" data-${prefix}-count="${safeId}">${enabledCount}/${totalCount}</span>
+      <button type="button" class="snap-switch" role="switch" aria-label="${escapeHtml(name)}" aria-checked="${enabled}" data-${prefix}-toggle="${safeId}" ${disabled ? 'disabled' : ''}></button>
     </div>
   </div>`;
 }

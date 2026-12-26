@@ -19,6 +19,7 @@ import {
   normalizePersonaVersionName,
   normalizeText,
   resolveSnapshotRegexDisplay,
+  resolveWorldbookScopes,
   resolveSnapshotTargetCharId,
   splitSnapshotRoute,
   suggestSnapshotNames,
@@ -50,13 +51,13 @@ import { normalizeTintHex } from './chrono-cat-tint.js';
 import { renderWorldbookPickerSubpage as renderPickerPage } from './worldbook-picker.js';
 import { getWorldbookDisplayMode, resolveWorldbookDisplayLabel } from './worldbook-display.js';
 import { buildSaveSnapshotWorldbookGroups } from './worldbook-groups.js';
-import { normalizeLauncherMode } from './floating-panel.js';
+import { BALL_MAX_SIZE, BALL_MIN_SIZE, normalizeBallSize, normalizeLauncherMode } from './floating-panel.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
 import { buildCharacterSelectorItems, filterSelectorItems } from './selector-model.js';
 import { renderTokenCardContent } from './dashboard.js';
 import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
 import { withPreservedScroll } from './scroll-preserve.js';
-import { diffCharVersionFields } from './char-versions.js';
+import { diffCharVersionFields, normalizeSnapshotCharVersion, resolveSnapshotCharVersion } from './char-versions.js';
 import { formatChatTimestampShort } from './chat-preview.js';
 import { groupHelperScriptsByFolder, resolveHelperScriptDisplayList } from './tavern-helper-scripts.js';
 import { pickDefaultNonEmptyScope } from './background-picker.js';
@@ -199,7 +200,7 @@ function buildViewSnapshotPresetNodesHtml(snap, state, d) {
             <button type="button" class="snap-switch" role="switch" aria-checked="${!!g.enabled}" data-vs-prg-toggle="${gid}"></button>
           </div>
           <div class="snap-group-items">
-            ${node.items.map(it => renderPromptRow(it, true)).join('')}
+            ${folded ? '' : node.items.map(it => renderPromptRow(it, true)).join('')}
           </div>
         </div>
       `;
@@ -391,9 +392,11 @@ export function renderViewSnapshotSubpage(shell, state, d) {
       ${renderAdvancedRoleOption(targetChar, 'snap-vs-switch-char', d.switchChar ?? state.store.settings.defaultApply?.switchCharacter, !!d.advOpen)}
     `;
   } else if (curTab === 'charver') {
-    const cv = snap.charVersion && typeof snap.charVersion === 'object' ? snap.charVersion : {};
+    const cv = normalizeSnapshotCharVersion(snap.charVersion);
     const charVers = snap.charId ? (state.store?.charVersions?.[snap.charId] || []) : [];
-    const hasExtraFilled = !!(String(cv.personality || '').trim() || String(cv.scenario || '').trim());
+    const fields = resolveSnapshotCharVersion(cv, charVers)?.fields || {};
+    const hasExtraFilled = ['personality', 'scenario', 'system_prompt', 'post_history_instructions']
+      .some(key => fields[key]?.trim());
     body += `
       <div class="snap-card snap-vs-inline-editor" id="snap-vs-charver-editor">
         <div class="snap-section-title snap-vs-card-head">
@@ -402,30 +405,38 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         </div>
         ${charVers.length ? `
           <div class="snap-chip-strip">
-            ${charVers.map(v => `<button type="button" class="snap-chip ${cv.id === v.id ? 'active' : ''}" data-vs-apply-charver="${escapeHtml(v.id)}">${escapeHtml(v.name || '未命名版本')}</button>`).join('')}
+            ${charVers.map(v => `<button type="button" class="snap-chip ${cv?.id === v.id ? 'active' : ''}" data-vs-apply-charver="${escapeHtml(v.id)}">${escapeHtml(v.name || '未命名版本')}</button>`).join('')}
           </div>
         ` : ''}
         <label class="snap-field">
           <span>版本名称</span>
-          <input type="text" class="snap-input" id="snap-vs-cv-name" spellcheck="false" value="${escapeHtml(cv.name || '')}" placeholder="如：主线设定 / 现代版" />
+          <input type="text" class="snap-input" id="snap-vs-cv-name" spellcheck="false" value="${escapeHtml(cv?.name || '')}" placeholder="如：主线设定 / 现代版" />
         </label>
         <label class="snap-field">
           <span>角色描述</span>
-          <textarea class="snap-textarea" id="snap-vs-cv-desc" spellcheck="false" style="min-height:180px;" placeholder="角色设定正文…">${escapeHtml(cv.description || '')}</textarea>
+          <textarea class="snap-textarea snap-vs-editor-textarea" id="snap-vs-cv-desc" data-vs-cv-field="description" spellcheck="false" placeholder="角色设定正文…">${escapeHtml(fields.description || '')}</textarea>
         </label>
         <details class="snap-vs-extra-fields" ${hasExtraFilled ? 'open' : ''}>
           <summary>
-            <span>更多字段（性格 / 场景）</span>
+            <span>更多角色设定</span>
             ${hasExtraFilled ? '<span class="snap-badge">已填写</span>' : ''}
           </summary>
           <div class="snap-vs-extra-fields-body">
             <label class="snap-field">
               <span>性格特点</span>
-              <textarea class="snap-textarea" id="snap-vs-cv-pers" spellcheck="false" style="min-height:68px;" placeholder="性格…">${escapeHtml(cv.personality || '')}</textarea>
+              <textarea class="snap-textarea" id="snap-vs-cv-pers" data-vs-cv-field="personality" spellcheck="false" style="min-height:68px;" placeholder="性格…">${escapeHtml(fields.personality || '')}</textarea>
             </label>
             <label class="snap-field">
               <span>场景背景</span>
-              <textarea class="snap-textarea" id="snap-vs-cv-scen" spellcheck="false" style="min-height:68px;" placeholder="场景…">${escapeHtml(cv.scenario || '')}</textarea>
+              <textarea class="snap-textarea" id="snap-vs-cv-scen" data-vs-cv-field="scenario" spellcheck="false" style="min-height:68px;" placeholder="场景…">${escapeHtml(fields.scenario || '')}</textarea>
+            </label>
+            <label class="snap-field">
+              <span>系统提示词</span>
+              <textarea class="snap-textarea" data-vs-cv-field="system_prompt" spellcheck="false">${escapeHtml(fields.system_prompt || '')}</textarea>
+            </label>
+            <label class="snap-field">
+              <span>历史后指令</span>
+              <textarea class="snap-textarea" data-vs-cv-field="post_history_instructions" spellcheck="false">${escapeHtml(fields.post_history_instructions || '')}</textarea>
             </label>
           </div>
         </details>
@@ -455,12 +466,12 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         </label>
         <label class="snap-field">
           <span>人设正文</span>
-          <textarea class="snap-textarea" id="snap-vs-persona-desc" spellcheck="false" style="min-height:220px;" placeholder="用户人设正文…">${escapeHtml(curPv.description || '')}</textarea>
+          <textarea class="snap-textarea snap-vs-editor-textarea" id="snap-vs-persona-desc" spellcheck="false" placeholder="用户人设正文…">${escapeHtml(curPv.description || '')}</textarea>
         </label>
       </div>
     `;
   } else if (curTab === 'worldbooks') {
-    const wbOn = !!(snap.scope.worldbooks && snap.worldbooks);
+    const wbOn = !!(resolveWorldbookScopes(snap.scope).any && snap.worldbooks);
     const wb = wbOn ? snap.worldbooks : null;
     const books = wb ? Object.keys(wb.entries || {}) : [];
     body += `
@@ -511,7 +522,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
                 </div>
               </div>
               <div class="snap-group-items">
-                ${details.length ? details.map(e => {
+                ${collapsed ? '' : details.length ? details.map(e => {
                   const uidKey = String(e.uid);
                   const on = Object.prototype.hasOwnProperty.call(map, uidKey) ? !!map[uidKey] : !!e.enabled;
                   const expKey = `wb-entry::${bk}::${uidKey}`;
@@ -948,8 +959,8 @@ const SCOPE_ITEMS = [
   ['reasoning', '推理格式', 'spark'],
   ['api', 'API 配置', 'cpu'],
   ['regex', '正则开关', 'code'],
-  ['theme', '酒馆主题', 'globe'],
-  ['background', '酒馆背景', 'camera'],
+  ['theme', '酒馆主题', 'palette'],
+  ['background', '酒馆背景', 'image'],
 ];
 
 export function buildScopeTileSubtitle(state, d, key) {
@@ -1006,14 +1017,14 @@ export function buildScopeTileSubtitle(state, d, key) {
     case 'theme': {
       if (sc.theme) {
         const name = String(d?.theme || liveThemeName || '当前主题').trim();
-        return { text: `${name} · 换 ›`, title: name, action: 'theme' };
+        return { text: `${name} · 更换`, title: name, action: 'theme' };
       }
       return { text: '未收录', title: '点击选择酒馆主题并自动勾选', action: 'theme' };
     }
     case 'background': {
       if (sc.background) {
         const name = String(d?.background?.name || liveBgName || '当前背景').trim();
-        return { text: `${name} · 换 ›`, title: name, action: 'background' };
+        return { text: `${name} · 更换`, title: name, action: 'background' };
       }
       return { text: '未收录', title: '点击选择酒馆背景并自动勾选', action: 'background' };
     }
@@ -1028,11 +1039,11 @@ export function buildScopeTileSubtitle(state, d, key) {
       const hasUser = !!d?.avatars?.user;
       if (hasChar || hasUser) {
         const slots = [hasChar ? '角色' : '', hasUser ? 'User' : ''].filter(Boolean).join('/');
-        const txt = `已设${slots} · 改 ›`;
+        const txt = `已设${slots} · 修改`;
         return { text: txt, title: txt, action: 'avatars' };
       }
       if (sc.avatars) {
-        return { text: '点此上传 ›', title: '点击设置角色或 User 专属头像', action: 'avatars' };
+        return { text: '上传头像', title: '点击设置角色或 User 专属头像', action: 'avatars' };
       }
       return { text: '不覆盖原卡面', title: '点击设置专属临时头像', action: 'avatars' };
     }
@@ -1136,7 +1147,7 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
           const checked = !!d.scope[k];
           const sub = buildScopeTileSubtitle(state, d, k);
           const subHtml = sub.action
-            ? `<button type="button" class="snap-scope-sub snap-scope-sub-btn" data-ss-tile-action="${sub.action}" title="${escapeHtml(sub.title)}">${escapeHtml(sub.text)}</button>`
+            ? `<button type="button" class="snap-scope-sub snap-scope-sub-btn" data-ss-tile-action="${sub.action}" title="${escapeHtml(sub.title)}">${escapeHtml(sub.text)}${ICONS.chevronRight}</button>`
             : `<span class="snap-scope-sub" title="${escapeHtml(sub.title)}">${escapeHtml(sub.text)}</span>`;
           return `
             <label class="snap-scope-tile ${checked ? 'is-checked' : ''}">
@@ -1581,7 +1592,7 @@ export function buildSnapshotTokenParts(snap, state) {
   const worldbooks = [];
   let mountedBookCount = 0;
 
-  if (snap.scope?.worldbooks && snap.worldbooks?.entries) {
+  if (resolveWorldbookScopes(snap.scope).any && snap.worldbooks?.entries) {
     const cache = state?.bookEntriesCache;
     const statusMap = state?.snapshotBookStatusMap || null;
     const org = getEffectiveOrganizerSettings(state.store?.settings?.ecosystem);
@@ -1797,6 +1808,8 @@ export function renderSettingsSubpage(shell, state) {
   const eco = getEcosystemDetection();
   const launcherMode = normalizeLauncherMode(st.launcherMode, st.showHandle !== false);
   const defaultOpenMode = ['remember', 'full', 'mini'].includes(st.defaultOpenMode) ? st.defaultOpenMode : 'remember';
+  const ballSize = normalizeBallSize(st.ballSize);
+  const ballSizePct = (ballSize - BALL_MIN_SIZE) / (BALL_MAX_SIZE - BALL_MIN_SIZE) * 100;
   const showWbSourcePicker = eco.wbo && eco.stMateWorldbooks;
   const showThemeSourcePicker = eco.themeMgr && eco.stMateThemes;
   shell.elSubHead.innerHTML = subHeadHtml('设置与备份');
@@ -1826,6 +1839,16 @@ export function renderSettingsSubpage(shell, state) {
           <button type="button" data-launcher-mode="hidden" class="${launcherMode === 'hidden' ? 'active' : ''}">隐藏入口</button>
         </div>
       </div>
+      ${launcherMode === 'ball' ? `
+        <div class="snap-slider-row">
+          <div class="snap-slider-head"><label for="snap-set-ball-size">悬浮球大小</label><output for="snap-set-ball-size">${ballSize}px</output></div>
+          <input type="range" id="snap-set-ball-size" min="${BALL_MIN_SIZE}" max="${BALL_MAX_SIZE}" value="${ballSize}" style="--range-pct:${ballSizePct}%">
+        </div>
+        <div class="snap-option-line">
+          <span>悬浮球自动贴边</span>
+          <button type="button" class="snap-switch" id="snap-set-ball-snap" role="switch" aria-label="悬浮球自动贴边" aria-checked="${st.ballSnap !== false}"></button>
+        </div>
+      ` : ''}
       ${launcherMode !== 'hidden' ? `
         <div class="snap-field">
           <span>贴边方向</span>
@@ -1837,7 +1860,7 @@ export function renderSettingsSubpage(shell, state) {
       ` : ''}
       <div class="snap-row">
         <button type="button" class="snap-btn compact" id="snap-set-reset-panel-btn">复位面板位置与尺寸</button>
-        ${launcherMode !== 'hidden' ? '<button type="button" class="snap-btn compact" id="snap-set-reset-handle-y">重置入口高度</button>' : ''}
+        ${launcherMode !== 'hidden' ? `<button type="button" class="snap-btn compact" id="snap-set-reset-handle-y">${launcherMode === 'ball' ? '重置悬浮球位置' : '重置入口高度'}</button>` : ''}
       </div>
       <div class="snap-note">桌面端可拖动顶部标题栏移动面板、拖动边缘/底角缩放，双击标题栏空白处快速复位。快捷键：<strong>Alt + S</strong> 切换面板显隐。</div>
       <div class="snap-option-line">
@@ -1923,7 +1946,7 @@ export function renderSettingsSubpage(shell, state) {
 
     <div class="snap-card">
       <div class="snap-section-title">数据备份</div>
-      <div class="snap-note">本地独立数据库存储 · 不占用酒馆 settings.json · 绝不含 API 密钥。</div>
+      <div class="snap-note">本地独立数据库存储 · 不占用酒馆配置空间 · 绝不含 API 密钥。</div>
       <input type="file" id="snap-import-store-file" accept=".json,application/json" hidden />
       <div class="snap-row">
         <button type="button" class="snap-btn compact soft" id="snap-export-store-btn">${ICONS.backup}<span>导出全部方案</span></button>
@@ -1959,7 +1982,7 @@ export function renderImportBackupPreviewSubpage(shell, state, d) {
         导出时间：${escapeHtml(exportedText)}
       </div>
       <div class="snap-note" style="margin-top:8px; opacity:0.85;">
-        提示：JSON 备份不含本地图片缓存（如临时头像 / 缩略图）。
+        备份文件不含本地图片缓存（如临时头像、缩略图）。
       </div>
     </div>
 

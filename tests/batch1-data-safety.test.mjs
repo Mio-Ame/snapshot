@@ -12,6 +12,7 @@ import {
 const apiSrc = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
 const dbSrc = readFileSync(new URL('../chrono-db.js', import.meta.url), 'utf8');
 const indexSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+const subpageActionsSrc = readFileSync(new URL('../drawer-subpage-actions.js', import.meta.url), 'utf8');
 const modalSrc = readFileSync(new URL('../local-entry-schemes-modal.js', import.meta.url), 'utf8');
 const cropperSrc = readFileSync(new URL('../avatar-cropper.js', import.meta.url), 'utf8');
 const subpagesSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
@@ -76,7 +77,7 @@ test('Batch 1.4: inspectImportJson extracts metadata without side effects and me
   assert.match(subpagesSrc, /id="snap-undo-import-btn"/);
   assert.match(subpagesSrc, /data-import-mode="merge"/);
   assert.match(subpagesSrc, /data-import-mode="overwrite"/);
-  assert.match(indexSrc, /importUndoBackup/);
+  assert.match(subpageActionsSrc, /importUndoBackup/);
 });
 
 test('Batch 1.5: iOS bfcache pagehide guard preserves plugin when ev.persisted is true', () => {

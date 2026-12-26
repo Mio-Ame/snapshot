@@ -106,18 +106,19 @@ test('computeSuggestedBindMode derives smart default across chat/non-chat scenar
 test('scheme detail polish wiring: 编辑清单, 原版设定/人设, jump scroll, preserveScroll, split scopes & auto-bind UI', () => {
   const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
   assert.match(subSrc, /编辑清单/);
-  assert.match(subSrc, /更多字段（性格 \/ 场景）/);
+  assert.match(subSrc, /更多角色设定/);
   assert.match(subSrc, /data-vs-tab="charver"/);
   assert.match(subSrc, /data-vs-tab="persona"/);
   assert.match(subSrc, /\['charWorldbooks', '角色世界书', 'book'\]/);
   assert.match(subSrc, /\['globalWorldbooks', '全局世界书', 'globe'\]/);
   assert.match(subSrc, /data-ss-bind-mode="char"/);
 
-  const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
-  assert.match(idxSrc, /const jumpCharVer = !!t\.closest\('\[data-vs-jump-charver\]'\)/);
-  assert.match(idxSrc, /subBody\.scrollTo\(\{ top: targetTop, behavior: 'smooth' \}\)/);
-  assert.match(idxSrc, /snap-vs-persona-editor/);
-  assert.match(idxSrc, /subBody\.scrollTop = Math\.max\(0, subBody\.scrollTop \+ delta\)/);
-  assert.match(idxSrc, /assignCharacterBinding\(state\.store\.bindings, state\.charInfo\.id, snap\.id\)/);
-  assert.match(idxSrc, /assignChatBinding\(state\.store\.bindings, state\.chatId, snap\.id/);
+  const detailActionsSrc = readFileSync(new URL('../snapshot-detail-actions.js', import.meta.url), 'utf8');
+  const tokenStatsSrc = readFileSync(new URL('../drawer-token-stats.js', import.meta.url), 'utf8');
+  const subpageActionsSrc = readFileSync(new URL('../drawer-subpage-actions.js', import.meta.url), 'utf8');
+  assert.match(detailActionsSrc, /t\.closest\('#snap-vs-pick-char-inline-btn'\)/);
+  assert.match(detailActionsSrc, /snap-vs-persona-editor/);
+  assert.match(tokenStatsSrc, /subBody\.scrollTop = Math\.max\(0, subBody\.scrollTop \+ delta\)/);
+  assert.match(subpageActionsSrc, /assignCharacterBinding\(state\.store\.bindings, state\.charInfo\.id, snap\.id\)/);
+  assert.match(subpageActionsSrc, /assignChatBinding\(state\.store\.bindings, state\.chatId, snap\.id/);
 });

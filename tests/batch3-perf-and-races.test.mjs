@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { computeTokenBreakdownAsync } from '../token-stats.js';
 
-const indexSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+const toolbarSrc = readFileSync(new URL('../drawer-toolbar-actions.js', import.meta.url), 'utf8');
+const tokenStatsSrc = readFileSync(new URL('../drawer-token-stats.js', import.meta.url), 'utf8');
+const subpageActionsSrc = readFileSync(new URL('../drawer-subpage-actions.js', import.meta.url), 'utf8');
 const cardActionsSrc = readFileSync(new URL('../card-actions.js', import.meta.url), 'utf8');
 const nativeUiSrc = readFileSync(new URL('../native-tavern-ui.js', import.meta.url), 'utf8');
 const migrationViewSrc = readFileSync(new URL('../version-migration-view.js', import.meta.url), 'utf8');
@@ -11,9 +13,9 @@ const cropperSrc = readFileSync(new URL('../avatar-cropper.js', import.meta.url)
 const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
 
 test('Batch 3.1: async race guards, focus guards, scrollTop delta compensation, and cropper title escaping', () => {
-  assert.match(indexSrc, /_regexScopeSeq/);
-  assert.match(indexSrc, /if \(seq !== state\._regexScopeSeq \|\| state\.regexScope !== nextScope \|\| state\.tab !== 'regex'\) return;/);
-  assert.match(indexSrc, /subBody\.scrollTop = Math\.max\(0, subBody\.scrollTop \+ delta\);/);
+  assert.match(toolbarSrc, /_regexScopeSeq/);
+  assert.match(toolbarSrc, /if \(seq !== state\._regexScopeSeq \|\| state\.regexScope !== nextScope \|\| state\.tab !== 'regex'\) return;/);
+  assert.match(tokenStatsSrc, /subBody\.scrollTop = Math\.max\(0, subBody\.scrollTop \+ delta\);/);
   assert.match(cardActionsSrc, /let renderSeq = 0;/);
   assert.match(cardActionsSrc, /if \(seq !== renderSeq \|\| mode !== drawMode \|\| curIdx !== drawIdx \|\| !overlay\.isConnected\) return;/);
   assert.match(migrationViewSrc, /window\.matchMedia\?\.\('\(pointer: fine\)'\)\?\.matches/);
@@ -23,8 +25,8 @@ test('Batch 3.1: async race guards, focus guards, scrollTop delta compensation, 
 test('Batch 3.2: lazy collapsed group rendering, IME protection, and concurrency<=4 token counting', async () => {
   assert.match(tabsSrc, /\$\{collapsed \? '' : node\.items\.map/);
   assert.match(tabsSrc, /\$\{collapsed \? '' : group\.scripts\.map\(renderRow\)\.join\(''\)\}/);
-  assert.match(indexSrc, /const needsLazyRender =/);
-  assert.match(indexSrc, /const maxConc = Math\.min\(4, Math\.max\(1, missing\.length\)\);/);
+  assert.match(toolbarSrc, /const needsLazyRender =/);
+  assert.match(tokenStatsSrc, /const maxConc = Math\.min\(4, Math\.max\(1, missing\.length\)\);/);
   assert.match(nativeUiSrc, /compositionstart/);
   assert.match(nativeUiSrc, /compositionend/);
   assert.match(nativeUiSrc, /if \(ev\?\.isComposing \|\| isComposing\) return;/);
@@ -59,6 +61,6 @@ test('Batch 3.2: lazy collapsed group rendering, IME protection, and concurrency
 });
 
 test('Batch 3.3: backup export filename uses curio-backup-YYYYMMDD.json', () => {
-  assert.match(indexSrc, /curio-backup-\$\{ymd\}\.json/);
-  assert.doesNotMatch(indexSrc, /downloadJsonFile\('snapshot-backup\.json'/);
+  assert.match(subpageActionsSrc, /curio-backup-\$\{ymd\}\.json/);
+  assert.doesNotMatch(subpageActionsSrc, /downloadJsonFile\('snapshot-backup\.json'/);
 });

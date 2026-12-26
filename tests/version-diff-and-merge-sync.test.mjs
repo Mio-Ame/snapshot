@@ -187,7 +187,7 @@ test('UI wiring checks for WBO diff modal, migration anti-overflow, and merge cl
   const pmSrc = readFileSync(new URL('../popover-manager.js', import.meta.url), 'utf8');
   const ctSrc = readFileSync(new URL('../card-tabs.js', import.meta.url), 'utf8');
   const caSrc = readFileSync(new URL('../card-actions.js', import.meta.url), 'utf8');
-  const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  const idxSrc = readFileSync(new URL('../drawer-body-actions.js', import.meta.url), 'utf8');
 
   assert.doesNotMatch(vmSrc, /展开变动明细/);
   assert.match(vmSrc, /对比新旧版本变化/);
@@ -213,10 +213,12 @@ test('regression: subpages imports resolveWorldbookDisplayLabel and all async cl
   assert.match(subSrc, /import\s*\{[^}]*resolveWorldbookDisplayLabel[^}]*\}\s*from\s*'\.\/worldbook-display\.js'/);
 
   const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  const bodySrc = readFileSync(new URL('../drawer-body-actions.js', import.meta.url), 'utf8');
+  const subpageActionsSrc = readFileSync(new URL('../drawer-subpage-actions.js', import.meta.url), 'utf8');
   assert.match(idxSrc, /console\.error\('\[Chrono\] renderSubpage failed:'/);
   assert.match(idxSrc, /shell\.elHeader\.addEventListener\('click', async ev => \{\s*try \{/);
-  assert.match(idxSrc, /shell\.elBody\.addEventListener\('click', async ev => \{\s*try \{/);
-  assert.match(idxSrc, /shell\.elSubpage\.addEventListener\('click', async ev => \{\s*try \{/);
+  assert.match(bodySrc, /shell\.elBody\.addEventListener\('click', async ev => \{\s*try \{/);
+  assert.match(subpageActionsSrc, /shell\.elSubpage\.addEventListener\('click', async ev => \{\s*try \{/);
 
   const vmSrc = readFileSync(new URL('../version-migration-view.js', import.meta.url), 'utf8');
   assert.match(vmSrc, /shell\.elSubpage\.addEventListener\('click', async event => \{\s*try \{/);

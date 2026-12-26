@@ -3,7 +3,7 @@
 // and optionally assigns Chrono group tags and switches to the new persona.
 
 import { Host } from './api.js';
-import { applyBatchTagsToMeta, escapeHtml, sanitizeTagList } from './core.js';
+import { applyBatchTagsToMeta, escapeHtml, formatUserError, sanitizeTagList } from './core.js';
 import { ICONS } from './drawer.js';
 import { isEventComposing } from './ime-search.js';
 import { openAvatarCropper } from './avatar-cropper.js';
@@ -229,7 +229,7 @@ export function bindPersonaCreateEvents(shell, state, { persistStore, refreshAll
         try { d.previewAvatarUrl = URL.createObjectURL(croppedBlob); } catch (_) {}
         renderPersonaCreateSubpage(shell, state, d);
       }).catch(err => {
-        shell.toast?.(`头像裁剪失败：${err?.message || err}`, 'error');
+        shell.toast?.(`头像裁剪失败：${formatUserError(err, '请稍后重试')}`, 'error');
       });
     }
   }, { signal });
@@ -239,10 +239,6 @@ export function bindPersonaCreateEvents(shell, state, { persistStore, refreshAll
     if (!d || d.type !== 'createPersona') return;
     const t = ev.target;
 
-    if (t.closest('#snap-sub-back-btn') || t.closest('#snap-sub-cancel-btn')) {
-      revokePreviewUrl(d);
-      return;
-    }
     if (t.closest('#snap-pc-avatar-btn')) {
       shell.shadow.getElementById('snap-pc-avatar-file')?.click();
       return;
@@ -322,7 +318,7 @@ export function bindPersonaCreateEvents(shell, state, { persistStore, refreshAll
       } catch (err) {
         d.submitting = false;
         syncUiState(d);
-        shell.toast?.(`新建人设失败：${err?.message || err}`, 'error');
+        shell.toast?.(`新建人设失败：${formatUserError(err, '请稍后重试')}`, 'error');
       }
     }
   }, { signal });

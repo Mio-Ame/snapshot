@@ -79,7 +79,7 @@ test('collectQuickSnapshotGroups sorts unique groups and pins active character g
 
 test('save scheme worldbook list, sticky headers, 5x2 scope grid, quick groups & custom scene tags wiring', () => {
   const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
-  const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  const idxSrc = readFileSync(new URL('../drawer-subpage-actions.js', import.meta.url), 'utf8');
 
   // Group fold always re-renders list so collapsed groups populate their items
   const foldBlock = idxSrc.match(/const wbGroupFold[\s\S]*?return;\s*\}/)?.[0] || '';

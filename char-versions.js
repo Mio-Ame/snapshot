@@ -33,6 +33,35 @@ export function pickCharVersionFields(raw = {}) {
   };
 }
 
+export function normalizeSnapshotCharVersion(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const id = String(raw.id || '').trim().slice(0, 64);
+  const nested = raw.fields;
+  const entries = CHAR_VERSION_TEXT_FIELDS.flatMap(key => {
+    // Older detail editors wrote changes at the top level of an otherwise nested snapshot.
+    const value = typeof raw[key] === 'string' ? raw[key] : nested?.[key];
+    return typeof value === 'string' ? [[key, value]] : [];
+  });
+  if (!id && !entries.length) return null;
+  const fields = entries.length ? pickCharVersionFields(Object.fromEntries(entries)) : null;
+  return {
+    id,
+    name: String(raw.name || (fields ? '当前设定' : '')).slice(0, 48),
+    ...(fields ? { fields } : {}),
+  };
+}
+
+export function resolveSnapshotCharVersion(raw, libraryVersions = []) {
+  const snapshot = normalizeSnapshotCharVersion(raw);
+  if (!snapshot) return null;
+  const version = snapshot.id ? libraryVersions.find(entry => entry?.id === snapshot.id) : null;
+  const libraryFields = version ? pickCharVersionFields(version) : null;
+  const fields = snapshot.fields || libraryFields;
+  if (!fields) return null;
+  const matchesVersion = libraryFields && CHAR_VERSION_TEXT_FIELDS.every(key => fields[key] === libraryFields[key]);
+  return { fields, activeVersionId: matchesVersion ? version.id : '' };
+}
+
 export function computeCharVersionFingerprint(rawFields = {}) {
   const fields = pickCharVersionFields(rawFields);
   const payload = CHAR_VERSION_TEXT_FIELDS.map(k => `${k}:${fields[k]}`).join('\u0000');

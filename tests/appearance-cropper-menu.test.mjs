@@ -134,7 +134,7 @@ test('popover manager keeps data-keep-menu-open toggle items open and index pres
   assert.match(tabsSrc, /id="snap-auto-bind-chip" data-keep-menu-open="true"/);
   assert.match(tabsSrc, /snap-menu-state/);
 
-  const indexSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  const indexSrc = readFileSync(new URL('../drawer-toolbar-actions.js', import.meta.url), 'utf8');
   const autoBlock = indexSrc.match(/if \(t\.closest\('#snap-auto-bind-chip'\)\)[\s\S]*?return;\s*\}/)?.[0] || '';
   assert.doesNotMatch(autoBlock, /chip\.textContent\s*=/);
   assert.match(autoBlock, /querySelector\('\.snap-menu-state'\)/);
@@ -175,7 +175,7 @@ test('dark mode enforces outer-dark obsidian shell, inner-light cards, themed sw
   assert.match(subpagesSrc, /id="snap-skin-opacity"[^>]*style="--range-pct:/);
   assert.match(subpagesSrc, /id="snap-skin-blur"[^>]*style="--range-pct:/);
 
-  const indexSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  const indexSrc = readFileSync(new URL('../drawer-subpage-actions.js', import.meta.url), 'utf8');
   assert.match(indexSrc, /setProperty\('--range-pct'/);
 
   assert.match(CHRONO_POLISH_STYLE, /\.snap-root\.is-dark \.snap-qs-panel\s*\{[^}]*background:\s*var\(--snap-glass-glow\),\s*var\(--snap-glass\)/);

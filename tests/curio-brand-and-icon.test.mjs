@@ -20,11 +20,12 @@ test('brand rename to 时匣 · Curio updates visible UI without breaking intern
   assert.equal(manifest.homePage, 'https://github.com/Mio-Ame/snapshot');
 
   const drawerSrc = readFileSync(new URL('../drawer.js', import.meta.url), 'utf8');
-  assert.match(drawerSrc, /aria-label="打开时匣 · Curio"/);
+  const launcherSrc = readFileSync(new URL('../floating-launcher.js', import.meta.url), 'utf8');
+  assert.match(launcherSrc, /setAttribute\('aria-label', '打开时匣 · Curio'\)/);
   assert.match(drawerSrc, /aria-label="时匣 · Curio"/);
-  assert.match(drawerSrc, /打开时匣 · Curio（可拖拽并自动贴边）/);
+  assert.match(launcherSrc, /el.title = '时匣 · Curio'/);
   assert.doesNotMatch(drawerSrc, /时匣 · Chrono/);
-  // Internal IDs strictly preserved
+  // Preserve the menu and overlay integration points.
   assert.match(drawerSrc, /MENU_ENTRY_ID = 'chrono_extensions_menu_item'/);
   assert.match(drawerSrc, /id="chrono-overlay-root"/);
 
@@ -114,13 +115,14 @@ test('Appearance icon picker, FAB image styling, and IDB custom upload wiring st
   assert.match(subSrc, /id="snap-brand-icon-clear-btn"/);
   assert.match(subSrc, /data-brand-preview=/);
 
-  const baseCss = readFileSync(new URL('../drawer-base-style.js', import.meta.url), 'utf8');
-  assert.match(baseCss, /\.snap-ear\.is-mode-ball[\s\S]*?padding:\s*6px;/);
-  assert.match(baseCss, /\.snap-ear\.is-mode-ball img\.snap-ear-brand-img[\s\S]*?object-fit:\s*contain;/);
+  const launcherSrc = readFileSync(new URL('../floating-launcher.js', import.meta.url), 'utf8');
+  assert.match(launcherSrc, /\.chrono-floating-ball > img \{[^}]*width: 90%;[^}]*height: auto;[^}]*pointer-events: none;/);
+  assert.match(launcherSrc, /\.chrono-floating-ball\.is-dark > img \{[^}]*mix-blend-mode: normal;/);
 
   const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  const subpageActionsSrc = readFileSync(new URL('../drawer-subpage-actions.js', import.meta.url), 'utf8');
   assert.match(idxSrc, /loadCustomBrandIconFromIdb/);
-  assert.match(idxSrc, /saveCustomBrandIconFile/);
-  assert.match(idxSrc, /removeCustomBrandIcon/);
+  assert.match(subpageActionsSrc, /saveCustomBrandIconFile/);
+  assert.match(subpageActionsSrc, /removeCustomBrandIcon/);
   assert.match(idxSrc, /applyBrandIconToUi/);
 });

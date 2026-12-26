@@ -181,12 +181,16 @@ test('preserveScrollPosition finds real scroll container and pins clicked anchor
 test('all Chrono list views use in-place DOM updates, overflow-anchor: none, and zero scrollIntoView', () => {
   const scrollSrc = readFileSync(new URL('../scroll-preserve.js', import.meta.url), 'utf8');
   const indexSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  const bodySrc = readFileSync(new URL('../drawer-body-actions.js', import.meta.url), 'utf8');
+  const detailActionsSrc = readFileSync(new URL('../snapshot-detail-actions.js', import.meta.url), 'utf8');
   const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
   const subpagesSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
   const qsSrc = readFileSync(new URL('../quick-switcher.js', import.meta.url), 'utf8');
 
   assert.doesNotMatch(scrollSrc, /scrollIntoView/);
   assert.doesNotMatch(indexSrc, /scrollIntoView/);
+  assert.doesNotMatch(bodySrc, /scrollIntoView/);
+  assert.doesNotMatch(detailActionsSrc, /scrollIntoView/);
   assert.match(CHRONO_POLISH_STYLE, /overflow-anchor:\s*none/);
 
   assert.match(tabsSrc, /data-anchor-id="prg:/);
@@ -197,22 +201,22 @@ test('all Chrono list views use in-place DOM updates, overflow-anchor: none, and
   assert.match(subpagesSrc, /data-anchor-id="vs-wb:/);
   assert.match(subpagesSrc, /export function buildViewSnapshotPresetInlinePanelHtml/);
   assert.match(subpagesSrc, /export function buildViewSnapshotWbInlinePanelHtml/);
-  assert.match(indexSrc, /groupBox\.classList\.toggle\('is-collapsed', nextCollapsed\)/);
-  assert.match(indexSrc, /buildPresetInlinePanelHtml\(state, prompt\)/);
-  assert.match(indexSrc, /buildWorldbookInlinePanelHtml\(entry, warnList, k\)/);
-  assert.match(indexSrc, /buildRegexInlinePanelHtml\(r\)/);
-  assert.match(indexSrc, /buildViewSnapshotWbInlinePanelHtml\(entry\)/);
-  assert.match(indexSrc, /buildViewSnapshotPresetInlinePanelHtml\(item\)/);
+  assert.match(bodySrc, /groupBox\.classList\.toggle\('is-collapsed', nextCollapsed\)/);
+  assert.match(bodySrc, /buildPresetInlinePanelHtml\(state, prompt\)/);
+  assert.match(bodySrc, /buildWorldbookInlinePanelHtml\(entry, warnList, k\)/);
+  assert.match(bodySrc, /buildRegexInlinePanelHtml\(r\)/);
+  assert.match(detailActionsSrc, /buildViewSnapshotWbInlinePanelHtml\(entry\)/);
+  assert.match(detailActionsSrc, /buildViewSnapshotPresetInlinePanelHtml\(item\)/);
   assert.match(qsSrc, /preserveScrollPosition\(/);
   assert.match(qsSrc, /data-anchor-id="qs:/);
 
   // Follow-up fixes: prExpand args & unified counter badge texts (no extra suffixes)
-  assert.match(indexSrc, /snap\?\.preset\?\.name === state\.loadedPresetName \? state\.livePresetNorm : null/);
-  assert.match(indexSrc, /buildSnapshotPresetInspectModel\(snap\.preset, norm, \{ search: '', onlyOn: false \}\)/);
-  assert.match(indexSrc, /totalBadge\.textContent = `\$\{onCount\}\/\$\{list\.length\}`;/);
-  assert.match(indexSrc, /totalEl\.textContent = `\$\{totalOn\}\/\$\{totalAll\}`;/);
-  assert.match(indexSrc, /totalBadge\.textContent = `\$\{totalOn\}\/\$\{allSw\.length\}`;/);
-  assert.doesNotMatch(indexSrc, /totalBadge\.textContent = `\$\{onCount\}\/\$\{list\.length\} 已开`/);
-  assert.doesNotMatch(indexSrc, /totalEl\.textContent = `\$\{totalOn\}\/\$\{totalAll\} 开启`/);
-  assert.doesNotMatch(indexSrc, /totalBadge\.textContent = `\$\{totalOn\}\/\$\{allSw\.length\} 开启`/);
+  assert.match(detailActionsSrc, /snap\?\.preset\?\.name === state\.loadedPresetName \? state\.livePresetNorm : null/);
+  assert.match(detailActionsSrc, /buildSnapshotPresetInspectModel\(snap\.preset, norm, \{ search: '', onlyOn: false \}\)/);
+  assert.match(bodySrc, /totalBadge\.textContent = `\$\{onCount\}\/\$\{list\.length\}`;/);
+  assert.match(detailActionsSrc, /totalEl\.textContent = `\$\{model\.effectiveOnTotal\}\/\$\{model\.totalPrompts\}`;/);
+  assert.match(detailActionsSrc, /totalBadge\.textContent = `\$\{totalOn\}\/\$\{allSw\.length\}`;/);
+  assert.doesNotMatch(bodySrc, /totalBadge\.textContent = `\$\{onCount\}\/\$\{list\.length\} 已开`/);
+  assert.doesNotMatch(detailActionsSrc, /totalEl\.textContent = `\$\{model\.effectiveOnTotal\}\/\$\{model\.totalPrompts\} 开启`/);
+  assert.doesNotMatch(detailActionsSrc, /totalBadge\.textContent = `\$\{totalOn\}\/\$\{allSw\.length\} 开启`/);
 });

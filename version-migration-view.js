@@ -1,4 +1,4 @@
-import { Host, persistStore } from './api.js';
+import { Host, persistStore, runWithConcurrency } from './api.js';
 import { buildPresetRenderNodes, escapeHtml, formatTimeShort, formatUserError, normalizeText } from './core.js';
 import { ICONS } from './drawer.js';
 import { loadMediaBlob } from './skin.js';
@@ -6,6 +6,7 @@ import { renderGlassSelectTrigger } from './glass-selector.js';
 import { buildCharacterSelectorItems, buildPresetSelectorItems } from './selector-model.js';
 import { withPreservedScroll } from './scroll-preserve.js';
 import { bindImeSearchRoot } from './ime-search.js';
+import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar, bindPaginationEvents } from './pagination.js';
 import {
   applyMigration,
   buildCharacterMigrationSummary,
@@ -28,6 +29,9 @@ function resetSelection(state, page, mode, source = '') {
   page.source = sources.has(source) ? source : (sources.keys().next().value || '');
   page.target = '';
   page.excluded = new Set();
+  page.affectedPage = 1;
+  page.selectionRevision = (page.selectionRevision || 0) + 1;
+  page.loadingDiff = false;
   page.result = '';
   page.lastReport = null;
   page.previewCatalog = null;
@@ -44,7 +48,7 @@ function getCharById(state, id) {
   return (state.characters || []).find(c => c.id === id) || null;
 }
 
-function preview(state, page) {
+function preview(state, page, { apply = false, inspectId = page.inspectSnapshotId } = {}) {
   const character = page.mode === 'character';
   const targets = character
     ? characterVersionLabels(state.characters)
@@ -54,6 +58,8 @@ function preview(state, page) {
   const oldPrimaryWorldbook = sourceChar?.primaryWorldbook || '';
   const affected = migrationSnapshots(state.store, page.mode, page.source, { oldPrimaryWorldbook });
   const selected = affected.filter(snap => !page.excluded.has(snap.id));
+  const pageItems = paginateList(affected, page.affectedPage || 1, state.store.settings?.pageSize || DEFAULT_PAGE_SIZE);
+  const toSummarize = apply ? selected : (inspectId ? affected.filter(snap => snap.id === inspectId) : pageItems.items);
   const target = targets.has(page.target) ? page.target : '';
   const destinationPreset = !character && target ? Host.getPresetByNameNormalized(target, { disk: true }) : null;
   const sourcePreset = destinationPreset && state.presets.includes(page.source)
@@ -61,14 +67,14 @@ function preview(state, page) {
     : null;
   const overridesMap = page.presetOverrides || {};
   const upgrades = destinationPreset
-    ? new Map(affected.map(snap => [
+    ? new Map(toSummarize.map(snap => [
         snap.id,
         planPresetUpgrade(snap, sourcePreset, target, destinationPreset, overridesMap[snap.id] || null),
       ]))
     : new Map();
   const targetChar = character && target ? getCharById(state, target) : null;
   const charSummaries = character && targetChar
-    ? new Map(affected.map(snap => [
+    ? new Map(toSummarize.map(snap => [
         snap.id,
         buildCharacterMigrationSummary(state.store, snap, page.source, targetChar, page.previewCatalog, { oldPrimaryWorldbook }),
       ]))
@@ -80,7 +86,7 @@ function preview(state, page) {
     || '';
   return {
     targets, target, sourceChar, targetChar, destinationPreset, sourcePreset,
-    affected, selected, upgrades, charSummaries, defaultId, isInPlace,
+    affected, selected, pageItems, upgrades, charSummaries, defaultId, isInPlace,
     oldPrimaryWorldbook, newPrimaryWorldbook,
     ready: !!(target && selected.length && !page.applying && (character || destinationPreset)),
   };
@@ -206,7 +212,7 @@ function renderFullPresetInspector(shell, state, page, view) {
               <span class="snap-entry-name">${escapeHtml(p.name || p.id)} <span class="snap-vm-row-badge ${badgeClass}">${badgeText}</span></span>
             </span>
           </button>
-          <button type="button" class="snap-switch" role="switch" aria-checked="${!!p.enabled}" data-vm-pr-toggle="${pid}" aria-label="切换 ${escapeHtml(p.name || p.id)}"></button>
+          <button type="button" class="snap-switch" role="switch" aria-checked="${!!p.enabled}" data-vm-pr-toggle="${pid}" data-original-on="${snap.preset?.prompts?.[p.id] == null ? '' : !!snap.preset.prompts[p.id]}" aria-label="切换 ${escapeHtml(p.name || p.id)}"></button>
         </div>
         ${isExp ? `<div class="snap-inline-panel"><pre class="snap-pre snap-vs-pr-content">${escapeHtml(p.content || '（空内容）')}</pre></div>` : ''}
       </div>
@@ -226,10 +232,10 @@ function renderFullPresetInspector(shell, state, page, view) {
         </div>
         <div class="snap-chip-strip">
           <button type="button" class="snap-chip ${filterMode === 'all' ? 'active' : ''}" data-vm-pr-filter="all">全部 (${prompts.length})</button>
-          <button type="button" class="snap-chip ${filterMode === 'diff' ? 'active' : ''}" data-vm-pr-filter="diff">仅差异 (${diffCount})</button>
+          <button type="button" class="snap-chip ${filterMode === 'diff' ? 'active' : ''}" data-vm-pr-filter="diff" data-count="${diffCount}">仅差异 (${diffCount})</button>
           <button type="button" class="snap-chip ${filterMode === 'added' ? 'active' : ''}" data-vm-pr-filter="added">仅新版 (${addedIds.size})</button>
           <button type="button" class="snap-chip ${filterMode === 'removed' ? 'active' : ''}" data-vm-pr-filter="removed">已移除 (${removedList.length})</button>
-          <button type="button" class="snap-chip ${filterMode === 'on' ? 'active' : ''}" data-vm-pr-filter="on">只看已开 (${onCount})</button>
+          <button type="button" class="snap-chip ${filterMode === 'on' ? 'active' : ''}" data-vm-pr-filter="on" data-count="${onCount}">只看已开 (${onCount})</button>
         </div>
       </div>
       ${filterMode !== 'removed' ? `
@@ -248,7 +254,7 @@ function renderFullPresetInspector(shell, state, page, view) {
                       <span class="snap-badge">${node.items.length}</span>
                     </button>
                   </div>
-                  <div class="snap-group-items">${node.items.map(it => renderPromptRow(it, true)).join('')}</div>
+                  <div class="snap-group-items">${folded ? '' : node.items.map(it => renderPromptRow(it, true)).join('')}</div>
                 </div>
               `;
             }
@@ -269,7 +275,9 @@ function renderFullPresetInspector(shell, state, page, view) {
 }
 
 export function revokeMigrationThumbs(page) {
-  if (!page?.cachedThumbUrls) return;
+  if (!page) return;
+  page.thumbSeq = (page.thumbSeq || 0) + 1;
+  if (!page.cachedThumbUrls) return;
   for (const url of page.cachedThumbUrls.values()) {
     try { URL.revokeObjectURL(url); } catch (_) {}
   }
@@ -277,11 +285,6 @@ export function revokeMigrationThumbs(page) {
 }
 
 export function renderVersionMigration(shell, state, page) {
-  const view = preview(state, page);
-  if (page.inspectSnapshotId && page.mode === 'preset') {
-    shell.elSubBody.scrollTop = 0;
-    if (renderFullPresetInspector(shell, state, page, view)) return;
-  }
   withPreservedScroll(shell.elSubpage, () => {
     renderVersionMigrationInner(shell, state, page);
   });
@@ -307,6 +310,8 @@ function renderVersionMigrationInner(shell, state, page) {
     && view.oldPrimaryWorldbook !== view.newPrimaryWorldbook
     && (view.oldPrimaryWorldbook || view.newPrimaryWorldbook);
 
+  const affected = view.pageItems;
+  page.affectedPage = affected.page;
   const report = page.lastReport;
   const resultHtml = page.result ? `
     <div class="snap-card" role="status" style="gap:8px;">
@@ -370,7 +375,7 @@ function renderVersionMigrationInner(shell, state, page) {
       ${page.mode === 'preset' && view.target && !view.upgrades.size && view.affected.length
         ? '<p class="snap-note">暂时无法读取新版预设。</p>' : ''}
       <div class="snap-migration-list">
-        ${view.affected.map(snap => {
+        ${affected.items.map(snap => {
           const match = view.upgrades.get(snap.id);
           const charSum = view.charSummaries.get(snap.id);
           const sid = escapeHtml(snap.id);
@@ -404,6 +409,7 @@ function renderVersionMigrationInner(shell, state, page) {
           `;
         }).join('') || '<p class="snap-note">没有可迁移的方案</p>'}
       </div>
+      ${renderPaginationBar({ key: 'vm', page: affected.page, totalItems: affected.totalItems, totalPages: affected.totalPages })}
     </section>
     <section class="snap-card snap-migration-step">
       <h3>3. 安全执行</h3>
@@ -420,17 +426,11 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
     state.characters = Host.listAllCharacters();
   }
 
-  function revokeThumbs(page) {
-    if (page?.cachedThumbUrls instanceof Map) {
-      for (const url of page.cachedThumbUrls.values()) {
-        try { URL.revokeObjectURL(url); } catch (_) {}
-      }
-      page.cachedThumbUrls.clear();
-    }
-  }
-
   async function launchCharacterDiffModal(page, sourceId, targetId) {
     if (!sourceId || !targetId || page.loadingDiff) return;
+    const revision = page.selectionRevision;
+    const isCurrent = () => shell.getSubpage() === page && page.source === sourceId
+      && page.target === targetId && page.selectionRevision === revision;
     page.loadingDiff = true;
     renderVersionMigration(shell, state, page);
     try {
@@ -438,6 +438,7 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
         Host.fetchRawCharacterCard ? Host.fetchRawCharacterCard(sourceId) : null,
         Host.fetchRawCharacterCard ? Host.fetchRawCharacterCard(targetId) : null,
       ]);
+      if (!isCurrent()) return;
       const oldMeta = getCharById(state, sourceId);
       const newMeta = getCharById(state, targetId);
       const oldBookName = oldCard?.primaryWorldbook || oldMeta?.primaryWorldbook || '';
@@ -463,24 +464,41 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
         oldRegexes: Array.isArray(oldRegexes) ? oldRegexes : null,
         newRegexes: Array.isArray(newRegexes) ? newRegexes : null,
       });
-      openVersionDiffModal(shell, model);
+      if (isCurrent()) openVersionDiffModal(shell, model);
     } catch (err) {
-      shell.toast?.(`读取角色卡对比数据失败：${err?.message || err}`, 'error');
+      if (isCurrent()) shell.toast?.(`读取角色卡对比数据失败：${formatUserError(err, '请稍后重试')}`, 'error');
     } finally {
-      page.loadingDiff = false;
-      if (shell.getSubpage() === page) renderVersionMigration(shell, state, page);
+      if (page.selectionRevision === revision) page.loadingDiff = false;
+      if (isCurrent()) renderVersionMigration(shell, state, page);
     }
   }
+
+  bindPaginationEvents(shell.elSubpage, {
+    key: 'vm',
+    signal,
+    onPageChange: next => {
+      const page = shell.getSubpage();
+      if (page?.type !== 'versionMigration') return;
+      page.affectedPage = next;
+      renderVersionMigration(shell, state, page);
+    },
+  });
 
   bindImeSearchRoot(shell.elSubpage, {
     debounceMs: 120,
     signal,
     matchInput: el => el?.id === 'snap-vm-pr-search',
-    onFilter: (_el, val) => {
+    onFilter: (el, val) => {
       const page = shell.getSubpage();
       if (page?.type !== 'versionMigration' || !page.inspectSnapshotId) return;
       page.inspectSearch = val;
+      const searchWasFocused = shell.shadow.activeElement === el;
       renderVersionMigration(shell, state, page);
+      if (searchWasFocused) {
+        const search = shell.shadow.getElementById('snap-vm-pr-search');
+        search?.focus({ preventScroll: true });
+        search?.setSelectionRange(el.selectionStart, el.selectionEnd);
+      }
     },
   });
 
@@ -496,7 +514,7 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
       shell.openSubpage(page);
     } catch (err) {
       console.error('[Chrono]', err);
-      shell.toast?.(`打开版本升级迁移失败：${err?.message || err}`, 'error');
+      shell.toast?.(`打开版本升级迁移失败：${formatUserError(err, '请稍后重试')}`, 'error');
     }
   }
 
@@ -527,6 +545,8 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
     if (target.closest('#snap-vm-inspect-back')) {
       page.inspectSnapshotId = '';
       renderVersionMigration(shell, state, page);
+      shell.elSubBody.scrollTop = page.inspectReturnTop || 0;
+      page.inspectReturnTop = 0;
       return;
     }
     if (target.closest('#snap-vm-compare-btn')) {
@@ -539,7 +559,7 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
     const diffSnapBtn = target.closest('[data-vm-diff-snapshot]');
     if (diffSnapBtn) {
       const sid = diffSnapBtn.dataset.vmDiffSnapshot;
-      const view = preview(state, page);
+      const view = preview(state, page, { inspectId: sid });
       if (page.mode === 'character') {
         if (page.source && view.target) await launchCharacterDiffModal(page, page.source, view.target);
         return;
@@ -564,7 +584,9 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
     }
     const inspectBtn = target.closest('[data-vm-inspect-preset]');
     if (inspectBtn) {
+      page.inspectReturnTop = shell.elSubBody.scrollTop;
       page.inspectSnapshotId = inspectBtn.dataset.vmInspectPreset;
+      shell.elSubBody.scrollTop = 0;
       page.inspectFilter = 'all';
       page.inspectSearch = '';
       renderVersionMigration(shell, state, page);
@@ -602,7 +624,29 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
         ...(page.presetOverrides[page.inspectSnapshotId] || {}),
         [pid]: nextOn,
       };
-      renderVersionMigration(shell, state, page);
+      prToggleBtn.setAttribute('aria-checked', String(nextOn));
+      prToggleBtn.closest('.snap-entry-row')?.classList.toggle('is-on', nextOn);
+      const sheet = shell.elSubBody.querySelector('.snap-vm-inspector-sheet');
+      const onFilter = sheet?.querySelector('[data-vm-pr-filter="on"]');
+      const diffFilter = sheet?.querySelector('[data-vm-pr-filter="diff"]');
+      const updateCount = (button, label, delta) => {
+        if (!button || !delta) return;
+        const count = Number(button.dataset.count) + delta;
+        button.dataset.count = String(count);
+        button.textContent = `${label} (${count})`;
+      };
+      updateCount(onFilter, '只看已开', nextOn ? 1 : -1);
+      const rowBadge = prToggleBtn.closest('.snap-entry-row')?.querySelector('.snap-vm-row-badge');
+      if (rowBadge && !rowBadge.classList.contains('is-added')) {
+        const wasDifferent = rowBadge.classList.contains('is-diff');
+        const original = prToggleBtn.dataset.originalOn;
+        const differs = !!original && (original === 'true') !== nextOn;
+        rowBadge.classList.toggle('is-diff', differs);
+        rowBadge.classList.toggle('is-carried', !differs);
+        rowBadge.textContent = differs ? '已微调' : '继承';
+        updateCount(diffFilter, '仅差异', Number(differs) - Number(wasDifferent));
+      }
+      if (page.inspectFilter === 'diff' || page.inspectFilter === 'on') renderVersionMigration(shell, state, page);
       return;
     }
     const openSchemeBtn = target.closest('[data-vm-open-scheme-preset]');
@@ -617,17 +661,23 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
       if (isChar) {
         const liveIds = new Set(state.characters.map(c => c.id));
         const sources = migrationSources(state.store, 'character', state.characters);
-        revokeThumbs(page);
+        revokeMigrationThumbs(page);
+        const seq = page.thumbSeq;
+        const isCurrent = () => shell.getSubpage() === page && page.thumbSeq === seq;
         const map = new Map();
         const missingIds = Array.from(sources.keys()).filter(id => !liveIds.has(id));
-        const blobs = await Promise.all(
-          missingIds.map(id => loadMediaBlob(`char_thumb:${id}`).catch(() => null)),
-        );
-        if (shell.getSubpage() !== page) return;
-        missingIds.forEach((id, idx) => {
-          const blob = blobs[idx];
-          if (blob) map.set(id, URL.createObjectURL(blob));
+        await runWithConcurrency(missingIds, 4, async id => {
+          if (!isCurrent()) return;
+          const blob = await loadMediaBlob(`char_thumb:${id}`).catch(() => null);
+          if (!blob) return;
+          const url = URL.createObjectURL(blob);
+          if (isCurrent()) map.set(id, url);
+          else URL.revokeObjectURL(url);
         });
+        if (!isCurrent()) {
+          map.forEach(url => URL.revokeObjectURL(url));
+          return;
+        }
         page.cachedThumbUrls = map;
       }
       glassSelector.open({
@@ -649,6 +699,7 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
     }
 
     if (target.closest('#snap-vm-target-btn') && glassSelector) {
+      revokeMigrationThumbs(page);
       refreshVersions();
       const isChar = page.mode === 'character';
       glassSelector.open({
@@ -662,7 +713,13 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
         allowEmpty: false,
         placeholder: isChar ? '搜索角色名、版本、标签或世界书…' : '搜索预设名称…',
         onSelect: async item => {
-          page.target = item?.id || '';
+          const nextTarget = item?.id || '';
+          if (page.target === nextTarget) return;
+          page.target = nextTarget;
+          page.presetOverrides = {};
+          page.inspectSnapshotId = '';
+          page.loadingDiff = false;
+          const revision = ++page.selectionRevision;
           page.result = '';
           page.lastReport = null;
           page.previewCatalog = null;
@@ -670,7 +727,7 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
           if (isChar && page.target) {
             try {
               const cat = await Host.getCharacterCalibration(page.target);
-              if (shell.getSubpage() === page && page.target === item.id) {
+              if (shell.getSubpage() === page && page.selectionRevision === revision && page.target === item.id) {
                 page.previewCatalog = cat;
                 renderVersionMigration(shell, state, page);
               }
@@ -684,7 +741,7 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
     const tab = target.closest('[data-vm-mode]');
     if (tab) {
       if (tab.dataset.vmMode === page.mode || page.applying) return;
-      revokeThumbs(page);
+      revokeMigrationThumbs(page);
       resetSelection(state, page, tab.dataset.vmMode);
     } else if (target.closest('#snap-vm-undo') && state.store.migrationBackup && !page.applying) {
       const { restored, skipped } = undoMigration(state.store);
@@ -694,7 +751,7 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
       renderHome();
     } else if (target.closest('#snap-vm-apply') && !page.applying) {
       refreshVersions();
-      const view = preview(state, page);
+      const view = preview(state, page, { apply: true });
       if (view.ready) {
         const startMode = page.mode;
         const startSource = page.source;

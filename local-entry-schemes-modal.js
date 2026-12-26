@@ -569,6 +569,7 @@ export function openPresetSchemesModal(shell, state, {
   presetName,
   getPrompts,
   applyScheme,
+  appliesToDraft = typeof applyScheme === 'function',
   onAfterApply,
   onSchemesChange,
   onSaveFullSnapshot,
@@ -731,7 +732,7 @@ export function openPresetSchemesModal(shell, state, {
         await onAfterApply?.(res);
         render();
         if (!res?.skipped) {
-          const tail = typeof applyScheme === 'function' ? '（保存后生效）' : '（已备份可撤回）';
+          const tail = appliesToDraft ? '（保存后生效）' : '（已备份可撤回）';
           shell.toast(`已应用「${scheme.name}」：变更 ${res?.changed || 0} 条${tail}`, 'success');
         }
       } catch (err) {

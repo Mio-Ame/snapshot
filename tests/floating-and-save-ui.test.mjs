@@ -16,6 +16,7 @@ import {
   normalizeLauncherMode,
   savePanelGeometry,
 } from '../floating-panel.js';
+import { extractLightSettings } from '../chrono-db.js';
 import { buildSaveSnapshotWorldbookGroups } from '../worldbook-groups.js';
 import { getDashboardRows, renderDashboard } from '../dashboard.js';
 import { DRAWER_BASE_STYLE } from '../drawer-base-style.js';
@@ -97,6 +98,21 @@ test('3-way launcherMode sanitizes properly with backwards compatibility for sho
   const legacyHidden = sanitizeStore({ settings: { showHandle: false } });
   assert.equal(legacyHidden.settings.launcherMode, 'hidden');
   assert.equal(legacyHidden.settings.showHandle, false);
+});
+
+test('floating ball settings preserve legacy placement and persist normalized coordinates', () => {
+  const legacy = sanitizeStore({ settings: { handleSide: 'right', handleY: 0.2 } });
+  assert.equal(legacy.settings.ballSize, 48);
+  assert.equal(legacy.settings.ballPosition, null);
+  assert.equal(legacy.settings.ballSnap, true);
+  assert.equal(legacy.settings.handleSide, 'right');
+  assert.equal(legacy.settings.handleY, 0.2);
+
+  const store = sanitizeStore({ settings: { ballSize: 72, ballPosition: { x: 1.2, y: 0.45 }, ballSnap: false } });
+  const light = extractLightSettings(store).settings;
+  assert.deepEqual(light.ballPosition, { x: 1, y: 0.45 });
+  assert.equal(light.ballSize, 64);
+  assert.equal(light.ballSnap, false);
 });
 
 test('buildSaveSnapshotWorldbookGroups orders mounted first and inherits displayMode', () => {

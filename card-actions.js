@@ -123,6 +123,10 @@ export async function movePersonaToTrash(state, persona, services) {
     await deleteTrashAvatar(avatarId).catch(() => {});
     throw error;
   }
+  if (state.userMerge) {
+    if (state.userMerge.keepId === avatarId) state.userMerge.keepId = '';
+    state.userMerge.absorbIds = (state.userMerge.absorbIds || []).filter(id => id !== avatarId);
+  }
   return { entry, avatarBlob };
 }
 
@@ -542,7 +546,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
     }
   }, { signal });
 
-  shell.elToolbar.addEventListener('click', async event => {
+  async function handleToolbarClick(event) {
     const target = event.target;
     if (target.closest('#snap-char-batch-btn')) {
       state.charBatchMode = !state.charBatchMode;
@@ -664,14 +668,23 @@ export function bindCardTabEvents(shell, state, services, signal) {
         state.userMerge.activeGroupKey = synced.activeGroupKey;
         state.userMerge.activeGroupIds = synced.activeGroupIds;
         state.userMerge.activeGroupHits = synced.activeGroupHits;
-        Host.listOrphanAvatars().then(ids => {
+        Host.listOrphanAvatars().catch(() => []).then(ids => {
           state.userMerge.orphanAvatars = ids;
-          if (state.tab === 'user' && state.userView === 'merge') renderUserTab(shell, state);
+          if (state.tab === 'user' && state.userView === 'merge') {
+            preserveScrollPosition(shell.elBody, () => renderUserTab(shell, state), { root: shell.shadow });
+          }
         });
       }
       renderHeader(shell, state);
       renderUserTab(shell, state);
     }
+  }
+
+  shell.elToolbar.addEventListener('click', event => {
+    void handleToolbarClick(event).catch(error => {
+      console.error('[Chrono]', error);
+      shell.toast(formatUserError(error, '请稍后重试'), 'error');
+    });
   }, { signal });
 
   shell.elBody.addEventListener('change', event => {
@@ -798,9 +811,11 @@ export function bindCardTabEvents(shell, state, services, signal) {
           state.userMerge.activeGroupKey = synced.activeGroupKey;
           state.userMerge.activeGroupIds = synced.activeGroupIds;
           state.userMerge.activeGroupHits = synced.activeGroupHits;
-          Host.listOrphanAvatars().then(ids => {
+          Host.listOrphanAvatars().catch(() => []).then(ids => {
             state.userMerge.orphanAvatars = ids;
-            if (state.tab === 'user' && state.userView === 'merge') renderUserTab(shell, state);
+            if (state.tab === 'user' && state.userView === 'merge') {
+              preserveScrollPosition(shell.elBody, () => renderUserTab(shell, state), { root: shell.shadow });
+            }
           });
         }
         renderHeader(shell, state);

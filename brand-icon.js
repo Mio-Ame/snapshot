@@ -362,12 +362,13 @@ function syncElementSrc(img, src, cacheKey, iconId) {
  * @param {Element|DocumentFragment|ShadowRoot|Array} roots
  * @param {object} skinOrSettings - accepts skin object (with brandIconId) and optional showHeaderCat
  * @param {string} accentHex
+ * @param {HTMLButtonElement} [launcher]
  */
-export function applyBrandIconToUi(roots, skinOrSettings, accentHex) {
+export function applyBrandIconToUi(roots, skinOrSettings, accentHex, launcher) {
   const list = (Array.isArray(roots) ? roots : [roots]).filter(
     r => r && typeof r.querySelectorAll === 'function',
   );
-  if (!list.length) return;
+  if (!list.length && !launcher) return;
 
   const rawId = skinOrSettings?.brandIconId ?? skinOrSettings?.skin?.brandIconId ?? DEFAULT_BRAND_ICON_ID;
   const showHeaderIcon = skinOrSettings?.showHeaderCat !== false && normalizeBrandIconId(rawId) !== 'text-only';
@@ -397,34 +398,7 @@ export function applyBrandIconToUi(roots, skinOrSettings, accentHex) {
       asyncTargets.push({ rootEl, selector: 'img.snap-header-cat', iconId: effectiveId, isDark, cacheKey: headerCacheKey });
     }
 
-    // 2. Floating glass ball (FAB)
-    const ears = rootEl.querySelectorAll('#snap-ear.is-mode-ball');
-    ears.forEach(ear => {
-      const fabSrc = effectiveId === 'text-only' ? '' : getCachedBrandIconSrc(effectiveId, cleanHex, { isDark });
-      if (!fabSrc) {
-        if (ear.dataset.fabIconType !== 'svg') {
-          ear.innerHTML = DEFAULT_FAB_SVG;
-          ear.dataset.fabIconType = 'svg';
-        }
-        ear.dataset.brandIconId = 'text-only';
-        ear.classList.remove('has-brand-img');
-      } else {
-        let img = ear.querySelector('img.snap-ear-brand-img');
-        if (!img) {
-          ear.innerHTML = '<img class="snap-ear-brand-img" alt="" aria-hidden="true" draggable="false" />';
-          img = ear.querySelector('img.snap-ear-brand-img');
-        }
-        ear.dataset.fabIconType = 'img';
-        ear.dataset.brandIconId = effectiveId;
-        ear.classList.add('has-brand-img');
-        syncElementSrc(img, fabSrc, headerCacheKey, effectiveId);
-        if (!isExactCachedSrc(effectiveId, cleanHex, { isDark })) {
-          asyncTargets.push({ rootEl, selector: '#snap-ear.is-mode-ball img.snap-ear-brand-img', iconId: effectiveId, isDark, cacheKey: headerCacheKey });
-        }
-      }
-    });
-
-    // 3. Appearance preview thumbnails
+    // 2. Appearance preview thumbnails
     const previews = rootEl.querySelectorAll('img[data-brand-preview]');
     previews.forEach(img => {
       const pId = normalizeBrandIconId(img.dataset.brandPreview);
@@ -445,6 +419,21 @@ export function applyBrandIconToUi(roots, skinOrSettings, accentHex) {
         asyncTargets.push({ rootEl, selector: `img[data-brand-preview="${pId}"]`, iconId: pId, isDark, cacheKey: pKey });
       }
     });
+  }
+
+  const launcherImg = launcher?.firstElementChild;
+  if (launcherImg) {
+    const isDark = launcher.classList.contains('is-dark');
+    const cacheKey = `${effectiveId}:${cleanHex}${isDark ? ':dark' : ''}:v${customIconVersion}`;
+    const fallbackSvg = DEFAULT_FAB_SVG.replace('currentColor', isDark ? '#e6edf6' : '#4e6e81');
+    const src = getCachedBrandIconSrc(effectiveId, cleanHex, { isDark })
+      || `data:image/svg+xml,${encodeURIComponent(fallbackSvg)}`;
+    syncElementSrc(launcherImg, src, cacheKey, effectiveId);
+    if (!isExactCachedSrc(effectiveId, cleanHex, { isDark })) {
+      void resolveBrandIconSrc(effectiveId, cleanHex, { isDark }).then(url => {
+        if (url && launcherImg.dataset.brandKey === cacheKey) launcherImg.src = url;
+      });
+    }
   }
 
   // Deduplicate and execute async pixel tinting jobs

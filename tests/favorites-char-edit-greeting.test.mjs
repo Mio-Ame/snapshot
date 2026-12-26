@@ -65,7 +65,7 @@ test('greeting-preview sanitizes scripts/handlers and supports regex + messageFo
 
 test('UI wiring: star chip, sort menu, in-place char desc edit, greeting zoom/render, scroll lock, folded cold fields', () => {
   const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
-  const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  const idxSrc = readFileSync(new URL('../snapshot-workflow.js', import.meta.url), 'utf8');
   const ctSrc = readFileSync(new URL('../card-tabs.js', import.meta.url), 'utf8');
   const caSrc = readFileSync(new URL('../card-actions.js', import.meta.url), 'utf8');
 

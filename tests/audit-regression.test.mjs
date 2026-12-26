@@ -23,24 +23,26 @@ test('chrono-db.js recovers from iOS WebKit closed connection and uses atomic co
 
 test('P0/P1 source contracts: activeBook clears drafts, tokenSeq split, CHAT_CHANGED named, save-preset hidden when clean', () => {
   const idx = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  const tokenStatsSrc = readFileSync(new URL('../drawer-token-stats.js', import.meta.url), 'utf8');
+  const subpageActionsSrc = readFileSync(new URL('../drawer-subpage-actions.js', import.meta.url), 'utf8');
   const tabs = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
   const listAct = readFileSync(new URL('../list-tab-actions.js', import.meta.url), 'utf8');
   const api = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
   const vd = readFileSync(new URL('../version-diff-modal.js', import.meta.url), 'utf8');
 
   assert.match(idx, /function setActiveBook\(/);
-  assert.match(idx, /let liveTokenSeq = 0;/);
-  assert.match(idx, /let snapTokenSeq = 0;/);
+  assert.match(tokenStatsSrc, /let liveTokenSeq = 0;/);
+  assert.match(tokenStatsSrc, /let snapTokenSeq = 0;/);
   assert.match(idx, /let tabSwitchSeq = 0;/);
   assert.match(idx, /const onChatChanged = \(\) =>/);
   assert.match(idx, /removeListener\?\.\(event_types\.CHAT_CHANGED,\s*onChatChanged\)/);
-  assert.match(idx, /if \(d\.type === 'charDiff'\) return;/);
+  assert.match(subpageActionsSrc, /if \(d\.type === 'charDiff'\) return;/);
 
   assert.match(tabs, /id="snap-pr-save-preset-btn"[\s\S]*?\$\{dirtyCount > 0 \? '' : 'hidden disabled'\}/);
   assert.match(tabs, /key:\s*'wbEntries'/);
 
   assert.match(listAct, /state\.presetEntryDrafts\?\.clear\?\.\(\)/);
-  assert.match(listAct, /state\.presetDirtyCount = 0/);
+  assert.match(listAct, /clearPresetDirty\(\)/);
 
   assert.match(api, /store\.worldbookCombos = clean\.worldbookCombos;/);
   assert.match(vd, /const sideSlice = diff\.sideRows\.slice\(0,\s*unifiedLimit\)/);

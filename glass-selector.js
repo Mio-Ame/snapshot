@@ -50,6 +50,7 @@ export function createGlassSelector(shell, { signal } = {}) {
   let overlay = null;
   let active = null;
   let searchCtrl = null;
+  let unregisterOverlay;
 
   function ensureOverlay() {
     if (overlay && overlay.isConnected) return overlay;
@@ -188,6 +189,8 @@ export function createGlassSelector(shell, { signal } = {}) {
 
   function open(config = {}) {
     const el = ensureOverlay();
+    unregisterOverlay?.();
+    unregisterOverlay = shell.registerOverlay?.(close);
     const items = Array.isArray(config.items) ? config.items : [];
     const collectedTags = Array.isArray(config.tags) && config.tags.length
       ? config.tags
@@ -248,6 +251,8 @@ export function createGlassSelector(shell, { signal } = {}) {
   }
 
   function close() {
+    unregisterOverlay?.();
+    unregisterOverlay = undefined;
     searchCtrl?.cancelAll?.();
     active = null;
     shell.elDrawer?.classList?.remove('has-selector');

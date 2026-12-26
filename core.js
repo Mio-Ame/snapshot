@@ -2,9 +2,9 @@
 // Zero DOM / host dependencies — 100% unit-testable in Node ESM.
 
 import { presetGroupLayout } from './group-compat.js';
-import { normalizeLauncherMode } from './floating-panel.js';
+import { BALL_DEFAULT_SIZE, normalizeBallPosition, normalizeBallSize, normalizeLauncherMode } from './floating-panel.js';
 import { sanitizeSnapshotAvatars, sanitizeWardrobeList } from './avatar-wardrobe.js';
-import { pickCharVersionFields, sanitizeActiveCharVersionsMap, sanitizeCharVersionsMap } from './char-versions.js';
+import { normalizeSnapshotCharVersion, sanitizeActiveCharVersionsMap, sanitizeCharVersionsMap } from './char-versions.js';
 import { sanitizeHistoryStack, sanitizeTimelinesMap } from './timelines.js';
 import { sanitizeHelperScriptsPayload } from './tavern-helper-scripts.js';
 import { sanitizePresetSchemesMap, sanitizeWorldbookCombosList, sanitizeWorldbookSchemesMap } from './local-entry-schemes.js';
@@ -51,6 +51,9 @@ export function createEmptyStore() {
       autoApplyBindings: true,
       showHandle: true,
       launcherMode: 'ball',
+      ballPosition: null,
+      ballSize: BALL_DEFAULT_SIZE,
+      ballSnap: true,
       defaultOpenMode: 'remember',
       lastPanelMode: '',
       entryPrefGuided: false,
@@ -160,6 +163,9 @@ export function sanitizeStore(raw) {
   const st = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
   base.settings.autoApplyBindings = st.autoApplyBindings !== false;
   base.settings.launcherMode = normalizeLauncherMode(st.launcherMode, st.showHandle !== false);
+  base.settings.ballPosition = normalizeBallPosition(st.ballPosition);
+  base.settings.ballSize = normalizeBallSize(st.ballSize);
+  base.settings.ballSnap = st.ballSnap !== false;
   base.settings.defaultOpenMode = normalizeDefaultOpenMode(st.defaultOpenMode);
   base.settings.lastPanelMode = normalizeLastPanelMode(st.lastPanelMode);
   base.settings.entryPrefGuided = st.entryPrefGuided === true;
@@ -352,15 +358,7 @@ export function sanitizeStore(raw) {
           ? { kind: bg.kind, name: bg.name.slice(0, 250), ...(bg.kind === 'chat' && typeof bg.path === 'string' ? { path: bg.path.slice(0, 700) } : {}) }
           : null;
         const avatars = sanitizeSnapshotAvatars(s.avatars);
-        const cvRaw = s.charVersion && typeof s.charVersion === 'object' ? s.charVersion : null;
-        const cvFields = cvRaw?.fields && typeof cvRaw.fields === 'object' ? pickCharVersionFields(cvRaw.fields) : null;
-        const charVersion = cvRaw && (cvRaw.id || cvFields)
-          ? {
-              id: cvRaw.id ? String(cvRaw.id).slice(0, 64) : '',
-              name: String(cvRaw.name || (cvFields ? '当前设定' : '')).slice(0, 48),
-              ...(cvFields ? { fields: cvFields } : {}),
-            }
-          : null;
+        const charVersion = normalizeSnapshotCharVersion(s.charVersion);
         const helperScripts = sanitizeHelperScriptsPayload(s.helperScripts);
         const greeting = Number.isInteger(s.greeting) && s.greeting >= 0 ? s.greeting : null;
         return {
@@ -492,7 +490,7 @@ export function sanitizeStore(raw) {
         before: typeof item.before === 'string' ? item.before : '',
         after: typeof item.after === 'string' ? item.after : '',
       }));
-    if (before.length && after.length) base.migrationBackup = { name: '迁移前快照备份', mode: backup.mode, before, after, bindings };
+    if (before.length && after.length) base.migrationBackup = { name: '迁移前方案备份', mode: backup.mode, before, after, bindings };
   }
 
   return base;
@@ -730,6 +728,44 @@ export function normalizeNativePreset(rawPreset, runtimeGroupState, fallbackDisk
 
   const { groups, groupsById, promptGroupMap } = extractPresetGroups(rawPreset, runtimeGroupState, fallbackDiskPreset, prompts.map(prompt => prompt.id));
   return { prompts, groups, groupsById, promptGroupMap };
+}
+
+export function createPresetDirtyTracker() {
+  const baselines = new Map();
+  let savedRevision = 0;
+  const values = preset => new Map([
+    ...(preset?.prompts || []).map(prompt => [
+      `prompt:${prompt.id}`,
+      JSON.stringify([prompt.enabled, prompt.name, prompt.role, prompt.content]),
+    ]),
+    ...(preset?.groups || []).map(group => [`group:${group.id}`, group.enabled]),
+  ]);
+
+  return {
+    track(ids, before, { group = false } = {}) {
+      const current = values(before);
+      for (const id of ids) {
+        const key = `${group ? 'group' : 'prompt'}:${id}`;
+        if (current.has(key) && !baselines.has(key)) baselines.set(key, current.get(key));
+      }
+    },
+    count(live, saved) {
+      // A successful write includes the entire preset, even when a single entry initiated it.
+      if (saved && saved.revision > savedRevision) {
+        savedRevision = saved.revision;
+        const persisted = values(saved.normalized);
+        for (const key of baselines.keys()) {
+          if (persisted.has(key)) baselines.set(key, persisted.get(key));
+        }
+      }
+      const current = values(live);
+      let dirtyCount = 0;
+      for (const [key, baseline] of baselines) {
+        if (current.has(key) && current.get(key) !== baseline) dirtyCount++;
+      }
+      return dirtyCount;
+    },
+  };
 }
 
 // Render each preset group once at its first member's real order; ungrouped prompts stay inline
@@ -2002,7 +2038,7 @@ export function suggestSnapshotNames(ctx = {}) {
     return base;
   };
 
-  const primary = unique.length ? dedupName(unique[0]) : dedupName(`快照 ${formatTimeShort(Date.now())}`);
+  const primary = unique.length ? dedupName(unique[0]) : dedupName(`方案 ${formatTimeShort(Date.now())}`);
   return {
     primary,
     suggestions: unique.slice(0, 4).map(dedupName),
@@ -3423,5 +3459,9 @@ export function findCharacterByAvatarOrId(chars, target) {
   const norm = v => String(v || '').trim().replace(/\.png$/i, '').toLowerCase();
   const keyNorm = norm(key);
   if (!keyNorm) return null;
-  return chars.find(c => c && (norm(c.avatar) === keyNorm || norm(c.id) === keyNorm)) || null;
+  return chars.find(c => c && (norm(c.avatar) === keyNorm || norm(c.fileName) === keyNorm))
+    || chars.find(c => c && norm(c.id) === keyNorm)
+    || chars.find(c => c?.avatar && norm(String(c.avatar).replace(/\.[^/.]+$/, '')) === keyNorm)
+    || chars.find(c => c && !c.avatar && String(c.name || '') === key)
+    || null;
 }

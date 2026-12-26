@@ -153,11 +153,12 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   position: absolute;
   top: calc(100% + 5px);
   right: 0;
-  z-index: 60;
+  z-index: var(--z-popover);
   isolation: isolate;
   contain: layout style;
-  min-width: 168px;
-  max-width: min(250px, 78vw);
+  min-width: min(168px, var(--snap-more-room, 168px));
+  max-width: min(240px, calc(100vw - 32px), var(--snap-more-room, 240px));
+  box-sizing: border-box;
   display: none;
   flex-direction: column;
   gap: 2px;
@@ -592,6 +593,7 @@ input[type="checkbox"] {
   padding-right: 36px;
 }
 .snap-inline-meta {
+  font-variant-numeric: tabular-nums;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -719,8 +721,6 @@ input[type="checkbox"] {
   border-radius: 9px;
   border: 1px solid var(--snap-line);
   background: var(--snap-inset);
-  max-height: 260px;
-  overflow: auto;
   font-size: 12px;
 }
 .snap-diff-line {
@@ -879,8 +879,8 @@ input[type="checkbox"] {
   padding: 3px;
   border-radius: 999px;
   box-sizing: border-box;
-  background: var(--snap-row-bg);
-  border: 1px solid var(--snap-tile-border);
+  background: var(--snap-inset);
+  border: 1px solid var(--snap-line);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 .snap-root.is-dark .snap-seg {
@@ -910,9 +910,21 @@ input[type="checkbox"] {
   transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 .snap-seg button.active {
-  background: var(--snap-cta-bg);
-  color: var(--snap-cta-ink);
+  background: var(--snap-tile);
+  color: var(--snap-ink);
   box-shadow: 0 1px 2px rgba(var(--chrono-accent-rgb), 0.12);
+}
+
+.snap-seg.is-compact button {
+  height: 24px;
+  padding-inline: 8px;
+}
+.snap-option-line + .snap-option-line {
+  border-top: 1px solid var(--snap-line);
+  padding-top: 7px;
+}
+.snap-vs-editor-textarea {
+  min-height: 200px;
 }
 
 /* List box inside subpages */
@@ -1060,7 +1072,7 @@ input[type="checkbox"] {
 .snap-selector-overlay {
   position: absolute;
   inset: 0;
-  z-index: 100;
+  z-index: var(--z-modal-selector);
   display: flex;
   flex-direction: column;
   background: transparent;

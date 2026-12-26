@@ -285,9 +285,6 @@ export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll
     } else if (el.id === 'snap-pe-role') {
       d.role = Number(el.value);
       syncSaveBtn(d);
-    } else if (el.id === 'snap-pe-lorebook') {
-      d.lorebook = el.value;
-      syncSaveBtn(d);
     } else if (el.id === 'snap-pe-avatar-file' && el.files?.[0]) {
       const file = el.files[0];
       el.value = '';
@@ -304,7 +301,7 @@ export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll
         try { d.previewAvatarUrl = URL.createObjectURL(croppedBlob); } catch (_) {}
         renderPersonaEditorSubpage(shell, state, d);
       }).catch(err => {
-        shell.toast?.(`头像裁剪失败：${err?.message || err}`, 'error');
+        shell.toast?.(`头像裁剪失败：${formatUserError(err, '请稍后重试')}`, 'error');
       });
     }
   }, { signal });
@@ -314,10 +311,6 @@ export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll
     if (!d || d.type !== 'editPersona') return;
     const t = ev.target;
 
-    if (t.closest('#snap-sub-back-btn') || t.closest('#snap-sub-cancel-btn')) {
-      revokePreviewUrl(d);
-      return;
-    }
     if (t.closest('#snap-pe-lorebook-btn') && glassSelector) {
       const org = getOrganizerSettings();
       const charNameMap = buildCombinedCharNameMap(org);
@@ -423,7 +416,7 @@ export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll
           name: shell.shadow.getElementById('snap-pe-name')?.value ?? d.name,
           title: shell.shadow.getElementById('snap-pe-title')?.value ?? d.title,
           description: shell.shadow.getElementById('snap-pe-desc')?.value ?? d.description,
-          lorebook: shell.shadow.getElementById('snap-pe-lorebook')?.value ?? d.lorebook,
+          lorebook: d.lorebook,
           position: shell.shadow.getElementById('snap-pe-position')?.value ?? d.position,
           depth: shell.shadow.getElementById('snap-pe-depth')?.value ?? d.depth,
           role: shell.shadow.getElementById('snap-pe-role')?.value ?? d.role,

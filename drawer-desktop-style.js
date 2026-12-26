@@ -236,8 +236,11 @@ export const DRAWER_DESKTOP_STYLE = `
 .snap-migration-list small { display: block; color: var(--snap-muted); font-size: 12.5px; }
 @media (min-width: 1024px) {
   .snap-root .snap-badge, .snap-root .snap-note, .snap-root .snap-foot-meta, .snap-root .snap-dashboard-label, .snap-root .snap-dashboard-copy small, .snap-root .snap-entry-preview, .snap-root .snap-clamp-2 { font-size: 12.5px !important; }
-  .snap-root .snap-entry-name, .snap-root .snap-item-name, .snap-root .snap-input, .snap-root .snap-textarea, .snap-root .snap-select { font-size: 14px !important; }
+  .snap-root .snap-entry-name, .snap-root .snap-item-name { font-size: 14px !important; }
   .snap-root .snap-role-tag, .snap-root .snap-preset-desc { font-size: 12.5px !important; }
+}
+@media (min-width: 1024px) and (pointer: fine) {
+  .snap-root .snap-input, .snap-root .snap-textarea, .snap-root .snap-select { font-size: 14px !important; }
 }
 @media (min-width: 1024px) {
   .snap-dashboard-back { font-size: 14px !important; }

@@ -2,6 +2,7 @@
 // Zero DOM / SillyTavern host dependencies — unit-testable in Node ESM.
 
 import { buildHomeSnapshotManifestItems } from './core.js';
+import { BALL_DEFAULT_SIZE, LAUNCHER_MARGIN } from './floating-panel.js';
 
 export const DEFAULT_OPEN_MODES = Object.freeze(['remember', 'full', 'mini']);
 export const OPEN_MODE_LABELS = Object.freeze({
@@ -12,6 +13,13 @@ export const OPEN_MODE_LABELS = Object.freeze({
 export const QS_WIDTH = 300;
 export const QS_MAX_HEIGHT = 420;
 export const QS_MIN_HEIGHT = 232;
+
+export async function commitQuickSwitcherSelection(apply, onSuccess) {
+  const result = await apply?.();
+  if (result !== true && (result?.ok !== true || result.cancelled)) return false;
+  onSuccess();
+  return true;
+}
 
 export function normalizeDefaultOpenMode(raw) {
   if (raw === 'full' || raw === 'mini' || raw === 'remember') return raw;
@@ -62,123 +70,90 @@ export function normalizeQuickSwitcherPos(raw) {
 }
 
 function resolveQsBox(viewport, panelWidth, panelHeight) {
-  const vw = Math.max(280, Math.round(Number(viewport?.width) || 1280));
-  const vh = Math.max(300, Math.round(Number(viewport?.height) || 800));
-  const offsetTop = Math.max(0, Math.round(Number(viewport?.offsetTop) || 0));
+  const vw = Math.max(1, Number(viewport?.width) || 1280);
+  const vh = Math.max(1, Number(viewport?.height) || 800);
+  const offsetLeft = Number(viewport?.offsetLeft) || 0;
+  const offsetTop = Number(viewport?.offsetTop) || 0;
   const isMobile = vw < 640;
-  const edgePad = isMobile ? 12 : 12;
+  const edgePad = 12;
   const topPad = offsetTop + (isMobile ? 10 : 12);
-  const bottomPad = 12;
-  const availH = Math.max(QS_MIN_HEIGHT, vh - (topPad - offsetTop) - bottomPad);
+  const bottomPad = isMobile ? 10 : 12;
+  const availH = Math.max(1, vh - (topPad - offsetTop) - bottomPad);
 
-  const width = isMobile
-    ? Math.min(360, Math.max(280, vw - 24))
-    : Math.min(312, Math.max(288, Math.round(panelWidth || QS_WIDTH)), Math.max(288, vw - edgePad * 2));
-  const maxHeight = isMobile
-    ? Math.min(QS_MAX_HEIGHT, Math.round(vh * 0.56), availH)
-    : Math.min(QS_MAX_HEIGHT, availH);
-  const estHeight = Math.min(maxHeight, Math.max(QS_MIN_HEIGHT, Math.round(panelHeight || QS_MIN_HEIGHT)));
+  const preferredWidth = isMobile ? 340 : Math.min(312, Math.max(288, panelWidth || QS_WIDTH));
+  const width = Math.min(preferredWidth, Math.max(1, vw - edgePad * 2));
+  const maxHeight = Math.min(QS_MAX_HEIGHT, isMobile ? Math.max(1, Math.round(vh * 0.56)) : availH, availH);
+  const estHeight = Math.min(maxHeight, Math.max(QS_MIN_HEIGHT, panelHeight || QS_MIN_HEIGHT));
+  const clampX = x => Math.max(offsetLeft + edgePad, Math.min(offsetLeft + vw - width - edgePad, x));
+  const clampY = y => Math.max(topPad, Math.min(offsetTop + vh - estHeight - bottomPad, y));
 
-  return { vw, vh, offsetTop, isMobile, edgePad, topPad, bottomPad, width, maxHeight, estHeight };
+  return { vw, vh, offsetLeft, offsetTop, isMobile, width, maxHeight, estHeight, clampX, clampY };
 }
 
 export function clampQuickSwitcherPos(pos, {
-  viewport = { width: 1280, height: 800, offsetTop: 0 },
+  viewport,
   panelWidth = QS_WIDTH,
   panelHeight = QS_MAX_HEIGHT,
 } = {}) {
-  const { vw, vh, offsetTop, edgePad, topPad, bottomPad, width, maxHeight, estHeight } = resolveQsBox(
-    viewport,
-    panelWidth,
-    panelHeight,
-  );
-  const left = Math.round(Math.max(edgePad, Math.min(vw - width - edgePad, Number(pos?.x) || edgePad)));
-  const top = Math.round(Math.max(topPad, Math.min(offsetTop + vh - estHeight - bottomPad, Number(pos?.y) || topPad)));
-  return { left, top, width, maxHeight };
+  const { width, maxHeight, clampX, clampY } = resolveQsBox(viewport, panelWidth, panelHeight);
+  const x = Number(pos?.x);
+  const y = Number(pos?.y);
+  return { left: clampX(Number.isFinite(x) ? x : 0), top: clampY(Number.isFinite(y) ? y : 0), width, maxHeight };
 }
 
 export function computeQuickSwitcherPosition({
   source = 'edge',
   anchorRect = null,
   handleSide = 'left',
-  viewport = { width: 1280, height: 800, offsetTop: 0 },
+  captured = false,
+  viewport,
   panelWidth = QS_WIDTH,
   panelHeight = QS_MAX_HEIGHT,
 } = {}) {
-  const { vw, vh, offsetTop, isMobile, edgePad, topPad, bottomPad, width, maxHeight, estHeight } = resolveQsBox(
-    viewport,
-    panelWidth,
-    panelHeight,
-  );
+  const {
+    vw, vh, offsetLeft, offsetTop, isMobile, width, maxHeight, estHeight, clampX, clampY,
+  } = resolveQsBox(viewport, panelWidth, panelHeight);
 
-  const clampX = x => Math.round(Math.max(edgePad, Math.min(vw - width - edgePad, x)));
-  const clampY = y => Math.round(Math.max(topPad, Math.min(offsetTop + vh - estHeight - bottomPad, y)));
+  const centeredWidth = Math.max(1, Math.min(vw - 24, 340));
+  const centered = () => ({
+    left: Math.round(offsetLeft + (vw - centeredWidth) / 2),
+    top: clampY(offsetTop + (vh - estHeight) / 2),
+    width: centeredWidth,
+    maxHeight,
+    anchorClass: 'from-top',
+    centered: true,
+  });
+  if (captured || (source === 'ball' && isMobile)) return centered();
 
-  if (source === 'edge') {
-    const side = handleSide === 'right' ? 'right' : 'left';
-    const left = side === 'right' ? vw - width - 6 : 6;
-    const anchorCenterY = anchorRect && Number.isFinite(anchorRect.top)
-      ? anchorRect.top + (Number(anchorRect.height) || 44) / 2
-      : offsetTop + vh * 0.38;
-    const top = clampY(anchorCenterY - estHeight / 2);
+  if (source === 'ball' || source === 'edge') {
+    const size = source === 'ball' ? BALL_DEFAULT_SIZE : 16;
+    const anchorLeft = anchorRect?.left ?? offsetLeft + (handleSide === 'right' ? vw - size - LAUNCHER_MARGIN : LAUNCHER_MARGIN);
+    const anchorTop = anchorRect?.top ?? offsetTop + vh * 0.38;
+    const anchorWidth = anchorRect?.width ?? size;
+    const anchorHeight = anchorRect?.height ?? BALL_DEFAULT_SIZE;
+    const leftOfAnchor = anchorLeft - width - LAUNCHER_MARGIN;
+    const rightOfAnchor = anchorLeft + anchorWidth + LAUNCHER_MARGIN;
+    const fitsLeft = clampX(leftOfAnchor) === leftOfAnchor;
+    const fitsRight = clampX(rightOfAnchor) === rightOfAnchor;
+    if (!fitsLeft && !fitsRight) return centered();
+    const placeRight = fitsRight && (!fitsLeft || anchorLeft + anchorWidth / 2 <= offsetLeft + vw / 2);
     return {
-      left: Math.round(Math.max(4, Math.min(vw - width - 4, left))),
-      top,
-      width,
-      maxHeight,
-      anchorClass: side === 'right' ? 'from-right' : 'from-left',
-    };
-  }
-
-  if (source === 'ball') {
-    const hasRect = anchorRect && Number.isFinite(anchorRect.left) && Number.isFinite(anchorRect.top);
-    const bLeft = hasRect ? Number(anchorRect.left) : (handleSide === 'right' ? vw - 52 : 8);
-    const bTop = hasRect ? Number(anchorRect.top) : offsetTop + vh * 0.38;
-    const bW = hasRect ? (Number(anchorRect.width) || 44) : 44;
-    const bH = hasRect ? (Number(anchorRect.height) || 44) : 44;
-
-    if (isMobile) {
-      const gap = 10;
-      const left = Math.round((vw - width) / 2);
-      const belowTop = bTop + bH + gap;
-      const spaceBelow = offsetTop + vh - belowTop;
-      const spaceAbove = bTop - gap - topPad;
-      const placeAbove = spaceBelow < estHeight + bottomPad && spaceAbove > spaceBelow;
-      const rawTop = placeAbove ? (bTop - estHeight - gap) : belowTop;
-      return {
-        left,
-        top: clampY(rawTop),
-        width,
-        maxHeight,
-        anchorClass: 'from-top',
-      };
-    }
-
-    const centerX = bLeft + bW / 2;
-    const placeRight = centerX <= vw / 2;
-    const rawLeft = placeRight ? (bLeft + bW + 8) : (bLeft - width - 8);
-    const left = clampX(rawLeft);
-    const top = clampY(bTop + bH / 2 - estHeight / 2);
-    return {
-      left,
-      top,
+      left: placeRight ? rightOfAnchor : leftOfAnchor,
+      top: clampY(anchorTop + (anchorHeight - estHeight) / 2),
       width,
       maxHeight,
       anchorClass: placeRight ? 'from-left' : 'from-right',
+      centered: false,
     };
   }
 
-  // source === 'menu' (extensions menu)
-  const left = isMobile
-    ? clampX((vw - width) / 2)
-    : clampX(vw - width - 16);
-  const top = clampY(offsetTop + (isMobile ? 54 : 52));
   return {
-    left,
-    top,
+    left: clampX(isMobile ? Math.round(offsetLeft + (vw - width) / 2) : offsetLeft + vw - width - 16),
+    top: clampY(offsetTop + (isMobile ? 54 : 52)),
     width,
     maxHeight,
     anchorClass: 'from-top',
+    centered: false,
   };
 }
 

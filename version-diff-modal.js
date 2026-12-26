@@ -120,6 +120,7 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
   let highlight = true;
   let dirOpen = false;
   let dirQuery = '';
+  let carriedExpanded = false;
   let splitPct = 50; // Mobile top/bottom split percentage (15–85)
   let unifiedLimit = UNIFIED_CHUNK_SIZE;
   let visibleList = filterItems(model.items, filterMode);
@@ -163,13 +164,16 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
         return !q || normalizeText(`${it.name} ${it.statusLabel}`).includes(q);
       }));
       if (!matched.length) return '';
+      const canFold = group.id === 'carried';
+      const expanded = carriedExpanded || !!q;
       return `
         <div class="snap-vd-dir-group">
-          <div class="snap-vd-dir-group-head">
-            <span>${escapeHtml(group.label)}</span>
-            <span class="snap-vd-dir-count">${matched.length}</span>
-          </div>
-          ${matched.map(it => {
+          ${canFold ? `<button type="button" class="snap-vd-dir-group-head" data-vd-carried aria-expanded="${expanded}">
+            ${ICONS.chevron}<span>${escapeHtml(group.label)}</span><span class="snap-vd-dir-count">${matched.length}</span>
+          </button>` : `<div class="snap-vd-dir-group-head">
+            <span>${escapeHtml(group.label)}</span><span class="snap-vd-dir-count">${matched.length}</span>
+          </div>`}
+          ${(canFold && !expanded ? [] : matched).map(it => {
             const isSel = it.id === activeId;
             return `
               <button type="button" class="snap-vd-dir-item ${isSel ? 'is-active' : ''}" data-vd-jump="${escapeHtml(it.id)}">
@@ -443,6 +447,11 @@ export function openVersionDiffModal(shell, model, { onClose = null } = {}) {
       curIndex = 0;
       unifiedLimit = UNIFIED_CHUNK_SIZE;
       render();
+      return;
+    }
+    if (t.closest('[data-vd-carried]')) {
+      carriedExpanded = !carriedExpanded;
+      renderDirBody();
       return;
     }
     const jumpBtn = t.closest('[data-vd-jump]');

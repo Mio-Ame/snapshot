@@ -69,25 +69,23 @@ export function createPopoverManager({
     if (!det?.open || typeof det.querySelector !== 'function') return;
     const menu = det.querySelector('.snap-more-menu');
     if (!menu || typeof menu.getBoundingClientRect !== 'function') return;
-    // Reset inline flip overrides before measuring natural position.
-    menu.style.left = '';
-    menu.style.right = '';
+    menu.style.transform = '';
     menu.style.top = '';
     menu.style.bottom = '';
+    menu.style.removeProperty('--snap-more-room');
     const drawer = root?.querySelector?.('.snap-drawer');
+    const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : Infinity;
     const bounds = drawer?.getBoundingClientRect?.()
-      || (typeof window !== 'undefined' ? { left: 0, right: window.innerWidth, top: 0, bottom: window.innerHeight } : null);
+      || (typeof window !== 'undefined' ? { left: 0, right: viewportWidth, top: 0, bottom: window.innerHeight } : null);
     if (!bounds) return;
+    const pad = 8;
+    const minLeft = Math.max(0, bounds.left) + pad;
+    const maxRight = Math.min(viewportWidth, bounds.right) - pad;
+    menu.style.setProperty('--snap-more-room', `${Math.max(0, maxRight - minLeft)}px`);
     const mr = menu.getBoundingClientRect();
     if (!mr.width && !mr.height) return;
-    const pad = 8;
-    if (mr.left < bounds.left + pad) {
-      menu.style.left = '0';
-      menu.style.right = 'auto';
-    } else if (mr.right > bounds.right - pad) {
-      menu.style.right = '0';
-      menu.style.left = 'auto';
-    }
+    const shift = Math.max(minLeft, Math.min(maxRight - mr.width, mr.left)) - mr.left;
+    if (shift) menu.style.transform = `translateX(${shift}px)`;
     if (mr.bottom > bounds.bottom - pad && mr.top - mr.height >= bounds.top + pad) {
       menu.style.top = 'auto';
       menu.style.bottom = 'calc(100% + 6px)';

@@ -52,17 +52,17 @@ test('visual audit P1 & P2 fixes: ambient neutral graphite, unified glass/button
   assert.match(DRAWER_CONTROL_STYLE, /\.snap-btn\.compact\s*\{\s*height:\s*28px;\s*\}/);
 
   // P1-6: clean overlay z-index ladder (selector 100 < cropper 110 < greet-zoom 115 < bg-picker 118 < local-schemes 120)
-  assert.match(DRAWER_CONTROL_STYLE, /\.snap-selector-overlay\s*\{[^}]*z-index:\s*100/);
-  assert.match(CHRONO_POLISH_STYLE, /\.snap-cropper-overlay\s*\{[^}]*z-index:\s*110/);
-  assert.match(CHRONO_POLISH_STYLE, /\.snap-greet-zoom-overlay\s*\{[^}]*z-index:\s*115/);
-  assert.match(CHRONO_POLISH_STYLE, /\.snap-bg-picker-overlay\s*\{[^}]*z-index:\s*118/);
+  assert.match(DRAWER_CONTROL_STYLE, /\.snap-selector-overlay\s*\{[^}]*z-index:\s*var\(--z-modal-selector\)/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-cropper-overlay\s*\{[^}]*z-index:\s*var\(--z-modal-cropper\)/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-greet-zoom-overlay\s*\{[^}]*z-index:\s*var\(--z-modal-zoom\)/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-bg-picker-overlay\s*\{[^}]*z-index:\s*var\(--z-modal-picker\)/);
 
   // P1-7: host style.css places @media (max-width: 480px) AFTER @media (max-width: 680px)
   const hostCss = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   assert.ok(hostCss.indexOf('@media (max-width: 680px)') < hostCss.indexOf('@media (max-width: 480px)'));
 
-  // P1-8: non-brand titles prepend sans-serif for digits + tabular-nums while keeping Songti SC
-  assert.match(CHRONO_POLISH_STYLE, /\.snap-root \.snap-title,\s*\.snap-root \.snap-sub-title\s*\{[^}]*"SF Pro Text"[^}]*"Songti SC"[^}]*tabular-nums/);
+  // P1-8: non-brand titles use the platform sans stack and tabular digits
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-root \.snap-title,\s*\.snap-root \.snap-sub-title\s*\{[^}]*var\(--snap-font-sans\)[^}]*tabular-nums/);
 
   // P1-9 & P2-5: unified 「方案」 / 「常驻」 / 「暂无内容」 user-facing copy
   const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
@@ -71,8 +71,7 @@ test('visual audit P1 & P2 fixes: ambient neutral graphite, unified glass/button
   assert.doesNotMatch(tabsSrc, /蓝灯常驻|绿灯触发/);
   assert.doesNotMatch(drawerSrc, /(title|aria-label)="[^"]*快照管家/);
 
-  // P2-2 & P2-4: floating ball uses ICONS.brand; pagination uses crisp SVG arrows instead of ‹/›
-  assert.match(drawerSrc, /isBall \? ICONS\.brand : ICONS\.earGrip/);
+  // P2-4: pagination uses crisp SVG arrows.
   const pagerHtml = renderPaginationBar({ key: 'test', page: 2, totalPages: 4, totalItems: 40, pageSize: 10 });
   assert.match(pagerHtml, /polyline points="15 18 9 12 15 6"/);
   assert.match(pagerHtml, /polyline points="9 18 15 12 9 6"/);

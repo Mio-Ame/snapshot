@@ -396,11 +396,11 @@ export async function openAvatarCropper(shell, fileOrBlob, {
         return;
       }
       if (ev.target.closest('#snap-crop-confirm')) {
+        const outCanvas = document.createElement('canvas');
         try {
           const spec = CROP_ASPECTS[curAspect];
           const { boxW, boxH } = getStageAndBox();
           const rect = computeCropSourceRect(state, img.naturalWidth, img.naturalHeight, boxW, boxH);
-          const outCanvas = document.createElement('canvas');
           outCanvas.width = spec.outW;
           outCanvas.height = spec.outH;
           const outCtx = outCanvas.getContext('2d');
@@ -416,6 +416,9 @@ export async function openAvatarCropper(shell, fileOrBlob, {
         } catch (err) {
           console.error('[Chrono] 裁剪头像失败', err);
           finish(null);
+        } finally {
+          outCanvas.width = 0;
+          outCanvas.height = 0;
         }
       }
     }, { signal: ac.signal });

@@ -21,6 +21,7 @@ import {
   normalizeTintHex,
   recolorHourglassPixel,
 } from '../chrono-cat-tint.js';
+import { CHRONO_POLISH_STYLE } from '../chrono-polish-style.js';
 
 test('defaultOpenMode defaults to remember, tracks lastPanelMode & entryPrefGuided in extractLightSettings', () => {
   assert.equal(normalizeDefaultOpenMode(undefined), 'remember');
@@ -69,7 +70,7 @@ test('computeQuickSwitcherPosition docks cleanly for edge, ball, and menu on des
     viewport: { width: 1280, height: 800, offsetTop: 0 },
   });
   assert.equal(leftEdge.anchorClass, 'from-left');
-  assert.equal(leftEdge.left, 6);
+  assert.equal(leftEdge.left, 22 + 10);
   assert.equal(leftEdge.width, 300);
   assert.equal(leftEdge.maxHeight, 420);
   assert.ok(leftEdge.top >= 12 && leftEdge.top + leftEdge.maxHeight <= 800);
@@ -82,31 +83,71 @@ test('computeQuickSwitcherPosition docks cleanly for edge, ball, and menu on des
     viewport: { width: 1280, height: 800, offsetTop: 0 },
   });
   assert.equal(rightEdge.anchorClass, 'from-right');
-  assert.equal(rightEdge.left, 1280 - rightEdge.width - 6);
+  assert.equal(rightEdge.left, 1258 - rightEdge.width - 10);
 
-  // Floating orb near bottom-right on mobile: horizontally centered, flips ABOVE ball
+  const mobile = { width: 375, height: 667, offsetLeft: 25, offsetTop: 40 };
   const mobileBall = computeQuickSwitcherPosition({
     source: 'ball',
-    handleSide: 'right',
-    anchorRect: { left: 325, top: 610, width: 44, height: 44 },
-    viewport: { width: 375, height: 667, offsetTop: 0 },
+    anchorRect: { left: 325, top: 610, width: 48, height: 48 },
+    viewport: mobile,
     panelHeight: 260,
   });
-  assert.equal(mobileBall.width, 351); // 375 - 24
-  assert.equal(mobileBall.maxHeight, Math.min(420, Math.round(667 * 0.56)));
-  assert.equal(mobileBall.left, 12); // centered with 12px side margin
-  assert.equal(mobileBall.top, 610 - 260 - 10); // flipped above ball with gap=10
+  assert.equal(mobileBall.width, 340);
+  assert.equal(mobileBall.maxHeight, Math.round(mobile.height * 0.56));
+  assert.equal(mobileBall.left, Math.round(25 + (375 - 340) / 2));
+  assert.equal(mobileBall.top, 40 + (667 - 260) / 2);
+  assert.equal(mobileBall.centered, true);
 
-  // Floating orb near top on mobile: horizontally centered, opens BELOW ball
-  const mobileTopBall = computeQuickSwitcherPosition({
+  // At 639px a ball against the left edge has room to dock, but phone layout still centers.
+  const narrow = computeQuickSwitcherPosition({
     source: 'ball',
-    handleSide: 'left',
-    anchorRect: { left: 4, top: 40, width: 44, height: 44 },
-    viewport: { width: 375, height: 667, offsetTop: 0 },
-    panelHeight: 232,
+    anchorRect: { left: 22.25, top: 300, width: 48, height: 48 },
+    viewport: { width: 639, height: 667, offsetLeft: 12.25 },
   });
-  assert.equal(mobileTopBall.left, 12);
-  assert.equal(mobileTopBall.top, 40 + 44 + 10);
+  assert.equal(narrow.centered, true);
+  assert.equal(narrow.left, Math.round(12.25 + (639 - 340) / 2));
+
+  const noRoom = computeQuickSwitcherPosition({
+    source: 'ball',
+    anchorRect: { left: 302, top: 320, width: 64, height: 64 },
+    viewport: { width: 668, height: 667 },
+  });
+  assert.equal(noRoom.centered, true);
+  assert.equal(noRoom.width, 340);
+  assert.equal(noRoom.left, 164);
+
+  const slim = computeQuickSwitcherPosition({
+    source: 'ball',
+    viewport: { width: 320, height: 550, offsetLeft: 7.75 },
+  });
+  assert.equal(slim.width, 296);
+  assert.equal(slim.left, 20);
+
+  const desktop = { width: 1024, height: 600, offsetLeft: 30, offsetTop: 20 };
+  const desktopBall = computeQuickSwitcherPosition({
+    source: 'ball',
+    anchorRect: { left: 600, top: 250, width: 48, height: 48 },
+    viewport: desktop,
+  });
+  assert.equal(desktopBall.left, 600 - desktopBall.width - 10);
+  assert.equal(desktopBall.centered, false);
+
+  const captured = computeQuickSwitcherPosition({
+    source: 'ball',
+    captured: true,
+    anchorRect: { left: 10, top: 100, width: 48, height: 48 },
+    viewport: desktop,
+    panelHeight: 260,
+  });
+  assert.equal(captured.width, 340);
+  assert.equal(captured.left, 30 + (1024 - captured.width) / 2);
+  assert.equal(captured.top, 20 + (600 - 260) / 2);
+  assert.equal(captured.centered, true);
+
+  const keyboardViewport = { width: 375, height: 200, offsetLeft: 25, offsetTop: 510 };
+  const keyboardPanel = computeQuickSwitcherPosition({ source: 'ball', captured: true, viewport: keyboardViewport });
+  assert.ok(keyboardPanel.top >= keyboardViewport.offsetTop + 10);
+  assert.ok(keyboardPanel.top + keyboardPanel.maxHeight <= keyboardViewport.offsetTop + keyboardViewport.height - 10);
 
   // Extensions menu on mobile centers horizontally
   const mobileMenu = computeQuickSwitcherPosition({
@@ -213,10 +254,9 @@ test('Quick Switcher UI wiring across settings, header, launcher, and styles', (
   const apiSrc = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
   assert.match(apiSrc, /pushSnapshotHistoryBackup/);
 
-  const styleSrc = readFileSync(new URL('../chrono-polish-style.js', import.meta.url), 'utf8');
-  assert.match(styleSrc, /\.snap-qs-panel/);
-  assert.match(styleSrc, /\.snap-root\.is-dark \.snap-qs-panel/);
-  assert.match(styleSrc, /\.snap-entry-guide/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-qs-panel/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-root\.is-dark \.snap-qs-panel/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-entry-guide/);
 });
 
 test('Quick Switcher drag position normalization, clamping, and light-config persistence', () => {
@@ -238,7 +278,7 @@ test('Quick Switcher drag position normalization, clamping, and light-config per
     panelHeight: 240,
   });
   assert.equal(clampedLow.left, 12);
-  assert.equal(clampedLow.width, 351);
+  assert.equal(clampedLow.width, 340);
   assert.equal(clampedLow.top, 30);
 
   assert.equal(createEmptyStore().settings.quickSwitcherPos, null);
@@ -269,9 +309,10 @@ test('editorial typography toggle, serif masthead, frameless 16x16 icons & ambie
 
   const darkSerif = buildSkinCssVars(sanitizeSkinSettings({ appearanceMode: 'dark', fontStyle: 'serif', ambientColor: '#7d7199', useAmbientEngine: true }));
   assert.equal(darkSerif.fontStyle, 'serif');
-  assert.match(darkSerif.vars['--snap-font-body'], /Songti SC/);
+  assert.match(darkSerif.vars['--snap-font-body'], /Segoe UI.*Roboto.*Arial/);
+  assert.match(darkSerif.vars['--snap-brand-font'], /Times New Roman/);
   assert.doesNotMatch(darkSerif.vars['--snap-font-body'], /Georgia/);
-  assert.match(darkSerif.vars['--snap-head-bg'], /linear-gradient\(180deg, rgba\([^)]+, 0\.26\) 0%, rgba\([^)]+, 0\.20\) 100%\)/);
+  assert.match(darkSerif.vars['--snap-head-bg'], /linear-gradient\(180deg, rgba\([^)]+, 0\.31\) 0%, rgba\([^)]+, 0\.20\) 100%\)/);
   assert.equal(darkSerif.vars['--snap-head-icon-ink'], '#CBD5E1');
 
   const spSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
@@ -286,16 +327,15 @@ test('editorial typography toggle, serif masthead, frameless 16x16 icons & ambie
   }
 
   const baseCss = readFileSync(new URL('../drawer-base-style.js', import.meta.url), 'utf8');
-  assert.match(baseCss, /\.snap-brand-en[\s\S]*?"Georgia", "New York", "Songti SC", "STSong", serif;[\s\S]*?font-style:\s*italic;[\s\S]*?letter-spacing:\s*0\.02em;/);
+  assert.match(baseCss, /\.snap-brand-en[\s\S]*?var\(--snap-brand-font, "Georgia", "New York", serif\);[\s\S]*?font-style:\s*italic;[\s\S]*?letter-spacing:\s*0\.02em;/);
   assert.match(baseCss, /\.snap-header[\s\S]*?background:\s*var\(--snap-head-bg\);/);
   assert.match(baseCss, /\.snap-dashboard-stat-value[\s\S]*?font-family:\s*var\(--snap-font-sans/);
 
-  const polishCss = readFileSync(new URL('../chrono-polish-style.js', import.meta.url), 'utf8');
-  assert.match(polishCss, /\.snap-head-actions \.snap-icon-btn[\s\S]*?border:\s*0;[\s\S]*?background:\s*transparent;/);
-  assert.match(polishCss, /\.snap-qs-icon-btn[\s\S]*?border:\s*0;[\s\S]*?background:\s*transparent;/);
-  assert.match(polishCss, /\.snap-qs-head[\s\S]*?background:\s*var\(--snap-head-bg\);/);
-  assert.match(polishCss, /\.snap-qs-full-btn[\s\S]*?background:\s*var\(--snap-btn-bg\);[\s\S]*?border:\s*1px solid var\(--snap-btn-border\);/);
-  assert.match(polishCss, /\.snap-qs-panel\.is-dragging[\s\S]*?will-change:\s*transform;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-head-actions \.snap-icon-btn[\s\S]*?border:\s*0;[\s\S]*?background:\s*transparent;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-qs-icon-btn[\s\S]*?border:\s*0;[\s\S]*?background:\s*transparent;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-qs-head[\s\S]*?background:\s*var\(--snap-head-bg\);/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-qs-full-btn[\s\S]*?background:\s*var\(--snap-btn-bg\);[\s\S]*?border:\s*1px solid var\(--snap-btn-border\);/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-qs-panel\.is-dragging[\s\S]*?will-change:\s*transform;/);
 });
 
 test('anti-bounce drag state machine, header cat mascot & Quick Switcher scheme differentiation', () => {
@@ -359,11 +399,10 @@ test('anti-bounce drag state machine, header cat mascot & Quick Switcher scheme 
 });
 
 test('translucent funnel popover, QS contextual filters, entry section headers & popover-manager guard', () => {
-  const polishCss = readFileSync(new URL('../chrono-polish-style.js', import.meta.url), 'utf8');
-  assert.match(polishCss, /\.snap-group-popover\s*\{[\s\S]*?background:\s*rgba\(255,\s*255,\s*255,\s*0\.58\)/);
-  assert.match(polishCss, /\.snap-root\.is-dark \.snap-group-popover\s*\{[\s\S]*?background:\s*rgba\(18,\s*20,\s*27,\s*0\.86\)/);
-  assert.match(polishCss, /\.snap-qs-filters/);
-  assert.match(polishCss, /\.snap-qs-section-head/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-group-popover\s*\{[\s\S]*?background:\s*rgba\(255,\s*255,\s*255,\s*0\.58\)/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-root\.is-dark \.snap-group-popover\s*\{[\s\S]*?background:\s*rgba\(18,\s*20,\s*27,\s*0\.86\)/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-qs-filters/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-qs-section-head/);
 
   const pmSrc = readFileSync(new URL('../popover-manager.js', import.meta.url), 'utf8');
   assert.match(pmSrc, /#snap-quick-switcher/);

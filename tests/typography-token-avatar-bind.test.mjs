@@ -50,7 +50,8 @@ test('formatChatTimestampShort converts ISO dates and Bind Chat enforces anti-co
 
 test('Home filter button logic, Save Scheme WB pill copy, Temp Avatars & zero wardrobe/greeting copy', () => {
   const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
-  const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  const subpageActionsSrc = readFileSync(new URL('../drawer-subpage-actions.js', import.meta.url), 'utf8');
+  const tempAvatarSrc = readFileSync(new URL('../temp-avatar-actions.js', import.meta.url), 'utf8');
   const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
 
   assert.match(tabsSrc, /export function shouldRenderHomeFilterBtn\(snapsCount, groupCount\)[\s\S]*?Number\(snapsCount\) > 1 && Number\(groupCount\) > 0/);
@@ -58,10 +59,10 @@ test('Home filter button logic, Save Scheme WB pill copy, Temp Avatars & zero wa
   assert.match(tabsSrc, /筛选维度与全部分组/);
   assert.match(subSrc, /已开 \$\{onCount\}\/\$\{totalCount\}/);
   assert.match(subSrc, /isBookExp \? '收起' : '条目'/);
-  assert.match(idxSrc, /已开 \$\{onCnt\}\/\$\{cached\.length\}/);
+  assert.match(subpageActionsSrc, /已开 \$\{onCnt\}\/\$\{cached\.length\}/);
 
-  // Zero wardrobe copy anywhere in index.js / subpages.js
-  assert.doesNotMatch(idxSrc, /衣柜|衣橱/);
+  assert.doesNotMatch(tempAvatarSrc, /衣柜|衣橱/);
+  assert.doesNotMatch(subpageActionsSrc, /衣柜|衣橱/);
   assert.doesNotMatch(subSrc, /衣柜|衣橱/);
 
   // Standalone temp avatar persistence & Scheme Detail direct modal trigger
@@ -71,7 +72,7 @@ test('Home filter button logic, Save Scheme WB pill copy, Temp Avatars & zero wa
   assert.deepEqual(store.settings.tempAvatars.char['c1.png'], { blobKey: 'temp_avatar:1', name: 'AU' });
   assert.deepEqual(createEmptyStore().settings.tempAvatars, { char: {}, user: {} });
   assert.match(subSrc, /data-vs-open-avatar-modal="1"/);
-  assert.match(idxSrc, /openTempAvatarModal/);
+  assert.match(tempAvatarSrc, /function openTempAvatarModal/);
 
   // Zero greeting save option in Save Scheme, Edit Meta, and Scheme Manifest
   assert.doesNotMatch(subSrc, /绑定当前开场白|用此开场白新建对话|\['greeting', '开场白'/);

@@ -21,9 +21,31 @@ import {
   upsertLocalScheme,
   upsertWorldbookCombo,
 } from '../local-entry-schemes.js';
-import { createEmptyStore, sanitizeStore } from '../core.js';
+import { createEmptyStore, createPresetDirtyTracker, normalizeNativePreset, sanitizeStore } from '../core.js';
 import { extractLightSettings } from '../chrono-db.js';
 import { buildQuickSwitcherItems } from '../quick-switcher-model.js';
+import { CHRONO_POLISH_STYLE } from '../chrono-polish-style.js';
+
+test('preset dirty count follows the whole saved payload and keeps newer changes', () => {
+  const preset = (first, second, groupEnabled = true, content = 'Original') => normalizeNativePreset({
+    prompts: [
+      { identifier: 'one', enabled: first, content },
+      { identifier: 'two', enabled: second },
+    ],
+  }, { groups: [{ id: 'one', enabled: groupEnabled }] });
+  const tracker = createPresetDirtyTracker();
+  const original = preset(true, true);
+  tracker.track(['one', 'two'], original);
+  tracker.track(['one'], original, { group: true });
+  const savedFirst = preset(false, true, false, 'Edited');
+  const live = preset(false, false, false, 'Edited');
+  assert.equal(tracker.count(live), 3);
+  assert.equal(tracker.count(live, { revision: 1, normalized: savedFirst }), 1);
+  assert.equal(tracker.count(live, { revision: 2, normalized: live }), 0);
+  assert.equal(tracker.count(live, { revision: 1, normalized: savedFirst }), 0);
+  assert.equal(tracker.count(preset(false, false, false, 'New draft')), 1);
+  assert.equal(tracker.count(live), 0);
+});
 
 test('sortWorldbookEntries defaults to displayIndex asc with uid fallback and supports all 5 modes', () => {
   assert.deepEqual(WB_SORT_MODES.map(m => m.id), ['custom', 'orderDesc', 'orderAsc', 'titleAsc', 'enabledFirst']);
@@ -179,9 +201,8 @@ test('worldbookSchemes, worldbookCombos & presetSchemes stay strictly in Indexed
 });
 
 test('UI wiring for non-sticky home toolbar, header tap-to-top, WB sort, 条目方案, multi-book combos, save-all & preset save/dirty tracking', () => {
-  const styleSrc = readFileSync(new URL('../chrono-polish-style.js', import.meta.url), 'utf8');
-  assert.match(styleSrc, /\.snap-home-sticky-tools\s*\{\s*position:\s*static;/);
-  assert.match(styleSrc, /\.snap-local-schemes-overlay\s*\{[\s\S]*?z-index:\s*120;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-home-sticky-tools\s*\{\s*position:\s*static;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-local-schemes-overlay\s*\{[\s\S]*?z-index:\s*var\(--z-modal-schemes\);/);
 
   const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
   assert.match(tabsSrc, /id="snap-wb-sort"/);
@@ -197,16 +218,18 @@ test('UI wiring for non-sticky home toolbar, header tap-to-top, WB sort, 条目�
   assert.match(ctSrc, /应用配置/);
 
   const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  const toolbarSrc = readFileSync(new URL('../drawer-toolbar-actions.js', import.meta.url), 'utf8');
+  const detailActionsSrc = readFileSync(new URL('../snapshot-detail-actions.js', import.meta.url), 'utf8');
   assert.match(idxSrc, /presetDirtyCount/);
   assert.match(idxSrc, /scrollTo\(\{\s*top:\s*0,\s*behavior:\s*'smooth'\s*\}\)/);
-  assert.match(idxSrc, /openWorldbookSchemesModal/);
-  assert.match(idxSrc, /openPresetSchemesModal/);
-  assert.match(idxSrc, /openSavePresetAsModal/);
-  assert.match(idxSrc, /#snap-vs-pr-schemes-btn/);
-  assert.match(idxSrc, /data-action="open-preset-schemes"/);
+  assert.match(toolbarSrc, /openWorldbookSchemesModal/);
+  assert.match(toolbarSrc, /openPresetSchemesModal/);
+  assert.match(toolbarSrc, /openSavePresetAsModal/);
+  assert.match(detailActionsSrc, /#snap-vs-pr-schemes-btn/);
+  assert.match(toolbarSrc, /data-action="open-preset-schemes"/);
   assert.match(idxSrc, /onApplyWbCombo:/);
-  assert.match(idxSrc, /t\.closest\('\[data-open-save-snap\]'\)/);
-  assert.match(idxSrc, /const pid = p\.id \?\? p\.identifier;/);
+  assert.match(toolbarSrc, /t\.closest\('\[data-open-save-snap\]'\)/);
+  assert.match(detailActionsSrc, /const pid = p\.id \?\? p\.identifier;/);
 
   const apiSrc = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
   assert.match(apiSrc, /export async function applyWorldbookComboLive/);
@@ -231,10 +254,10 @@ test('UI wiring for non-sticky home toolbar, header tap-to-top, WB sort, 条目�
   assert.match(subSrc, /id="snap-vs-pr-schemes-btn"/);
 
   // Sort select must not clip 「自定义排序」 and toolbar controls must be unified
-  assert.doesNotMatch(styleSrc, /\.snap-wb-sort-select\s*\{[^}]*max-width:\s*106px/);
-  assert.match(styleSrc, /\.snap-wb-sort-select\s*\{[^}]*appearance:\s*none;[^}]*padding:\s*0 28px 0 12px/);
-  assert.match(styleSrc, /\.snap-tb-filter-chip\s*\{[^}]*height:\s*34px !important;[^}]*border-radius:\s*999px !important;/);
-  assert.match(styleSrc, /\.snap-tb-action-btn,[\s\S]*?height:\s*32px !important;[\s\S]*?border-radius:\s*10px !important;/);
+  assert.doesNotMatch(CHRONO_POLISH_STYLE, /\.snap-wb-sort-select\s*\{[^}]*max-width:\s*106px/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-wb-sort-select\s*\{[^}]*appearance:\s*none;[^}]*padding:\s*0 28px 0 12px/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-tb-filter-chip\s*\{[^}]*height:\s*34px !important;[^}]*border-radius:\s*999px !important;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-tb-action-btn,[\s\S]*?height:\s*32px !important;[\s\S]*?border-radius:\s*999px;/);
 
   // Secondary action buttons must not carry loud .soft class
   assert.doesNotMatch(tabsSrc, /id="snap-wb-schemes-btn"[^>]*\bsoft\b|class="[^"]*\bsoft\b[^"]*" id="snap-wb-schemes-btn"/);
@@ -254,15 +277,16 @@ test('inline editors enforce strict dirty-state controls and preset save persist
   assert.match(tabsSrc, /data-wb-save="\$\{k\}" \$\{dirty \? '' : 'hidden'\}/);
 
   const apiSrc = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
-  assert.match(apiSrc, /return \{ persisted, error \};/);
+  assert.match(apiSrc, /return \{ persisted: !!savedPreset, error, savedPreset \};/);
 
-  const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
-  assert.match(idxSrc, /if \(dirtyCount === 0\) return;/);
-  assert.match(idxSrc, /syncPresetEntryDirtyUi/);
-  assert.match(idxSrc, /syncWorldbookEntryDirtyUi/);
-  assert.match(idxSrc, /shell\.toast\('已保存到当前预设', 'success'\)/);
-  assert.match(idxSrc, /state\.presetDirtyCount = 0;\s*(?:preserveScrollPosition\(prSave,\s*\(\) => )?renderPresetTab\(shell, state\)(?:,\s*\{[^}]*\}\))?;\s*shell\.toast\('已保存到当前预设'/);
-  assert.doesNotMatch(idxSrc, /请点击上方「更新预设」/);
+  const toolbarSrc = readFileSync(new URL('../drawer-toolbar-actions.js', import.meta.url), 'utf8');
+  const bodySrc = readFileSync(new URL('../drawer-body-actions.js', import.meta.url), 'utf8');
+  assert.match(toolbarSrc, /if \(dirtyCount === 0\) return;/);
+  assert.match(bodySrc, /syncPresetEntryDirtyUi/);
+  assert.match(bodySrc, /syncWorldbookEntryDirtyUi/);
+  assert.match(bodySrc, /shell\.toast\('已保存到当前预设', 'success'\)/);
+  assert.match(bodySrc, /editActivePreset\(\[pid\], \(\) => Host\.updatePresetPrompt/);
+  assert.doesNotMatch(bodySrc, /请点击上方「更新预设」/);
 
   const ctSrc = readFileSync(new URL('../card-tabs.js', import.meta.url), 'utf8');
   assert.match(ctSrc, /state\.charDescBaseline/);

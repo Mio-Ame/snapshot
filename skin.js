@@ -107,16 +107,20 @@ export const RADIUS_STYLES = Object.freeze([
   Object.freeze({ id: 'crisp', label: '利落', panel: '14px', card: '10px', ctrl: '8px' }),
 ]);
 
+const SANS_FONT_STACK = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Roboto", "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif';
+
 export const FONT_STYLES = Object.freeze([
   Object.freeze({
     id: 'mixed',
     label: '精致混排',
-    family: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif',
+    brandFamily: '"Georgia", "New York", serif',
+    family: SANS_FONT_STACK,
   }),
   Object.freeze({
     id: 'serif',
     label: '书卷衬线',
-    family: '"SF Pro Text", "Helvetica Neue", "Songti SC", "Noto Serif SC", "Source Han Serif SC", sans-serif',
+    brandFamily: '"Times New Roman", "Noto Serif", "Georgia", serif',
+    family: SANS_FONT_STACK,
   }),
 ]);
 
@@ -187,6 +191,27 @@ export function getRadiusStyle(id) {
   return RADIUS_STYLES.find(r => r.id === id) || RADIUS_STYLES[0];
 }
 
+function relativeLuminance({ r, g, b }) {
+  const linear = value => {
+    const channel = value / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+}
+
+function accessibleHex(h, saturation, lightness, against, direction) {
+  const other = relativeLuminance(hexToRgb(against));
+  let color = hslToHex(h, saturation, lightness);
+  while (lightness > 0 && lightness < 100) {
+    const luminance = relativeLuminance(hexToRgb(color));
+    const ratio = (Math.max(luminance, other) + 0.05) / (Math.min(luminance, other) + 0.05);
+    if (ratio >= 4.5) break;
+    lightness = Math.max(0, Math.min(100, lightness + direction));
+    color = hslToHex(h, saturation, lightness);
+  }
+  return color;
+}
+
 export function deriveAmbientPalette(ambientHex, { isDark = false, texture = 'liquid' } = {}) {
   const cleanHex = normalizeHexColor(ambientHex, '#4e6e81');
   const { h, s } = hexToHsl(cleanHex);
@@ -204,10 +229,10 @@ export function deriveAmbientPalette(ambientHex, { isDark = false, texture = 'li
   const accentS = isNeutral ? 10 : (isDark ? Math.min(39, Math.max(20, Math.round(s * 0.78))) : Math.min(40, Math.max(22, Math.round(s * 0.85))));
   const lightAccentTarget = seedL >= 62 ? Math.min(54, Math.max(44, seedL - 12)) : Math.max(32, Math.min(44, seedL));
   const accentL = isDark ? Math.min(78, Math.max(66, seedL + 18)) : lightAccentTarget;
-  const accentHex = hslToHex(h, accentS, accentL);
+  const accentHex = accessibleHex(h, accentS, accentL, isDark ? '#51545f' : '#d8dce2', isDark ? 1 : -1);
 
   const ctaL = isDark ? 45 : (seedL >= 62 ? 48 : Math.max(34, Math.min(43, seedL)));
-  const ctaHex = hslToHex(h, isNeutral ? 12 : Math.min(42, Math.max(24, Math.round(s * 0.88))), ctaL);
+  const ctaHex = accessibleHex(h, isNeutral ? 12 : Math.min(42, Math.max(24, Math.round(s * 0.88))), ctaL, '#ffffff', -1);
   const ctaRgb = hexToRgb(ctaHex, { r: 78, g: 110, b: 129 });
 
   const tintS = isNeutral ? 8 : Math.min(58, Math.max(26, Math.round(s * 0.92)));
@@ -268,23 +293,19 @@ export const CUSTOM_CSS_TEMPLATE = `/* 时匣 · Curio 自定义 CSS 模板（�
  *
  * 常用选择器：
  *   .snap-drawer        主抽屉容器
- *   .snap-ear           贴边小耳朵把手
  *   .snap-card          快照/列表卡片
  *   .snap-btn           按钮
  *   .snap-tab           顶部主 Tab
  *   .snap-subpage       二级推拉子页
  */
 
-/* 示例：更柔和的圆角与强调色把手 */
+/* 示例：更柔和的圆角 */
 /*
 .snap-drawer {
   border-radius: 0 22px 22px 0;
 }
 .snap-card {
   border-radius: 15px;
-}
-.snap-ear {
-  border-color: var(--snap-accent);
 }
 */
 `;
@@ -602,11 +623,10 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
   const glowRgb = tintRgb || (isDark ? aRgb : ctaRgb);
   const accentInk = isDarkHex(accentHex) ? '#ffffff' : '#131619';
   const rawAlpha = skin.opacity / 100;
-  // Floor dark-mode shell opacity at >= 0.82 (default 0.86) so obsidian never turns muddy grey on light ST themes.
-  const effectiveAlpha = isDark ? Math.max(0.82, rawAlpha >= 0.82 ? rawAlpha : 0.86) : rawAlpha;
+  const effectiveAlpha = isDark ? Math.max(0.84, rawAlpha) : rawAlpha;
   const alpha = effectiveAlpha.toFixed(2);
   // Blend pure obsidian (16, 18, 24) with a subtle ambient tint in dark mode.
-  const darkTintMix = isAmbient ? 0.10 : 0.04;
+  const darkTintMix = isAmbient ? 0.17 : 0.04;
   const shellRgb = isDark
     ? {
         r: Math.round(16 * (1 - darkTintMix) + glowRgb.r * darkTintMix),
@@ -620,14 +640,14 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
     ? '#5f6772'
     : (isDefaultDarkInk ? '#CBD5E1' : `rgba(${iRgb.r}, ${iRgb.g}, ${iRgb.b}, ${isDark ? '0.82' : '0.66'})`);
 
-  const ctaAlpha = isDark ? (isAmbient ? '0.88' : '0.84') : '1';
-  const ctaHoverAlpha = isDark ? (isAmbient ? '0.96' : '0.94') : '0.92';
+  const ctaAlpha = isDark && !isAmbient ? '0.84' : '1';
+  const ctaHoverRgb = [ctaRgb.r, ctaRgb.g, ctaRgb.b].map(channel => Math.round(channel * 0.9));
   const lightSat = saturateVal || 185;
   const darkSat = saturateVal ? Math.max(120, Math.min(180, saturateVal)) : 165;
 
   const glassGlowVar = isAmbient
     ? (isDark
-        ? `radial-gradient(120% 70% at 15% 0%, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.28) 0%, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.10) 45%, transparent 78%)`
+        ? `radial-gradient(120% 70% at 15% 0%, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.32) 0%, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.13) 45%, transparent 78%)`
         : `linear-gradient(155deg, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.13) 0%, rgba(255, 255, 255, 0.22) 48%, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.08) 100%)`)
     : (isDark
         ? `linear-gradient(155deg, rgba(255, 255, 255, 0.05) 0%, transparent 42%, rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.04) 100%)`
@@ -635,7 +655,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
 
   const headBgVar = isAmbient
     ? (isDark
-        ? `linear-gradient(180deg, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.26) 0%, rgba(${shellRgb.r}, ${shellRgb.g}, ${shellRgb.b}, 0.20) 100%)`
+        ? `linear-gradient(180deg, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.31) 0%, rgba(${shellRgb.r}, ${shellRgb.g}, ${shellRgb.b}, 0.20) 100%)`
         : `linear-gradient(180deg, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.18) 0%, rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.11) 100%)`)
     : (isDark
         ? `linear-gradient(180deg, rgba(${Math.round(shellRgb.r * 0.92 + aRgb.r * 0.08)}, ${Math.round(shellRgb.g * 0.92 + aRgb.g * 0.08)}, ${Math.round(shellRgb.b * 0.92 + aRgb.b * 0.08)}, 0.44) 0%, rgba(${shellRgb.r}, ${shellRgb.g}, ${shellRgb.b}, 0.18) 100%)`
@@ -649,6 +669,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
     accentColor: accentHex,
     vars: {
       '--snap-font-body': font.family,
+      '--snap-brand-font': font.brandFamily,
       '--snap-radius-panel': radius.panel,
       '--snap-radius-card': radius.card,
       '--snap-radius-ctrl': radius.ctrl,
@@ -680,7 +701,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-card-strong': isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(255, 255, 255, 0.76)',
       '--snap-inset': isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(34, 49, 59, 0.045)',
       '--snap-line': lineColorOverride || (isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(34, 49, 59, 0.085)'),
-      '--snap-specular': isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.86)',
+      '--snap-specular': isDark ? 'rgba(255, 255, 255, 0.13)' : 'rgba(255, 255, 255, 0.86)',
       '--snap-glass-border': isDark
         ? (isAmbient ? `rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.20)` : 'rgba(255, 255, 255, 0.12)')
         : (isAmbient ? `rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.28)` : 'rgba(255, 255, 255, 0.78)'),
@@ -693,7 +714,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-fine': isDark ? '#CBD5E1' : '#606a78',
       '--snap-micro': isDark ? '#B6C2D2' : '#6e7785',
       '--snap-cta-bg': `rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, ${ctaAlpha})`,
-      '--snap-cta-bg-hover': !isDark && accentHex === '#4e6e81' ? '#426072' : `rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, ${ctaHoverAlpha})`,
+      '--snap-cta-bg-hover': !isDark && accentHex === '#4e6e81' ? '#426072' : `rgb(${ctaHoverRgb.join(', ')})`,
       '--snap-cta-ink': '#ffffff',
       '--snap-cta-border': isDark ? 'rgba(255, 255, 255, 0.20)' : 'rgba(255, 255, 255, 0.35)',
       '--snap-cta-shadow': `0 1px 3px rgba(${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}, 0.08)`,

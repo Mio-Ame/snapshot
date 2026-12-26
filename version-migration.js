@@ -230,7 +230,7 @@ export function planCharacterUpgrade(store, selected, source, target, catalog = 
 export function applyMigration(store, mode, before, after, bindings = []) {
   const updates = new Map(after.map(snap => [snap.id, snap]));
   store.migrationBackup = {
-    name: '迁移前快照备份',
+    name: '迁移前方案备份',
     mode,
     before: structuredClone(before),
     after: structuredClone(after),

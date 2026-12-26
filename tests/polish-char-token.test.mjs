@@ -177,9 +177,10 @@ test('token-stats formats exact commas & 万 (zero k), caches host counts, build
 
   // Guard P0 viewingPresetName fix & elToolbar try/catch
   const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
-  assert.match(idxSrc, /import\s*\{[\s\S]*?viewingPresetName[\s\S]*?\}\s*from\s*'\.\/tabs\.js'/);
-  assert.match(idxSrc, /function syncPresetViewData\(\)\s*\{\s*if \(!state\.loadedPresetName\)/);
-  assert.match(idxSrc, /shell\.elToolbar\.addEventListener\('click', async ev => \{\s*try \{/);
+  const toolbarSrc = readFileSync(new URL('../drawer-toolbar-actions.js', import.meta.url), 'utf8');
+  assert.match(toolbarSrc, /import\s*\{[\s\S]*?viewingPresetName[\s\S]*?\}\s*from\s*'\.\/tabs\.js'/);
+  assert.match(idxSrc, /function syncPresetViewData\(\)\s*\{\s*const liveLoaded = Host\.getLoadedPresetName\(\)/);
+  assert.match(toolbarSrc, /shell\.elToolbar\.addEventListener\('click', async ev => \{\s*try \{/);
 });
 
 test('Appearance and Settings have clean boundaries without Custom CSS library or redundant Done button', () => {

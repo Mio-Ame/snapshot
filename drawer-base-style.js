@@ -21,18 +21,23 @@ export const DRAWER_BASE_STYLE = `:host {
   --z-popover: 60;
   --z-quick-switcher: 80;
   --z-modal-base: 100;
+  --z-modal-selector: var(--z-modal-base);
+  --z-modal-cropper: 110;
+  --z-modal-zoom: 115;
+  --z-modal-picker: 118;
+  --z-modal-schemes: 120;
   --z-modal-diff: 200;
   --z-toast: 2147483647;
 }
 
 :host {
-  --snap-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  --snap-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Roboto", "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
   --snap-font-serif: "SF Pro Text", "Helvetica Neue", "Songti SC", "Noto Serif SC", "Source Han Serif SC", sans-serif;
   --snap-font-body: var(--snap-font-sans);
 }
 
 :host, .snap-root, button, input, select, textarea {
-  font-family: var(--snap-font-body, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif);
+  font-family: var(--snap-font-body, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Roboto", "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif);
 }
 
 .snap-dashboard-stat-value,
@@ -42,7 +47,7 @@ export const DRAWER_BASE_STYLE = `:host {
 .snap-token-bar-value,
 .snap-slider-head strong,
 .snap-qs-tag {
-  font-family: var(--snap-font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif);
+  font-family: var(--snap-font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Roboto", "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif);
   font-variant-numeric: tabular-nums;
 }
 
@@ -156,111 +161,6 @@ details > summary::marker {
 }
 .snap-root.is-open .snap-backdrop {
   pointer-events: none !important;
-}
-
-/* Collapsed Launcher: Edge Strip or Floating Glass Ball */
-.snap-ear {
-  position: fixed;
-  top: 38vh;
-  left: 0;
-  padding: 0;
-  margin: 0;
-  border: 1px solid var(--snap-glass-border);
-  background: var(--snap-glass);
-  color: var(--snap-ink);
-  backdrop-filter: var(--snap-glass-filter);
-  -webkit-backdrop-filter: var(--snap-glass-filter);
-  box-shadow: var(--snap-glass-shadow);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: grab;
-  pointer-events: auto;
-  touch-action: none;
-  user-select: none;
-  will-change: transform;
-  z-index: 2;
-  opacity: 0.88;
-  transition: opacity 0.2s ease, background-color 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), left 0.24s cubic-bezier(0.22, 1, 0.36, 1), right 0.24s cubic-bezier(0.22, 1, 0.36, 1), width 0.18s ease, border-radius 0.18s ease;
-}
-.snap-ear:hover,
-.snap-ear:focus-visible {
-  opacity: 1;
-  background: var(--snap-card-strong);
-}
-.snap-ear:active,
-.snap-ear.is-dragging {
-  cursor: grabbing;
-  opacity: 1;
-  transition: none;
-}
-
-/* Mode 1: Edge Strip */
-.snap-ear.is-mode-edge {
-  width: 14px;
-  height: 56px;
-  border-left: none;
-  border-radius: 0 10px 10px 0;
-}
-.snap-ear.is-mode-edge:hover,
-.snap-ear.is-mode-edge:focus-visible {
-  width: 20px;
-}
-.snap-ear.is-mode-edge.is-right {
-  left: auto;
-  right: 0;
-  border-left: 1px solid var(--snap-glass-border);
-  border-right: none;
-  border-radius: 10px 0 0 10px;
-}
-
-/* Mode 2: Floating Glass Ball (half-hidden at screen edge when idle) */
-.snap-ear.is-mode-ball {
-  width: 44px;
-  height: 44px;
-  padding: 6px;
-  overflow: hidden;
-  border-radius: 50%;
-  transform: translateX(-42%);
-  background-image: var(--snap-glass-glow);
-}
-.snap-ear.is-mode-ball img.snap-ear-brand-img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  pointer-events: none;
-  user-select: none;
-  -webkit-user-select: none;
-  display: block;
-}
-.snap-root.is-dark .snap-ear.is-mode-ball img.snap-ear-brand-img {
-  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.22));
-}
-.snap-ear.is-mode-ball.is-right {
-  left: auto;
-  right: 0;
-  transform: translateX(42%);
-}
-.snap-ear.is-mode-ball:hover,
-.snap-ear.is-mode-ball:focus-visible,
-.snap-ear.is-mode-ball.is-dragging {
-  transform: translateX(6px);
-}
-.snap-ear.is-mode-ball.is-right:hover,
-.snap-ear.is-mode-ball.is-right:focus-visible,
-.snap-ear.is-mode-ball.is-right.is-dragging {
-  transform: translateX(-6px);
-}
-.snap-ear.is-mode-ball.is-dragging {
-  transform: none;
-}
-
-.snap-ear.is-hidden,
-.snap-root.is-open .snap-ear {
-  opacity: 0 !important;
-  pointer-events: none !important;
-  visibility: hidden;
-  transform: scale(0.85);
 }
 
 /* Independent Non-Modal Floating Panel */
@@ -475,7 +375,7 @@ details > summary::marker {
   display: block;
 }
 .snap-brand-name {
-  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", "Georgia", serif;
+  font-family: var(--snap-font-sans);
   font-size: 16px;
   font-weight: 600;
   letter-spacing: 0.03em;
@@ -489,7 +389,7 @@ details > summary::marker {
   flex-shrink: 0;
 }
 .snap-brand-en {
-  font-family: "Georgia", "New York", "Songti SC", "STSong", serif;
+  font-family: var(--snap-brand-font, "Georgia", "New York", serif);
   font-style: italic;
   font-size: 18.5px;
   font-weight: 500;

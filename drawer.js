@@ -3,8 +3,9 @@
 // drag-to-move, edge/corner resize, double-click reset, sub-page slide-over router,
 // toast layer, and two-click confirm controller for 快照管家.
 
-import { clampHandleY, computeHandleTopPx, escapeHtml } from './core.js';
+import { escapeHtml } from './core.js';
 import {
+  BALL_DEFAULT_SIZE,
   clampPanelRect,
   clearPanelGeometry,
   computeDefaultPanelRect,
@@ -15,7 +16,9 @@ import {
   savePanelGeometry,
 } from './floating-panel.js';
 
-export const HOST_ID = 'snapshot-ext-host';
+import { createFloatingLauncher } from './floating-launcher.js';
+
+export const HOST_ID = 'chrono-shadow-host';
 export const MENU_ENTRY_ID = 'chrono_extensions_menu_item';
 export const NATIVE_PERSONA_BAR_ID = 'snapshot-native-persona-bar';
 
@@ -37,6 +40,9 @@ export const ICONS = Object.freeze({
   eye: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   link: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2"/></svg>',
   trash: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>',
+  chevronRight: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
+  expand: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6m0-6-6 6M10 20H4v-6m0 6 6-6"/></svg>',
+  image: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5-4 4 3 4-6 5 6"/></svg>',
   chevron: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
   warn: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
   camera: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
@@ -46,7 +52,6 @@ export const ICONS = Object.freeze({
   palette: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".75" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".75" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".75" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".75" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-4.9-4.5-8.6-10-8.6z"/></svg>',
   settings: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
   code: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
-  earGrip: '<svg width="6" height="24" viewBox="0 0 6 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 4v16"/></svg>',
   check: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
   layers: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
   shield: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
@@ -80,6 +85,7 @@ const DRAG_IGNORE_SELECTOR = 'button, a, input, select, textarea, summary, label
 export function createDrawerShell({
   onToggleOpen,
   onHandleMoved,
+  onHandleLayoutChange,
   onSubpageChange,
   onSubpageClose,
   onConfirmExpire,
@@ -87,6 +93,7 @@ export function createDrawerShell({
 } = {}) {
   const host = document.createElement('div');
   host.id = HOST_ID;
+  host.style.pointerEvents = 'none';
   const shadow = host.attachShadow({ mode: 'open' });
 
   const baseStyle = document.createElement('style');
@@ -99,10 +106,7 @@ export function createDrawerShell({
   const root = document.createElement('div');
   root.className = 'snap-root';
   root.innerHTML = `
-    <button type="button" class="snap-ear is-mode-ball" id="snap-ear" title="打开时匣 · Curio（可拖动）" aria-label="打开时匣 · Curio">
-      ${ICONS.earGrip}
-    </button>
-    <aside class="snap-drawer" id="snap-drawer" role="dialog" aria-modal="false" aria-label="时匣 · Curio" tabindex="-1">
+    <aside class="snap-drawer" id="snap-drawer" role="dialog" aria-modal="false" aria-hidden="true" inert aria-label="时匣 · Curio" tabindex="-1">
       <div class="snap-drawer-main" id="snap-drawer-main">
         <header class="snap-header" id="snap-header"></header>
         <nav class="snap-tabs" id="snap-tabs" aria-label="主功能导航"></nav>
@@ -123,7 +127,7 @@ export function createDrawerShell({
       <div class="snap-resize-handle is-bl" data-resize-edge="bottom-left" aria-hidden="true"></div>
       <div class="snap-resize-handle is-br" data-resize-edge="bottom-right" aria-hidden="true"></div>
     </aside>
-    <div class="chrono-overlay-root" id="chrono-overlay-root"></div>
+    <div class="chrono-overlay-root" id="chrono-overlay-root" inert></div>
     <div class="snap-toast-stack" id="snap-toast-stack" aria-live="polite"></div>
   `;
 
@@ -131,7 +135,6 @@ export function createDrawerShell({
   shadow.appendChild(customStyle);
   shadow.appendChild(root);
 
-  const elEar = shadow.getElementById('snap-ear');
   const elDrawer = shadow.getElementById('snap-drawer');
   const elDrawerMain = shadow.getElementById('snap-drawer-main');
   const elHeader = shadow.getElementById('snap-header');
@@ -151,7 +154,7 @@ export function createDrawerShell({
   ['pointerdown', 'mousedown', 'touchstart', 'click'].forEach(evtName => {
     root.addEventListener(evtName, ev => {
       const t = ev.target;
-      if (t && (elDrawer.contains(t) || elEar.contains(t) || elOverlayRoot?.contains(t))) {
+      if (t && (elDrawer.contains(t) || elOverlayRoot?.contains(t))) {
         ev.stopPropagation();
       }
     }, { signal });
@@ -166,7 +169,17 @@ export function createDrawerShell({
   }, { capture: true, signal });
 
   let drawerOpen = false;
-  let handleCfg = { showHandle: true, launcherMode: 'ball', handleSide: 'left', handleY: 0.38 };
+  let handleCfg = { launcherMode: 'ball', handleSide: 'left', handleY: 0.38, ballSize: BALL_DEFAULT_SIZE, ballSnap: true };
+  let miniOpen = false;
+  const launcher = createFloatingLauncher({
+    signal,
+    onToggle: meta => onToggleOpen?.(!drawerOpen, meta),
+    onMoved: position => {
+      handleCfg = { ...handleCfg, ...position };
+      onHandleMoved?.(position);
+    },
+    onLayoutChange: onHandleLayoutChange,
+  });
   let panelRect = loadPanelGeometry();
   let mobileMode = false;
   const subpageStack = [];
@@ -300,49 +313,19 @@ export function createDrawerShell({
     root.style.setProperty('--snap-vv-h', `${m.height}px`);
     root.style.setProperty('--snap-vv-top', `${m.offsetTop}px`);
     applyPanelGeometry();
-    syncEarPosition();
+    launcher.syncViewport();
   }
 
-  function syncEarPosition() {
-    const m = getViewportMetrics();
-    const mode = normalizeLauncherMode(handleCfg.launcherMode, handleCfg.showHandle);
-    const side = handleCfg.handleSide === 'right' ? 'right' : 'left';
-    const isBall = mode === 'ball';
-    const earH = isBall ? 44 : 56;
-    const topPx = computeHandleTopPx(handleCfg.handleY, m.height, earH) + m.offsetTop;
-
-    elEar.classList.toggle('is-right', side === 'right');
-    elEar.classList.toggle('is-mode-edge', mode === 'edge');
-    elEar.classList.toggle('is-mode-ball', isBall);
-    elDrawer.classList.toggle('is-right', side === 'right');
-
-    const expectedIcon = isBall ? ICONS.brand : ICONS.earGrip;
-    if (elEar.dataset.iconMode !== mode) {
-      elEar.innerHTML = expectedIcon;
-      elEar.dataset.iconMode = mode;
-      elEar.dataset.fabIconType = isBall ? 'svg' : 'grip';
-      elEar.classList.remove('has-brand-img');
-    }
-    elEar.title = isBall ? '打开时匣 · Curio（可拖拽并自动贴边）' : '打开时匣 · Curio（可上下拖动贴边）';
-    elEar.style.top = `${topPx}px`;
-    elEar.style.left = '';
-    elEar.style.right = '';
-    elEar.classList.toggle('is-hidden', drawerOpen || mode === 'hidden');
-  }
-
-  function setHandleConfig(next = {}) {
-    const nextShow = next.showHandle !== undefined ? next.showHandle !== false : handleCfg.showHandle;
-    const nextMode = next.launcherMode !== undefined
-      ? normalizeLauncherMode(next.launcherMode, nextShow)
-      : normalizeLauncherMode(handleCfg.launcherMode, nextShow);
-    handleCfg = {
-      showHandle: nextMode !== 'hidden',
-      launcherMode: nextMode,
-      handleSide: next.handleSide === 'right' ? 'right' : (next.handleSide === 'left' ? 'left' : handleCfg.handleSide),
-      handleY: next.handleY !== undefined ? clampHandleY(next.handleY, 0.38) : handleCfg.handleY,
-    };
+  function setHandleConfig(next) {
+    handleCfg = { ...handleCfg, ...next, launcherMode: normalizeLauncherMode(next.launcherMode, next.showHandle) };
+    launcher.setConfig(handleCfg);
     if (!panelRect) applyPanelGeometry();
-    syncEarPosition();
+  }
+
+  function setMiniOpen(open, centered) {
+    miniOpen = open;
+    elOverlayRoot.inert = !drawerOpen && !miniOpen;
+    launcher.setMiniOpen(open, centered);
   }
 
   function setOpen(open) {
@@ -350,6 +333,8 @@ export function createDrawerShell({
     const wasOpen = drawerOpen;
     drawerOpen = nextOpen;
     root.classList.toggle('is-open', drawerOpen);
+    elDrawer.inert = !drawerOpen;
+    elOverlayRoot.inert = !drawerOpen && !miniOpen;
     elDrawer.setAttribute('aria-hidden', drawerOpen ? 'false' : 'true');
     const isFinePointer = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)')?.matches;
     if (drawerOpen) {
@@ -362,7 +347,7 @@ export function createDrawerShell({
         } catch (_) {}
       }
     }
-    syncEarPosition();
+    launcher.setDrawerOpen(drawerOpen);
     if (!drawerOpen) {
       clearConfirm();
       if (wasOpen && isFinePointer && prevFocusEl) {
@@ -558,89 +543,6 @@ export function createDrawerShell({
   elDrawer.addEventListener('pointerup', finishPanelResize, { signal });
   elDrawer.addEventListener('pointercancel', finishPanelResize, { signal });
 
-  // Collapsed Launcher (Edge Strip / Floating Ball) drag & tap
-  let earDrag = null;
-  elEar.addEventListener('pointerdown', ev => {
-    if (ev.button !== 0 && ev.pointerType === 'mouse') return;
-    ev.stopPropagation();
-    const rect = elEar.getBoundingClientRect();
-    earDrag = {
-      pointerId: ev.pointerId,
-      startX: ev.clientX,
-      startY: ev.clientY,
-      lastDx: 0,
-      lastDy: 0,
-      origLeft: rect.left,
-      origTop: rect.top,
-      width: rect.width || 44,
-      height: rect.height || 44,
-      moved: false,
-      side: handleCfg.handleSide,
-      ratio: handleCfg.handleY,
-    };
-    try { elEar.setPointerCapture(ev.pointerId); } catch (_) {}
-  }, { signal });
-
-  elEar.addEventListener('pointermove', ev => {
-    if (!earDrag || ev.pointerId !== earDrag.pointerId) return;
-    const dx = ev.clientX - earDrag.startX;
-    const dy = ev.clientY - earDrag.startY;
-    earDrag.lastDx = dx;
-    earDrag.lastDy = dy;
-    if (!earDrag.moved && Math.hypot(dx, dy) < 6) return;
-    ev.preventDefault();
-    earDrag.moved = true;
-    elEar.classList.add('is-dragging');
-    const m = getViewportMetrics();
-    const nextTop = Math.min(m.offsetTop + m.height - earDrag.height - 10, Math.max(m.offsetTop + 10, earDrag.origTop + dy));
-    const clampedDy = nextTop - earDrag.origTop;
-    const minLeft = 4;
-    const maxLeft = Math.max(minLeft, m.width - earDrag.width - 4);
-    const clampedLeft = Math.min(maxLeft, Math.max(minLeft, earDrag.origLeft + dx));
-    const clampedDx = clampedLeft - earDrag.origLeft;
-    const baseOffsetX = handleCfg.launcherMode === 'ball'
-      ? (earDrag.side === 'right' ? Math.round(earDrag.width * 0.42) : -Math.round(earDrag.width * 0.42))
-      : 0;
-    earDrag.nextSide = (clampedLeft + earDrag.width / 2) > m.width / 2 ? 'right' : 'left';
-    earDrag.ratio = clampHandleY((nextTop - m.offsetTop + earDrag.height / 2) / Math.max(1, m.height), 0.38);
-    // Pure GPU transform during drag — never mutate left/top or toggle .is-right
-    elEar.style.transform = `translate3d(${Math.round(baseOffsetX + clampedDx)}px, ${Math.round(clampedDy)}px, 0)`;
-  }, { signal });
-
-  function finishEarDrag(ev) {
-    if (!earDrag || ev.pointerId !== earDrag.pointerId) return;
-    const finished = earDrag;
-    earDrag = null;
-    try { elEar.releasePointerCapture(ev.pointerId); } catch (_) {}
-    if (finished.moved) {
-      handleCfg.handleSide = finished.nextSide || finished.side;
-      handleCfg.handleY = finished.ratio;
-      elEar.classList.remove('is-dragging');
-      elEar.style.transform = '';
-      syncEarPosition();
-      if (typeof onHandleMoved === 'function') {
-        onHandleMoved({ handleSide: handleCfg.handleSide, handleY: handleCfg.handleY });
-      }
-    } else {
-      elEar.classList.remove('is-dragging');
-      elEar.style.transform = '';
-      if (typeof onToggleOpen === 'function') {
-        onToggleOpen(!drawerOpen, {
-          source: handleCfg.launcherMode === 'ball' ? 'ball' : 'edge',
-          anchorRect: {
-            left: finished.origLeft,
-            top: finished.origTop,
-            width: finished.width,
-            height: finished.height,
-          },
-          handleSide: handleCfg.handleSide,
-        });
-      }
-    }
-  }
-  elEar.addEventListener('pointerup', finishEarDrag, { signal });
-  elEar.addEventListener('pointercancel', finishEarDrag, { signal });
-
   // Bind viewport listeners
   window.addEventListener('resize', syncViewport, { signal });
   window.addEventListener('orientationchange', syncViewport, { signal });
@@ -664,7 +566,9 @@ export function createDrawerShell({
     elSubHead,
     elSubBody,
     elSubFoot,
-    elEar,
+    elLauncher: launcher.el,
+    getLauncherAnchor: launcher.getAnchor,
+    setMiniOpen,
     elDrawer,
     elDrawerMain,
     elOverlayRoot,
@@ -689,6 +593,7 @@ export function createDrawerShell({
     clearConfirm,
     destroy: () => {
       clearConfirm();
+      launcher.destroy();
       host.remove();
     },
   };

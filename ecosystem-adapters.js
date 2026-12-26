@@ -37,7 +37,8 @@ export function normalizeWboWorldbookGroups(wboRaw) {
   const pushGroup = (rawId, rawName, rawColor = '') => {
     const id = String(rawId || rawName || '').trim();
     const name = String(rawName || rawId || '').trim();
-    if (!id || !name || seenIds.has(id)) return '';
+    if (!id || !name) return '';
+    if (seenIds.has(id)) return id;
     seenIds.add(id);
     groups.push({ id, name, color: typeof rawColor === 'string' ? rawColor : '' });
     return id;
@@ -139,7 +140,8 @@ export function normalizeStMateWorldbookGroups(stMateRaw) {
   const pushGroup = (rawId, rawName, rawColor = '') => {
     const id = String(rawId || rawName || '').trim();
     const name = String(rawName || rawId || '').trim();
-    if (!id || !name || seenIds.has(id)) return '';
+    if (!id || !name) return '';
+    if (seenIds.has(id)) return `stmate:${id}`;
     seenIds.add(id);
     groups.push({ id: `stmate:${id}`, name, color: typeof rawColor === 'string' ? rawColor : '' });
     return `stmate:${id}`;

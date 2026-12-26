@@ -40,6 +40,7 @@ import {
   canUseExternalOrganizer,
   createEmptyStore,
   formatUserError,
+  findCharacterByAvatarOrId,
   isBuiltinModuleEnabled,
   normalizeNativePreset,
   normalizePersonaEditorPayload,
@@ -57,7 +58,7 @@ import { applyTavernBackground, captureTavernBackground } from './tavern-backgro
 import { cleanChatDisplayName, cleanChatSnippetText, extractChatPreviewData, parseChatMessagesPayload } from './chat-preview.js';
 import { formatGreetingPreviewSync, applyRegexScriptFallback } from './greeting-preview.js';
 import { pushHistoryEntry } from './timelines.js';
-import { pickCharVersionFields } from './char-versions.js';
+import { pickCharVersionFields, resolveSnapshotCharVersion } from './char-versions.js';
 import {
   applyHelperScriptStatesToList,
   captureHelperScriptStates,
@@ -102,6 +103,8 @@ let confirmBindingsHook = null;
 let avatarOverlayHook = null;
 let isApplyingSnapshot = false;
 let regexEngine = null;
+const pendingPresetWrites = new Map();
+let presetWriteRevision = 0;
 
 export function setAvatarOverlayHook(fn) {
   avatarOverlayHook = typeof fn === 'function' ? fn : null;
@@ -1057,7 +1060,7 @@ export const Host = {
   getCharacterDetails(charIdOrAvatar) {
     const target = String(charIdOrAvatar || '').trim();
     if (!target || !Array.isArray(characters)) return null;
-    const ch = characters.find(item => item && (String(item.avatar || item.name) === target || String(item.avatar) === target));
+    const ch = findCharacterByAvatarOrId(characters, target);
     if (!ch) return fullCharDetailsCache.get(target) || null;
     const d = ch.data && typeof ch.data === 'object' ? ch.data : {};
     const altRaw = Array.isArray(d.alternate_greetings) ? d.alternate_greetings : (Array.isArray(ch.alternate_greetings) ? ch.alternate_greetings : []);
@@ -1084,7 +1087,7 @@ export const Host = {
       return mergeCharDetails(Host.getCharacterDetails(target), fullCharDetailsCache.get(target));
     }
     const ch = Array.isArray(characters)
-      ? characters.find(item => item && (String(item.avatar || item.name) === target || String(item.avatar) === target))
+      ? findCharacterByAvatarOrId(characters, target)
       : null;
     const fallbackBase = Host.getCharacterDetails(target) || { id: target, name: '', description: '', personality: '', scenario: '', system_prompt: '', post_history_instructions: '', creatorNotes: '', firstMes: '', alternateGreetings: [], primaryWorldbook: '' };
     if (!ch?.avatar) {
@@ -1132,7 +1135,7 @@ export const Host = {
     const target = String(charIdOrAvatar || '').trim();
     if (!target) return null;
     const ch = Array.isArray(characters)
-      ? characters.find(item => item && (String(item.avatar || item.name) === target || String(item.avatar) === target))
+      ? findCharacterByAvatarOrId(characters, target)
       : null;
     const baseCd = ch?.data && typeof ch.data === 'object' ? ch.data : {};
     const buildFromRaw = raw => {
@@ -1183,7 +1186,8 @@ export const Host = {
   async updateCharacterTextFieldsInPlace(charIdOrAvatar, rawFields = {}) {
     const target = String(charIdOrAvatar || '').trim();
     if (!target || !Array.isArray(characters)) throw new Error('未找到目标角色卡');
-    const chid = characters.findIndex(ch => ch && (String(ch.avatar || ch.name) === target || String(ch.avatar) === target));
+    const card = findCharacterByAvatarOrId(characters, target);
+    const chid = card ? characters.indexOf(card) : -1;
     if (chid < 0) throw new Error('未找到目标角色卡');
     const ch = characters[chid];
     const fields = pickCharVersionFields(rawFields);
@@ -1330,8 +1334,8 @@ export const Host = {
   async selectCharacterById(charIdOrAvatar) {
     const target = String(charIdOrAvatar || '').trim();
     if (!target || !Array.isArray(characters)) return false;
-    let chid = characters.findIndex(ch => ch && ch.avatar && String(ch.avatar) === target);
-    if (chid < 0) chid = characters.findIndex(ch => ch && String(ch.avatar || ch.name) === target);
+    const card = findCharacterByAvatarOrId(characters, target);
+    const chid = card ? characters.indexOf(card) : -1;
     if (chid < 0) throw new Error('未找到目标角色卡');
     if (this_chid === chid) return true;
     const ctx = getContext();
@@ -1635,16 +1639,27 @@ export const Host = {
     if (mgr.getSelectedPresetName?.() === presetName) return true;
     const opt = $(mgr.select).find('option').filter((_, el) => String($(el).text()) === presetName).first();
     if (!opt.length) return false;
+    let timer;
+    let onPresetChanged;
     const loaded = new Promise(resolve => {
-      const timer = window.setTimeout(resolve, 1500);
-      eventSource.once(event_types.OAI_PRESET_CHANGED_AFTER, () => {
-        window.clearTimeout(timer);
-        resolve();
-      });
+      onPresetChanged = () => {
+        if (mgr.getSelectedPresetName?.() === presetName) resolve();
+      };
+      eventSource.on(event_types.OAI_PRESET_CHANGED_AFTER, onPresetChanged);
+      timer = window.setTimeout(resolve, 1500);
     });
-    mgr.selectPreset(opt.val());
-    await loaded;
-    return true;
+    try {
+      mgr.selectPreset(opt.val());
+      await loaded;
+      return mgr.getSelectedPresetName?.() === presetName;
+    } finally {
+      window.clearTimeout(timer);
+      if (typeof eventSource.removeListener === 'function') {
+        eventSource.removeListener(event_types.OAI_PRESET_CHANGED_AFTER, onPresetChanged);
+      } else {
+        eventSource.off?.(event_types.OAI_PRESET_CHANGED_AFTER, onPresetChanged);
+      }
+    }
   },
   getActiveDiskPreset() {
     try {
@@ -1676,6 +1691,7 @@ export const Host = {
     const curName = this.getLoadedPresetName();
     const oai = getContext()?.chatCompletionSettings;
     if (!mgr || !curName || !oai) throw new Error('未能定位当前预设');
+    if (typeof mgr.savePreset !== 'function') throw new Error('当前酒馆不支持写入预设');
     const disk = mgr.getCompletionPresetByName?.(curName);
     const payload = disk ? structuredClone(disk) : {};
     if (Array.isArray(oai.prompts)) payload.prompts = structuredClone(oai.prompts);
@@ -1700,19 +1716,33 @@ export const Host = {
         payload.extensions.presetPromptGroups = groupPayload;
       }
     }
-    if (typeof mgr.savePreset === 'function') {
-      await mgr.savePreset(curName, payload, { skipUpdate: true });
-    }
-    if (disk && groupPayload) {
-      if (!disk.extensions || typeof disk.extensions !== 'object') disk.extensions = {};
-      if (targetExtKey) {
-        if (!disk.extensions[targetExtKey] || typeof disk.extensions[targetExtKey] !== 'object') {
-          disk.extensions[targetExtKey] = {};
+    const receipt = {
+      presetName: curName,
+      revision: ++presetWriteRevision,
+      normalized: normalizeNativePreset(payload, groupPayload),
+    };
+    const previousWrite = pendingPresetWrites.get(curName);
+    const write = (previousWrite || Promise.resolve()).catch(() => {}).then(async () => {
+      const saved = await mgr.savePreset(curName, payload, { skipUpdate: true });
+      if (saved === false) throw new Error('酒馆未能写入预设');
+      if (disk && groupPayload) {
+        if (!disk.extensions || typeof disk.extensions !== 'object') disk.extensions = {};
+        if (targetExtKey) {
+          if (!disk.extensions[targetExtKey] || typeof disk.extensions[targetExtKey] !== 'object') {
+            disk.extensions[targetExtKey] = {};
+          }
+          disk.extensions[targetExtKey].presetPromptGroups = structuredClone(groupPayload);
+        } else {
+          disk.extensions.presetPromptGroups = structuredClone(groupPayload);
         }
-        disk.extensions[targetExtKey].presetPromptGroups = structuredClone(groupPayload);
-      } else {
-        disk.extensions.presetPromptGroups = structuredClone(groupPayload);
       }
+      return receipt;
+    });
+    pendingPresetWrites.set(curName, write);
+    try {
+      return await write;
+    } finally {
+      if (pendingPresetWrites.get(curName) === write) pendingPresetWrites.delete(curName);
     }
   },
   async saveActivePresetAsNew(newName) {
@@ -1827,19 +1857,18 @@ export const Host = {
     if (!oai) throw new Error('未能读取 chatCompletionSettings');
     const { changed, matched } = this.applyPresetGroupMapInMemory({ [String(groupId)]: !!enabled }, { syncToDiskCache: true });
     if (matched.size === 0) throw new Error('未找到对应的预设分组');
-    let persisted = false;
+    let savedPreset = null;
     let error = '';
     if (changed > 0 || matched.size > 0) {
       saveSettingsDebounced();
       try {
-        await this.saveActivePresetToDisk();
-        persisted = true;
+        savedPreset = await this.saveActivePresetToDisk();
       } catch (err) {
         error = err?.message || String(err);
       }
       try { await eventSource.emit(event_types.OAI_PRESET_CHANGED_AFTER); } catch (_) {}
     }
-    return { persisted, error };
+    return { persisted: !!savedPreset, error, savedPreset };
   },
   async updatePresetPrompt(promptId, name, content, role) {
     const oai = getContext()?.chatCompletionSettings;
@@ -1852,16 +1881,15 @@ export const Host = {
       target.role = role;
     }
     saveSettingsDebounced();
-    let persisted = false;
+    let savedPreset = null;
     let error = '';
     try {
-      await this.saveActivePresetToDisk();
-      persisted = true;
+      savedPreset = await this.saveActivePresetToDisk();
     } catch (err) {
       error = err?.message || String(err);
     }
     try { await eventSource.emit(event_types.OAI_PRESET_CHANGED_AFTER); } catch (_) {}
-    return { persisted, error };
+    return { persisted: !!savedPreset, error, savedPreset };
   },
   async batchTogglePresetStates(promptMap, groupMap) {
     const oai = getContext()?.chatCompletionSettings;
@@ -1906,15 +1934,8 @@ export const Host = {
   getCharacterRegexCatalog(charId, fallbackName = '') {
     const idStr = String(charId || '').trim();
     const nameStr = String(fallbackName || '').trim();
-    const card = characters.find(ch => {
-      if (!ch) return false;
-      const candidates = [ch.avatar, getCharaFileNameSafe(ch), ch.id, ch.name]
-        .filter(Boolean)
-        .map(v => String(v).trim());
-      if (idStr && candidates.includes(idStr)) return true;
-      if (nameStr && String(ch.name || '').trim() === nameStr) return true;
-      return false;
-    });
+    const card = findCharacterByAvatarOrId(characters, idStr)
+      || (nameStr && characters.find(ch => String(ch?.name || '').trim() === nameStr));
     if (!card || !card.data || typeof card.data.extensions !== 'object' || !card.data.extensions) return null;
     if (!Object.prototype.hasOwnProperty.call(card.data.extensions, 'regex_scripts')) return null;
     const scripts = card.data.extensions.regex_scripts;
@@ -1936,7 +1957,7 @@ export const Host = {
   },
 
   async getCharacterCalibration(charId) {
-    const card = characters.find(ch => ch && String(ch.avatar || ch.name) === charId);
+    const card = findCharacterByAvatarOrId(characters, charId);
     if (!card) throw new Error('目标角色卡已不存在');
     const primary = card.data?.extensions?.world || null;
     const lore = getWorldInfoSettings()?.world_info?.charLore;
@@ -2532,7 +2553,7 @@ export async function restoreSnapshotBindings(diff) {
 }
 
 export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
-  if (!snap || isApplyingSnapshot) return;
+  if (!snap || isApplyingSnapshot) return { ok: false };
   isApplyingSnapshot = true;
   let totalSkipped = 0;
   let regexChanged = false;
@@ -2564,7 +2585,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
         globalDecision = mode;
       } else if (opts.interactive && confirmGlobalBooksHook) {
         const decision = await confirmGlobalBooksHook(snap, globalDiff, silentPrefix || '');
-        if (!decision) return;
+        if (!decision) return { ok: false, cancelled: true };
         globalDecision = decision;
       } else {
         globalDecision = 'merge';
@@ -2588,7 +2609,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
           bindingDecision = 'keep';
         } else if (opts.interactive && confirmBindingsHook) {
           const decision = await confirmBindingsHook(snap, bindingDiff, silentPrefix || '');
-          if (!decision) return;
+          if (!decision) return { ok: false, cancelled: true };
           bindingDecision = decision;
         } else {
           bindingDecision = 'restore';
@@ -2683,6 +2704,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
         const ok = await Host.selectPresetByName(snap.preset.name);
         if (ok) {
           if (!wasSame) await new Promise(r => window.setTimeout(r, 100));
+          if (Host.getLoadedPresetName() !== snap.preset.name) throw new Error('当前预设已切换');
           const res = await Host.batchTogglePresetStates(snap.preset.prompts || {}, snap.preset.groups || {});
           totalSkipped += res.skipped;
         } else {
@@ -2752,25 +2774,23 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
 
     if (snap.scope?.charVersion !== false && snap.charVersion) {
       const targetCharId = readCurrentCharInfo().id || '';
-      const ver = targetCharId && snap.charVersion.id
-        ? (store.charVersions?.[targetCharId] || []).find(v => v.id === snap.charVersion.id)
+      const version = targetCharId
+        ? resolveSnapshotCharVersion(snap.charVersion, store.charVersions?.[targetCharId] || [])
         : null;
-      if (ver) {
+      if (!version) {
+        totalSkipped++;
+      } else {
         try {
-          await Host.updateCharacterTextFieldsInPlace(targetCharId, ver);
-          if (!store.activeCharVersions) store.activeCharVersions = {};
-          store.activeCharVersions[targetCharId] = ver.id;
-          persistStore(store);
+          await Host.updateCharacterTextFieldsInPlace(targetCharId, version.fields);
+          const previousId = store.activeCharVersions?.[targetCharId] || '';
+          if (previousId !== version.activeVersionId) {
+            store.activeCharVersions ||= {};
+            if (version.activeVersionId) store.activeCharVersions[targetCharId] = version.activeVersionId;
+            else delete store.activeCharVersions[targetCharId];
+            persistStore(store);
+          }
         } catch (err) {
-          console.warn('[Snapshot] 应用角色版本失败', err);
-          failedSteps.push('角色设定版本');
-          totalSkipped++;
-        }
-      } else if (targetCharId && snap.charVersion.fields && typeof snap.charVersion.fields === 'object') {
-        try {
-          await Host.updateCharacterTextFieldsInPlace(targetCharId, snap.charVersion.fields);
-        } catch (err) {
-          console.warn('[Snapshot] 应用角色版本字段失败', err);
+          console.warn('[Snapshot] 应用角色设定失败', err);
           failedSteps.push('角色设定版本');
           totalSkipped++;
         }
@@ -2811,9 +2831,11 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       ? `${prefix}「${snap.name}」（${tailParts.join('，')}）`
       : `${prefix}「${snap.name}」`;
     notify(toastMsg, failedSteps.length > 0 ? 'warning' : 'success');
+    return { ok: failedSteps.length === 0 };
   } catch (err) {
     console.error('[Snapshot] 应用失败', err);
     notify('应用方案失败：' + formatUserError(err, '请稍后重试'), 'error');
+    return { ok: false };
   } finally {
     isApplyingSnapshot = false;
   }
@@ -2919,7 +2941,7 @@ export async function formatGreetingForPreview(rawText, charName = '', opts = {}
       cardRegexScripts = options.regexScripts;
     } else {
       const fromList = Array.isArray(characters)
-        ? characters.find(item => item && (String(item.avatar || item.name) === charId || String(item.avatar) === charId))
+        ? findCharacterByAvatarOrId(characters, charId)
         : null;
       cardRegexScripts = extractCardRegexScripts(fromList);
       if (!cardRegexScripts.length && typeof Host.fetchFullCharacterDetails === 'function') {
@@ -2995,11 +3017,11 @@ export async function applyGreetingLoreSchemeLive(bookName, patch, store) {
       persistStore(store);
     } catch (_) {}
   }
-  await Host.batchToggleWorldbookEntries(bookName, patch.uidMap, { fresh: true });
+  const result = await Host.batchToggleWorldbookEntries(bookName, patch.uidMap, { fresh: true });
   return {
     enabledCount: patch.enabledCount || 0,
     disabledCount: patch.disabledCount || 0,
-    changed: patch.diffCount || 0,
+    changed: result.changed,
   };
 }
 
@@ -3058,13 +3080,6 @@ export async function applyWorldbookLocalSchemeLive(bookName, scheme, store) {
     if (e?.uid == null) return;
     prevState[String(e.uid)] = { disable: !!e.disable, constant: !!e.constant };
   });
-  if (store && typeof store === 'object') {
-    store.historyStack = pushHistoryEntry(store.historyStack, {
-      label: `应用世界书方案前：${scheme.name}`,
-      state: { kind: 'worldbook-local-scheme', bookName, entries: prevState },
-    });
-    persistStore(store);
-  }
   let changed = 0;
   Object.values(data.entries).forEach(e => {
     if (e?.uid == null) return;
@@ -3080,12 +3095,20 @@ export async function applyWorldbookLocalSchemeLive(bookName, scheme, store) {
   });
   if (changed > 0) {
     await saveWorldInfo(bookName, data, true);
+    if (store && typeof store === 'object') {
+      store.historyStack = pushHistoryEntry(store.historyStack, {
+        label: `应用世界书方案前：${scheme.name}`,
+        state: { kind: 'worldbook-local-scheme', bookName, entries: prevState },
+      });
+      persistStore(store);
+    }
     try { await onWorldInfoChange(bookName); } catch (_) {}
   }
   return { changed };
 }
 
 export async function applyPresetLocalSchemeLive(presetName, scheme, store) {
+  if (presetName !== Host.getLoadedPresetName()) return { changed: 0, skipped: true };
   const oai = getContext()?.chatCompletionSettings;
   if (!oai || !scheme?.prompts) return { changed: 0 };
   const order = pickActivePromptOrder(oai.prompt_order);
@@ -3093,14 +3116,14 @@ export async function applyPresetLocalSchemeLive(presetName, scheme, store) {
   order.forEach(item => {
     prevPrompts[String(item.identifier)] = !!item.enabled;
   });
-  if (store && typeof store === 'object') {
+  const res = await Host.batchTogglePresetStates(scheme.prompts, {});
+  if (res.changed > 0 && store && typeof store === 'object') {
     store.historyStack = pushHistoryEntry(store.historyStack, {
       label: `应用预设方案前：${scheme.name}`,
       state: { kind: 'preset-local-scheme', presetName, prompts: prevPrompts },
     });
     persistStore(store);
   }
-  const res = await Host.batchTogglePresetStates(scheme.prompts, {});
   return { changed: res?.changed || 0 };
 }
 
@@ -3135,7 +3158,7 @@ export async function captureCurrentWorldbookComboData() {
 }
 
 export async function applyWorldbookComboLive(combo, store) {
-  if (!combo || typeof combo !== 'object') return { booksChanged: 0, entriesChanged: 0, skippedBooks: [] };
+  if (!combo || typeof combo !== 'object') return { ok: false, booksChanged: 0, entriesChanged: 0, skippedBooks: [] };
   const availableSet = new Set(Array.isArray(world_names) ? world_names : []);
   const canCheckBook = name => !!name && (!availableSet.size || availableSet.has(name));
 
@@ -3189,6 +3212,7 @@ export async function applyWorldbookComboLive(combo, store) {
   }
 
   let booksChanged = 0;
+  let failed = false;
   const globalSame = prevGlobal.length === targetGlobal.length && prevGlobal.every((b, i) => b === targetGlobal[i]);
   if (!globalSame) {
     await Host.setGlobalWorldbooks(targetGlobal);
@@ -3209,7 +3233,9 @@ export async function applyWorldbookComboLive(combo, store) {
           booksChanged += 1;
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      failed = true;
+    }
   }
 
   let entriesChanged = 0;
@@ -3239,11 +3265,12 @@ export async function applyWorldbookComboLive(combo, store) {
         entriesChanged += changed;
       }
     } catch (_) {
+      failed = true;
       skippedBooks.push(bn);
     }
   }
 
-  return { booksChanged, entriesChanged, skippedBooks: Array.from(new Set(skippedBooks)) };
+  return { ok: !failed, booksChanged, entriesChanged, skippedBooks: Array.from(new Set(skippedBooks)) };
 }
 
 export async function pushSnapshotHistoryBackup(store, label = '切换方案前') {

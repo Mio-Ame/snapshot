@@ -10,7 +10,7 @@ import { formatUserError } from './core.js';
 import { bindImeSearchRoot } from './ime-search.js';
 
 export function bindListTabEvents(shell, state, services, signal) {
-  const { Host, getCachedBookEntries, syncPresetViewData } = services;
+  const { Host, getCachedBookEntries, syncPresetViewData, refreshAll, clearPresetDirty } = services;
 
   // IME-safe non-destructive search binding: updates ONLY the list body, never the toolbar/<input>.
   const ctrl = bindImeSearchRoot(shell.elToolbar, {
@@ -36,6 +36,7 @@ export function bindListTabEvents(shell, state, services, signal) {
     const target = event.target;
     if (target.closest('#snap-pr-back-cur-btn')) {
       state.viewPresetName = '';
+      shell.clearConfirm('preset-switch');
       state.expandedPresetIds.clear();
       syncPresetViewData();
       renderPresetTab(shell, state);
@@ -51,15 +52,13 @@ export function bindListTabEvents(shell, state, services, signal) {
       }
       shell.clearConfirm(key);
       try {
-        await Host.selectPresetByName(state.viewPresetName);
+        if (!await Host.selectPresetByName(state.viewPresetName)) throw new Error('未找到目标预设');
         state.viewPresetName = '';
         state.expandedPresetIds.clear();
         state.presetEntryDrafts?.clear?.();
         state.presetEntryBaselines?.clear?.();
-        state.presetDirtyCount = 0;
-        syncPresetViewData();
-        renderPresetTab(shell, state);
-        renderFooter(shell, state);
+        clearPresetDirty();
+        await refreshAll(false);
         shell.toast('已切换当前预设', 'success');
       } catch (error) {
         console.error('[Chrono]', error);

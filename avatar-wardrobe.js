@@ -53,7 +53,11 @@ export function createAvatarOverlayController({ getHostContext, loadBlob } = {})
   };
   let observer = null;
   let observedRoot = null;
-  let applyToken = 0;
+  const slotRevision = { char: 0, user: 0 };
+  let paintFrame = null;
+  const pendingNodes = new Set();
+  const charSelector = '#chat .mes[is_user="false"] .avatar img';
+  const userSelector = '#chat .mes[is_user="true"] .avatar img';
 
   function restoreImgs(selector) {
     if (typeof document === 'undefined') return;
@@ -77,34 +81,34 @@ export function createAvatarOverlayController({ getHostContext, loadBlob } = {})
     }
   }
 
-  function paintDom() {
+  function paintDom(nodes) {
     if (typeof document === 'undefined') return;
-    const ctx = typeof getHostContext === 'function' ? getHostContext() : {};
-    if (active.charId && ctx.charId && active.charId !== ctx.charId) {
-      clearOverride('char');
-    }
-    if (active.userId && ctx.userId && active.userId !== ctx.userId) {
-      clearOverride('user');
-    }
-    if (active.charUrl) {
-      document.querySelectorAll('#chat .mes[is_user="false"] .avatar img').forEach(img => {
-        applyToImg(img, active.charUrl, 'char');
-      });
-    }
-    if (active.userUrl) {
-      document.querySelectorAll('#chat .mes[is_user="true"] .avatar img').forEach(img => {
-        applyToImg(img, active.userUrl, 'user');
-      });
-      if (active.userId) {
-        document.querySelectorAll('#user_avatar_block .avatar-container').forEach(card => {
-          const aid = card.dataset?.avatarId || card.getAttribute('data-avatar-id') || '';
-          if (aid === active.userId) {
-            const img = card.querySelector('img');
-            if (img) applyToImg(img, active.userUrl, 'user');
-          }
-        });
+    const ctx = getHostContext?.() || {};
+    if (active.charId && ctx.charId && active.charId !== ctx.charId) clearOverride('char');
+    if (active.userId && ctx.userId && active.userId !== ctx.userId) clearOverride('user');
+    if (nodes) {
+      for (const img of nodes) {
+        if (!img.isConnected) continue;
+        if (active.charUrl && img.matches(charSelector)) applyToImg(img, active.charUrl, 'char');
+        else if (active.userUrl && img.matches(userSelector)) applyToImg(img, active.userUrl, 'user');
       }
+      return;
     }
+    if (active.charUrl) document.querySelectorAll(charSelector).forEach(img => applyToImg(img, active.charUrl, 'char'));
+    if (active.userUrl) {
+      document.querySelectorAll(userSelector).forEach(img => applyToImg(img, active.userUrl, 'user'));
+      document.querySelectorAll('#user_avatar_block .avatar-container').forEach(card => {
+        if (active.userId && card.dataset.avatarId === active.userId) {
+          applyToImg(card.querySelector('img'), active.userUrl, 'user');
+        }
+      });
+    }
+  }
+
+  function cancelPaint() {
+    if (paintFrame !== null) cancelAnimationFrame(paintFrame);
+    paintFrame = null;
+    pendingNodes.clear();
   }
 
   function ensureObserver() {
@@ -112,9 +116,23 @@ export function createAvatarOverlayController({ getHostContext, loadBlob } = {})
     const chatEl = document.getElementById('chat');
     if (!chatEl) return;
     if (observer && observedRoot === chatEl) return;
-    if (observer) observer.disconnect();
-    observer = new MutationObserver(() => {
-      if (active.charUrl || active.userUrl) paintDom();
+    observer?.disconnect();
+    cancelPaint();
+    observer = new MutationObserver(records => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          if (node.matches('img')) pendingNodes.add(node);
+          else node.querySelectorAll('img').forEach(img => pendingNodes.add(img));
+        }
+      }
+      if (paintFrame !== null || !pendingNodes.size) return;
+      paintFrame = requestAnimationFrame(() => {
+        paintFrame = null;
+        const nodes = Array.from(pendingNodes);
+        pendingNodes.clear();
+        paintDom(nodes);
+      });
     });
     observer.observe(chatEl, { childList: true, subtree: true });
     observedRoot = chatEl;
@@ -125,90 +143,59 @@ export function createAvatarOverlayController({ getHostContext, loadBlob } = {})
       observer.disconnect();
       observer = null;
       observedRoot = null;
+      cancelPaint();
     }
   }
 
+  function removeSlot(slot) {
+    restoreImgs(`img[data-chrono-overlay-target="${slot}"]`);
+    const urlKey = `${slot}Url`;
+    if (active[urlKey]) URL.revokeObjectURL(active[urlKey]);
+    active[urlKey] = '';
+    active[`${slot}Id`] = '';
+  }
+
   function clearOverride(target = 'all') {
-    if (target === 'all' || target === 'char') {
-      restoreImgs('img[data-chrono-overlay-target="char"]');
-      if (active.charUrl) {
-        try { URL.revokeObjectURL(active.charUrl); } catch (_) {}
-        active.charUrl = '';
-      }
-      active.charId = '';
-    }
-    if (target === 'all' || target === 'user') {
-      restoreImgs('img[data-chrono-overlay-target="user"]');
-      if (active.userUrl) {
-        try { URL.revokeObjectURL(active.userUrl); } catch (_) {}
-        active.userUrl = '';
-      }
-      active.userId = '';
+    for (const slot of ['char', 'user']) {
+      if (target !== 'all' && target !== slot) continue;
+      slotRevision[slot]++;
+      removeSlot(slot);
     }
     stopObserverIfIdle();
   }
 
-  async function applySchemeAvatars(avatars, { charId = '', userId = '' } = {}) {
-    const rev = ++applyToken;
-    if (!avatars || (!avatars.char && !avatars.user) || typeof loadBlob !== 'function') {
-      clearOverride('all');
-      return;
-    }
-    const [charBlob, userBlob] = await Promise.all([
-      avatars.char?.blobKey ? loadBlob(avatars.char.blobKey).catch(() => null) : Promise.resolve(null),
-      avatars.user?.blobKey ? loadBlob(avatars.user.blobKey).catch(() => null) : Promise.resolve(null),
-    ]);
-    if (rev !== applyToken) return;
-    const ctx = typeof getHostContext === 'function' ? getHostContext() : {};
-    if (charId && ctx.charId && ctx.charId !== charId) return;
-    if (userId && ctx.userId && ctx.userId !== userId) return;
+  async function setSlotOverride(slot, blobKey, targetId) {
+    if (slot !== 'char' && slot !== 'user') return;
+    const revision = ++slotRevision[slot];
+    const blob = blobKey && targetId && typeof loadBlob === 'function'
+      ? await loadBlob(blobKey).catch(() => null)
+      : null;
+    if (revision !== slotRevision[slot]) return;
+    const currentId = getHostContext?.()?.[`${slot}Id`];
+    if (targetId && currentId && currentId !== targetId) return;
 
-    clearOverride('all');
-    if (charBlob && charId) {
-      active.charUrl = URL.createObjectURL(charBlob);
-      active.charId = charId;
-    }
-    if (userBlob && userId) {
-      active.userUrl = URL.createObjectURL(userBlob);
-      active.userId = userId;
-    }
-    if (active.charUrl || active.userUrl) {
+    removeSlot(slot);
+    if (blob) {
+      active[`${slot}Url`] = URL.createObjectURL(blob);
+      active[`${slot}Id`] = targetId;
       paintDom();
       ensureObserver();
+    } else {
+      stopObserverIfIdle();
     }
   }
 
-  async function setSlotOverride(slot, blobKey, targetId) {
-    if (slot !== 'char' && slot !== 'user') return;
-    const rev = ++applyToken;
-    if (!blobKey || !targetId || typeof loadBlob !== 'function') {
-      clearOverride(slot);
-      return;
-    }
-    const blob = await loadBlob(blobKey).catch(() => null);
-    if (rev !== applyToken) return;
-    if (!blob) {
-      clearOverride(slot);
-      return;
-    }
-    const ctx = typeof getHostContext === 'function' ? getHostContext() : {};
-    if (slot === 'char' && ctx.charId && ctx.charId !== targetId) return;
-    if (slot === 'user' && ctx.userId && ctx.userId !== targetId) return;
-    clearOverride(slot);
-    if (slot === 'char') {
-      active.charUrl = URL.createObjectURL(blob);
-      active.charId = targetId;
-    } else {
-      active.userUrl = URL.createObjectURL(blob);
-      active.userId = targetId;
-    }
-    paintDom();
-    ensureObserver();
+  async function applySchemeAvatars(avatars, { charId = '', userId = '' } = {}) {
+    await Promise.all([
+      setSlotOverride('char', avatars?.char?.blobKey, charId),
+      setSlotOverride('user', avatars?.user?.blobKey, userId),
+    ]);
   }
 
   function syncForHostContext() {
     if (!active.charUrl && !active.userUrl) return;
     paintDom();
+    ensureObserver();
   }
 
   return {

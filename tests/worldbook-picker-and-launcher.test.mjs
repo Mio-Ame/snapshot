@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { CHRONO_POLISH_STYLE } from '../chrono-polish-style.js';
 
 const pickerSrc = readFileSync(new URL('../worldbook-picker.js', import.meta.url), 'utf8');
-const polishSrc = readFileSync(new URL('../chrono-polish-style.js', import.meta.url), 'utf8');
 const drawerSrc = readFileSync(new URL('../drawer.js', import.meta.url), 'utf8');
 const subpagesSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
 
@@ -32,16 +32,21 @@ test('worldbook-picker orders filters and default sections Mounted > Favorites >
 });
 
 test('chrono-polish-style guards section title and fold head hover behind (hover: hover) and (pointer: fine)', () => {
-  assert.match(polishSrc, /@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.snap-bp-section-title:hover/);
-  assert.match(polishSrc, /@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.snap-root\.is-dark \.snap-bp-section-title:hover/);
-  assert.match(polishSrc, /\.snap-bp-section-title:active\s*\{/);
-  assert.match(polishSrc, /\.snap-bp-section-title:focus:not\(:focus-visible\)\s*\{/);
-  assert.match(polishSrc, /@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.snap-char-fold-head:hover/);
+  assert.match(CHRONO_POLISH_STYLE, /@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.snap-bp-section-title:hover/);
+  assert.match(CHRONO_POLISH_STYLE, /@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.snap-root\.is-dark \.snap-bp-section-title:hover/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-bp-section-title:active\s*\{/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-bp-section-title:focus:not\(:focus-visible\)\s*\{/);
+  assert.match(CHRONO_POLISH_STYLE, /@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.snap-char-fold-head:hover/);
 });
 
 test('default launcher UI uses floating ball first in drawer and settings', () => {
   assert.match(drawerSrc, /launcherMode:\s*'ball'/);
-  assert.match(drawerSrc, /class="snap-ear is-mode-ball"/);
+  const launcherSrc = readFileSync(new URL('../floating-launcher.js', import.meta.url), 'utf8');
+  assert.match(launcherSrc, /el.id = 'chrono-floating-ball'/);
+  assert.match(launcherSrc, /el.className = 'chrono-floating-ball chrono-fab'/);
+  assert.match(launcherSrc, /document.body.appendChild\(el\)/);
+  assert.match(launcherSrc, /style.id = 'chrono-floating-ball-style'/);
+  assert.match(launcherSrc, /z-index: 9999/);
   const ballBtnIdx = subpagesSrc.indexOf('data-launcher-mode="ball"');
   const edgeBtnIdx = subpagesSrc.indexOf('data-launcher-mode="edge"');
   const hiddenBtnIdx = subpagesSrc.indexOf('data-launcher-mode="hidden"');

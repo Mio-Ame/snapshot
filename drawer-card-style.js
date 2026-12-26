@@ -310,6 +310,7 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   flex-wrap: wrap;
 }
 .snap-batch-count {
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   color: var(--snap-muted);
   margin-right: auto;

@@ -56,10 +56,9 @@
 .chrono-inline-trigger.is-version {
   margin: 0 0 0 auto !important;
 }
-.chrono-heading-host {
+:where(.chrono-heading-host) {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
 }
 .chrono-inline-trigger:hover,
@@ -579,5 +578,27 @@
   }
   .chrono-inline-trigger.is-char-group {
     margin: 0 0 0 4px !important;
+  }
+}
+
+
+.chrono-native-group-search {
+  margin: 4px 8px;
+}
+.chrono-native-pop-body .chrono-native-chip[hidden] {
+  display: none;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  :where(.chrono-inline-trigger, .chrono-native-pager-btn) {
+    position: relative;
+  }
+  :is(.chrono-inline-trigger, .chrono-native-pager-btn):not(:disabled)::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    min-width: 36px;
+    min-height: 36px;
+    transform: translate(-50%, -50%);
   }
 }

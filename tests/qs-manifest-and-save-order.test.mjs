@@ -2,14 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildQuickSwitcherItems } from '../quick-switcher-model.js';
+import { CHRONO_POLISH_STYLE } from '../chrono-polish-style.js';
 
 const qsSrc = readFileSync(new URL('../quick-switcher.js', import.meta.url), 'utf8');
-const drawerSrc = readFileSync(new URL('../drawer.js', import.meta.url), 'utf8');
-const baseStyleSrc = readFileSync(new URL('../drawer-base-style.js', import.meta.url), 'utf8');
 const cardStyleSrc = readFileSync(new URL('../drawer-card-style.js', import.meta.url), 'utf8');
-const polishSrc = readFileSync(new URL('../chrono-polish-style.js', import.meta.url), 'utf8');
 const subpagesSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
-const indexSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+const workflowSrc = readFileSync(new URL('../snapshot-workflow.js', import.meta.url), 'utf8');
+const subpageActionsSrc = readFileSync(new URL('../drawer-subpage-actions.js', import.meta.url), 'utf8');
 
 test('quick switcher includes full manifest items (preset, persona, books, regex, API, reasoning, theme) without hiding', () => {
   const store = {
@@ -57,19 +56,19 @@ test('quick switcher top bar has + 保存 button and elastic 160ms closeTimer', 
   assert.match(qsSrc, /let closeTimer = null;/);
   assert.match(qsSrc, /window\.clearTimeout\(closeTimer\)/);
   assert.match(qsSrc, /\}, 160\);/);
-  assert.match(polishSrc, /\.snap-qs-panel\.from-left\s*\{[^}]*transform-origin:\s*top left;[^}]*scale\(0\.92\)/);
-  assert.match(polishSrc, /\.snap-qs-panel\.from-right\s*\{[^}]*transform-origin:\s*top right;[^}]*scale\(0\.92\)/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-qs-panel\.from-left\s*\{[^}]*transform-origin:\s*top left;[^}]*scale\(0\.92\)/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-qs-panel\.from-right\s*\{[^}]*transform-origin:\s*top right;[^}]*scale\(0\.92\)/);
 });
 
-test('floating ball drag uses pure GPU translate3d without mutating left/top/.is-right in pointermove', () => {
-  const moveStart = drawerSrc.indexOf("elEar.addEventListener('pointermove'");
-  const moveEnd = drawerSrc.indexOf('function finishEarDrag', moveStart);
-  const moveBlock = drawerSrc.slice(moveStart, moveEnd);
-  assert.match(moveBlock, /elEar\.style\.transform = `translate3d\(/);
-  assert.doesNotMatch(moveBlock, /elEar\.style\.left\s*=/);
-  assert.doesNotMatch(moveBlock, /elEar\.style\.top\s*=/);
-  assert.doesNotMatch(moveBlock, /elEar\.classList\.toggle\('is-right'/);
-  assert.match(baseStyleSrc, /will-change:\s*transform;/);
+test('floating ball uses the same left and top coordinates during drag and snap', () => {
+  const launcher = readFileSync(new URL('../floating-launcher.js', import.meta.url), 'utf8');
+  assert.match(launcher, /left: var\(--chrono-launcher-x, 10px\);\s*top: var\(--chrono-launcher-y, 10px\);/);
+  assert.match(launcher, /const position = drag\?\.position \?\? snapPosition/);
+  assert.match(launcher, /function syncPosition[^}]*if \(isBallCaptured\(el\)\) return;/);
+  assert.doesNotMatch(launcher, /\b(?:translate|transform):|\btranslate[3dXY]*\(|[.]is-(?:peek|half|idle|right|left)\b/);
+  assert.match(launcher, /Math\.hypot\(dx, dy\) < 5/);
+  assert.match(launcher, /setPointerCapture\(ev.pointerId\)/);
+  assert.match(launcher, /'pointerup', 'pointercancel', 'lostpointercapture'/);
 });
 
 test('save subpage uses 2-line inline tile subtitles, no redundant bottom rows, and inline modal actions', () => {
@@ -85,7 +84,7 @@ test('save subpage uses 2-line inline tile subtitles, no redundant bottom rows, 
   assert.doesNotMatch(subpagesSrc, /snap-ss-avatar-section/);
   assert.doesNotMatch(subpagesSrc, /不切换主题/);
   assert.doesNotMatch(subpagesSrc, /不切换背景/);
-  assert.match(indexSrc, /function openSaveAvatarModal/);
-  assert.match(indexSrc, /if \(act === 'avatars'\)/);
-  assert.match(indexSrc, /if \(bg\) d\.scope\.background = true;/);
+  assert.match(workflowSrc, /function openSaveAvatarModal/);
+  assert.match(subpageActionsSrc, /if \(act === 'avatars'\)/);
+  assert.match(subpageActionsSrc, /if \(bg\) d\.scope\.background = true;/);
 });

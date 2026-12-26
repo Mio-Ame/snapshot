@@ -2,6 +2,8 @@
 // Keeps heavy data (schemes, parallel timelines, Char/User versions, temp avatars, rollback history)
 // completely out of SillyTavern's extension_settings / settings.json.
 
+import { normalizeBallPosition, normalizeBallSize } from './floating-panel.js';
+
 export const CHRONO_DB_NAME = 'st_chrono_db';
 export const CHRONO_DB_VERSION = 1;
 export const CHRONO_STORES = Object.freeze([
@@ -126,7 +128,10 @@ export function extractLightSettings(store) {
     settings: {
       autoApplyBindings: st.autoApplyBindings !== false,
       showHandle: st.showHandle !== false,
-      launcherMode: st.launcherMode || 'edge',
+      launcherMode: st.launcherMode || 'ball',
+      ballPosition: normalizeBallPosition(st.ballPosition),
+      ballSize: normalizeBallSize(st.ballSize),
+      ballSnap: st.ballSnap !== false,
       defaultOpenMode: ['remember', 'full', 'mini'].includes(st.defaultOpenMode) ? st.defaultOpenMode : 'remember',
       lastPanelMode: st.lastPanelMode === 'mini' ? 'mini' : (st.lastPanelMode === 'full' ? 'full' : ''),
       entryPrefGuided: st.entryPrefGuided === true,

@@ -10,6 +10,7 @@ import {
   parseBackgroundListPayload,
   pickDefaultNonEmptyScope,
 } from '../background-picker.js';
+import { CHRONO_POLISH_STYLE } from '../chrono-polish-style.js';
 
 test('pickDefaultNonEmptyScope skips empty scopes in order and falls back to first', () => {
   assert.equal(pickDefaultNonEmptyScope({ global: 0, character: 3, preset: 15 }), 'character');
@@ -102,16 +103,16 @@ test('UI wiring exposes smart scope counts, manual selection lock, theme selecto
   assert.match(apiSrc, /#bg_menu_content \.bg_example\[bgfile\]/);
   assert.match(apiSrc, /#bg_system \.bg_example\[bgfile\]/);
 
-  const styleSrc = readFileSync(new URL('../chrono-polish-style.js', import.meta.url), 'utf8');
-  assert.match(styleSrc, /\.snap-bg-picker-sheet\s*\{[\s\S]*?max-height:\s*min\(78vh,\s*100%\)/);
-  assert.match(styleSrc, /\.snap-bg-picker-sheet\s*>\s*\.snap-input-wrap\s*\{[\s\S]*?flex:\s*0 0 auto;[\s\S]*?height:\s*36px;/);
-  assert.match(styleSrc, /\.snap-bg-grid\s*\{[\s\S]*?flex:\s*1 1 auto;[\s\S]*?minmax\(96px,\s*1fr\)[\s\S]*?gap:\s*10px;[\s\S]*?padding:\s*4px;/);
-  assert.match(styleSrc, /\.snap-bg-tile\.active\s*\{[\s\S]*?inset 0 0 0 1\.5px/);
-  assert.match(styleSrc, /\.snap-tp-grid\s*\{[\s\S]*?padding:\s*4px;/);
-  assert.match(styleSrc, /\.snap-tp-card\.active\s*\{[\s\S]*?inset 0 0 0 1\.5px/);
-  assert.match(styleSrc, /\.snap-bg-tile-img\s*\{[\s\S]*?aspect-ratio:\s*4\s*\/\s*3;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-bg-picker-sheet\s*\{[\s\S]*?max-height:\s*min\(78vh,\s*100%\)/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-bg-picker-sheet\s*>\s*\.snap-input-wrap\s*\{[\s\S]*?flex:\s*0 0 auto;[\s\S]*?height:\s*36px;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-bg-grid\s*\{[\s\S]*?flex:\s*1 1 auto;[\s\S]*?minmax\(96px,\s*1fr\)[\s\S]*?gap:\s*10px;[\s\S]*?padding:\s*4px;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-bg-tile\.active\s*\{[\s\S]*?inset 0 0 0 1\.5px/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-tp-grid\s*\{[\s\S]*?padding:\s*4px;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-tp-card\.active\s*\{[\s\S]*?inset 0 0 0 1\.5px/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-bg-tile-img\s*\{[\s\S]*?aspect-ratio:\s*4\s*\/\s*3;/);
 
-  const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
-  assert.match(idxSrc, /state\.regexScopeManual = true/);
-  assert.match(idxSrc, /d\.scriptScopeManual = true/);
+  const toolbarSrc = readFileSync(new URL('../drawer-toolbar-actions.js', import.meta.url), 'utf8');
+  const detailActionsSrc = readFileSync(new URL('../snapshot-detail-actions.js', import.meta.url), 'utf8');
+  assert.match(toolbarSrc, /state\.regexScopeManual = true/);
+  assert.match(detailActionsSrc, /d\.scriptScopeManual = true/);
 });

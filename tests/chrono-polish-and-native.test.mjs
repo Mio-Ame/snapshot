@@ -460,7 +460,7 @@ test('enlarged avatars, guide strip height, legacy backup rename, user tag nativ
   assert.deepEqual(sortCharactersForNativeBar(sortable, { field: 'fav', order: 'desc' })[0].name, 'Alpha');
 
   // Unified magazine serif header typography & 整理分身 cleanup
-  assert.match(CHRONO_POLISH_STYLE, /\.snap-root \.snap-title,\s*\.snap-root \.snap-sub-title\s*\{[^}]*"Songti SC"[^}]*font-size:\s*16\.5px;[^}]*font-weight:\s*600;/);
+  assert.match(CHRONO_POLISH_STYLE, /\.snap-root \.snap-title,\s*\.snap-root \.snap-sub-title\s*\{[^}]*var\(--snap-font-sans\)[^}]*font-size:\s*16\.5px;[^}]*font-weight:\s*600;/);
   assert.match(CHRONO_POLISH_STYLE, /\.snap-root \.snap-title\.is-serif-en,\s*\.snap-root \.snap-sub-title\.is-serif-en\s*\{[^}]*"Georgia"[^}]*font-style:\s*italic;[^}]*font-size:\s*17\.5px;/);
   assert.match(CHRONO_POLISH_STYLE, /\.snap-merge-cand-row \.snap-thumb-box,\s*#snap-merge-keep-btn \.snap-picker-thumb\s*\{[^}]*width:\s*40px;[^}]*height:\s*40px;[^}]*border-radius:\s*10px;/);
   assert.doesNotMatch(ctSrc, /返回 User 列表/);
@@ -492,10 +492,11 @@ test('enlarged avatars, guide strip height, legacy backup rename, user tag nativ
   assert.match(ctSrc, /activeGroupIds/);
 
   const idxSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
-  assert.match(idxSrc, /fetchFullCharacterDetails/);
-  assert.match(idxSrc, /openDraftCharPicker/);
-  assert.match(idxSrc, /openDraftPersonaPicker/);
-  assert.match(idxSrc, /data-vs-pick-persona/);
+  const detailActionsSrc = readFileSync(new URL('../snapshot-detail-actions.js', import.meta.url), 'utf8');
+  assert.match(detailActionsSrc, /fetchFullCharacterDetails/);
+  assert.match(detailActionsSrc, /openDraftCharPicker/);
+  assert.match(detailActionsSrc, /openDraftPersonaPicker/);
+  assert.match(detailActionsSrc, /#snap-vs-pick-persona-btn/);
   assert.match(idxSrc, /state\.tab === 'user' && state\.userView && state\.userView !== 'main'/);
 });
 

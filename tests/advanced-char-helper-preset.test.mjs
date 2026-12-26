@@ -11,6 +11,7 @@ import {
   diffCharVersionFields,
   ensureDefaultCharVersion,
   pickCharVersionFields,
+  resolveSnapshotCharVersion,
   updateCharVersionEntry,
 } from '../char-versions.js';
 import {
@@ -74,6 +75,38 @@ test('single-Char multi-version enforces 5-field isolation, default backup, conf
   const cleanStore = sanitizeStore(store);
   assert.equal(cleanStore.charVersions['hero.png'].length, 2);
   assert.equal(cleanStore.activeCharVersions['hero.png'], def.id);
+});
+
+test('snapshot character text survives legacy formats and takes precedence over the library when applied', () => {
+  const original = { id: 'ver-1', description: 'Original', personality: 'Calm', scenario: 'City' };
+  const store = sanitizeStore({
+    snapshots: [
+      {
+        id: 'mixed', name: 'Mixed', scope: { charVersion: true },
+        charVersion: {
+          id: original.id, name: 'Edited', fields: pickCharVersionFields(original),
+          description: 'Edited locally', scenario: '', system_prompt: 'System', post_history_instructions: 'History',
+          first_mes: 'Leave the greeting alone',
+        },
+      },
+      { id: 'flat', name: 'Flat', scope: { charVersion: true }, charVersion: { description: 'Flat legacy text' } },
+      { id: 'legacy', name: 'Legacy', scope: { charVersion: true }, charVersion: { id: original.id } },
+    ],
+  });
+  const [mixed, flat, legacy] = sanitizeStore(JSON.parse(JSON.stringify(store))).snapshots;
+  assert.deepEqual(mixed.charVersion.fields, {
+    description: 'Edited locally', personality: 'Calm', scenario: '', system_prompt: 'System', post_history_instructions: 'History',
+  });
+  assert.equal(Object.hasOwn(mixed.charVersion, 'description'), false);
+  assert.deepEqual(resolveSnapshotCharVersion(mixed.charVersion, [original]), {
+    fields: mixed.charVersion.fields, activeVersionId: '',
+  });
+  assert.equal(flat.charVersion.fields.description, 'Flat legacy text');
+  assert.deepEqual(resolveSnapshotCharVersion(legacy.charVersion, [original]), {
+    fields: pickCharVersionFields(original), activeVersionId: original.id,
+  });
+  assert.equal(resolveSnapshotCharVersion(legacy.charVersion), null);
+  assert.equal(resolveSnapshotCharVersion({ id: original.id, fields: pickCharVersionFields(original) }, [original]).activeVersionId, original.id);
 });
 
 test('TavernHelper script helpers detect runtime safely, exclude source code, and apply toggles', () => {

@@ -22,7 +22,7 @@ const NATIVE_GROUP_ICON_SVG = '<svg class="chrono-inline-ico" width="14" height=
 const NATIVE_CHEVRON_DOWN_SVG = '<svg class="chrono-inline-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
 const NATIVE_PLUS_SVG = '<svg class="chrono-native-btn-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
 const NATIVE_BATCH_SVG = '<svg class="chrono-native-btn-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
-const NATIVE_CHECK_SVG = '<svg class="chrono-native-check-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+const NATIVE_CHECK_SVG = '<svg class="chrono-native-check-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
 
 export function sortCharactersForNativeBar(chars = [], { field = 'name', order = 'asc' } = {}) {
   if (!Array.isArray(chars)) return [];
@@ -462,6 +462,8 @@ export function createNativeTavernUiController({
   let openPopoverKind = ''; // '' | 'char' | 'user' | 'version'
   let openPopoverAnchor = null;
   let popoverCreateOpen = false;
+  let groupSearchTimer;
+  let groupQuery = '';
   let popoverTab = 'filter'; // 'filter' | 'assign'
   let userObs = null;
   let userObsRoot = null;
@@ -518,6 +520,8 @@ export function createNativeTavernUiController({
   }
 
   function closePopover() {
+    clearTimeout(groupSearchTimer);
+    groupQuery = '';
     openPopoverKind = '';
     openPopoverAnchor = null;
     popoverCreateOpen = false;
@@ -604,6 +608,19 @@ export function createNativeTavernUiController({
       ev.stopPropagation();
       onItemClick?.(ev, pop);
     }, { signal });
+
+    if (kind === 'char' || kind === 'user') {
+      const scheduleGroupSearch = ev => {
+        if (!ev.target.matches('[data-chrono-group-search]') || ev.isComposing) return;
+        groupQuery = ev.target.value;
+        clearTimeout(groupSearchTimer);
+        groupSearchTimer = setTimeout(() => {
+          if (pop.isConnected) applyGroupSearch(pop);
+        }, 120);
+      };
+      pop.addEventListener('input', scheduleGroupSearch, { signal });
+      pop.addEventListener('compositionend', scheduleGroupSearch, { signal });
+    }
 
     document.body.appendChild(backdrop);
     document.body.appendChild(pop);
@@ -783,12 +800,12 @@ export function createNativeTavernUiController({
         if (kind === 'user' && activeUserTag) {
           activeUserPage = 1;
           if (userFilterTimer) clearTimeout(userFilterTimer);
-          userFilterTimer = setTimeout(() => { userFilterTimer = null; applyUserFilter(); }, 80);
+          userFilterTimer = setTimeout(() => { userFilterTimer = null; applyUserFilter(); }, 120);
         }
         if (kind === 'char' && activeCharTag) {
           activeCharPage = 1;
           if (charFilterTimer) clearTimeout(charFilterTimer);
-          charFilterTimer = setTimeout(() => { charFilterTimer = null; applyCharFilter(); }, 80);
+          charFilterTimer = setTimeout(() => { charFilterTimer = null; applyCharFilter(); }, 120);
         }
       };
       input.addEventListener('compositionstart', () => { isComposing = true; }, { signal });
@@ -903,6 +920,7 @@ export function createNativeTavernUiController({
     return `
       <div class="chrono-native-sheet-grip" aria-hidden="true"></div>
       <div class="chrono-native-pop-head">${headerHtml}</div>
+      ${groups.length ? `<input type="search" class="chrono-native-pop-input chrono-native-group-search" data-chrono-group-search aria-label="搜索分组" placeholder="搜索分组…" value="${escapeHtml(groupQuery)}">` : ''}
       <div class="chrono-native-pop-body">${activeTab === 'assign' ? assignBody : filterBody}</div>
       ${createBlock}
       ${footerHtml}
@@ -1570,10 +1588,18 @@ export function createNativeTavernUiController({
     }
   }
 
+  function applyGroupSearch(pop) {
+    const query = groupQuery.trim().toLowerCase();
+    pop.querySelectorAll('.chrono-native-pop-body .chrono-native-chip[title]').forEach(chip => {
+      chip.hidden = !chip.title.toLowerCase().includes(query);
+    });
+  }
+
   function refreshOpenGroupPopover(kind, anchor, { focusCreate = false } = {}) {
     const pop = document.getElementById(NATIVE_POPOVER_ID);
     if (!pop || openPopoverKind !== kind) return;
     pop.innerHTML = buildGroupPopoverHtml(kind);
+    applyGroupSearch(pop);
     positionPopover(pop, anchor);
     if (focusCreate && popoverCreateOpen && typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches) {
       const inp = pop.querySelector('[data-chrono-create-input]');

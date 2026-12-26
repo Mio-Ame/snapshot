@@ -35,6 +35,13 @@ function userAvatarUrl(state, avatarId) {
   return `/User Avatars/${encodeURIComponent(avatarId)}${bust ? `?t=${encodeURIComponent(bust)}` : ''}`;
 }
 
+const personaDuplicateGroups = new WeakMap();
+function getPersonaDuplicateGroups(personas) {
+  if (!Array.isArray(personas)) return [];
+  if (!personaDuplicateGroups.has(personas)) personaDuplicateGroups.set(personas, detectProliferatedPersonas(personas));
+  return personaDuplicateGroups.get(personas);
+}
+
 export function dismissTagPopoversInPlace(shell, state) {
   let changed = false;
   if (state.charCreatingTag || state.userCreatingTag) {
@@ -299,7 +306,7 @@ export function renderCharPreviewZoneHtml(state, c) {
                 <button type="button" class="snap-seg-btn ${greetMode === 'raw' ? 'active' : ''}" data-char-greet-mode="${cid}" data-char-greet-mode-val="raw" aria-pressed="${greetMode === 'raw' ? 'true' : 'false'}">原文</button>
                 <button type="button" class="snap-seg-btn ${greetMode === 'rendered' ? 'active' : ''}" data-char-greet-mode="${cid}" data-char-greet-mode-val="rendered" aria-pressed="${greetMode === 'rendered' ? 'true' : 'false'}">渲染</button>
               </div>
-              <button type="button" class="snap-btn compact" data-char-greet-zoom="${cid}" title="放大阅读开场白">⤢ 放大</button>
+              <button type="button" class="snap-btn compact" data-char-greet-zoom="${cid}" title="放大阅读开场白">${ICONS.expand}<span>放大</span></button>
             </div>
           </div>
           ${greetings.length > 1 ? `
@@ -951,7 +958,7 @@ function renderUserBodyInner(shell, state) {
   const activeId = curP?.avatar_id || '';
   const pMeta = state.store.personaMeta || {};
   const trash = Array.isArray(state.store.personaTrash) ? state.store.personaTrash : [];
-  const dupGroups = detectProliferatedPersonas(state.personas);
+  const dupGroups = getPersonaDuplicateGroups(state.personas);
   const items = filterAndSortPersonas(state.personas, pMeta, {
     activeAvatarId: activeId,
     tag: state.userTagFilter,
@@ -1096,7 +1103,7 @@ export function renderUserTab(shell, state) {
   const pMeta = state.store.personaMeta || {};
   const trash = Array.isArray(state.store.personaTrash) ? state.store.personaTrash : [];
   const trashEmptyArmed = shell.isConfirmArmed('trash-empty-all');
-  const dupGroups = detectProliferatedPersonas(state.personas);
+  const dupGroups = getPersonaDuplicateGroups(state.personas);
   const uncatCount = state.personas.filter(p => !(pMeta[p.avatar_id]?.tags?.length)).length;
   const items = filterAndSortPersonas(state.personas, pMeta, {
     activeAvatarId: activeId,

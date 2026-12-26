@@ -2,6 +2,7 @@
 // When theme-mgr is not installed, renders a clean native theme selector with zero extra chrome or prompts.
 
 import { escapeHtml } from './core.js';
+import { ICONS } from './drawer.js';
 import {
   filterAndPaginateThemes,
   getCachedThemeMgrData,
@@ -62,7 +63,7 @@ export function openThemePickerModal(shell, {
     strip.hidden = false;
     strip.innerHTML = `
       <button type="button" class="snap-chip ${category === '' ? 'active' : ''}" data-tp-cat="">全部</button>
-      ${hasStarred ? `<button type="button" class="snap-chip ${category === '__starred__' ? 'active' : ''}" data-tp-cat="__starred__">★ 收藏</button>` : ''}
+      ${hasStarred ? `<button type="button" class="snap-chip ${category === '__starred__' ? 'active' : ''}" data-tp-cat="__starred__">${ICONS.star} 收藏</button>` : ''}
       ${cats.map(c => `<button type="button" class="snap-chip ${category === c ? 'active' : ''}" data-tp-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}
     `;
   };
@@ -105,7 +106,7 @@ export function openThemePickerModal(shell, {
         const starred = isThemeMgr && !!meta?.starred;
         return `
           <button type="button" class="snap-tp-card ${thumb ? 'has-thumb' : 'is-text-only'} ${isSel ? 'active' : ''}" data-tp-pick="${nameEsc}" title="${nameEsc}">
-            ${isSel ? '<span class="snap-tp-check" aria-hidden="true">✓</span>' : ''}
+            ${isSel ? `<span class="snap-tp-check" aria-hidden="true">${ICONS.check}</span>` : ''}
             ${thumb ? `
               <div class="snap-tp-thumb">
                 <img src="${escapeHtml(thumb)}" alt="${nameEsc}" loading="lazy" decoding="async" />
@@ -113,7 +114,7 @@ export function openThemePickerModal(shell, {
             ` : ''}
             <div class="snap-tp-copy">
               <div class="snap-tp-name-row">
-                ${starred ? '<span class="snap-tp-star" aria-hidden="true">★</span>' : ''}
+                ${starred ? `<span class="snap-tp-star" aria-hidden="true">${ICONS.star}</span>` : ''}
                 <span class="snap-tp-name">${nameEsc}</span>
                 ${isCur ? '<span class="snap-badge ok">当前</span>' : ''}
               </div>

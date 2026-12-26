@@ -592,7 +592,7 @@ test('suggestSnapshotNames, normalizePresetLabel, analyzePresetMigration & apply
   });
   assert.equal(suggested.primary, '角色甲 · 预设V1测试 #2');
   assert.ok(suggested.suggestions.length >= 2);
-  assert.ok(suggestSnapshotNames({}).primary.startsWith('快照 '));
+  assert.ok(suggestSnapshotNames({}).primary.startsWith('方案 '));
 
   assert.equal(normalizePresetLabel('【测试】核心规则 v1.2.3 (V1)'), '核心规则');
 
@@ -1378,8 +1378,7 @@ test('drawer UI CSS keeps the scrim transparent and controls precise', () => {
   assert.match(backdropRule, /backdrop-filter: none !important/);
   assert.doesNotMatch(backdropRule, /rgba\(/);
   assert.match(DRAWER_BASE_STYLE, /\.snap-drawer\.is-mobile-sheet/);
-  assert.match(DRAWER_BASE_STYLE, /\.snap-ear\.is-mode-ball/);
-  assert.match(DRAWER_BASE_STYLE, /\.snap-ear\.is-mode-edge/);
+  assert.match(DRAWER_BASE_STYLE, /:host \{[^}]*pointer-events: none/);
   assert.match(DRAWER_CONTROL_STYLE, /\.snap-btn\.primary:hover:not\(:disabled\)[\s\S]*?color: var\(--snap-cta-ink\)/);
   assert.match(DRAWER_CONTROL_STYLE, /\.snap-switch \{[\s\S]*?width: 36px;[\s\S]*?height: 20px;/);
   assert.match(moreButtonRule, /width: 30px;[\s\S]*?height: 30px/);

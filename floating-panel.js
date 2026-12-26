@@ -12,6 +12,30 @@ export const MIN_PANEL_HEIGHT = 460;
 export const MAX_VIEWPORT_RATIO = 0.9;
 export const MOBILE_BREAKPOINT = 640;
 export const LAUNCHER_MODES = Object.freeze(['edge', 'ball', 'hidden']);
+export const BALL_MIN_SIZE = 36;
+export const BALL_MAX_SIZE = 64;
+export const BALL_DEFAULT_SIZE = 48;
+export const LAUNCHER_MARGIN = 10;
+
+export function normalizeBallSize(raw) {
+  const size = Number(raw ?? BALL_DEFAULT_SIZE);
+  return Number.isFinite(size) ? Math.round(Math.max(BALL_MIN_SIZE, Math.min(BALL_MAX_SIZE, size))) : BALL_DEFAULT_SIZE;
+}
+
+export function normalizeBallPosition(raw) {
+  if (!raw || !Number.isFinite(raw.x) || !Number.isFinite(raw.y)) return null;
+  return { x: Math.min(1, Math.max(0, raw.x)), y: Math.min(1, Math.max(0, raw.y)) };
+}
+
+export function getVisualViewport() {
+  const viewport = window.visualViewport;
+  return {
+    width: viewport?.width ?? window.innerWidth,
+    height: viewport?.height ?? window.innerHeight,
+    offsetLeft: viewport?.offsetLeft ?? 0,
+    offsetTop: viewport?.offsetTop ?? 0,
+  };
+}
 
 export function normalizeLauncherMode(raw, legacyShowHandle = true) {
   if (raw === 'edge' || raw === 'ball' || raw === 'hidden') return raw;
