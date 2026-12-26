@@ -14,10 +14,12 @@ import {
   buildEntryGuideBarHtml,
   buildQuickSwitcherItems,
   clampQuickSwitcherPos,
+  clampQuickSwitcherSize,
   commitQuickSwitcherSelection,
   computeQuickSwitcherPosition,
   normalizeDefaultOpenMode,
   normalizeQuickSwitcherPos,
+  normalizeQuickSwitcherSize,
 } from './quick-switcher-model.js';
 import {
   applyBrandIconToUi,
@@ -50,6 +52,7 @@ export function createQuickSwitcherController(shell, state, {
   onOpenFull,
   onOpenSave,
   onPositionChange,
+  onSizeChange,
   onEntryPrefChange,
   onModeChange,
   onOutsidePointerDown,
@@ -66,7 +69,6 @@ export function createQuickSwitcherController(shell, state, {
   let expandedPreviewKey = '';
   let lastCharId = '';
   let lastTrigger = { source: 'edge' };
-  let manuallyPositioned = false;
   let centered = false;
   let lastActiveSchemeId = '';
   let lastActiveByKind = {};
@@ -78,6 +80,7 @@ export function createQuickSwitcherController(shell, state, {
   let busy = false;
   let openRevision = 0;
   let qsDrag = null;
+  let qsResize = null;
   let headDragAc = null;
 
   function clearUndoBanner() {
@@ -116,7 +119,7 @@ export function createQuickSwitcherController(shell, state, {
       : headSignal;
 
     head.addEventListener('pointerdown', ev => {
-      if (centered || qsDrag || ev.button !== 0) return;
+      if (qsDrag || qsResize || ev.button !== 0 || ev.isPrimary === false) return;
       if (ev.target?.closest?.(QS_DRAG_IGNORE_SELECTOR)) return;
       const rect = panel.getBoundingClientRect();
       const origLeft = Number.isFinite(rect.left) ? rect.left : (parseFloat(panel.style.left) || 0);
@@ -143,7 +146,7 @@ export function createQuickSwitcherController(shell, state, {
       try { head.setPointerCapture(ev.pointerId); } catch (_) {}
     }, { signal: combinedSignal });
 
-    head.addEventListener('pointermove', ev => {
+    window.addEventListener('pointermove', ev => {
       if (!qsDrag || ev.pointerId !== qsDrag.pointerId) return;
       ev.preventDefault();
       const dx = ev.clientX - qsDrag.startX;
@@ -154,7 +157,7 @@ export function createQuickSwitcherController(shell, state, {
       qsDrag.moved = true;
       // Only mutate GPU transform during drag — never left/top
       panel.style.transform = `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0)`;
-    }, { signal: combinedSignal });
+    }, { signal: combinedSignal, capture: true, passive: false });
 
     function finishDrag(ev) {
       if (!qsDrag || ev.pointerId !== qsDrag.pointerId) return;
@@ -171,7 +174,8 @@ export function createQuickSwitcherController(shell, state, {
         const vp = getVisualViewport();
         const clamped = clampQuickSwitcherPos(
           { x: finished.origLeft + dx, y: finished.origTop + dy },
-          { viewport: vp, panelWidth: finished.width, panelHeight: finished.height },
+          { viewport: vp, panelWidth: finished.width, panelHeight: finished.height,
+            customSize: normalizeQuickSwitcherSize(state.store?.settings?.quickSwitcherSize) },
         );
         panel.style.left = `${clamped.left}px`;
         panel.style.top = `${clamped.top}px`;
@@ -183,7 +187,6 @@ export function createQuickSwitcherController(shell, state, {
         // Force synchronous layout flush while .is-dragging (transition: none) is still active
         void panel.offsetWidth;
         panel.classList.remove('is-dragging');
-        manuallyPositioned = true;
         persistPos({ x: clamped.left, y: clamped.top });
         applyPosition();
       } else {
@@ -193,17 +196,80 @@ export function createQuickSwitcherController(shell, state, {
       }
     }
 
-    head.addEventListener('pointerup', finishDrag, { signal: combinedSignal });
-    head.addEventListener('pointercancel', finishDrag, { signal: combinedSignal });
-    head.addEventListener('lostpointercapture', finishDrag, { signal: combinedSignal });
+    window.addEventListener('pointerup', finishDrag, { signal: combinedSignal, capture: true });
+    window.addEventListener('pointercancel', finishDrag, { signal: combinedSignal, capture: true });
+    window.addEventListener('lostpointercapture', finishDrag, { signal: combinedSignal, capture: true });
 
     head.addEventListener('dblclick', ev => {
       if (ev.target?.closest?.(QS_DRAG_IGNORE_SELECTOR)) return;
-      manuallyPositioned = false;
+      persistSize(null);
       persistPos(null);
       applyPosition();
-      shell.toast?.('已重置速切面板位置', 'info');
+      shell.toast?.('已重置速切面板位置与大小', 'info');
     }, { signal: combinedSignal });
+  }
+
+  function persistSize(size) {
+    const clean = normalizeQuickSwitcherSize(size);
+    if (state?.store?.settings) state.store.settings.quickSwitcherSize = clean;
+    onSizeChange?.(clean);
+  }
+
+  function bindResize(panel) {
+    panel.addEventListener('pointerdown', ev => {
+      const handle = ev.target?.closest?.('[data-qs-resize]');
+      if (!handle || qsDrag || qsResize || ev.button !== 0 || ev.isPrimary === false) return;
+      ev.preventDefault();
+      const rect = panel.getBoundingClientRect();
+      qsResize = { pointerId: ev.pointerId, handle, edge: handle.dataset.qsResize,
+        startX: ev.clientX, startY: ev.clientY, left: rect.left, top: rect.top,
+        width: rect.width, height: rect.height, moved: false };
+      panel.classList.add('is-resizing');
+      try { handle.setPointerCapture(ev.pointerId); } catch (_) {}
+    }, { signal });
+
+    function moveResize(ev) {
+      if (!qsResize || ev.pointerId !== qsResize.pointerId) return;
+      if (ev.cancelable) ev.preventDefault();
+      const d = qsResize;
+      const dx = ev.clientX - d.startX;
+      const dy = ev.clientY - d.startY;
+      if (!d.moved && Math.hypot(dx, dy) < 3) return;
+      d.moved = true;
+      const viewport = getVisualViewport();
+      const size = clampQuickSwitcherSize({
+        width: d.width + (d.edge.includes('e') ? dx : d.edge.includes('w') ? -dx : 0),
+        height: d.height + (d.edge.includes('s') ? dy : d.edge.includes('n') ? -dy : 0),
+      }, viewport);
+      const clamped = clampQuickSwitcherPos({
+        x: d.left + (d.edge.includes('w') ? d.width - size.width : 0),
+        y: d.top + (d.edge.includes('n') ? d.height - size.height : 0),
+      }, { viewport, customSize: size });
+      d.result = { size, left: clamped.left, top: clamped.top };
+      panel.style.left = `${clamped.left}px`;
+      panel.style.top = `${clamped.top}px`;
+      panel.style.width = `${size.width}px`;
+      panel.style.height = `${size.height}px`;
+      panel.style.minHeight = '0';
+      panel.style.setProperty('--snap-qs-height', `${size.height}px`);
+    }
+    function finishResize(ev) {
+      if (!qsResize || ev.pointerId !== qsResize.pointerId) return;
+      if (ev.type === 'pointerup') moveResize(ev);
+      const finished = qsResize;
+      qsResize = null;
+      try { finished.handle.releasePointerCapture(ev.pointerId); } catch (_) {}
+      panel.classList.remove('is-resizing');
+      if (finished.result) {
+        persistSize(finished.result.size);
+        persistPos({ x: finished.result.left, y: finished.result.top });
+      }
+      applyPosition();
+    }
+    window.addEventListener('pointermove', moveResize, { signal, capture: true, passive: false });
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      window.addEventListener(event, finishResize, { signal, capture: true });
+    }
   }
 
   function ensurePanel() {
@@ -223,6 +289,7 @@ export function createQuickSwitcherController(shell, state, {
       signal?.addEventListener('abort', () => observer.disconnect(), { once: true });
     }
     stopBubble(panelEl, signal);
+    bindResize(panelEl);
     panelEl.addEventListener('click', handlePanelClick, { signal });
     panelEl.addEventListener('keydown', ev => {
       if ((ev.key !== 'Enter' && ev.key !== ' ') || !ev.target.matches('.snap-qs-item')) return;
@@ -234,21 +301,32 @@ export function createQuickSwitcherController(shell, state, {
   }
 
   function applyPosition() {
-    if (!panelEl || !isOpen || qsDrag) return;
+    if (!panelEl || !isOpen || qsDrag || qsResize) return;
     const viewport = getVisualViewport();
     const launcher = shell.getLauncherAnchor?.(lastTrigger.source) ?? {};
-    const panelHeight = panelEl.offsetHeight || QS_MIN_HEIGHT;
-    const pos = computeQuickSwitcherPosition({ ...lastTrigger, ...launcher, viewport, panelHeight });
+    const trigger = { ...lastTrigger, ...launcher };
+    const savedSize = normalizeQuickSwitcherSize(state.store?.settings?.quickSwitcherSize);
+    const size = savedSize ? clampQuickSwitcherSize(savedSize, viewport) : null;
+    panelEl.style.height = size ? `${size.height}px` : '';
+    panelEl.style.minHeight = size ? '0' : '';
+    const panelHeight = size?.height || panelEl.offsetHeight || QS_MIN_HEIGHT;
+    const pos = computeQuickSwitcherPosition({ ...trigger, viewport, panelHeight });
     const savedPos = normalizeQuickSwitcherPos(state.store?.settings?.quickSwitcherPos);
-    const useSaved = savedPos && !pos.centered && (manuallyPositioned || lastTrigger.source === 'menu');
-    const { left, top } = useSaved ? clampQuickSwitcherPos(savedPos, { viewport, panelHeight }) : pos;
-    centered = pos.centered;
-    panelEl.style.left = `${left}px`;
-    panelEl.style.top = `${top}px`;
-    panelEl.style.width = `${pos.width}px`;
-    panelEl.style.setProperty('--snap-qs-height', `${pos.maxHeight}px`);
+    const initial = { x: pos.left, y: pos.top };
+    // Preserve the model's default contract, while letting mobile first-open follow its launcher.
+    if (!savedPos && viewport.width < 640 && Number.isFinite(trigger.anchorRect?.top)) {
+      initial.y = trigger.anchorRect.top;
+    }
+    const placed = savedPos || size || initial.y !== pos.top
+      ? clampQuickSwitcherPos(savedPos || initial, { viewport, panelHeight, customSize: size })
+      : pos;
+    centered = pos.centered && !savedPos && !size;
+    panelEl.style.left = `${placed.left}px`;
+    panelEl.style.top = `${placed.top}px`;
+    panelEl.style.width = `${placed.width}px`;
+    panelEl.style.setProperty('--snap-qs-height', `${placed.maxHeight}px`);
     panelEl.classList.remove('from-left', 'from-right', 'from-top');
-    panelEl.classList.add(useSaved ? 'from-top' : pos.anchorClass);
+    panelEl.classList.add(savedPos ? 'from-top' : pos.anchorClass);
     panelEl.classList.toggle('is-centered', centered);
     shell.setMiniOpen?.(true, centered);
   }
@@ -456,7 +534,7 @@ export function createQuickSwitcherController(shell, state, {
     let headEl = el.querySelector('.snap-qs-head');
     let mainEl = el.querySelector('.snap-qs-main');
     if (!headEl || !mainEl) {
-      el.innerHTML = '<div class="snap-qs-head" title="拖动移动位置，双击重置"></div><div class="snap-qs-main"></div>';
+      el.innerHTML = '<div class="snap-qs-head" title="拖动移动位置，双击重置"></div><div class="snap-qs-main"></div>' + ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map(edge => `<div class="snap-qs-resize is-${edge}" data-qs-resize="${edge}" aria-hidden="true"></div>`).join('');
       headEl = el.querySelector('.snap-qs-head');
       mainEl = el.querySelector('.snap-qs-main');
       bindHeaderDrag(el, headEl);
@@ -705,7 +783,7 @@ export function createQuickSwitcherController(shell, state, {
     await applyItemFromEl(itemBtn);
   }
 
-  async function open({ source = 'edge', anchorRect = null, handleSide } = {}) {
+  async function open({ source = 'edge', anchorRect = null, handleSide } = lastTrigger) {
     const el = ensurePanel();
     if (!el) return;
     const revision = ++openRevision;
@@ -714,7 +792,6 @@ export function createQuickSwitcherController(shell, state, {
       anchorRect,
       handleSide: handleSide || state.store?.settings?.handleSide || 'left',
     };
-    manuallyPositioned = false;
     if (closeTimer) {
       window.clearTimeout(closeTimer);
       closeTimer = null;
@@ -736,7 +813,7 @@ export function createQuickSwitcherController(shell, state, {
     });
 
     try { await refreshContext?.(); } catch (_) {}
-    if (isOpen && revision === openRevision && !signal?.aborted && !qsDrag) {
+    if (isOpen && revision === openRevision && !signal?.aborted && !qsDrag && !qsResize) {
       render();
       applyPosition();
     }
@@ -752,6 +829,8 @@ export function createQuickSwitcherController(shell, state, {
       panelEl.classList.remove('is-dragging');
       panelEl.style.transform = '';
     }
+    qsResize = null;
+    panelEl.classList.remove('is-resizing');
     greetingExpanded = false;
     expandedPreviewKey = '';
     clearUndoBanner();

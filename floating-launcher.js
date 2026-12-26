@@ -38,6 +38,7 @@ const LAUNCHER_CSS = `
   box-shadow: 0 0 0 1px var(--chrono-ball-edge), 0 4px 14px rgba(15, 23, 42, 0.16),
     inset 0 0 0 calc(var(--chrono-ball-size) * 0.032) var(--chrono-ball-inset);
   cursor: pointer;
+  touch-action: none !important;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -258,7 +259,7 @@ export function createFloatingLauncher({ signal, onToggle, onMoved, onLayoutChan
     const pointerId = drag.pointerId;
     drag = null;
     el.classList.remove('is-dragging');
-    if (el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId);
+    try { if (el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId); } catch (_) {}
   }
 
   function moveDrag(ev) {
@@ -298,10 +299,11 @@ export function createFloatingLauncher({ signal, onToggle, onMoved, onLayoutChan
     try { el.setPointerCapture(ev.pointerId); } catch (_) {}
   }, { signal });
 
-  el.addEventListener('pointermove', ev => {
+  window.addEventListener('pointermove', ev => {
     if (drag?.pointerId !== ev.pointerId || isBallCaptured(el)) return;
+    if (ev.cancelable) ev.preventDefault();
     moveDrag(ev);
-  }, { signal });
+  }, { signal, capture: true, passive: false });
 
   function finishDrag(ev) {
     if (drag?.pointerId !== ev.pointerId || isBallCaptured(el)) return;
@@ -337,7 +339,7 @@ export function createFloatingLauncher({ signal, onToggle, onMoved, onLayoutChan
   }
 
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-    el.addEventListener(event, finishDrag, { signal });
+    window.addEventListener(event, finishDrag, { signal, capture: true });
   }
 
   el.addEventListener('click', ev => {

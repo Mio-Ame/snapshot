@@ -131,6 +131,7 @@ function initExtension() {
   const ac = new AbortController();
   const state = {
     open: false,
+    returnToQuickSwitcher: false,
     tab: 'snapshots', // snapshots | char | user | worldbook | preset | regex
     store: loadStore(),
     charInfo: { id: '', name: '', avatar: '' },
@@ -295,6 +296,12 @@ function initExtension() {
   shell = createDrawerShell({
     signal: ac.signal,
     onSubpageClose: popped => {
+      if (popped?.type === 'saveSnapshot' && state.returnToQuickSwitcher) {
+        state.returnToQuickSwitcher = false;
+        closeDrawer({ recordMode: false });
+        // Finish the synchronous subpage teardown before restoring the mini panel.
+        queueMicrotask(() => { if (!state.open && !ac.signal.aborted) void quickSwitcher?.open(); });
+      }
       if (popped?.type === 'versionMigration') revokeMigrationThumbs(popped);
       if (popped?.previewAvatarUrl) {
         try { URL.revokeObjectURL(popped.previewAvatarUrl); } catch (_) {}
@@ -431,7 +438,12 @@ function initExtension() {
     },
     onOpenSave: async () => {
       await openDrawer();
+      state.returnToQuickSwitcher = true;
       openSaveSnapshotSubpage();
+    },
+    onSizeChange: size => {
+      state.store.settings.quickSwitcherSize = size;
+      persistStore(state.store);
     },
     onPositionChange: pos => {
       state.store.settings.quickSwitcherPos = pos;
@@ -1398,6 +1410,7 @@ function initExtension() {
   }
 
   async function openDrawer(initialSubpage = null) {
+    state.returnToQuickSwitcher = false;
     cancelLauncherTap();
     quickSwitcher?.close({ recordMode: false });
     recordLastPanelMode('full');

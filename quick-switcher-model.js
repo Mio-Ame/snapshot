@@ -69,6 +69,23 @@ export function normalizeQuickSwitcherPos(raw) {
   return { x: Math.round(x), y: Math.round(y) };
 }
 
+export function normalizeQuickSwitcherSize(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const width = Number(raw.width);
+  const height = Number(raw.height);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+  return { width: Math.round(width), height: Math.round(height) };
+}
+
+export function clampQuickSwitcherSize(size, viewport) {
+  const maxWidth = Math.max(1, (Number(viewport?.width) || 1280) - 16);
+  const maxHeight = Math.max(1, (Number(viewport?.height) || 800) - 24);
+  return {
+    width: Math.min(maxWidth, Math.max(240, size.width)),
+    height: Math.min(maxHeight, Math.max(200, size.height)),
+  };
+}
+
 function resolveQsBox(viewport, panelWidth, panelHeight) {
   const vw = Math.max(1, Number(viewport?.width) || 1280);
   const vh = Math.max(1, Number(viewport?.height) || 800);
@@ -94,7 +111,21 @@ export function clampQuickSwitcherPos(pos, {
   viewport,
   panelWidth = QS_WIDTH,
   panelHeight = QS_MAX_HEIGHT,
+  customSize = null,
 } = {}) {
+  if (customSize) {
+    const size = clampQuickSwitcherSize(customSize, viewport);
+    const ox = Number(viewport?.offsetLeft) || 0;
+    const oy = Number(viewport?.offsetTop) || 0;
+    const vw = Number(viewport?.width) || 1280;
+    const vh = Number(viewport?.height) || 800;
+    return {
+      left: Math.max(ox + 8, Math.min(ox + vw - size.width - 8, Number(pos?.x) || 0)),
+      top: Math.max(oy + 12, Math.min(oy + vh - size.height - 12, Number(pos?.y) || 0)),
+      width: size.width,
+      maxHeight: size.height,
+    };
+  }
   const { width, maxHeight, clampX, clampY } = resolveQsBox(viewport, panelWidth, panelHeight);
   const x = Number(pos?.x);
   const y = Number(pos?.y);

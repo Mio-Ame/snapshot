@@ -23,6 +23,7 @@ import {
   renderUserTab,
 } from './card-tabs.js';
 import { renderHeader } from './tabs.js';
+import { ICONS } from './drawer.js';
 import { createPersonaEditorSubpageData } from './persona-editor-subpage.js';
 import { createPersonaSubpageData } from './persona-create-subpage.js';
 import { deleteTrashAvatar, loadTrashAvatar, saveTrashAvatar } from './persona-trash-assets.js';
@@ -335,6 +336,17 @@ export function bindCardTabEvents(shell, state, services, signal) {
       }
     };
 
+    const safeDraw = async () => {
+      try {
+        await draw();
+      } catch (err) {
+        renderSeq++;
+        overlay.remove();
+        console.error('[Chrono] greeting zoom render failed:', err);
+        shell.toast('开场白渲染失败', 'error');
+      }
+    };
+
     overlay.addEventListener('click', async ev => {
       ev.stopPropagation();
       try {
@@ -350,7 +362,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
           if (nextMode !== mode) {
             mode = nextMode;
             state.charGreetingMode = { ...(state.charGreetingMode || {}), [charId]: mode };
-            await draw();
+            await safeDraw();
           }
           return;
         }
@@ -368,7 +380,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         if (idxBtn) {
           curIdx = Number(idxBtn.dataset.gzIdx) || 0;
           state.charGreetingIdx = { ...(state.charGreetingIdx || {}), [charId]: curIdx };
-          await draw();
+          await safeDraw();
         }
       } catch (err) {
         console.error('[Chrono]', err);
@@ -377,7 +389,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
     }, { signal });
 
     shell.elDrawer?.appendChild?.(overlay);
-    draw();
+    void safeDraw();
   }
 
   function updateCharPreviewZoneInPlace(charId) {
