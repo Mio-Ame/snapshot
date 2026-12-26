@@ -2,28 +2,18 @@ export function restoreHostTheme(name, powerUser, doc, saveSettings) {
   const select = doc.getElementById('themes');
   if (!name || !powerUser || !select || select.disabled || !Array.from(select.options || []).some(option => option.value === name && !option.disabled)) return false;
   if (powerUser.theme === name) return true;
-  const cssInput = doc.getElementById('customCSS');
-  const cssEnabled = doc.getElementById('customCSSEnabled');
-  const customStyle = doc.getElementById('custom-style');
-  const custom = { css: powerUser.custom_css, enabled: powerUser.custom_css_enabled };
-  const styleText = customStyle?.textContent ?? (custom.enabled === false ? '' : custom.css || '');
-  const inputText = cssInput?.value;
-  const inputEnabled = cssEnabled?.checked;
 
-  try {
+  // WHY: Beautification themes store their styling in bundled custom_css;
+  // let SillyTavern's native theme change handler apply the full theme.
+  const jq = typeof window !== 'undefined' ? window.jQuery : null;
+  if (jq && typeof jq === 'function') {
+    jq(select).val(name).trigger('change');
+  } else {
     select.value = name;
     select.dispatchEvent(new Event('change', { bubbles: true }));
-  } finally {
-    // WHY: SillyTavern's theme selector can load the theme's bundled custom CSS.
-    powerUser.custom_css = custom.css;
-    powerUser.custom_css_enabled = custom.enabled;
-    const appliedStyle = doc.getElementById('custom-style');
-    if (appliedStyle) appliedStyle.textContent = styleText;
-    if (cssInput) cssInput.value = inputText;
-    if (cssEnabled) cssEnabled.checked = inputEnabled;
-    saveSettings();
   }
-  return powerUser.theme === name;
+  if (typeof saveSettings === 'function') saveSettings();
+  return powerUser.theme === name || select.value === name;
 }
 
 function greetingBounds(character) {

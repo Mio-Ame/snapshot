@@ -537,31 +537,32 @@ export function createNativeTavernUiController({
 
   function positionPopover(pop, anchor) {
     if (!pop) return;
-    const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
-    const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
-    const isSheet = vw <= 680;
-    pop.classList.toggle('is-sheet', isSheet);
-    if (isSheet) {
-      pop.style.left = '';
-      pop.style.top = '';
-      return;
-    }
-    if (!anchor || typeof anchor.getBoundingClientRect !== 'function') return;
+    const viewport = window.visualViewport;
+    const vw = viewport?.width || window.innerWidth;
+    const vh = viewport?.height || window.innerHeight;
+    const x = viewport?.offsetLeft || 0;
+    const y = viewport?.offsetTop || 0;
+    pop.classList.remove('is-sheet');
+    pop.style.width = `${Math.min(296, Math.max(0, vw - 16))}px`;
+    pop.style.maxHeight = `${Math.min(380, Math.max(0, vh - 16))}px`;
+    if (!anchor?.getBoundingClientRect) return;
     const rect = anchor.getBoundingClientRect();
-    const popW = pop.offsetWidth || 296;
-    const popH = pop.offsetHeight || 280;
-    let left = rect.right - popW;
-    if (left < 10) left = Math.max(10, rect.left);
-    if (left + popW > vw - 10) left = Math.max(10, vw - popW - 10);
-    let top = rect.bottom + 6;
-    if (top + popH > vh - 10 && rect.top - popH - 6 >= 10) {
-      top = rect.top - popH - 6;
-    } else if (top + popH > vh - 10) {
-      top = Math.max(10, vh - popH - 10);
-    }
+    const width = pop.offsetWidth || Math.min(296, vw - 16);
+    const height = pop.offsetHeight || Math.min(260, vh - 16);
+    const left = Math.max(x + 8, Math.min(rect.left, x + vw - width - 8));
+    const preferredTop = rect.bottom + 6 + height > y + vh - 8 ? rect.top - height - 6 : rect.bottom + 6;
+    const top = Math.max(y + 8, Math.min(preferredTop, y + vh - height - 8));
     pop.style.left = `${Math.round(left)}px`;
     pop.style.top = `${Math.round(top)}px`;
   }
+
+  function repositionOpenPopover() {
+    const pop = document.getElementById(NATIVE_POPOVER_ID);
+    if (pop && openPopoverAnchor?.isConnected) positionPopover(pop, openPopoverAnchor);
+  }
+  window.addEventListener('resize', repositionOpenPopover, { signal });
+  window.visualViewport?.addEventListener('resize', repositionOpenPopover, { signal });
+  window.visualViewport?.addEventListener('scroll', repositionOpenPopover, { signal });
 
   function openInlinePopover(kind, anchor, itemsHtml, onItemClick, onKeyDown) {
     if (typeof document === 'undefined' || !anchor) return;
@@ -576,18 +577,6 @@ export function createNativeTavernUiController({
     openPopoverAnchor = anchor;
     anchor.classList.add('is-open');
     anchor.setAttribute('aria-expanded', 'true');
-
-    const backdrop = document.createElement('div');
-    backdrop.id = NATIVE_BACKDROP_ID;
-    backdrop.className = 'chrono-native-backdrop';
-    backdrop.setAttribute('aria-hidden', 'true');
-    const closeOnBackdrop = ev => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      closePopover();
-    };
-    backdrop.addEventListener('pointerdown', closeOnBackdrop, { signal });
-    backdrop.addEventListener('click', closeOnBackdrop, { signal });
 
     const isDark = detectHostIsDark();
     const pop = document.createElement('div');
@@ -622,7 +611,6 @@ export function createNativeTavernUiController({
       pop.addEventListener('compositionend', scheduleGroupSearch, { signal });
     }
 
-    document.body.appendChild(backdrop);
     document.body.appendChild(pop);
     positionPopover(pop, anchor);
   }
@@ -918,7 +906,6 @@ export function createNativeTavernUiController({
     `;
 
     return `
-      <div class="chrono-native-sheet-grip" aria-hidden="true"></div>
       <div class="chrono-native-pop-head">${headerHtml}</div>
       ${groups.length ? `<input type="search" class="chrono-native-pop-input chrono-native-group-search" data-chrono-group-search aria-label="搜索分组" placeholder="搜索分组…" value="${escapeHtml(groupQuery)}">` : ''}
       <div class="chrono-native-pop-body">${activeTab === 'assign' ? assignBody : filterBody}</div>
@@ -1021,8 +1008,14 @@ export function createNativeTavernUiController({
       if (clonedCard) {
         ev.stopPropagation();
         const aid = clonedCard.getAttribute('data-chrono-avatar-id') || '';
-        if (aid && typeof onSelectPersona === 'function') {
-          onSelectPersona(aid);
+        if (aid) {
+          nativeList.querySelectorAll('.avatar-container').forEach(card => {
+            const cid = card.getAttribute('data-avatar-id') || card.getAttribute('data-chrono-avatar-id') || '';
+            card.classList.toggle('selected', !!cid && cid === aid);
+          });
+          if (typeof onSelectPersona === 'function') {
+            onSelectPersona(aid);
+          }
         }
       }
     }, { signal });
@@ -1768,7 +1761,6 @@ export function createNativeTavernUiController({
           && (!v.displayName || v.displayName === latestP?.name),
         );
         const listHtml = `
-          <div class="chrono-native-sheet-grip" aria-hidden="true"></div>
           <div class="chrono-native-pop-title">切换版本</div>
           ${latestVers.map(v => {
             const label = normalizePersonaVersionName(v.name);

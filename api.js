@@ -51,7 +51,7 @@ import {
   updatePersonaConnections,
 } from './core.js';
 import { sanitizeSkinSettings, saveMediaBlob } from './skin.js';
-import { getActiveReasoningTemplate, restoreReasoningTemplate } from './reasoning-format.js';
+import { formatReasoningAffixes, getActiveReasoningTemplate, listAvailableReasoningTemplates, restoreReasoningTemplate } from './reasoning-format.js';
 import { getGreetingSwipe, hasGreetingIndex, readGreetingIndex, restoreHostTheme } from './host-snapshot-options.js';
 import { applyEntryState, captureEntryState } from './worldbook-snapshot-state.js';
 import { applyTavernBackground, captureTavernBackground } from './tavern-background.js';
@@ -906,8 +906,19 @@ export const Host = {
   },
   async switchPersona(avatarId) {
     if (!avatarId || !power_user?.personas?.[avatarId]) return false;
-    if (user_avatar === avatarId) return true;
-    await setUserAvatar(avatarId, { toastPersonaNameChange: false, navigateToCurrent: false });
+    if (user_avatar !== avatarId) {
+      await setUserAvatar(avatarId, { toastPersonaNameChange: false, navigateToCurrent: false });
+    }
+    // Sync native .selected highlight on #user_avatar_block cards (navigateToCurrent: false may skip DOM class update)
+    try {
+      const block = typeof document !== 'undefined' ? document.getElementById('user_avatar_block') : null;
+      if (block) {
+        block.querySelectorAll('.avatar-container').forEach(card => {
+          const aid = card.getAttribute('data-avatar-id') || card.getAttribute('data-chrono-avatar-id') || '';
+          card.classList.toggle('selected', !!aid && aid === avatarId);
+        });
+      }
+    } catch (_) {}
     return true;
   },
   async updatePersonaInPlace(avatarId, description, lorebook) {
@@ -2145,29 +2156,40 @@ export const Host = {
       return { applied: false, skipped: 0, switchedProfile: false, vaultHint: true };
     }
 
+    let switchedProfile = false;
+    let profileApplied = false;
+
     if ((apiObj.profileId || apiObj.profileName) && isConnectionManagerEnabled()) {
       const profiles = this.listConnectionProfiles();
       const target = profiles.find(p => p.id === apiObj.profileId)
         || profiles.find(p => p.name === apiObj.profileName);
-      if (!target) return { applied: false, skipped: 1, switchedProfile: false };
-
-      const cm = ctx?.extensionSettings?.connectionManager || extension_settings?.connectionManager;
-      if (cm && String(cm.selectedProfile || '') === target.id) {
-        return { applied: true, skipped: 0, switchedProfile: false };
-      }
-
-      if ($ && $('#connection_profiles').length) {
-        const hasOpt = $('#connection_profiles option').filter((_, el) => String($(el).val()) === target.id).length > 0;
-        if (hasOpt) {
-          $('#connection_profiles').val(target.id).trigger('change');
-          return { applied: true, skipped: 0, switchedProfile: true };
+      if (!target) {
+        if (!apiObj.source && !apiObj.model) return { applied: false, skipped: 1, switchedProfile: false };
+      } else {
+        const cm = ctx?.extensionSettings?.connectionManager || extension_settings?.connectionManager;
+        if (cm && String(cm.selectedProfile || '') === target.id) {
+          profileApplied = true;
+        } else if ($ && $('#connection_profiles').length) {
+          const hasOpt = $('#connection_profiles option').filter((_, el) => String($(el).val()) === target.id).length > 0;
+          if (hasOpt) {
+            $('#connection_profiles').val(target.id).trigger('change');
+            switchedProfile = true;
+            profileApplied = true;
+          }
+        }
+        if (!profileApplied && typeof ctx?.executeSlashCommandsWithOptions === 'function') {
+          await ctx.executeSlashCommandsWithOptions(`/profile ${target.name}`, { handleParserErrors: false });
+          switchedProfile = true;
+          profileApplied = true;
+        }
+        if (!profileApplied && !apiObj.source && !apiObj.model) {
+          return { applied: false, skipped: 1, switchedProfile: false };
+        }
+        // Wait briefly for Connection Manager's async profile switch handler to finish before overriding model
+        if (switchedProfile && apiObj.model) {
+          await new Promise(r => window.setTimeout(r, 260));
         }
       }
-      if (typeof ctx?.executeSlashCommandsWithOptions === 'function') {
-        await ctx.executeSlashCommandsWithOptions(`/profile ${target.name}`, { handleParserErrors: false });
-        return { applied: true, skipped: 0, switchedProfile: true };
-      }
-      return { applied: false, skipped: 1, switchedProfile: false };
     }
 
     if ((apiObj.profileId || apiObj.profileName) && !isConnectionManagerEnabled() && !apiObj.source && !apiObj.model) {
@@ -2175,9 +2197,13 @@ export const Host = {
     }
 
     const oai = ctx?.chatCompletionSettings;
-    if (!oai) return { applied: false, skipped: 1, switchedProfile: false };
+    if (!oai) {
+      return profileApplied
+        ? { applied: true, skipped: 0, switchedProfile }
+        : { applied: false, skipped: 1, switchedProfile: false };
+    }
     let changed = false;
-    if (apiObj.source && oai.chat_completion_source !== apiObj.source) {
+    if (!profileApplied && apiObj.source && oai.chat_completion_source !== apiObj.source) {
       oai.chat_completion_source = apiObj.source;
       if ($ && $('#chat_completion_source').length) {
         $('#chat_completion_source').val(apiObj.source).trigger('change');
@@ -2185,20 +2211,90 @@ export const Host = {
       changed = true;
     }
     if (apiObj.model) {
-      const srcKey = String(apiObj.source || oai.chat_completion_source || '').toLowerCase();
+      const srcKey = String(oai.chat_completion_source || apiObj.source || '').toLowerCase();
       const field = SOURCE_MODEL_FIELD_MAP[srcKey];
       if (field && oai[field] !== apiObj.model) {
         oai[field] = apiObj.model;
-        if ($ && $(`#model_${srcKey}_select`).length) {
-          $(`#model_${srcKey}_select`).val(apiObj.model).trigger('change');
-        } else if (srcKey === 'custom' && $ && $('#custom_model_id').length) {
-          $('#custom_model_id').val(apiObj.model).trigger('input');
+        if (srcKey === 'custom' && $ && $('#custom_model_id').length) {
+          $('#custom_model_id').val(apiObj.model).trigger('input').trigger('change');
+        } else if ($ && $(`#model_${srcKey}_select`).length) {
+          const $sel = $(`#model_${srcKey}_select`);
+          const hasModelOpt = $sel.find('option').filter((_, el) => String($(el).val()) === apiObj.model).length > 0;
+          if (!hasModelOpt && srcKey === 'custom' && $('#custom_model_id').length) {
+            $('#custom_model_id').val(apiObj.model).trigger('input').trigger('change');
+          } else {
+            if (!hasModelOpt) {
+              $sel.append($('<option>').val(apiObj.model).text(apiObj.model));
+            }
+            $sel.val(apiObj.model).trigger('change');
+          }
         }
         changed = true;
       }
     }
     if (changed) saveSettingsDebounced();
-    return { applied: true, skipped: 0, switchedProfile: false };
+    return { applied: true, skipped: 0, switchedProfile };
+  },
+  listReasoningTemplatesWithMeta() {
+    const selectEl = typeof document !== 'undefined' ? document.getElementById('reasoning_select') : null;
+    const names = listAvailableReasoningTemplates(selectEl);
+    const activeName = String(selectEl?.value || power_user?.reasoning?.name || '').trim();
+
+    // Collect template definitions from SillyTavern's preset manager / context / power_user
+    const byName = new Map();
+    const ingest = item => {
+      if (!item || typeof item !== 'object') return;
+      const n = String(item.name || '').trim();
+      if (!n) return;
+      byName.set(n, {
+        prefix: String(item.prefix ?? ''),
+        suffix: String(item.suffix ?? ''),
+      });
+    };
+    try {
+      const pm = getPresetManager?.('reasoning');
+      const list = pm?.getPresetList?.();
+      if (Array.isArray(list?.presets)) list.presets.forEach(ingest);
+      else if (list?.presets && typeof list.presets === 'object') {
+        Object.entries(list.presets).forEach(([k, v]) => {
+          if (v && typeof v === 'object') ingest({ name: v.name || k, ...v });
+        });
+      }
+      if (pm) {
+        for (const n of names) {
+          if (byName.has(n)) continue;
+          const got = pm.getCompletionPresetByName?.(n) || pm.getPresetSettings?.(n);
+          if (got && typeof got === 'object') ingest({ name: n, ...got });
+        }
+      }
+    } catch (_) {}
+    try {
+      for (const arr of [getContext()?.reasoning_templates, PowerUserMod.reasoning_templates, power_user?.reasoning_templates]) {
+        if (Array.isArray(arr)) arr.forEach(ingest);
+      }
+    } catch (_) {}
+
+    return names.map(name => {
+      let meta = byName.get(name) || null;
+      if (name === activeName && (!meta || (!meta.prefix && !meta.suffix))) {
+        const pre = power_user?.reasoning?.prefix
+          ?? (typeof document !== 'undefined' ? document.getElementById('reasoning_prefix')?.value : '')
+          ?? '';
+        const suf = power_user?.reasoning?.suffix
+          ?? (typeof document !== 'undefined' ? document.getElementById('reasoning_suffix')?.value : '')
+          ?? '';
+        meta = { prefix: String(pre), suffix: String(suf) };
+      }
+      const prefix = meta?.prefix || '';
+      const suffix = meta?.suffix || '';
+      return {
+        name,
+        isLive: !!activeName && name === activeName,
+        prefix,
+        suffix,
+        affixText: formatReasoningAffixes(prefix, suffix),
+      };
+    });
   },
 };
 
@@ -2627,6 +2723,14 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
       }
     }
 
+    const skippedLabels = [];
+    const recordSkipped = (count, label) => {
+      const n = Number(count) || 0;
+      if (n <= 0) return;
+      totalSkipped += n;
+      if (label && !skippedLabels.includes(label)) skippedLabels.push(label);
+    };
+
     if (snap.scope.persona && snap.persona && snap.persona.avatarId) {
       const target = targetPersona;
       if (target) {
@@ -2655,7 +2759,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
           failedSteps.push('User 人设');
         }
       } else {
-        totalSkipped++;
+        recordSkipped(1, 'User 人设');
       }
     }
 
@@ -2664,7 +2768,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
         const allBooks = new Set(Host.listWorldbooks());
         if (shouldRestoreGlobal) {
           const diff = globalDiff || diffSnapshotGlobalBooks(snap);
-          totalSkipped += diff.invalid;
+          recordSkipped(diff.invalid, '全局世界书');
           const finalGlobals = globalDecision === 'merge'
             ? Array.from(new Set([...diff.target, ...diff.current]))
             : diff.target;
@@ -2673,9 +2777,9 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
         const entriesMap = snap.worldbooks.entries || {};
         const strategies = snap.scope.worldbookStrategies ? snap.worldbooks.strategies || {} : {};
         for (const bk of new Set([...Object.keys(entriesMap), ...Object.keys(strategies)])) {
-          if (!allBooks.has(bk)) { totalSkipped++; continue; }
+          if (!allBooks.has(bk)) { recordSkipped(1, `世界书「${bk}」`); continue; }
           const res = await Host.batchToggleWorldbookEntries(bk, entriesMap[bk], { fresh: true, strategies: strategies[bk] });
-          totalSkipped += res.skipped;
+          recordSkipped(res.skipped, '世界书条目');
         }
         if (shouldRestoreCharBindings && bindingDiff && bindingDecision === 'restore') {
           await restoreSnapshotBindings(bindingDiff);
@@ -2689,7 +2793,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
     if (snap.scope.api && snap.api) {
       try {
         const apiRes = await Host.applyApiConfig(snap.api);
-        totalSkipped += apiRes.skipped || 0;
+        recordSkipped(apiRes.skipped || 0, 'API 配置');
         if (apiRes.switchedProfile) {
           await new Promise(r => window.setTimeout(r, 150));
         }
@@ -2707,9 +2811,9 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
           if (!wasSame) await new Promise(r => window.setTimeout(r, 100));
           if (Host.getLoadedPresetName() !== snap.preset.name) throw new Error('当前预设已切换');
           const res = await Host.batchTogglePresetStates(snap.preset.prompts || {}, snap.preset.groups || {});
-          totalSkipped += res.skipped;
+          recordSkipped(res.skipped, '预设条目');
         } else {
-          totalSkipped++;
+          recordSkipped(1, `预设「${snap.preset.name}」`);
         }
       } catch (err) {
         console.warn('[Snapshot] 应用预设失败', err);
@@ -2719,7 +2823,8 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
 
     if (snap.scope.theme && snap.theme) {
       try {
-        restoreHostTheme(snap.theme, power_user, document, saveSettingsDebounced);
+        const themeOk = restoreHostTheme(snap.theme, power_user, document, saveSettingsDebounced);
+        if (!themeOk) recordSkipped(1, `酒馆主题「${snap.theme}」`);
       } catch (err) {
         console.warn('[Snapshot] 应用主题失败', err);
         failedSteps.push('酒馆主题');
@@ -2738,7 +2843,8 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
 
     if (snap.scope.reasoning && snap.reasoning) {
       try {
-        restoreReasoningTemplate(snap.reasoning, power_user?.reasoning, document.getElementById('reasoning_select'));
+        const rOk = restoreReasoningTemplate(snap.reasoning, power_user?.reasoning, document.getElementById('reasoning_select'));
+        if (!rOk) recordSkipped(1, '推理格式');
       } catch (err) {
         console.warn('[Snapshot] 应用推理格式失败', err);
         failedSteps.push('推理格式');
@@ -2748,10 +2854,13 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
     if (snap.scope.regex && snap.regex) {
       try {
         for (const sc of ['global', 'character', 'preset']) {
-          if (sc === 'character' && !readCurrentCharInfo().name) continue;
+          if (sc === 'character' && !readCurrentCharInfo().name) {
+            recordSkipped(Object.keys(snap.regex[sc] || {}).length, '角色正则');
+            continue;
+          }
           const res = await Host.batchToggleRegexes(sc, snap.regex[sc] || {});
           if (res.changed > 0) regexChanged = true;
-          totalSkipped += res.skipped;
+          recordSkipped(res.skipped, sc === 'character' ? '角色正则' : sc === 'preset' ? '预设正则' : '全局正则');
         }
       } catch (err) {
         console.warn('[Snapshot] 应用正则失败', err);
@@ -2779,7 +2888,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
         ? resolveSnapshotCharVersion(snap.charVersion, store.charVersions?.[targetCharId] || [])
         : null;
       if (!version) {
-        totalSkipped++;
+        recordSkipped(1, '角色设定');
       } else {
         try {
           await Host.updateCharacterTextFieldsInPlace(targetCharId, version.fields);
@@ -2793,7 +2902,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
         } catch (err) {
           console.warn('[Snapshot] 应用角色设定失败', err);
           failedSteps.push('角色设定版本');
-          totalSkipped++;
+          recordSkipped(1, '角色设定');
         }
       }
     }
@@ -2801,7 +2910,7 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
     if (snap.scope.helperScripts && snap.helperScripts && Host.isTavernHelperAvailable()) {
       try {
         const hsRes = await Host.applyTavernHelperScripts(snap.helperScripts);
-        totalSkipped += hsRes.skipped || 0;
+        recordSkipped(hsRes.skipped || 0, '脚本');
       } catch (err) {
         console.warn('[Snapshot] 应用脚本失败', err);
         failedSteps.push('脚本');
@@ -2826,7 +2935,10 @@ export async function applySnapshotLive(snap, store, silentPrefix, opts = {}) {
     const prefix = silentPrefix || '已应用方案';
     const tailParts = [];
     if (failedSteps.length > 0) tailParts.push(`部分失败：${failedSteps.join('、')}`);
-    if (totalSkipped > 0) tailParts.push(`跳过 ${totalSkipped} 项缺失引用`);
+    if (totalSkipped > 0) {
+      const detail = skippedLabels.length ? `（${skippedLabels.slice(0, 3).join('、')}${skippedLabels.length > 3 ? '等' : ''}）` : '';
+      tailParts.push(`跳过 ${totalSkipped} 项缺失${detail}`);
+    }
     if (notes.length > 0) tailParts.push(notes.join('；'));
     const toastMsg = tailParts.length
       ? `${prefix}「${snap.name}」（${tailParts.join('，')}）`

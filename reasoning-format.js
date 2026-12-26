@@ -22,6 +22,21 @@ export function listAvailableReasoningTemplates(select) {
   return out;
 }
 
+function formatAffixPreview(raw, maxLen = 28) {
+  const s = String(raw ?? '').replace(/\r\n/g, '\n').replace(/\n/g, '↵').trim();
+  if (!s) return '';
+  return s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s;
+}
+
+export function formatReasoningAffixes(prefix, suffix) {
+  const pre = formatAffixPreview(prefix);
+  const suf = formatAffixPreview(suffix);
+  if (pre && suf) return `前缀：${pre} · 后缀：${suf}`;
+  if (pre) return `前缀：${pre}`;
+  if (suf) return `后缀：${suf}`;
+  return '';
+}
+
 export function restoreReasoningTemplate(name, reasoning, select) {
   if (!reasoning || reasoning.enabled === false || !(reasoning.auto_parse || reasoning.add_to_prompts)) return false;
   if (!hasTemplate(select, name)) return false;

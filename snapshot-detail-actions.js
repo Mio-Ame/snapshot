@@ -25,7 +25,6 @@ import {
 } from './api.js';
 import { preserveScrollPosition } from './scroll-preserve.js';
 import { renderSnapshotsTab } from './tabs.js';
-import { listAvailableReasoningTemplates } from './reasoning-format.js';
 import { openBackgroundPickerModal } from './background-picker.js';
 import { openThemePickerModal } from './theme-picker.js';
 import { openPresetSchemesModal } from './local-entry-schemes-modal.js';
@@ -190,17 +189,16 @@ export function createSnapshotDetailClickHandler(shell, state, {
 
     const openDraftReasoningPicker = () => {
       if (!glassSelector) return;
-      const select = document.getElementById('reasoning_select');
-      const templates = listAvailableReasoningTemplates(select);
+      const templates = Host.listReasoningTemplatesWithMeta();
       glassSelector.open({
         title: '选择推理格式模板',
-        items: templates.map(name => ({
-          id: name,
-          name,
-          subtitle: '酒馆推理模板',
-          badges: name === select?.value ? [{ label: '当前', tone: 'ok' }] : [],
+        items: templates.map(template => ({
+          id: template.name,
+          name: template.name,
+          subtitle: template.affixText || '未设置前后缀',
+          badges: template.isLive ? [{ label: '当前', tone: 'ok' }] : [],
           initial: 'R',
-          searchText: name.toLowerCase(),
+          searchText: `${template.name} ${template.prefix} ${template.suffix}`.toLowerCase(),
         })),
         selectedId: (typeof d.draft.reasoning === 'string' ? d.draft.reasoning : d.draft.reasoning?.name) || '',
         showAvatar: false,

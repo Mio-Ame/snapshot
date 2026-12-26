@@ -47,7 +47,7 @@ test('panel events debounce together and invalidate pending and in-flight work o
   sync.close();
 });
 
-test('missing theme skips silently and the native theme change preserves custom CSS', () => {
+test('theme restore applies the selected theme and its bundled custom CSS', () => {
   const power = { theme: 'Old', custom_css: 'body { color: teal; }', custom_css_enabled: false };
   const select = Object.assign(new EventTarget(), { value: 'Old', options: [{ value: 'New' }] });
   const style = { textContent: '' };
@@ -66,8 +66,8 @@ test('missing theme skips silently and the native theme change preserves custom 
   let saves = 0;
   assert.equal(restoreHostTheme('Missing', power, doc, () => saves++), false);
   assert.equal(restoreHostTheme('New', power, doc, () => saves++), true);
-  assert.deepEqual(power, { theme: 'New', custom_css: 'body { color: teal; }', custom_css_enabled: false });
-  assert.deepEqual([style.textContent, field.value, enabled.checked, saves], ['', 'unsaved CSS edit', false, 1]);
+  assert.deepEqual(power, { theme: 'New', custom_css: 'theme CSS', custom_css_enabled: true });
+  assert.deepEqual([style.textContent, field.value, enabled.checked, saves], ['theme CSS', 'theme CSS', true, 1]);
 });
 
 test('greeting indices distinguish main and alternate greetings even with no main greeting', () => {

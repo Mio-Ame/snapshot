@@ -1266,19 +1266,24 @@ input[type="checkbox"] {
   gap: 6px;
   z-index: 2147483647;
   pointer-events: none;
-  max-width: min(360px, 92vw);
+  width: min(460px, 94vw);
+  max-width: min(460px, 94vw);
   max-height: 36vh;
   overflow: hidden;
 }
 .snap-toast {
-  max-width: min(92%, 380px);
-  max-height: 120px;
+  width: fit-content;
+  max-width: 100%;
+  min-width: min(240px, 82vw);
+  box-sizing: border-box;
+  max-height: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
-  padding: 8px 13px;
+  line-height: 1.48;
+  padding: 10px 16px;
   border-radius: 12px;
   font-size: 12.5px;
   font-weight: 600;

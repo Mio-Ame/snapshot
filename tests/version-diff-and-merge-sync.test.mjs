@@ -236,7 +236,7 @@ test('migration nodes.map fix, toast sanitization, WBO 2-row diff modal, seg pil
   const ctrlCss = readFileSync(new URL('../drawer-control-style.js', import.meta.url), 'utf8');
   assert.match(drawerSrc, /function formatToastMessage\(/);
   assert.match(drawerSrc, /\\\(In '/);
-  assert.match(ctrlCss, /\.snap-toast\s*\{[^}]*max-width:\s*min\(92%,\s*380px\);[^}]*max-height:\s*120px;[^}]*-webkit-line-clamp:\s*2;/);
+  assert.match(ctrlCss, /\.snap-toast\s*\{[^}]*max-width:\s*100%;[^}]*max-height:\s*180px;[^}]*-webkit-line-clamp:\s*4;/);
 
   // 3. WBO 2-row diff modal, container-relative dir popover, downward chevron, sans-serif side-by-side & marker hint
   const vdmSrc = readFileSync(new URL('../version-diff-modal.js', import.meta.url), 'utf8');

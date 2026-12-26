@@ -79,18 +79,7 @@
   border-color: color-mix(in srgb, var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor, currentColor)) 44%, transparent);
 }
 
-/* Full-screen anti-bleed backdrop for native inline popover / bottom sheet */
-.chrono-native-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 2147480999;
-  background: rgba(15, 20, 28, 0.22);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-  touch-action: none;
-}
-
-/* Floating popover (Desktop Liquid Glass / Mobile iOS Bottom Sheet) */
+/* Native inline glass popover */
 .chrono-native-popover {
   --chrono-pop-accent: var(--SmartThemeQuoteColor, rgb(78, 110, 129));
   --chrono-pop-accent-soft: color-mix(in srgb, var(--chrono-pop-accent) 14%, transparent);
@@ -164,31 +153,6 @@
 }
 
 /* Mobile iOS Bottom Sheet */
-.chrono-native-popover.is-sheet {
-  position: fixed;
-  left: 10px;
-  right: 10px;
-  bottom: max(10px, env(safe-area-inset-bottom));
-  top: auto;
-  width: auto;
-  max-width: none;
-  max-height: 62vh;
-  border-radius: 22px;
-  padding: 8px 12px 12px;
-}
-.chrono-native-sheet-grip {
-  display: none;
-  width: 36px;
-  height: 4px;
-  margin: 0 auto 2px;
-  border-radius: 999px;
-  background: color-mix(in srgb, currentColor 22%, transparent);
-  flex-shrink: 0;
-}
-.chrono-native-popover.is-sheet .chrono-native-sheet-grip {
-  display: block;
-}
-
 .chrono-native-pop-head {
   flex: 0 0 auto;
 }
