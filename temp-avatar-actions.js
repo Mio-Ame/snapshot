@@ -1,3 +1,4 @@
+import { finishCleanup } from './cleanup.js';
 import { escapeHtml, formatUserError, toggleDraftDimensionOff, uid } from './core.js';
 import { openAvatarCropper } from './avatar-cropper.js';
 import { Host, persistStore, readCurrentCharInfo } from './api.js';
@@ -35,17 +36,17 @@ export function createTempAvatarActions(shell, state, {
     const lifecycle = new AbortController();
     const previewUrls = [];
     const revokePreviews = () => {
-      for (const url of previewUrls) URL.revokeObjectURL(url);
+      for (const url of previewUrls) { try { URL.revokeObjectURL(url); } catch (err) { console.warn('[Chrono] URL 清理失败', err); } }
       previewUrls.length = 0;
     };
     const closeModal = () => {
-      lifecycle.abort();
-      signal?.removeEventListener('abort', closeModal);
-      unregisterOverlay?.();
-      revokePreviews();
-      overlay.remove();
-      if (closeTempAvatarModal === closeModal) closeTempAvatarModal = undefined;
-      shell.elDrawer.classList.remove('has-selector');
+      finishCleanup([
+        () => lifecycle.abort(), () => signal?.removeEventListener('abort', closeModal),
+        () => revokePreviews(), () => unregisterOverlay?.(),
+      ], () => {
+        try { overlay.remove(); } finally { if (closeTempAvatarModal === closeModal) closeTempAvatarModal = undefined;
+      shell.elDrawer.classList.remove('has-selector'); }
+      });
     };
     const unregisterOverlay = shell.registerOverlay?.(closeModal);
     closeTempAvatarModal = closeModal;

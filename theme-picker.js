@@ -1,3 +1,4 @@
+import { finishCleanup } from './cleanup.js';
 // Searchable, paginated Liquid Glass theme picker with optional zero-invasive theme-mgr read-only metadata.
 // When theme-mgr is not installed, renders a clean native theme selector with zero extra chrome or prompts.
 
@@ -172,9 +173,7 @@ export function openThemePickerModal(shell, {
 
   let unregisterOverlay = () => {};
   const closeOverlay = () => {
-    unregisterOverlay();
-    clearTimeout(timer);
-    overlay.remove();
+    finishCleanup([() => unregisterOverlay(), () => clearTimeout(timer)], () => overlay.remove());
   };
   unregisterOverlay = shell?.registerOverlay?.(closeOverlay) || (() => {});
 

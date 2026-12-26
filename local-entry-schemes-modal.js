@@ -1,3 +1,4 @@
+import { finishCleanup } from './cleanup.js';
 import {
   bindPartialPickerSearch,
   partialPickerEntries,
@@ -132,10 +133,7 @@ export function openWorldbookSchemesModal(shell, state, {
   const close = () => {
     if (closed) return;
     closed = true;
-    partialSearch?.cancelAll();
-    unregisterOverlay();
-    detachEsc();
-    overlay.remove();
+    finishCleanup([() => partialSearch?.cancelAll(), () => unregisterOverlay(), () => detachEsc()], () => overlay.remove());
   };
   const detachEsc = attachEscClose(signal, overlay, close);
   unregisterOverlay = shell?.registerOverlay?.(close) || (() => {});
@@ -812,10 +810,7 @@ export function openPresetSchemesModal(shell, state, {
   const close = () => {
     if (closed) return;
     closed = true;
-    partialSearch?.cancelAll();
-    unregisterOverlay();
-    detachEsc();
-    overlay.remove();
+    finishCleanup([() => partialSearch?.cancelAll(), () => unregisterOverlay(), () => detachEsc()], () => overlay.remove());
   };
   const detachEsc = attachEscClose(signal, overlay, close);
   unregisterOverlay = shell?.registerOverlay?.(close) || (() => {});
@@ -1254,9 +1249,7 @@ export function openSavePresetAsModal(shell, state, { defaultName = '', onSaved,
   const close = () => {
     if (closed) return;
     closed = true;
-    unregisterOverlay();
-    detachEsc();
-    overlay.remove();
+    finishCleanup([() => unregisterOverlay(), () => detachEsc()], () => overlay.remove());
   };
   const detachEsc = attachEscClose(signal, overlay, close);
   unregisterOverlay = shell?.registerOverlay?.(close) || (() => {});

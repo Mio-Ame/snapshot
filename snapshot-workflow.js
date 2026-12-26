@@ -1,3 +1,4 @@
+import { finishCleanup } from './cleanup.js';
 import {
   computeSuggestedBindMode,
   escapeHtml,
@@ -55,16 +56,16 @@ export function createSnapshotWorkflow(shell, state, {
     const lifecycle = new AbortController();
     const previewUrls = [];
     const revokePreviews = () => {
-      for (const url of previewUrls) URL.revokeObjectURL(url);
+      for (const url of previewUrls) { try { URL.revokeObjectURL(url); } catch (err) { console.warn('[Chrono] URL 清理失败', err); } }
       previewUrls.length = 0;
     };
     const close = () => {
-      lifecycle.abort();
-      signal?.removeEventListener('abort', close);
-      revokePreviews();
-      unregisterOverlay?.();
-      overlay.remove();
-      if (closeSaveAvatarModal === close) closeSaveAvatarModal = undefined;
+      finishCleanup([
+        () => lifecycle.abort(), () => signal?.removeEventListener('abort', close),
+        () => revokePreviews(), () => unregisterOverlay?.(),
+      ], () => {
+        try { overlay.remove(); } finally { if (closeSaveAvatarModal === close) closeSaveAvatarModal = undefined; }
+      });
     };
     const unregisterOverlay = shell.registerOverlay?.(close);
     closeSaveAvatarModal = close;

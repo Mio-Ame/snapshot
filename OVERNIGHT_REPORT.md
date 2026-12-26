@@ -59,3 +59,11 @@
 - 新增单测：5 类视口参数化测试。
 - Commit Hash：Round 6 为 339b060；本轮见最终索引。
 - 跳过或需人工确认项：这些是模型几何测试，不是完整浏览器截图或真实设备验收。折叠屏分屏、Popover 贴边、所有弹窗的实测未完成。
+
+## Round 8
+- 完成项：关闭清理独立执行 + finally 最终移除/结算；覆盖主题/背景/局部方案/头像裁切/临时头像与保存头像弹窗；下载点击失败仍回收链接和 URL。
+- 扫描发现：对象 URL 各创建点已有正常回收路径，本轮补强异常中断路径；迁移视图已有 finally 释放执行态。修正统一禁用态与绑定模式按钮已有可用性判断之间的冲突。
+- 修改文件：cleanup.js、action-gate.js、drawer-subpage-actions.js、background-picker.js、theme-picker.js、local-entry-schemes-modal.js、avatar-cropper.js、snapshot-workflow.js、temp-avatar-actions.js、drawer-dom.js。
+- 新增单测：失败清理钩子仍继续、下载异常仍回收 URL 共 2 项。
+- Commit Hash：Round 7 为 56aab6e；本轮见最终索引。
+- 跳过或需人工确认项：尚无 iOS 内存堆快照/长时压力测试；未将所有弹窗和外部持久化路径统一重构，不宣称覆盖所有泄漏。

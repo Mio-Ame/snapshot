@@ -1,3 +1,4 @@
+import { finishCleanup } from './cleanup.js';
 // Lightweight searchable, paginated background gallery picker for 时匣 · Chrono.
 // Uses lazy-loaded thumbnails (24/page) so large background folders never choke iOS WebView.
 
@@ -163,9 +164,7 @@ export function openBackgroundPickerModal(shell, {
 
   let unregisterOverlay = () => {};
   const closeOverlay = () => {
-    unregisterOverlay();
-    clearTimeout(timer);
-    overlay.remove();
+    finishCleanup([() => unregisterOverlay(), () => clearTimeout(timer)], () => overlay.remove());
   };
   unregisterOverlay = shell?.registerOverlay?.(closeOverlay) || (() => {});
 

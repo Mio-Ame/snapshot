@@ -4,10 +4,12 @@ export function downloadJsonFile(filename, content) {
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  try {
+    document.body.appendChild(a);
+    a.click();
+  } finally {
+    try { a.remove(); } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  }
 }
 
 export async function copyTextSafe(text, toast) {

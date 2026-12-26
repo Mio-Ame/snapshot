@@ -12,6 +12,7 @@ export function createActionGate() {
       if (button) button.disabled = true;
       return true;
     },
+    wasEnabled(target) { return target === button && owner ? !wasDisabled : !target?.disabled; },
     release(event) {
       if (owner !== event) return;
       if (button) button.disabled = wasDisabled;

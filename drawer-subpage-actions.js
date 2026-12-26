@@ -663,7 +663,7 @@ export function bindDrawerSubpageEvents(shell, state, {
           return;
         }
         const bindModeBtn = t.closest('[data-ss-bind-mode]');
-        if (bindModeBtn && !bindModeBtn.disabled) {
+        if (bindModeBtn && clickGate.wasEnabled(bindModeBtn)) {
           const nextMode = bindModeBtn.dataset.ssBindMode;
           d.bindMode = (nextMode === 'char' || nextMode === 'chat') ? nextMode : 'none';
           d.bindModeTouched = true;

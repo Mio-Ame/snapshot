@@ -1,3 +1,4 @@
+import { finishCleanup } from './cleanup.js';
 // Modern darkroom Canvas avatar cropper for 时匣 · Chrono.
 // Supports single-pointer pan, two-finger pinch-to-zoom, double-tap toggle, and mouse wheel zoom.
 // Pure coordinate/clamping/gesture helpers are host- & DOM-free for Node ESM unit testing.
@@ -267,13 +268,12 @@ export async function openAvatarCropper(shell, fileOrBlob, {
     function finish(result) {
       if (settled) return;
       settled = true;
-      unregisterOverlay();
-      ac.abort();
-      if (signal) signal.removeEventListener('abort', linkedAbort);
-      overlay.remove();
-      shell.elDrawer.classList?.remove('has-cropper');
-      if (objectUrl) try { URL.revokeObjectURL(objectUrl); } catch (_) {}
-      resolve(result);
+      finishCleanup([
+        () => unregisterOverlay(), () => ac.abort(),
+        () => signal?.removeEventListener('abort', linkedAbort),
+        () => overlay.remove(), () => shell.elDrawer.classList?.remove('has-cropper'),
+        () => { if (objectUrl) URL.revokeObjectURL(objectUrl); objectUrl = ''; },
+      ], () => resolve(result));
     }
     unregisterOverlay = shell?.registerOverlay?.(() => finish(null)) || (() => {});
 
