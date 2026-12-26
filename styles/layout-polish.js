@@ -952,4 +952,20 @@ export const LAYOUT_POLISH_STYLE = `
   padding: 3px 10px;
   margin-top: 2px;
 }
+
+.snap-history-card { min-width: 0; overflow-wrap: anywhere; }
+.snap-history-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; background: transparent; }
+.snap-history-actions .snap-btn { flex: 1 1 100px; min-width: 0; }
+.snap-history-card .snap-card-title { white-space: normal; }
+.snap-history-card .snap-plan-manifest { flex-wrap: wrap; }
+.snap-history-card svg { flex-shrink: 0; }
+@media (max-height: 500px) {
+  .snap-qs-main { padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
+  .snap-history-card { padding: 10px; }
+}
+@media (pointer: coarse) {
+  .snap-qs-resize.is-se { width: 22px; height: 22px; }
+  .snap-qs-resize.is-se::after { right: 7px; bottom: 7px; opacity: .35; }
+  .snap-qs-body { padding-right: 8px; padding-bottom: 10px; }
+}
 `;

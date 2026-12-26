@@ -298,6 +298,7 @@ export function createDrawerShell({
         width: Math.round(vv.width || window.innerWidth || 390),
         height: Math.round(vv.height),
         offsetTop: Math.max(0, Math.round(vv.offsetTop || 0)),
+        offsetLeft: Math.max(0, Math.round(vv.offsetLeft || 0)),
       };
     }
     return {
