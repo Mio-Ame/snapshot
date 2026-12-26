@@ -506,7 +506,8 @@ function initExtension() {
         historyLabel: `切换至「${snap.name || name}」前`,
       });
       if (!result.ok) return result;
-      snap.lastUsedAt = Date.now();
+      const saved = state.store.snapshots.find(item => item.id === snapId);
+      if (saved) saved.lastUsedAt = Date.now();
       persistStore(state.store);
       if (state.open) await refreshAll(true);
       return result;

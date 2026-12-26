@@ -2066,7 +2066,8 @@ export function renderImportBackupPreviewSubpage(shell, state, d) {
 
 
 export function renderHistorySubpage(shell, state) {
-  const stack = state.store.historyStack || [];
+  const history = state.store?.historyStack;
+  const stack = Array.isArray(history) ? history.filter(e => e?.id) : [];
   shell.elSubHead.innerHTML = subHeadHtml('操作历史');
   shell.elSubFoot.innerHTML = '';
   shell.elSubBody.innerHTML = `<div class="snap-card"><button class="snap-btn danger" data-history-clear ${stack.length ? '' : 'disabled'}>清空历史</button></div>

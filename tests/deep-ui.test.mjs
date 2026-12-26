@@ -105,3 +105,15 @@ test('native pagination repeats without writes, restores inner button and releas
   assert.equal(inner.getAttribute('aria-disabled'),null);
   assert.equal(text,'original');
 });
+
+test('compact history escapes punctuation and avoids duplicate actions for one entry',()=>{
+  const src=readFileSync(new URL('../quick-switcher.js',import.meta.url),'utf8');
+  const render=new Function('escapeHtml',src.slice(src.indexOf('function compactHistoryHtml'),src.indexOf('function stopBubble'))+';return compactHistoryHtml;')(escapeHtml);
+  const entry={id:'"A"',label:'<旧版> & B',createdAt:1};
+  const one=render([entry],true);
+  assert.match(one,/&lt;旧版&gt; &amp; B/);
+  assert.match(one,/data-qs-history-id="&quot;A&quot;" disabled/);
+  assert.doesNotMatch(one,/回到最早/);
+  assert.match(render([entry,{...entry,id:'b'}]),/回到最早/);
+  assert.match(render(null),/暂无操作历史/);
+});

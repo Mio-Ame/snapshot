@@ -1462,11 +1462,10 @@ export const Host = {
   },
   async setGlobalWorldbooks(names) {
     const $ = window.jQuery;
-    if (!$ || !Array.isArray(world_names)) return;
-    if (!Array.isArray(names)) return;
+    if (!$ || !Array.isArray(world_names) || !Array.isArray(names)) throw new Error('世界书列表不可用');
     const indices = new Map(world_names.map((name, index) => [name, String(index)]));
     $('#world_info').val(names.filter(n => indices.has(n)).map(n => indices.get(n)));
-    try { onWorldInfoChange('__notSlashCommand__'); } catch (_) {}
+    await onWorldInfoChange('__notSlashCommand__');
   },
   getCharWorldbooks() {
     return Host.getCharWorldbooksById(readCurrentCharInfo().id);
@@ -3265,6 +3264,10 @@ export function readCurrentChatGreetingState() {
 }
 
 export async function applyGreetingLoreSchemeLive(bookName, patch, store) {
+  return withSchemeLock(() => applyGreetingLoreSchemeUnlocked(bookName, patch, store));
+}
+
+async function applyGreetingLoreSchemeUnlocked(bookName, patch, store) {
   if (!bookName || !patch || !patch.target) {
     return { enabledCount: 0, disabledCount: 0, changed: 0 };
   }
@@ -3346,6 +3349,10 @@ export async function listAvailableBackgrounds() {
 }
 
 export async function applyWorldbookLocalSchemeLive(bookName, scheme, store) {
+  return withSchemeLock(() => applyWorldbookLocalSchemeUnlocked(bookName, scheme, store));
+}
+
+async function applyWorldbookLocalSchemeUnlocked(bookName, scheme, store) {
   if (!bookName || !scheme?.entries) return { changed: 0 };
   const data = await Host.fetchWorldInfoUncached(bookName);
   if (!data?.entries) return { changed: 0 };
@@ -3383,6 +3390,10 @@ export async function applyWorldbookLocalSchemeLive(bookName, scheme, store) {
 }
 
 export async function applyPresetLocalSchemeLive(presetName, scheme, store) {
+  return withSchemeLock(() => applyPresetLocalSchemeUnlocked(presetName, scheme, store));
+}
+
+async function applyPresetLocalSchemeUnlocked(presetName, scheme, store) {
   if (presetName !== Host.getLoadedPresetName()) return { changed: 0, skipped: true };
   const oai = getContext()?.chatCompletionSettings;
   if (!oai || !scheme?.prompts) return { changed: 0 };
@@ -3450,6 +3461,10 @@ export async function captureCurrentWorldbookComboData() {
 }
 
 export async function applyWorldbookComboLive(combo, store) {
+  return withSchemeLock(() => applyWorldbookComboUnlocked(combo, store));
+}
+
+async function applyWorldbookComboUnlocked(combo, store) {
   if (!combo || typeof combo !== 'object') return { ok: false, booksChanged: 0, entriesChanged: 0, skippedBooks: [] };
   const availableSet = new Set(Array.isArray(world_names) ? world_names : []);
   const canCheckBook = name => !!name && (!availableSet.size || availableSet.has(name));
@@ -3662,6 +3677,16 @@ function isRestorableState(state) {
     case 'quick-snapshot': return Array.isArray(state.globalBooks) || map(state.worldbooks)
       || map(state.prompts) || !!state.personaId || !!state.themeName;
     default: return false;
+  }
+}
+
+async function withSchemeLock(apply) {
+  if (snapshotBusy()) throw new Error('正在保存或恢复，请稍后重试');
+  isApplyingSnapshot = true;
+  try {
+    return await apply();
+  } finally {
+    isApplyingSnapshot = false;
   }
 }
 

@@ -114,3 +114,15 @@ test('IDB hydration includes a save performed during the pending read',async()=>
   finish({snapshots:[{id:'old'}]});
   assert.deepEqual((await pending).snapshots.map(s=>s.id),['old','new']);
 });
+
+test('current snapshot ID is included in heavy payload and stale banner cannot roll back a different entry',()=>{
+  const db=readFileSync(new URL('../chrono-db.js',import.meta.url),'utf8');
+  const payload=new Function(db.slice(db.indexOf('function buildHeavyPayloads'),db.indexOf('async function writeHeavyPayloadsOnce'))+';return buildHeavyPayloads;')()({activeSnapshotId:'current'});
+  assert.equal(payload.schemes.activeSnapshotId,'current');
+  const qs=readFileSync(new URL('../quick-switcher.js',import.meta.url),'utf8');
+  const key=new Function(qs.slice(qs.indexOf('function historyHeadKey'),qs.indexOf('function compactHistoryHtml'))+';return historyHeadKey;')();
+  const first={historyStack:[{id:'one',createdAt:1}]};
+  assert.equal(key(first),key(structuredClone(first)));
+  assert.notEqual(key(first),key({historyStack:[{id:'one',createdAt:2}]}));
+  assert.notEqual(key(first),key({historyStack:[]}));
+});

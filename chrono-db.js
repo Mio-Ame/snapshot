@@ -193,6 +193,7 @@ export function hasHeavyDataInLegacyObject(raw) {
 function buildHeavyPayloads(store) {
   return {
     schemes: {
+      activeSnapshotId: store.activeSnapshotId || '',
       snapshots: Array.isArray(store.snapshots) ? store.snapshots : [],
       bindings: store.bindings || { chats: {}, chatChars: {}, characters: {} },
       charTags: Array.isArray(store.charTags) ? store.charTags : [],

@@ -69,6 +69,10 @@ export function createPopoverManager({
     if (!det?.open || typeof det.querySelector !== 'function') return;
     const menu = det.querySelector('.snap-more-menu');
     if (!menu || typeof menu.getBoundingClientRect !== 'function') return;
+    fitPopup(menu, det);
+  }
+
+  function fitPopup(menu, det = null) {
     menu.style.transform = '';
     menu.style.top = '';
     menu.style.bottom = '';
@@ -84,12 +88,20 @@ export function createPopoverManager({
     const top = Math.max(y, bounds.top) + 8;
     const end = Math.min(right, bounds.right) - 8;
     const floor = Math.min(bottom, bounds.bottom) - 8;
-    if (end - left < 16 || floor - top < 16) { det.open = false; return; }
-    menu.style.setProperty('--snap-more-room', (end - left) + 'px');
+    if (end - left < 16 || floor - top < 16) {
+      if (det) det.open = false;
+      else closeAll();
+      return;
+    }
+    if (det) menu.style.setProperty('--snap-more-room', (end - left) + 'px');
+    else {
+      menu.style.boxSizing = 'border-box';
+      menu.style.maxWidth = (end - left) + 'px';
+    }
     menu.style.maxHeight = (floor - top) + 'px';
     menu.style.overflowY = 'auto';
     let rect = menu.getBoundingClientRect();
-    if (rect.bottom > floor && rect.top - rect.height >= top) {
+    if (det && rect.bottom > floor && rect.top - rect.height >= top) {
       menu.style.top = 'auto';
       menu.style.bottom = 'calc(100% + 6px)';
       rect = menu.getBoundingClientRect();
@@ -101,8 +113,15 @@ export function createPopoverManager({
 
   const win = doc?.defaultView ?? globalThis.window;
   if (win?.requestAnimationFrame && win.cancelAnimationFrame) {
-    const reposition = createFrameScheduler(() => queryOpenDetails().forEach(flipMoreMenuWithinDrawer),
+    const reposition = createFrameScheduler(() => {
+      queryOpenDetails().forEach(flipMoreMenuWithinDrawer);
+      if (hasCustomOpen?.()) {
+        const popups = shadow?.querySelectorAll?.('.snap-tag-create-pop, .snap-batch-tag-pop') || [];
+        for (const popup of popups) fitPopup(popup);
+      }
+    },
       signal, win.requestAnimationFrame.bind(win), win.cancelAnimationFrame.bind(win));
+    root?.addEventListener?.('click', () => { if (hasCustomOpen?.()) reposition(); }, opts);
     win.addEventListener('resize', reposition, opts);
     win.addEventListener('orientationchange', reposition, opts);
     win.visualViewport?.addEventListener('resize', reposition, opts);

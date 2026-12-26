@@ -36,6 +36,29 @@ const QS_EYE_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" 
 const QS_UNDO_BAR_MS = 4500;
 const QS_PAGE_SIZE = 40;
 
+function historyHeadKey(store) {
+  const head = store?.historyStack?.[0];
+  return head?.id ? JSON.stringify([head.id, head.createdAt]) : '';
+}
+
+function compactHistoryHtml(history, busy) {
+  const stack = Array.isArray(history) ? history.filter(e => e?.id) : [];
+  const button = (id, label) => `<button type="button" class="snap-btn" data-qs-history-id="${escapeHtml(id)}" ${busy ? 'disabled' : ''}>${escapeHtml(label)}</button>`;
+  const rows = stack.map(entry => {
+    const title = entry.fromSnapshotName || entry.state?.presetName || entry.state?.bookName || entry.label;
+    return `<div class="snap-qs-preview-box">
+      <strong>${escapeHtml(title)}</strong>
+      <time>${escapeHtml(new Date(entry.createdAt).toLocaleString())}</time>
+      ${button(entry.id, '回到此步')}
+    </div>`;
+  });
+  return `<div class="snap-qs-body">${rows.join('') || '暂无操作历史'}</div>
+    <div class="snap-qs-head-actions">
+      ${stack.length > 1 ? button(stack.at(-1).id, '回到最早') : ''}
+      <button type="button" class="snap-btn" data-qs-action="history-back">返回列表</button>
+    </div>`;
+}
+
 function stopBubble(el, signal) {
   ['pointerdown', 'mousedown', 'touchstart', 'click'].forEach(evtName => {
     el.addEventListener(evtName, ev => ev.stopPropagation(), { signal });
@@ -96,7 +119,7 @@ export function createQuickSwitcherController(shell, state, {
 
   function showUndoBanner(label) {
     clearUndoBanner();
-    undoBanner = { label: String(label || '新配置') };
+    undoBanner = { label: String(label || '新配置'), headKey: historyHeadKey(state.store) };
     undoBannerTimer = window.setTimeout(() => {
       undoBannerTimer = null;
       undoBanner = null;
@@ -318,7 +341,7 @@ export function createQuickSwitcherController(shell, state, {
     const pos = computeQuickSwitcherPosition({ ...trigger, viewport, panelHeight });
     const savedPos = normalizeQuickSwitcherPos(state.store?.settings?.quickSwitcherPos);
     const initial = { x: pos.left, y: pos.top };
-    const placed = savedPos || size || initial.y !== pos.top
+    const placed = savedPos || size
       ? clampQuickSwitcherPos(savedPos || initial, { viewport, panelHeight, customSize: size })
       : pos;
     centered = pos.centered && !savedPos && !size;
@@ -563,8 +586,7 @@ export function createQuickSwitcherController(shell, state, {
     }
 
     if (historyView) {
-      const stack = state.store.historyStack || [];
-      mainEl.innerHTML = `<div class="snap-qs-body">${stack.map(e => `<div class="snap-qs-preview-box"><strong>${escapeHtml(e.fromSnapshotName || e.state?.presetName || e.state?.bookName || e.label)}</strong><time>${escapeHtml(new Date(e.createdAt).toLocaleString())}</time><button class="snap-btn" data-qs-history-id="${escapeHtml(e.id)}" ${busy ? 'disabled' : ''}>回到此步</button></div>`).join('') || '暂无操作历史'}</div><div class="snap-qs-head-actions">${stack.length ? `<button class="snap-btn" data-qs-history-id="${escapeHtml(stack.at(-1).id)}" ${busy ? 'disabled' : ''}>回到最早</button>` : ''}<button class="snap-btn" data-qs-action="history-back">返回列表</button></div>`;
+      mainEl.innerHTML = compactHistoryHtml(state.store?.historyStack, busy);
       return;
     }
     const prevBodyEl = mainEl.querySelector('.snap-qs-body');
@@ -645,10 +667,13 @@ export function createQuickSwitcherController(shell, state, {
         const presetName = state.loadedPresetName || '';
         apply = () => onApplyPrScheme?.(presetName, id, itemName);
       }
+      const previousHead = historyHeadKey(state.store);
       const committed = await commitQuickSwitcherSelection(apply, () => {
         if (activeKind) lastActiveByKind[activeKind] = `${kind}:${id}`;
         else lastActiveSchemeId = id;
-        if (isOpen) showUndoBanner(itemName || '新配置');
+        const head = historyHeadKey(state.store);
+        if (isOpen && head && head !== previousHead) showUndoBanner(itemName || '新配置');
+        else clearUndoBanner();
       });
       if (!committed) return;
       if (isOpen) {
@@ -770,16 +795,20 @@ export function createQuickSwitcherController(shell, state, {
         busy = true;
         panelEl?.classList.add('is-busy');
         try {
-          const res = await onUndo?.();
-          clearUndoBanner();
-          if (res?.ok) shell.toast(`已撤销：${res.label || '上一步'}`, 'success');
-          if (isOpen) {
-            render();
-            applyPosition();
+          if (!undoBanner || undoBanner.headKey !== historyHeadKey(state.store)) {
+            shell.toast('历史已变化，请重新选择记录', 'warning');
+            return;
           }
+          const res = await onUndo?.();
+          if (!res?.ok || res.message) shell.toast(res?.message || '撤销未完成，请检查操作历史', 'warning');
+          else shell.toast(`已撤销：${res.label || '上一步'}`, 'success');
+        } catch (err) {
+          shell.toast(`撤销失败：${formatUserError(err)}`, 'error');
         } finally {
+          clearUndoBanner();
           busy = false;
           panelEl?.classList.remove('is-busy');
+          if (isOpen) { render(); applyPosition(); }
         }
         return;
       }
@@ -788,8 +817,9 @@ export function createQuickSwitcherController(shell, state, {
     if (historyBtn) {
       if (busy) return;
       busy = true;
-      render();
       try {
+        clearUndoBanner();
+        render();
         const res = await onUndo?.(historyBtn.dataset.qsHistoryId);
         shell.toast(res?.message || (res?.ok ? '已回到所选记录' : '恢复失败或正在执行，请稍候'), res?.ok && !res.message ? 'success' : 'warning');
       } catch (err) { shell.toast(`恢复失败：${err.message || '请重试'}`, 'error'); }
