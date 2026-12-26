@@ -552,7 +552,7 @@ export function createQuickSwitcherController(shell, state, {
       headEl.innerHTML = `
         <span class="snap-qs-title ${charName ? '' : 'is-brand'}" title="${escapeHtml(title)}">${titleHtml}</span>
         <div class="snap-qs-head-actions">
-          ${hasHistory ? `<button type="button" class="snap-qs-undo-pill" data-qs-action="history" title="操作历史" aria-label="撤销上一步">${ICONS.undo}<span>撤销</span></button>` : ''}
+          ${hasHistory ? `<button type="button" class="snap-qs-undo-pill" data-qs-action="history" title="操作历史" aria-label="操作历史">${ICONS.undo}<span>撤销</span></button>` : ''}
           <button type="button" class="snap-qs-save-btn" data-qs-action="save" title="保存当前配置为新方案" aria-label="保存新方案">${ICONS.plus}<span>保存</span></button>
           <button type="button" class="snap-qs-full-btn" data-qs-action="full" title="展开完整时匣面板" aria-label="展开完整时匣面板"><span>完整面板</span><svg class="snap-qs-full-chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
         </div>
@@ -764,7 +764,7 @@ export function createQuickSwitcherController(shell, state, {
         await onOpenSave?.();
         return;
       }
-      if (act === 'history' || act === 'history-back') { historyView = act === 'history'; render(); applyPosition(); return; }
+      if (act === 'history' || act === 'history-back') { previewPinnedPos = null; historyView = act === 'history'; render(); applyPosition(); return; }
       if (act === 'undo') {
         if (busy) return;
         busy = true;
@@ -849,6 +849,7 @@ export function createQuickSwitcherController(shell, state, {
   function close({ recordMode = true } = {}) {
     if (!isOpen) return;
     isOpen = false;
+    historyView = false;
     unregisterOverlay?.();
     unregisterOverlay = undefined;
     if (qsDrag) {

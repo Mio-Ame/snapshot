@@ -41,13 +41,12 @@ export function pushHistoryEntry(stack, entry) {
   if (clean.length) {
     try {
       if (JSON.stringify(clean[0].state) === JSON.stringify(node.state)) {
-        clean[0].createdAt = node.createdAt;
-        clean[0].label = node.label;
+        clean[0] = { ...node, id: clean[0].id };
         return clean;
       }
     } catch (_) {}
   }
-  return [node, ...clean].slice(0, MAX_HISTORY_ENTRIES);
+  return [node, ...clean.filter(item => item.id !== node.id)].slice(0, MAX_HISTORY_ENTRIES);
 }
 
 export function sanitizeBoolDiffMap(raw) {

@@ -3223,6 +3223,9 @@ export function buildHomeSnapshotManifestItems(snap, bindings = null, {
   if (wbScopes.any && snap.worldbooks) {
     const wbNames = new Set([
       ...Object.keys(snap.worldbooks.entries || {}),
+      ...(Array.isArray(snap.worldbooks.global) ? snap.worldbooks.global : []),
+      snap.worldbooks.char?.primary, snap.worldbooks.chat, snap.worldbooks.persona?.book,
+      ...(Array.isArray(snap.worldbooks.char?.additional) ? snap.worldbooks.char.additional : []),
       ...(Array.isArray(snap.worldbooks.globalBooks) ? snap.worldbooks.globalBooks : []),
       ...(snap.worldbooks.charPrimary ? [snap.worldbooks.charPrimary] : []),
       ...(Array.isArray(snap.worldbooks.charAdditional) ? snap.worldbooks.charAdditional : []),

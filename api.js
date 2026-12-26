@@ -3612,17 +3612,31 @@ async function ensurePresetLoadedForRestore(targetPresetName) {
   return String(Host.getLoadedPresetName?.() || '').trim() === target;
 }
 
+function isRestorableState(state) {
+  const map = value => value && typeof value === 'object' && !Array.isArray(value);
+  switch (state?.kind) {
+    case 'worldbook-toggles':
+    case 'worldbook-local-scheme': return !!state.bookName && map(state.entries);
+    case 'worldbook-combo': return Array.isArray(state.globalBooks) || map(state.worldbooks);
+    case 'preset-local-scheme': return !!state.presetName && map(state.prompts);
+    case 'quick-snapshot': return Array.isArray(state.globalBooks) || map(state.worldbooks)
+      || map(state.prompts) || !!state.personaId || !!state.themeName;
+    default: return false;
+  }
+}
+
 let historyRestoreInFlight = false;
 
 export function deleteHistoryEntry(store, entryId) {
-  if (historyRestoreInFlight) return false;
-  store.historyStack = (store.historyStack || []).filter(e => e.id !== entryId);
+  if (historyRestoreInFlight || !entryId || !Array.isArray(store?.historyStack)
+      || !store.historyStack.some(e => e?.id === entryId)) return false;
+  store.historyStack = store.historyStack.filter(e => e?.id !== entryId);
   persistStore(store);
   return true;
 }
 
 export function clearHistoryStack(store) {
-  if (historyRestoreInFlight) return false;
+  if (historyRestoreInFlight || !Array.isArray(store?.historyStack) || !store.historyStack.length) return false;
   store.historyStack = [];
   persistStore(store);
   return true;
@@ -3636,16 +3650,18 @@ export async function restoreHistoryEntryById(store, entryId, { keepHistory = tr
   if (historyRestoreInFlight) return { ok: false, busy: true, label: '' };
   historyRestoreInFlight = true;
   try {
-  return await restoreHistoryEntryUnlocked(store, entryId, keepHistory);
+    const target = Array.isArray(store?.historyStack) && store.historyStack.find(e => e?.id === entryId);
+    if (target && !isRestorableState(target.state)) return { ok: false, label: target.label || '' };
+    return await restoreHistoryEntryUnlocked(store, entryId, keepHistory);
   } finally { historyRestoreInFlight = false; }
 }
 
 async function restoreHistoryEntryUnlocked(store, entryId, keepHistory) {
   const stack = Array.isArray(store?.historyStack) ? store.historyStack : [];
-  if (!stack.length) return { ok: false, label: '' };
-  const top = stack.find(e => e.id === entryId);
+  if (!entryId || !stack.length) return { ok: false, label: '' };
+  const top = stack.find(e => e?.id === entryId);
   if (!top) return { ok: false, label: '' };
-  const rest = stack.filter(e => e.id !== entryId);
+  const rest = stack.filter(e => e?.id !== entryId);
   const st = top?.state;
   if (!st || typeof st !== 'object') {
     store.historyStack = rest;
@@ -3702,7 +3718,8 @@ async function restoreHistoryEntryUnlocked(store, entryId, keepHistory) {
   }
   if (!keepHistory) store.historyStack = (store.historyStack || []).filter(e => e.id !== entryId);
   else if (!store.historyStack.some(e => e.id === top.id)) store.historyStack = [...store.historyStack.slice(0, 7), top];
-  store.activeSnapshotId = top.fromSnapshotId || '';
+  const source = top.fromSnapshotId || '';
+  store.activeSnapshotId = Array.isArray(store.snapshots) && !store.snapshots.some(s => s?.id === source) ? '' : source;
   persistStore(store);
   return { ok: true, label: top.label || '上一步', kind: st.kind || '' };
 }

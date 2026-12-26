@@ -395,8 +395,12 @@ export function bindDrawerSubpageEvents(shell, state, {
           const res = await restoreHistoryEntryById(state.store, historyBtn.dataset.historyRestore);
           if (!res.ok) shell.toast(res.busy ? '正在恢复，请稍候' : '恢复失败，请重试', 'warning');
           else { await refreshAll(true); shell.toast('已回到所选记录', 'success'); }
-        } else if (historyBtn.hasAttribute('data-history-delete')) deleteHistoryEntry(state.store, historyBtn.dataset.historyDelete);
-        else clearHistoryStack(state.store);
+        } else {
+          const changed = historyBtn.hasAttribute('data-history-delete')
+            ? deleteHistoryEntry(state.store, historyBtn.dataset.historyDelete)
+            : clearHistoryStack(state.store);
+          if (!changed) shell.toast('操作未执行，历史已变化或正在恢复', 'warning');
+        }
       } catch (err) { shell.toast(`历史操作失败：${formatUserError(err)}`, 'error'); }
       finally { historyBusy = false; historyBtn.disabled = false; renderSubpage(); }
       return;

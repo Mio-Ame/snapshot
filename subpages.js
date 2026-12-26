@@ -2069,7 +2069,7 @@ export function renderHistorySubpage(shell, state) {
   const stack = state.store.historyStack || [];
   shell.elSubHead.innerHTML = subHeadHtml('操作历史');
   shell.elSubFoot.innerHTML = '';
-  shell.elSubBody.innerHTML = `<div class="snap-card"><button class="snap-btn danger" data-history-clear>清空历史</button></div>
+  shell.elSubBody.innerHTML = `<div class="snap-card"><button class="snap-btn danger" data-history-clear ${stack.length ? '' : 'disabled'}>清空历史</button></div>
     ${stack.length >= 2 ? `<div class="snap-card"><button class="snap-btn" data-history-restore="${escapeHtml(stack[0].id)}">撤销上一步</button><button class="snap-btn" data-history-restore="${escapeHtml(stack.at(-1).id)}">回到最早记录</button></div>` : ''}
     ${stack.map((e, i) => {
       const st = e.state || {};

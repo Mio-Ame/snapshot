@@ -570,6 +570,7 @@ export const QUICK_SWITCHER_POLISH_STYLE = `
   color: #F8FAFC;
 }
 .snap-qs-preview-box {
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 3px;

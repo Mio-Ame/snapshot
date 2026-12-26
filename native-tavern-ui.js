@@ -391,7 +391,13 @@ function setTriggerContent(btn, label, { withIcon = false } = {}) {
     ? `${NATIVE_GROUP_ICON_SVG}<span>${safeLabel}</span>${NATIVE_CHEVRON_DOWN_SVG}`
     : `<span>${safeLabel}</span>${NATIVE_CHEVRON_DOWN_SVG}`;
   // Observers also see plugin insertions: avoid replacing unchanged trigger children.
-  if (btn.innerHTML !== content) btn.innerHTML = content;
+  // HTML serialization expands self-closing SVG and normalizes entities.
+  const cache = setTriggerContent.cache ??= new WeakMap();
+  const prev = cache.get(btn);
+  const html = btn.innerHTML;
+  if (prev?.source === content && prev.html === html) return;
+  if (html !== content) btn.innerHTML = content;
+  cache.set(btn, { source: content, html: btn.innerHTML });
 }
 
 function findUserPaginationContainer() {

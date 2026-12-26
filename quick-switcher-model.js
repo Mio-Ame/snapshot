@@ -97,7 +97,7 @@ function resolveQsBox(viewport, panelWidth, panelHeight) {
   const bottomPad = isMobile ? 10 : 12;
   const availH = Math.max(1, vh - (topPad - offsetTop) - bottomPad);
 
-  const preferredWidth = isMobile ? Math.min(352, vw - 20) : Math.min(312, Math.max(288, panelWidth || QS_WIDTH));
+  const preferredWidth = isMobile ? Math.max(1, Math.min(352, vw - 20)) : Math.min(312, Math.max(288, panelWidth || QS_WIDTH));
   const width = Math.min(preferredWidth, Math.max(1, vw - edgePad * 2));
   const maxHeight = Math.min(isMobile ? 480 : QS_MAX_HEIGHT, isMobile ? Math.max(1, Math.round(vh * 0.62)) : availH, availH);
   const estHeight = Math.min(maxHeight, Math.max(isMobile ? 340 : QS_MIN_HEIGHT, panelHeight || QS_MIN_HEIGHT));
@@ -156,7 +156,7 @@ export function computeQuickSwitcherPosition({
   });
   if (captured) return centered();
   if (isMobile) return { left: Math.round(offsetLeft + (vw - width) / 2),
-    top: clampY(Math.min(anchorRect?.top ?? offsetTop + 54, offsetTop + vh * 0.3)),
+    top: clampY(Math.min(Number.isFinite(anchorRect?.top) ? anchorRect.top : offsetTop + 54, offsetTop + vh * 0.3)),
     width, maxHeight, anchorClass: 'from-top', centered: false };
 
   if (source === 'ball' || source === 'edge') {
