@@ -332,3 +332,63 @@ test('inline editors enforce strict dirty-state controls and preset save persist
 });
 
 
+
+test('preset group-only scheme round-trips without changing individual prompt switches', async () => {
+  const { renderSchemeVisualDetail, renderPartialPickerHtml } = await import('../local-entry-scheme-picker.js');
+  const group = { id:'g', name:'柏宝箱分组', enabled:true };
+  const norm = { prompts:[{id:'a',name:'A',enabled:true}],groups:[group],groupsById:{g:group},promptGroupMap:{a:'g'} };
+  const item = createPresetSchemeEntry('只关组', norm.prompts, {mode:'partial', groups:JSON.parse('{"g":false,"__proto__":true,"invalid":"yes"}')});
+  const saved = sanitizeStore({presetSchemes:{P:[item]}}).presetSchemes.P[0];
+  assert.deepEqual(saved.prompts,{});
+  assert.deepEqual(saved.groups,{g:false});
+  const detail=summarizePresetSchemeDetail(saved,norm.prompts,norm);
+  assert.equal(detail.groupCount,1);
+  assert.equal(detail.groupDiffCount,1);
+  assert.equal(detail.diffCount,0);
+  assert.match(renderSchemeVisualDetail(saved.id,detail,'diff',norm),/柏宝箱分组/);
+  assert.match(renderSchemeVisualDetail(saved.id,detail,'diff',norm),/当前开 → 将关闭/);
+  const html=renderPartialPickerHtml({entries:norm.prompts,selectedMap:new Map(),presetNorm:norm,groupSelectedMap:new Map([['g',false]])});
+  assert.match(html,/已选 0 条 · 1 组/);
+  assert.match(html,/id="snap-ls-partial-clear"/);
+});
+
+test('full preset edit records explicit prompt and group target states, preserves legacy and supports a distinct copy', () => {
+  const prompts=[{id:'a',name:'A',enabled:true},{id:'b',name:'B',enabled:false}];
+  const edited=createPresetSchemeEntry('编辑全量',prompts,{mode:'full',selectedMap:{a:false,b:true,missing:{enabled:false,name:'旧条目'}},groups:{g:false}});
+  assert.deepEqual(edited.prompts,{a:false,b:true,missing:false});
+  assert.equal(edited.promptNames.missing,'旧条目');
+  assert.deepEqual(edited.groups,{g:false});
+  const copied=createPresetSchemeEntry('另存',prompts,{mode:'full',selectedMap:edited.prompts,groups:edited.groups});
+  assert.notEqual(copied.id,edited.id);
+  const store=upsertLocalScheme(upsertLocalScheme({},'P',edited),'P',copied);
+  assert.equal(store.P.length,2);
+  assert.equal(sanitizePresetSchemesMap({P:[{id:'old',name:'旧',prompts:{a:true}}]}).P[0].groups,undefined);
+});
+
+test('grouped picker expands on search, preserves all member counts and provides flat fallback', async () => {
+  const {renderPartialPickerRows}=await import('../local-entry-scheme-picker.js');
+  const entries=[{id:'a',name:'A needle',enabled:true},{id:'b',name:'B',enabled:false},{id:'c',name:'C',enabled:true}];
+  const g={id:'g',name:'Group',enabled:true};
+  const presetNorm={groups:[g],groupsById:{g},promptGroupMap:{a:'g',b:'g'}};
+  const html=renderPartialPickerRows(entries,new Map([['a',false],['b',true]]),'needle',{presetNorm,groupFoldMap:new Map(),groupSelectedMap:new Map([['g',false]])});
+  assert.match(html,/aria-expanded="true"/);
+  assert.match(html,/已选 2\/2/);
+  assert.match(html,/data-ls-group-target="g" aria-pressed="false"/);
+  assert.match(html,/data-ls-partial-target="a"/);
+  assert.doesNotMatch(html,/data-ls-partial-target="b"/);
+  assert.match(renderPartialPickerRows(entries,new Map([['a',false]]),'',{mode:'full'}),/data-ls-partial-target="a" aria-pressed="false"/);
+  assert.doesNotMatch(renderPartialPickerRows(entries,new Map(),'',{mode:'full'}),/data-ls-partial-check="/);
+});
+
+test('preset group application and history undo preserve group targets, with dirty tracking in both entry points', () => {
+  const source=n=>readFileSync(new URL('../'+n,import.meta.url),'utf8');
+  assert.match(source('api.js'),/Host\.batchTogglePresetStates\(scheme\.prompts, targetGroups\)/);
+  assert.match(source('api.js'),/groups: prevGroups/);
+  assert.match(source('api.js'),/Host\.batchTogglePresetStates\(st\.prompts, st\.groups \|\| \{\}\)/);
+  assert.match(source('index.js'),/groupIds: Object\.keys\(sc\.groups \|\| \{\}\)/);
+  assert.match(source('drawer-toolbar-actions.js'),/groupIds: Object\.keys\(scheme\.groups \|\| \{\}\)/);
+  assert.match(source('index.js'),/tracker\.track\(options\.groupIds, state\.currentPresetNorm, \{ group: true \}\)/);
+  assert.match(source('snapshot-detail-actions.js'),/Object\.hasOwn\(savedGroups, group\.id\)/);
+  assert.match(source('drawer-token-stats.js'),/state\.liveTokenStats\.approx/);
+  assert.doesNotMatch(source('drawer-token-stats.js'),/state\.liveTokenStats\.isEstimated/);
+});

@@ -1026,9 +1026,21 @@ export function createSnapshotDetailClickHandler(shell, state, {
           };
         });
       };
+      const getPresetNormFromDraft = () => {
+        const norm = (presetName === state.loadedPresetName ? state.currentPresetNorm : null)
+          || Host.getPresetByNameNormalized(presetName, { disk: true })
+          || { prompts: [], groups: [], groupsById: {}, promptGroupMap: {} };
+        const savedGroups = d.draft?.preset?.groups || {};
+        const groups = (norm.groups || []).map(group => ({
+          ...group,
+          enabled: Object.hasOwn(savedGroups, group.id) ? !!savedGroups[group.id] : group.enabled !== false,
+        }));
+        return { ...norm, groups, groupsById: Object.fromEntries(groups.map(group => [group.id, group])) };
+      };
       openPresetSchemesModal(shell, state, {
         presetName,
         getPrompts: getPromptsFromDraft,
+        getPresetNorm: getPresetNormFromDraft,
         applyScheme: async scheme => {
           if (!d.draft.preset) d.draft.preset = { name: presetName, prompts: {} };
           const nextPrompts = { ...(d.draft.preset.prompts || {}) };
@@ -1041,6 +1053,17 @@ export function createSnapshotDetailClickHandler(shell, state, {
             }
           }
           d.draft.preset.prompts = nextPrompts;
+          if (scheme?.groups && typeof scheme.groups === 'object') {
+            const nextGroups = { ...(d.draft.preset.groups || {}) };
+            for (const [gid, en] of Object.entries(scheme.groups)) {
+              const nextVal = !!en;
+              if (nextGroups[gid] !== nextVal) {
+                nextGroups[gid] = nextVal;
+                changed += 1;
+              }
+            }
+            d.draft.preset.groups = nextGroups;
+          }
           d.draft.scope.preset = true;
           d.dirty = true;
           if (d.tokenStats) d.tokenStatsStale = true;

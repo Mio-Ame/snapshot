@@ -3299,11 +3299,27 @@ export async function applyPresetLocalSchemeLive(presetName, scheme, store) {
     if (scheme.mode === 'partial' && !Object.hasOwn(scheme.prompts, String(item.identifier))) return;
     prevPrompts[String(item.identifier)] = !!item.enabled;
   });
-  const res = await Host.batchTogglePresetStates(scheme.prompts, {});
+  const targetGroups = scheme.groups && typeof scheme.groups === 'object' && !Array.isArray(scheme.groups)
+    ? scheme.groups
+    : {};
+  const prevGroups = {};
+  if (Object.keys(targetGroups).length) {
+    const liveNorm = Host.getPresetByNameNormalized(presetName);
+    const liveGroupsById = liveNorm?.groupsById || {};
+    for (const gid of Object.keys(targetGroups)) {
+      if (liveGroupsById[gid]) prevGroups[gid] = liveGroupsById[gid].enabled !== false;
+    }
+  }
+  const res = await Host.batchTogglePresetStates(scheme.prompts, targetGroups);
   if (res.changed > 0 && store && typeof store === 'object') {
     store.historyStack = pushHistoryEntry(store.historyStack, {
       label: `应用预设方案前：${scheme.name}`,
-      state: { kind: 'preset-local-scheme', presetName, prompts: prevPrompts },
+      state: {
+        kind: 'preset-local-scheme',
+        presetName,
+        prompts: prevPrompts,
+        ...(Object.keys(prevGroups).length ? { groups: prevGroups } : {}),
+      },
     });
     persistStore(store);
   }
@@ -3563,7 +3579,7 @@ export async function restoreLastHistoryEntryLive(store) {
     if (!presetReady) {
       notify(`未找到原预设「${st.presetName}」，已跳过预设开关回溯以防串改`, 'warning');
     } else {
-      await Host.batchTogglePresetStates(st.prompts, {});
+      await Host.batchTogglePresetStates(st.prompts, st.groups || {});
     }
   } else if (st.kind === 'quick-snapshot') {
     if (st.prompts && Object.keys(st.prompts).length) {

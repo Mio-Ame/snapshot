@@ -129,6 +129,13 @@ export function sanitizePresetSchemesMap(raw) {
           }
         }
         const promptNames = sanitizeNameMap(it.promptNames);
+        const groups = {};
+        if (it.groups && typeof it.groups === 'object' && !Array.isArray(it.groups)) {
+          for (const [gid, enabled] of Object.entries(it.groups)) {
+            if (!isSafeKey(gid)) continue;
+            if (typeof enabled === 'boolean') groups[String(gid)] = enabled;
+          }
+        }
         const rec = {
           id: String(it.id).slice(0, 64),
           name: String(it.name || '未命名方案').trim().slice(0, 60) || '未命名方案',
@@ -137,6 +144,7 @@ export function sanitizePresetSchemesMap(raw) {
           prompts,
         };
         if (Object.keys(promptNames).length) rec.promptNames = promptNames;
+        if (Object.keys(groups).length) rec.groups = groups;
         return rec;
       });
     if (cleanList.length) out[presetName] = cleanList;
@@ -200,7 +208,7 @@ export function createWorldbookSchemeEntry(name, entries = [], { mode = 'full', 
   const isPartial = mode === 'partial';
   let entriesMap = {};
   let entryNames = {};
-  if (isPartial) {
+  if (isPartial || (selectedMap && typeof selectedMap === 'object')) {
     const liveByUid = new Map();
     for (const e of Array.isArray(entries) ? entries : []) {
       if (e != null && e.uid != null) liveByUid.set(String(e.uid), e);
@@ -261,16 +269,16 @@ export function createWorldbookComboEntry(name, {
   };
 }
 
-export function createPresetSchemeEntry(name, prompts = [], { mode = 'full', selectedMap = null } = {}) {
+export function createPresetSchemeEntry(name, prompts = [], { mode = 'full', selectedMap = null, groups = null } = {}) {
   const isPartial = mode === 'partial';
   const map = {};
   const promptNames = {};
-  if (isPartial) {
-    const liveById = new Map();
-    for (const p of Array.isArray(prompts) ? prompts : []) {
-      const rawId = p?.identifier ?? p?.id;
-      if (rawId != null && rawId !== '') liveById.set(String(rawId), p);
-    }
+  const liveById = new Map();
+  for (const p of Array.isArray(prompts) ? prompts : []) {
+    const rawId = p?.identifier ?? p?.id;
+    if (rawId != null && rawId !== '') liveById.set(String(rawId), p);
+  }
+  if (isPartial || (selectedMap && typeof selectedMap === 'object')) {
     for (const [pid, val] of Object.entries(selectedMap || {})) {
       if (!isSafeKey(pid) || (typeof val !== 'boolean' && typeof val?.enabled !== 'boolean')) continue;
       map[pid] = typeof val === 'object' && val !== null ? !!val.enabled : !!val;
@@ -290,6 +298,13 @@ export function createPresetSchemeEntry(name, prompts = [], { mode = 'full', sel
       if (nm) promptNames[pid] = nm;
     }
   }
+  const cleanGroups = {};
+  if (groups && typeof groups === 'object' && !Array.isArray(groups)) {
+    for (const [gid, en] of Object.entries(groups)) {
+      if (!isSafeKey(gid) || typeof en !== 'boolean') continue;
+      cleanGroups[String(gid)] = en;
+    }
+  }
   const rec = {
     id: makeLocalId('prs'),
     name: String(name || '未命名方案').trim().slice(0, 60) || '未命名方案',
@@ -298,6 +313,7 @@ export function createPresetSchemeEntry(name, prompts = [], { mode = 'full', sel
     prompts: map,
   };
   if (Object.keys(promptNames).length) rec.promptNames = promptNames;
+  if (Object.keys(cleanGroups).length) rec.groups = cleanGroups;
   return rec;
 }
 
@@ -402,7 +418,7 @@ export function summarizeWorldbookComboDetail(combo) {
   };
 }
 
-export function summarizePresetSchemeDetail(scheme, livePrompts = []) {
+export function summarizePresetSchemeDetail(scheme, livePrompts = [], presetNorm = null) {
   const map = scheme?.prompts && typeof scheme.prompts === 'object' ? scheme.prompts : {};
   const cachedNames = scheme?.promptNames && typeof scheme.promptNames === 'object' ? scheme.promptNames : {};
   const mode = scheme?.mode === 'partial' ? 'partial' : 'full';
@@ -441,7 +457,16 @@ export function summarizePresetSchemeDetail(scheme, livePrompts = []) {
     }
     items.push({ id: pid, name: nm, enabled: isOn, liveEnabled, changed });
   }
+  const groupItems = Object.entries(scheme?.groups || {}).filter(([gid, enabled]) => isSafeKey(gid) && typeof enabled === 'boolean').map(([id, enabled]) => {
+    const g = presetNorm?.groupsById?.[id];
+    const liveEnabled = g ? g.enabled !== false : null;
+    return { id, name: String(g?.name || id), enabled, liveEnabled, changed: liveEnabled !== null && liveEnabled !== enabled, isGroup: true };
+  });
+  const groupDiffCount = groupItems.filter(g => g.changed).length;
   return {
+    groupItems,
+    groupCount: groupItems.length,
+    groupDiffCount,
     mode,
     enabledCount,
     disabledCount,

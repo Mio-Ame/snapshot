@@ -556,7 +556,7 @@ function initExtension() {
     onApplyPrScheme: async (presetName, schemeId, name) => {
       const sc = (state.store.presetSchemes?.[presetName] || []).find(x => x.id === schemeId);
       if (!sc) return false;
-      const res = await editActivePreset(Object.keys(sc.prompts || {}), () => applyPresetLocalSchemeLive(presetName, sc, state.store));
+      const res = await editActivePreset(Object.keys(sc.prompts || {}), () => applyPresetLocalSchemeLive(presetName, sc, state.store), { groupIds: Object.keys(sc.groups || {}) });
       if (!res.changed) return false;
       shell.toast(`已切换至：${sc.name || name}`, 'success');
       return true;
@@ -1093,6 +1093,7 @@ function initExtension() {
     syncPresetViewData();
     const tracker = state.presetDirtyTracker;
     tracker.track(ids, state.currentPresetNorm, options);
+    if (options?.groupIds?.length) tracker.track(options.groupIds, state.currentPresetNorm, { group: true });
     const result = await run();
     reconcilePresetEdit(tracker, result?.savedPreset);
     return result;

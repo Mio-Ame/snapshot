@@ -9,6 +9,7 @@ import {
 // All scheme data is persisted strictly in IndexedDB (st_chrono_db), never in extension_settings.
 
 import { escapeHtml, formatTimeShort, formatUserError } from './core.js';
+import { ICONS } from './drawer.js';
 import {
   Host,
   applyGreetingLoreSchemeLive,
@@ -123,6 +124,7 @@ export function openWorldbookSchemesModal(shell, state, {
   let partialSearch;
   let partialSelected = new Map();
   let editingPartialId = '';
+  let editingSchemeMode = '';
   let busy = false;
   let closed = false;
 
@@ -189,20 +191,21 @@ export function openWorldbookSchemesModal(shell, state, {
         <div class="snap-ls-section-title">当前书条目方案 · ${escapeHtml(bookName || '未选书')}</div>
         <div class="snap-ls-save-row">
           <input type="text" class="snap-input" id="snap-ls-name-input" spellcheck="false" maxlength="60" placeholder="输入方案名称…" value="${escapeHtml(draftName)}" />
-          <button type="button" class="snap-btn compact primary" id="snap-ls-save-btn">${createMode === 'partial' ? (editingScheme ? '更新局部方案' : '保存局部方案') : '保存当前开关'}</button>
+          <button type="button" class="snap-btn compact primary" id="snap-ls-save-btn">${editingScheme ? (editingSchemeMode === 'full' ? '更新全量方案' : '更新局部方案') : (createMode === 'partial' ? '保存局部方案' : '保存当前开关')}</button>
         </div>
         <div class="snap-ls-mode-bar">
           <div class="snap-seg" role="group" aria-label="保存模式">
             <button type="button" data-ls-create-mode="full" class="${createMode === 'full' ? 'active' : ''}" aria-pressed="${createMode === 'full'}">全量开关</button>
             <button type="button" data-ls-create-mode="partial" class="${createMode === 'partial' ? 'active' : ''}" aria-pressed="${createMode === 'partial'}">自选局部条目</button>
           </div>
-          ${editingScheme ? '<button type="button" class="snap-btn compact" id="snap-ls-cancel-edit">取消编辑</button>' : ''}
+          ${editingScheme ? '<button type="button" class="snap-btn compact" id="snap-ls-save-as-new-btn">另存为新</button><button type="button" class="snap-btn compact" id="snap-ls-cancel-edit">取消编辑</button>' : ''}
         </div>
-        ${createMode === 'partial' ? renderPartialPickerHtml({
+        ${(createMode === 'partial' || (editingScheme && editingSchemeMode === 'full')) ? renderPartialPickerHtml({
           entries: pickerEntries,
           selectedMap: partialSelected,
           query: partialQuery,
           editingName: editingScheme?.name || '',
+          mode: editingScheme && editingSchemeMode === 'full' ? 'full' : 'partial',
         }) : ''}
         ${schemes.length ? `
           <div class="snap-ls-list">
@@ -236,7 +239,8 @@ export function openWorldbookSchemesModal(shell, state, {
                     <div class="snap-ls-item-actions">
                       <button type="button" class="snap-btn compact" data-ls-expand="${sid}" aria-expanded="${isExpanded}">${isExpanded ? '收起' : '查看'}</button>
                       <button type="button" class="snap-btn compact soft" data-ls-apply="${sid}">应用</button>
-                      ${isPartial ? `<button type="button" class="snap-btn compact" data-ls-edit-partial="${sid}">编辑</button>` : `<button type="button" class="snap-btn compact ${ovArmed ? 'warn armed' : ''}" data-ls-overwrite="${sid}">${ovArmed ? '确认覆盖' : '覆盖'}</button>`}
+                      <button type="button" class="snap-btn compact" data-ls-edit-partial="${sid}">编辑</button>
+                      ${isPartial ? '' : `<button type="button" class="snap-btn compact ${ovArmed ? 'warn armed' : ''}" data-ls-overwrite="${sid}">${ovArmed ? '确认覆盖' : '覆盖'}</button>`}
                       <button type="button" class="snap-btn compact" data-ls-rename="${sid}">改名</button>
                       <button type="button" class="snap-btn compact ${delArmed ? 'danger armed' : ''}" data-ls-delete="${sid}">${delArmed ? '确认' : '删除'}</button>
                     </div>
@@ -332,7 +336,7 @@ export function openWorldbookSchemesModal(shell, state, {
       <div class="snap-local-schemes-sheet snap-bg-picker-sheet">
         <div class="snap-bg-picker-head">
           <strong>${mode === 'combo' ? '多书组合' : `条目方案 · ${escapeHtml(bookName || '')}`}</strong>
-          <button type="button" class="snap-icon-btn" id="snap-ls-close-btn" aria-label="关闭">×</button>
+          <button type="button" class="snap-icon-btn" id="snap-ls-close-btn" aria-label="关闭">${ICONS.close}</button>
         </div>
         <div class="snap-seg snap-ls-seg" role="tablist" aria-label="世界书方案范围">
           <button type="button" role="tab" aria-selected="${mode === 'single'}" class="${mode === 'single' ? 'active' : ''}" data-ls-mode="single">当前书条目${singleCount ? ` ${singleCount}` : ''}</button>
@@ -355,7 +359,9 @@ export function openWorldbookSchemesModal(shell, state, {
 
   partialSearch = bindPartialPickerSearch(overlay, signal, query => {
     partialQuery = query;
-    return renderPartialPickerRows(pickerEntries, partialSelected, query);
+    return renderPartialPickerRows(pickerEntries, partialSelected, query, {
+      mode: editingPartialId && editingSchemeMode === 'full' ? 'full' : 'partial',
+    });
   });
   overlay.addEventListener('input', ev => {
     if (ev.target.id === 'snap-ls-name-input') draftName = ev.target.value;
@@ -428,18 +434,21 @@ export function openWorldbookSchemesModal(shell, state, {
     }
     const createModeBtn = t.closest('[data-ls-create-mode]');
     if (createModeBtn) {
-      createMode = createModeBtn.dataset.lsCreateMode === 'partial' ? 'partial' : 'full';
-      if (createMode === 'full' && editingPartialId) {
+      const nextMode = createModeBtn.dataset.lsCreateMode === 'partial' ? 'partial' : 'full';
+      if (nextMode !== createMode && editingPartialId) {
         editingPartialId = '';
+        editingSchemeMode = '';
         draftName = '';
         partialSelected.clear();
         partialQuery = '';
       }
+      createMode = nextMode;
       render();
       return;
     }
     if (t.closest('#snap-ls-cancel-edit')) {
       editingPartialId = '';
+      editingSchemeMode = '';
       partialSelected.clear();
       partialQuery = '';
       draftName = '';
@@ -475,15 +484,31 @@ export function openWorldbookSchemesModal(shell, state, {
       const sid = editPartialBtn.dataset.lsEditPartial;
       const sc = (state.store?.worldbookSchemes?.[bookName] || []).find(s => s.id === sid);
       if (!sc) return;
+      const isFull = sc.mode !== 'partial';
       editingPartialId = sc.id;
+      editingSchemeMode = isFull ? 'full' : 'partial';
       partialQuery = '';
       draftName = sc.name;
-      createMode = 'partial';
-      partialSelected = new Map(Object.entries(sc.entries || {}).map(([uid, val]) => [uid, typeof val === 'boolean' ? val : !val?.disable]));
+      createMode = isFull ? 'full' : 'partial';
+      const nextMap = new Map();
+      if (isFull) {
+        for (const e of (getEntries() || [])) {
+          if (e && e.uid != null) {
+            const uid = String(e.uid);
+            const curOn = e.disable !== undefined ? !e.disable : e.enabled !== false;
+            nextMap.set(uid, curOn);
+          }
+        }
+      }
+      for (const [uid, val] of Object.entries(sc.entries || {})) {
+        nextMap.set(uid, typeof val === 'boolean' ? val : !val?.disable);
+      }
+      partialSelected = nextMap;
       render();
       return;
     }
-    if (t.closest('#snap-ls-save-btn')) {
+    if (t.closest('#snap-ls-save-btn') || t.closest('#snap-ls-save-as-new-btn')) {
+      const saveAsNew = !!t.closest('#snap-ls-save-as-new-btn');
       const input = overlay.querySelector('#snap-ls-name-input');
       const name = String(input?.value || draftName || '').trim();
       if (!name) {
@@ -491,10 +516,10 @@ export function openWorldbookSchemesModal(shell, state, {
         return;
       }
       const entries = getEntries() || [];
+      const editingScheme = (state.store?.worldbookSchemes?.[bookName] || []).find(scheme => scheme.id === editingPartialId);
       let item;
       if (createMode === 'partial') {
         if (!partialSelected.size) { shell.toast('请至少勾选 1 个要操纵的条目', 'warning'); return; }
-        const editingScheme = (state.store?.worldbookSchemes?.[bookName] || []).find(scheme => scheme.id === editingPartialId);
         item = createWorldbookSchemeEntry(name, entries, {
           mode: 'partial',
           selectedMap: Object.fromEntries([...partialSelected].map(([id, enabled]) => {
@@ -502,7 +527,16 @@ export function openWorldbookSchemesModal(shell, state, {
             return [id, previous ? { ...previous, disable: !enabled, name: editingScheme.entryNames?.[id] } : enabled];
           })),
         });
-        if (editingPartialId) item.id = editingPartialId;
+        if (editingPartialId && !saveAsNew) item.id = editingPartialId;
+      } else if (editingPartialId && editingSchemeMode === 'full') {
+        item = createWorldbookSchemeEntry(name, entries, {
+          mode: 'full',
+          selectedMap: Object.fromEntries([...partialSelected].map(([id, enabled]) => {
+            const previous = editingScheme?.entries?.[id];
+            return [id, previous ? { ...previous, disable: !enabled, name: editingScheme.entryNames?.[id] } : enabled];
+          })),
+        });
+        if (!saveAsNew) item.id = editingPartialId;
       } else {
         item = createWorldbookSchemeEntry(name, entries);
       }
@@ -510,6 +544,7 @@ export function openWorldbookSchemesModal(shell, state, {
       persistStore(state.store);
       draftName = '';
       editingPartialId = '';
+      editingSchemeMode = '';
       partialSelected.clear();
       partialQuery = '';
       createMode = 'full';
@@ -517,7 +552,7 @@ export function openWorldbookSchemesModal(shell, state, {
       armedOverwriteId = '';
       render();
       onSchemesChange?.();
-      shell.toast(`已保存${item.mode === 'partial' ? '局部' : ''}条目方案「${item.name}」`, 'success');
+      shell.toast(`${saveAsNew ? '已另存为' : '已保存'}${item.mode === 'partial' ? '局部' : ''}条目方案「${item.name}」`, 'success');
       return;
     }
     if (t.closest('#snap-ls-save-combo-btn') && !busy) {
@@ -715,6 +750,7 @@ export function openWorldbookSchemesModal(shell, state, {
 export function openPresetSchemesModal(shell, state, {
   presetName,
   getPrompts,
+  getPresetNorm,
   applyScheme,
   appliesToDraft = typeof applyScheme === 'function',
   onAfterApply,
@@ -748,7 +784,25 @@ export function openPresetSchemesModal(shell, state, {
   let partialSearch;
   let partialSelected = new Map();
   let editingPartialId = '';
+  let editingSchemeMode = '';
+  let groupFoldMap = new Map();
+  let groupSelectedMap = new Map();
+  let currentPresetNorm = null;
   let closed = false;
+
+  const resolvePresetNorm = () => {
+    const provided = typeof getPresetNorm === 'function' ? getPresetNorm() : null;
+    if (provided && Array.isArray(provided.groups)) return provided;
+    if (presetName === state.loadedPresetName && state.livePresetNorm?.prompts?.length) return state.livePresetNorm;
+    return Host.getPresetByNameNormalized?.(presetName, { disk: true }) || null;
+  };
+  const captureLiveGroupStates = norm => {
+    const out = {};
+    for (const g of Array.isArray(norm?.groups) ? norm.groups : []) {
+      if (g?.id) out[String(g.id)] = g.enabled !== false;
+    }
+    return out;
+  };
 
   let unregisterOverlay = () => {};
   const close = () => {
@@ -779,47 +833,54 @@ export function openPresetSchemesModal(shell, state, {
         enabled: !!p.enabled,
         }));
     const editingScheme = schemes.find(s => s.id === editingPartialId);
+    currentPresetNorm = resolvePresetNorm();
     pickerEntries = partialPickerEntries(livePickerEntries, partialSelected, editingScheme?.promptNames);
 
     overlay.innerHTML = `
       <div class="snap-local-schemes-sheet snap-bg-picker-sheet">
         <div class="snap-bg-picker-head">
           <strong>条目方案 · ${escapeHtml(presetName)}</strong>
-          <button type="button" class="snap-icon-btn" id="snap-ls-close-btn" aria-label="关闭">×</button>
+          <button type="button" class="snap-icon-btn" id="snap-ls-close-btn" aria-label="关闭">${ICONS.close}</button>
         </div>
         <div class="snap-ls-scroll">
           <div class="snap-ls-section">
             <div class="snap-ls-section-title">我的条目方案</div>
             <div class="snap-ls-save-row">
               <input type="text" class="snap-input" id="snap-ls-name-input" spellcheck="false" maxlength="60" placeholder="输入方案名称…" value="${escapeHtml(draftName)}" />
-              <button type="button" class="snap-btn compact primary" id="snap-ls-save-btn">${createMode === 'partial' ? (editingPartialId ? '更新局部方案' : '保存局部方案') : '保存当前开关'}</button>
+              <button type="button" class="snap-btn compact primary" id="snap-ls-save-btn">${editingScheme ? (editingSchemeMode === 'full' ? '更新全量方案' : '更新局部方案') : (createMode === 'partial' ? '保存局部方案' : '保存当前开关')}</button>
             </div>
             <div class="snap-ls-mode-bar">
               <div class="snap-seg" role="group" aria-label="保存模式">
                 <button type="button" data-ls-create-mode="full" class="${createMode === 'full' ? 'active' : ''}" aria-pressed="${createMode === 'full'}">全量开关</button>
                 <button type="button" data-ls-create-mode="partial" class="${createMode === 'partial' ? 'active' : ''}" aria-pressed="${createMode === 'partial'}">自选局部条目</button>
               </div>
-              ${editingPartialId ? '<button type="button" class="snap-btn compact" id="snap-ls-cancel-edit">取消编辑</button>' : ''}
+              ${editingScheme ? '<button type="button" class="snap-btn compact" id="snap-ls-save-as-new-btn">另存为新</button><button type="button" class="snap-btn compact" id="snap-ls-cancel-edit">取消编辑</button>' : ''}
             </div>
-            ${createMode === 'partial' ? renderPartialPickerHtml({
+            ${(createMode === 'partial' || (editingScheme && editingSchemeMode === 'full')) ? renderPartialPickerHtml({
               entries: pickerEntries,
               selectedMap: partialSelected,
               query: partialQuery,
-              editingName: (schemes.find(s => s.id === editingPartialId)?.name) || '',
+              editingName: editingScheme?.name || '',
+              mode: editingScheme && editingSchemeMode === 'full' ? 'full' : 'partial',
+              presetNorm: currentPresetNorm,
+              groupFoldMap,
+              groupSelectedMap,
             }) : ''}
             ${schemes.length ? `
               <div class="snap-ls-list">
                 ${schemes.map(sc => {
                   const sid = escapeHtml(sc.id);
-                  const detail = summarizePresetSchemeDetail(sc, livePrompts);
+                  const detail = summarizePresetSchemeDetail(sc, livePrompts, currentPresetNorm);
+                  const groupText = detail.groupCount ? ` · ${detail.groupCount} 组` : '';
+                  const diffCount = detail.diffCount + detail.groupDiffCount;
                   const isPartial = detail.mode === 'partial';
                   const isRenaming = renamingId === sc.id;
                   const isExpanded = expandedIds.has(sc.id);
                   const delArmed = armedDeleteId === sc.id;
                   const ovArmed = armedOverwriteId === sc.id;
                   const metaText = isPartial
-                    ? `仅控 ${detail.totalCount} 条（开 ${detail.enabledCount} / 关 ${detail.disabledCount}）${detail.diffCount ? ` · 将变更 ${detail.diffCount}` : ' · 与当前一致'} · ${formatTimeShort(sc.updatedAt)}`
-                    : `已开 ${detail.enabledCount}/${detail.totalCount}${detail.diffCount ? ` · 差异 ${detail.diffCount}` : ''} · ${formatTimeShort(sc.updatedAt)}`;
+                    ? `仅控 ${detail.totalCount} 条（开 ${detail.enabledCount} / 关 ${detail.disabledCount}）${groupText}${diffCount ? ` · 将变更 ${diffCount}` : ' · 与当前一致'} · ${formatTimeShort(sc.updatedAt)}`
+                    : `已开 ${detail.enabledCount}/${detail.totalCount}${groupText}${diffCount ? ` · 差异 ${diffCount}` : ''} · ${formatTimeShort(sc.updatedAt)}`;
                   return `
                     <div class="snap-ls-item ${isExpanded ? 'is-expanded' : ''}" data-ls-id="${sid}">
                       ${isRenaming ? `
@@ -839,11 +900,12 @@ export function openPresetSchemesModal(shell, state, {
                         <div class="snap-ls-item-actions">
                           <button type="button" class="snap-btn compact" data-ls-expand="${sid}" aria-expanded="${isExpanded}">${isExpanded ? '收起' : '查看'}</button>
                           <button type="button" class="snap-btn compact soft" data-ls-apply="${sid}">应用</button>
-                          ${isPartial ? `<button type="button" class="snap-btn compact" data-ls-edit-partial="${sid}">编辑</button>` : `<button type="button" class="snap-btn compact ${ovArmed ? 'warn armed' : ''}" data-ls-overwrite="${sid}">${ovArmed ? '确认覆盖' : '覆盖'}</button>`}
+                          <button type="button" class="snap-btn compact" data-ls-edit-partial="${sid}">编辑</button>
+                          ${isPartial ? '' : `<button type="button" class="snap-btn compact ${ovArmed ? 'warn armed' : ''}" data-ls-overwrite="${sid}">${ovArmed ? '确认覆盖' : '覆盖'}</button>`}
                           <button type="button" class="snap-btn compact" data-ls-rename="${sid}">改名</button>
                           <button type="button" class="snap-btn compact ${delArmed ? 'danger armed' : ''}" data-ls-delete="${sid}">${delArmed ? '确认' : '删除'}</button>
                         </div>
-                        ${isExpanded ? renderSchemeVisualDetail(sc.id, detail, detailFilters.get(sc.id)) : ''}
+                        ${isExpanded ? renderSchemeVisualDetail(sc.id, detail, detailFilters.get(sc.id), currentPresetNorm) : ''}
                       `}
                     </div>
                   `;
@@ -866,7 +928,12 @@ export function openPresetSchemesModal(shell, state, {
 
   partialSearch = bindPartialPickerSearch(overlay, signal, query => {
     partialQuery = query;
-    return renderPartialPickerRows(pickerEntries, partialSelected, query);
+    return renderPartialPickerRows(pickerEntries, partialSelected, query, {
+      mode: editingPartialId && editingSchemeMode === 'full' ? 'full' : 'partial',
+      presetNorm: currentPresetNorm,
+      groupFoldMap,
+      groupSelectedMap,
+    });
   });
   overlay.addEventListener('input', ev => {
     if (ev.target.id === 'snap-ls-name-input') draftName = ev.target.value;
@@ -906,19 +973,24 @@ export function openPresetSchemesModal(shell, state, {
     }
     const createModeBtn = t.closest('[data-ls-create-mode]');
     if (createModeBtn) {
-      createMode = createModeBtn.dataset.lsCreateMode === 'partial' ? 'partial' : 'full';
-      if (createMode === 'full' && editingPartialId) {
+      const nextMode = createModeBtn.dataset.lsCreateMode === 'partial' ? 'partial' : 'full';
+      if (nextMode !== createMode && editingPartialId) {
         editingPartialId = '';
+        editingSchemeMode = '';
         draftName = '';
         partialSelected.clear();
+        groupSelectedMap.clear();
         partialQuery = '';
       }
+      createMode = nextMode;
       render();
       return;
     }
     if (t.closest('#snap-ls-cancel-edit')) {
       editingPartialId = '';
+      editingSchemeMode = '';
       partialSelected.clear();
+      groupSelectedMap.clear();
       partialQuery = '';
       draftName = '';
       createMode = 'full';
@@ -927,6 +999,36 @@ export function openPresetSchemesModal(shell, state, {
     }
     if (t.closest('#snap-ls-partial-clear')) {
       partialSelected.clear();
+      groupSelectedMap.clear();
+      render();
+      return;
+    }
+    const grpFoldBtn = t.closest('[data-ls-group-fold]');
+    if (grpFoldBtn) {
+      const gid = grpFoldBtn.dataset.lsGroupFold;
+      const wasFolded = groupFoldMap.get(gid) !== false;
+      groupFoldMap.set(gid, !wasFolded);
+      render();
+      return;
+    }
+    const grpPickBtn = t.closest('[data-ls-group-pick]');
+    if (grpPickBtn && currentPresetNorm?.promptGroupMap) {
+      const gid = grpPickBtn.dataset.lsGroupPick;
+      const members = pickerEntries.filter(e => currentPresetNorm.promptGroupMap[e.id] === gid);
+      const allPicked = members.length > 0 && members.every(m => partialSelected.has(m.id));
+      for (const m of members) {
+        if (allPicked) partialSelected.delete(m.id);
+        else if (!partialSelected.has(m.id)) partialSelected.set(m.id, !!m.enabled);
+      }
+      render();
+      return;
+    }
+    const grpTargetBtn = t.closest('[data-ls-group-target]');
+    if (grpTargetBtn) {
+      const gid = grpTargetBtn.dataset.lsGroupTarget;
+      const liveOn = currentPresetNorm?.groupsById?.[gid]?.enabled !== false;
+      const curOn = groupSelectedMap.has(gid) ? !!groupSelectedMap.get(gid) : liveOn;
+      groupSelectedMap.set(gid, !curOn);
       render();
       return;
     }
@@ -953,44 +1055,87 @@ export function openPresetSchemesModal(shell, state, {
       const sid = editPartialBtn.dataset.lsEditPartial;
       const sc = (state.store?.presetSchemes?.[presetName] || []).find(s => s.id === sid);
       if (!sc) return;
+      const isFull = sc.mode !== 'partial';
       editingPartialId = sc.id;
+      editingSchemeMode = isFull ? 'full' : 'partial';
       partialQuery = '';
       draftName = sc.name;
-      createMode = 'partial';
-      partialSelected = new Map(Object.entries(sc.prompts || {}).map(([pid, en]) => [pid, !!en]));
+      createMode = isFull ? 'full' : 'partial';
+      const nextMap = new Map();
+      if (isFull) {
+        for (const p of (getPrompts?.() || [])) {
+          const rawId = p?.identifier ?? p?.id;
+          if (rawId != null && rawId !== '') nextMap.set(String(rawId), !!p.enabled);
+        }
+      }
+      for (const [pid, en] of Object.entries(sc.prompts || {})) {
+        nextMap.set(pid, !!en);
+      }
+      partialSelected = nextMap;
+      const nextGroups = new Map();
+      if (isFull) {
+        for (const [gid, en] of Object.entries(captureLiveGroupStates(resolvePresetNorm()))) {
+          nextGroups.set(gid, en);
+        }
+      }
+      if (sc.groups && typeof sc.groups === 'object') {
+        for (const [gid, en] of Object.entries(sc.groups)) {
+          nextGroups.set(gid, !!en);
+        }
+      }
+      groupSelectedMap = nextGroups;
       render();
       return;
     }
-    if (t.closest('#snap-ls-save-btn')) {
+    if (t.closest('#snap-ls-save-btn') || t.closest('#snap-ls-save-as-new-btn')) {
+      const saveAsNew = !!t.closest('#snap-ls-save-as-new-btn');
       const input = overlay.querySelector('#snap-ls-name-input');
       const name = String(input?.value || draftName || '').trim();
       if (!name) { shell.toast('请先输入方案名称', 'warning'); return; }
+      const editingScheme = (state.store?.presetSchemes?.[presetName] || []).find(scheme => scheme.id === editingPartialId);
+      const liveGroups = captureLiveGroupStates(resolvePresetNorm());
       let item;
       if (createMode === 'partial') {
-        if (!partialSelected.size) { shell.toast('请至少勾选 1 个要操纵的条目', 'warning'); return; }
-        const editingScheme = (state.store?.presetSchemes?.[presetName] || []).find(scheme => scheme.id === editingPartialId);
+        if (!partialSelected.size && !groupSelectedMap.size) {
+          shell.toast('请至少勾选 1 个要操纵的条目或切换 1 个分组', 'warning');
+          return;
+        }
         item = createPresetSchemeEntry(name, getPrompts() || [], {
           mode: 'partial',
           selectedMap: Object.fromEntries([...partialSelected].map(([id, enabled]) => [
             id, { enabled, name: editingScheme?.promptNames?.[id] },
           ])),
+          groups: groupSelectedMap.size ? Object.fromEntries(groupSelectedMap) : null,
         });
-        if (editingPartialId) item.id = editingPartialId;
+        if (editingPartialId && !saveAsNew) item.id = editingPartialId;
+      } else if (editingPartialId && editingSchemeMode === 'full') {
+        item = createPresetSchemeEntry(name, getPrompts() || [], {
+          mode: 'full',
+          selectedMap: Object.fromEntries([...partialSelected].map(([id, enabled]) => [
+            id, { enabled, name: editingScheme?.promptNames?.[id] },
+          ])),
+          groups: groupSelectedMap.size ? Object.fromEntries(groupSelectedMap) : (Object.keys(liveGroups).length ? liveGroups : null),
+        });
+        if (!saveAsNew) item.id = editingPartialId;
       } else {
-        item = createPresetSchemeEntry(name, getPrompts() || []);
+        item = createPresetSchemeEntry(name, getPrompts() || [], {
+          groups: Object.keys(liveGroups).length ? liveGroups : null,
+        });
       }
       state.store.presetSchemes = upsertLocalScheme(state.store.presetSchemes, presetName, item);
       persistStore(state.store);
       draftName = '';
       editingPartialId = '';
+      editingSchemeMode = '';
       partialSelected.clear();
+      groupSelectedMap.clear();
       partialQuery = '';
       createMode = 'full';
       armedDeleteId = '';
       armedOverwriteId = '';
       render();
       onSchemesChange?.();
-      shell.toast(`已保存${item.mode === 'partial' ? '局部' : ''}预设条目方案「${item.name}」`, 'success');
+      shell.toast(`${saveAsNew ? '已另存为' : '已保存'}${item.mode === 'partial' ? '局部' : ''}预设条目方案「${item.name}」`, 'success');
       return;
     }
     const applyBtn = t.closest('[data-ls-apply]');
@@ -1025,7 +1170,13 @@ export function openPresetSchemesModal(shell, state, {
       }
       const existing = (state.store?.presetSchemes?.[presetName] || []).find(s => s.id === sid);
       if (!existing) return;
-      const updated = { ...createPresetSchemeEntry(existing.name, getPrompts() || []), id: existing.id };
+      const liveGroups = captureLiveGroupStates(resolvePresetNorm());
+      const updated = {
+        ...createPresetSchemeEntry(existing.name, getPrompts() || [], {
+          groups: Object.keys(liveGroups).length ? liveGroups : null,
+        }),
+        id: existing.id,
+      };
       state.store.presetSchemes = upsertLocalScheme(state.store.presetSchemes, presetName, updated);
       persistStore(state.store);
       armedOverwriteId = '';
@@ -1110,7 +1261,7 @@ export function openSavePresetAsModal(shell, state, { defaultName = '', onSaved,
     <div class="snap-local-schemes-sheet is-compact snap-bg-picker-sheet">
       <div class="snap-bg-picker-head">
         <strong>另存为新预设</strong>
-        <button type="button" class="snap-icon-btn" id="snap-ls-close-btn" aria-label="关闭">×</button>
+        <button type="button" class="snap-icon-btn" id="snap-ls-close-btn" aria-label="关闭">${ICONS.close}</button>
       </div>
       <div class="snap-ls-save-as-body">
         <input type="text" class="snap-input" id="snap-ls-saveas-input" spellcheck="false" maxlength="100" placeholder="输入新预设名称…" value="${escapeHtml(defaultName)}" />

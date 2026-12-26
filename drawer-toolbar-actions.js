@@ -502,13 +502,14 @@ export function bindDrawerToolbarEvents(shell, state, {
         openPresetSchemesModal(shell, state, {
           presetName,
           getPrompts: () => state.livePresetNorm?.prompts || [],
+          getPresetNorm: () => state.livePresetNorm,
           appliesToDraft: false,
           applyScheme: isForeign
             ? async () => {
                 shell.toast('当前处于预设预览模式，请先「设为当前」再应用条目方案', 'warning');
                 return { changed: 0, skipped: true };
               }
-            : scheme => editActivePreset(Object.keys(scheme.prompts || {}), () => applyPresetLocalSchemeLive(presetName, scheme, state.store)),
+            : scheme => editActivePreset(Object.keys(scheme.prompts || {}), () => applyPresetLocalSchemeLive(presetName, scheme, state.store), { groupIds: Object.keys(scheme.groups || {}) }),
           onAfterApply: async res => {
             if (res?.skipped === true || state.loadedPresetName !== presetName || state.tab !== 'preset') return;
             renderPresetTab(shell, state);

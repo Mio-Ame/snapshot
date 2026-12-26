@@ -209,8 +209,10 @@ export function createDrawerTokenStats(shell, state, {
         missing.push(bk);
       }
     }
-    const initialParts = buildLiveTokenParts({ statusOverrides });
-    state.liveTokenStats = computeTokenBreakdown(initialParts);
+    if (!state.liveTokenStats) {
+      const initialParts = buildLiveTokenParts({ statusOverrides });
+      state.liveTokenStats = computeTokenBreakdown(initialParts);
+    }
     const seq = ++liveTokenSeq;
     const isStillValid = () => seq === liveTokenSeq && !signal.aborted && isCurrent();
     if (tokenTimer) { window.clearTimeout(tokenTimer); tokenTimer = null; }
@@ -219,7 +221,9 @@ export function createDrawerTokenStats(shell, state, {
       try {
         if (!isStillValid()) return;
         if (missing.length) {
-          if (state.tab === 'snapshots') patchLiveTokenBarInPlace();
+          if (state.tab === 'snapshots' && (!state.liveTokenStats || state.liveTokenStats.approx)) {
+            patchLiveTokenBarInPlace();
+          }
           await loadMissingWorldbooksForTokenStats(missing, {
             primaryBook,
             charId: state.charInfo?.id || '',
@@ -247,13 +251,16 @@ export function createDrawerTokenStats(shell, state, {
     if (bodyEl) {
       const subBody = shell.elSubBody;
       const prevH = bodyEl.getBoundingClientRect?.().height || 0;
+      const cardRect = card.getBoundingClientRect?.();
+      const subRect = subBody?.getBoundingClientRect?.();
+      const isAboveViewport = Boolean(subBody && subBody.scrollTop > 0 && cardRect && subRect && cardRect.bottom <= subRect.top + 1);
       bodyEl.classList.toggle('is-refreshing', !!d.tokenStatsStale);
       bodyEl.innerHTML = renderTokenCardContent(d.tokenStats, {
         mode: 'static',
         wbExpanded: !!d.tokenWbExpanded,
         wbToggleAttr: 'data-vs-token-wb-toggle="1"',
       });
-      if (subBody && subBody.scrollTop > 0 && prevH > 0) {
+      if (isAboveViewport && prevH > 0) {
         const nextH = bodyEl.getBoundingClientRect?.().height || 0;
         const delta = nextH - prevH;
         if (Math.abs(delta) > 0.5) {

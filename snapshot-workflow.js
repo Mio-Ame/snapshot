@@ -108,7 +108,7 @@ export function createSnapshotWorkflow(shell, state, {
         <div class="snap-bg-picker-sheet snap-ss-avatar-sheet">
           <div class="snap-bg-picker-head">
             <strong>专属临时头像</strong>
-            <button type="button" class="snap-icon-btn" data-sa-close="1" aria-label="关闭">×</button>
+            <button type="button" class="snap-icon-btn" data-sa-close="1" aria-label="关闭">${ICONS.close}</button>
           </div>
           <div class="snap-note">应用方案时临时换头像，切回其他方案自动恢复。</div>
           <div class="snap-ss-avatar-list">
