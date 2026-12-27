@@ -109,7 +109,9 @@ import { normalizeDefaultOpenMode, resolveLauncherTargetMode } from './quick-swi
 import {
   renderAppearanceSubpage,
   renderLiveApiSubpage,
+  renderLiveThemeResults,
   renderLiveScriptsSubpage,
+  renderLiveScriptsResults,
   renderLiveThemeSubpage,
   renderCharDiffSubpage,
   renderBindSnapshotCharList,
@@ -1206,6 +1208,18 @@ function initExtension() {
       } else if (key === 'bind-char' && d.type === 'bindSnapshot') {
         d.charPage = nextPage;
         renderBindSnapshotCharList(shell, state, d);
+      } else if (key === 'live-theme' && d.type === 'liveTheme') {
+        d.themePage = nextPage;
+        renderLiveThemeResults(shell, state, d);
+        shell.elSubBody.scrollTop = 0;
+      } else if (key === 'live-bg' && d.type === 'liveTheme') {
+        d.bgPage = nextPage;
+        renderLiveThemeResults(shell, state, d);
+        shell.elSubBody.scrollTop = 0;
+      } else if (key === 'live-scripts' && d.type === 'liveScripts') {
+        d.page = nextPage;
+        renderLiveScriptsResults(shell, state, d);
+        shell.elSubBody.scrollTop = 0;
       }
     },
   });

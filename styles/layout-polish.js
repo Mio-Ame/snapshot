@@ -1591,11 +1591,18 @@ export const LAYOUT_POLISH_STYLE = `
 
 /* ── Inline Live Theme & Background Subpage (no nested modal) ── */
 .snap-live-seg-wrap {
+  flex: 0 0 auto;
+  width: 100%;
   background: transparent;
-  margin-bottom: 8px;
+  margin-bottom: 2px;
 }
 .snap-live-picker-search {
-  margin-bottom: 10px;
+  flex: 0 0 auto;
+  width: 100%;
+  height: 36px;
+  min-height: 36px;
+  box-sizing: border-box;
+  margin-bottom: 2px;
 }
 .snap-live-picker-search input {
   font-size: 16px;
@@ -1628,10 +1635,10 @@ export const LAYOUT_POLISH_STYLE = `
   align-items: stretch;
   justify-content: center;
   gap: 5px;
-  padding: 11px 12px;
-  border-radius: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
   background: var(--snap-card);
-  border: 1px solid var(--snap-tile-border);
+  border: 1px solid var(--snap-tile-border, rgba(255, 255, 255, 0.76));
   box-shadow: var(--snap-tile-shadow);
   color: var(--snap-ink);
   font: inherit;
@@ -1641,10 +1648,15 @@ export const LAYOUT_POLISH_STYLE = `
   cursor: pointer;
   min-width: 0;
   overflow: hidden;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.snap-live-theme-card:hover {
+  background: var(--snap-tile-hover);
 }
 .snap-live-theme-card.active {
-  border-color: var(--chrono-accent, #2563eb);
-  box-shadow: inset 0 0 0 1px var(--chrono-accent, #2563eb);
+  background: var(--snap-card-strong);
+  border-color: color-mix(in srgb, var(--snap-accent) 44%, var(--snap-line));
+  box-shadow: inset 2px 0 0 var(--snap-accent), var(--snap-tile-shadow);
 }
 .snap-live-theme-name {
   overflow: hidden;
@@ -1738,14 +1750,6 @@ export const LAYOUT_POLISH_STYLE = `
   .snap-bento-card {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    background: var(--snap-card-solid, rgba(255, 255, 255, 0.94));
-  }
-  .snap-root.is-dark .snap-subpage .snap-card,
-  .snap-root.is-dark .snap-subpage .snap-live-theme-card,
-  .snap-root.is-dark .snap-subpage .snap-live-bg-tile,
-  .snap-root.is-dark .snap-bento-hero-card,
-  .snap-root.is-dark .snap-bento-card {
-    background: var(--snap-card-solid-dark, rgba(34, 38, 48, 0.94));
   }
 }
 

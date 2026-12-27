@@ -2749,9 +2749,9 @@ export function renderLiveScriptsSubpage(shell, state, d = {}) {
       ${chip('global', '全局')}
       ${chip('local', '局部')}
     </div>
-    <div class="snap-search-box" style="margin-bottom:8px;">
-      <span class="snap-search-ico">${ICONS.search}</span>
-      <input type="text" id="snap-live-scripts-search" placeholder="搜索脚本名或文件夹…" value="${escapeHtml(d.query || '')}">
+    <div class="snap-input-wrap snap-live-picker-search">
+      ${ICONS.search}
+      <input type="text" id="snap-live-scripts-search" spellcheck="false" placeholder="搜索脚本名或文件夹…" value="${escapeHtml(d.query || '')}" />
     </div>
     <div class="snap-card">
       <div class="snap-section-title"><span>${activeLabel}</span><span class="snap-badge" id="snap-live-hs-total-badge">${onCnt}/${activeList.length}</span></div>

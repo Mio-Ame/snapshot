@@ -1540,23 +1540,6 @@ export function bindDrawerSubpageEvents(shell, state, {
           }
           return;
         }
-        const pagerBtn = t.closest('[data-page-action]');
-        if (pagerBtn && !pagerBtn.disabled) {
-          const pKey = pagerBtn.dataset.pageKey || '';
-          const nextPage = Math.max(1, Number(pagerBtn.dataset.pageTarget) || 1);
-          if (pKey === 'live-theme') {
-            d.themePage = nextPage;
-            renderLiveThemeResults(shell, state, d);
-            shell.elSubBody.scrollTop = 0;
-            return;
-          }
-          if (pKey === 'live-bg') {
-            d.bgPage = nextPage;
-            renderLiveThemeResults(shell, state, d);
-            shell.elSubBody.scrollTop = 0;
-            return;
-          }
-        }
         const themeBtn = t.closest('[data-live-select-theme]');
         if (themeBtn) {
           const name = themeBtn.dataset.liveSelectTheme || '';
@@ -1599,13 +1582,6 @@ export function bindDrawerSubpageEvents(shell, state, {
         }
       }
       if (d.type === 'liveScripts') {
-        const pagerBtn = t.closest('[data-page-target]');
-        if (pagerBtn && pagerBtn.dataset.pageKey === 'live-scripts') {
-          d.page = Math.max(1, Number(pagerBtn.dataset.pageTarget) || 1);
-          renderLiveScriptsResults(shell, state, d);
-          shell.elSubBody.scrollTop = 0;
-          return;
-        }
         const hsScopeBtn = t.closest('[data-live-hs-scope]');
         if (hsScopeBtn) {
           d.scriptScopeManual = true;
