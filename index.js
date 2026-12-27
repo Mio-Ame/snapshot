@@ -22,7 +22,7 @@ import { createSubpageBackHandler } from './subpage-back.js';
 import { bindVersionMigrationEvents, renderVersionMigration, revokeMigrationThumbs } from './version-migration-view.js';
 import { createLiveHostSync } from './live-host-sync.js';
 import { bindPersonaDiffSubpageEvents, renderPersonaDiffSubpage } from './persona-diff-subpage.js';
-import { bindPersonaEditorEvents, isPersonaEditorDirty, renderPersonaEditorSubpage } from './persona-editor-subpage.js';
+import { bindPersonaEditorEvents, getPersonaEditorChangedFields, isPersonaEditorDirty, renderPersonaEditorSubpage } from './persona-editor-subpage.js';
 import { bindPersonaCreateEvents, renderPersonaCreateSubpage } from './persona-create-subpage.js';
 import { bindImeSearchRoot } from './ime-search.js';
 import { createPopoverManager } from './popover-manager.js';
@@ -1890,7 +1890,11 @@ function initExtension() {
     syncNativePersonaBar,
   });
 
-  const requestSubpageBack = createSubpageBackHandler(shell, { render: renderSubpage, isPersonaEditorDirty });
+  const requestSubpageBack = createSubpageBackHandler(shell, {
+    render: renderSubpage,
+    isPersonaEditorDirty,
+    getPersonaEditorChangedFields,
+  });
   const handleSnapshotDetailClick = createSnapshotDetailClickHandler(shell, state, {
     glassSelector,
     loadSnapshotBookDetails,

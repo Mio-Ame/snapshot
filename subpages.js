@@ -17,6 +17,7 @@ import {
   groupWorldbooksByOrganizer,
   inspectSnapshotHealth,
   maskApiEndpoint,
+  normalizeMultilineText,
   normalizePersonaVersionName,
   normalizeText,
   resolveWorldbookScopes,
@@ -69,11 +70,22 @@ import {
   computeTokenBreakdown,
 } from './token-stats.js';
 
-function subHeadHtml(title, rightHtml = '') {
+function subHeadHtml(title, rightHtml = '', opts = {}) {
   const isEn = /^(Char|User|API)$/.test(String(title || '').trim());
+  const backLabel = String(opts?.backLabel || '').trim();
+  const subtitle = String(opts?.subtitle || '').trim();
+  const backBtnHtml = backLabel
+    ? `<button type="button" class="snap-sub-back-pill" id="snap-sub-back-btn" title="${escapeHtml(backLabel)}" aria-label="${escapeHtml(backLabel)}">${ICONS.back}<span>${escapeHtml(backLabel)}</span></button>`
+    : `<button type="button" class="snap-icon-btn" id="snap-sub-back-btn" title="返回" aria-label="返回">${ICONS.back}</button>`;
+  const titleHtml = subtitle
+    ? `<div class="snap-sub-head-stack">
+         <div class="snap-sub-title ${isEn ? 'is-serif-en' : ''}" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
+         <div class="snap-sub-subtitle" title="${escapeHtml(subtitle)}">${escapeHtml(subtitle)}</div>
+       </div>`
+    : `<div class="snap-sub-title ${isEn ? 'is-serif-en' : ''}" title="${escapeHtml(title)}">${escapeHtml(title)}</div>`;
   return `
-    <button type="button" class="snap-icon-btn" id="snap-sub-back-btn" title="返回">${ICONS.back}</button>
-    <div class="snap-sub-title ${isEn ? 'is-serif-en' : ''}" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
+    ${backBtnHtml}
+    ${titleHtml}
     ${rightHtml}
     <button type="button" class="snap-icon-btn" id="snap-sub-close-btn" title="关闭窗口" aria-label="关闭窗口">${ICONS.close}</button>
   `;
@@ -235,12 +247,24 @@ export function renderViewSnapshotSubpage(shell, state, d) {
   const curTab = d.subTab || 'overview';
   const isSecondaryEditor = curTab === 'charver' || curTab === 'persona';
   const pHeaderName = String(snap.persona?.name || '').trim();
+  const tabTitleMap = {
+    worldbooks: '世界书',
+    preset: '预设',
+    regex: '正则',
+    scripts: '脚本',
+    api: 'API',
+  };
   const headerTitle = curTab === 'charver'
     ? `角色设定 · ${snap.charName || '未指定'}`
     : curTab === 'persona'
       ? `User 人设 · ${pHeaderName || '未指定'}`
-      : snap.name;
-  shell.elSubHead.innerHTML = subHeadHtml(headerTitle, dirtyBadge);
+      : (curTab !== 'overview' && tabTitleMap[curTab])
+        ? tabTitleMap[curTab]
+        : snap.name;
+  const headOpts = curTab !== 'overview'
+    ? { backLabel: '返回方案', subtitle: `方案 · ${snap.name}` }
+    : {};
+  shell.elSubHead.innerHTML = subHeadHtml(headerTitle, dirtyBadge, headOpts);
 
   const showScriptsTab = !!(Host.isTavernHelperAvailable?.() || snap.scope?.helperScripts || snap.helperScripts);
   const subTabs = [
@@ -321,13 +345,16 @@ export function renderViewSnapshotSubpage(shell, state, d) {
       const conflictHtml = (isThemeRow && tmConflict)
         ? `<div class="snap-vs-conflict-hint">美化管理器已对该${tmConflict.scope === 'chat' ? '聊天' : '角色'}绑定「${escapeHtml(tmConflict.boundTheme)}」，进卡时可能互相覆盖</div>`
         : '';
+      const actionCue = isAvatarRow || isThemeRow || isBgRow || isReasoningRow
+        ? '选择'
+        : '编辑';
       return `
         <div class="snap-vs-manifest-row ${row.included ? '' : 'is-off'} ${managingDims ? 'is-managing' : ''}">
           <button type="button" class="snap-vs-manifest-main" ${canJump ? jumpAttr : 'disabled'}>
             <span class="snap-vs-manifest-label">${escapeHtml(row.label)}</span>
             <span class="snap-vs-manifest-val" title="${escapeHtml(row.value)}">
               <span>${escapeHtml(row.value)}</span>
-              ${!managingDims && canJump ? `<span class="snap-vs-manifest-chev-slot" aria-hidden="true"><span class="snap-vs-manifest-chev">${ICONS.chevron}</span></span>` : ''}
+              ${!managingDims && canJump ? `<span class="snap-vs-manifest-cue">${actionCue}</span><span class="snap-vs-manifest-chev-slot" aria-hidden="true"><span class="snap-vs-manifest-chev">${ICONS.chevron}</span></span>` : ''}
             </span>
           </button>
           ${managingDims ? `<button type="button" class="snap-switch is-compact" role="switch" aria-checked="${row.included}" data-vs-dim-toggle="${row.id}" aria-label="包含${escapeHtml(row.label)}"></button>` : ''}
@@ -446,17 +473,31 @@ export function renderViewSnapshotSubpage(shell, state, d) {
   } else if (curTab === 'persona') {
     const curPv = snap.persona && typeof snap.persona === 'object' ? snap.persona : {};
     const pVers = curPv.avatarId ? (state.store?.personaVersions?.[curPv.avatarId] || []) : [];
+    const curNormDesc = normalizeMultilineText(curPv.description);
+    const curNormName = normalizeMultilineText(curPv.name);
     body += `
       <div class="snap-card snap-vs-inline-editor is-fill" id="snap-vs-persona-editor">
         <div class="snap-section-title snap-vs-card-head">
           <span class="snap-vs-card-title" title="User 人设${curPv.name ? ` · ${escapeHtml(curPv.name)}` : ''}">User 人设${curPv.name ? ` · ${escapeHtml(curPv.name)}` : ''}</span>
-          <button type="button" class="snap-btn compact" id="snap-vs-pick-persona-btn">更换 User</button>
+          <div class="snap-vs-card-actions">
+            <button type="button" class="snap-btn compact" id="snap-vs-persona-save-ver-toggle">另存为新版本</button>
+            <button type="button" class="snap-btn compact" id="snap-vs-pick-persona-btn">更换 User</button>
+          </div>
         </div>
+        ${d.savingPersonaVer ? `
+          <div class="snap-vs-save-ver-bar" id="snap-vs-persona-save-ver-bar">
+            <input type="text" class="snap-input" id="snap-vs-persona-ver-name" spellcheck="false" value="${escapeHtml(d.personaVerNameDraft || '')}" placeholder="输入新版本名（留空自动编号）…" />
+            <button type="button" class="snap-btn compact primary" id="snap-vs-persona-save-ver-confirm">保存版本</button>
+            <button type="button" class="snap-btn compact" id="snap-vs-persona-save-ver-cancel">取消</button>
+          </div>
+        ` : ''}
         ${pVers.length ? `
           <div class="snap-chip-strip">
             ${pVers.map(v => {
               const vLabel = normalizePersonaVersionName(v.name);
-              const active = curPv.versionName === v.name || (String(curPv.description || '') === String(v.description || '') && (!v.displayName || v.displayName === curPv.name));
+              const vDesc = normalizeMultilineText(v.description);
+              const vName = normalizeMultilineText(v.displayName);
+              const active = curPv.versionName === v.name || (curNormDesc === vDesc && (!vName || vName === curNormName));
               return `<button type="button" class="snap-chip ${active ? 'active' : ''}" data-vs-apply-pv="${escapeHtml(v.id)}">${escapeHtml(vLabel)}</button>`;
             }).join('')}
           </div>
@@ -824,7 +865,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
   shell.elSubBody.innerHTML = body;
   shell.elSubFoot.innerHTML = `
     <button type="button" class="snap-btn" id="snap-vs-save-as-btn">${ICONS.copy}<span>另存为新方案</span></button>
-    <button type="button" class="snap-btn" id="snap-vs-save-btn" ${d.dirty ? '' : 'disabled'}>${ICONS.save}<span>保存修改</span></button>
+    <button type="button" class="snap-btn" id="snap-vs-save-btn" ${d.dirty ? '' : 'disabled'}>${ICONS.save}<span>保存到方案</span></button>
     <button type="button" class="snap-btn primary" id="snap-vs-apply-btn">${ICONS.play}<span>应用方案</span></button>
   `;
 }

@@ -1,4 +1,4 @@
-export function createSubpageBackHandler(shell, { render, isPersonaEditorDirty }) {
+export function createSubpageBackHandler(shell, { render, isPersonaEditorDirty, getPersonaEditorChangedFields }) {
   let guardedPage;
 
   function isSubpageDirty(page) {
@@ -26,7 +26,13 @@ export function createSubpageBackHandler(shell, { render, isPersonaEditorDirty }
     if (isSubpageDirty(page) && (guardedPage !== page || !shell.isConfirmArmed(key))) {
       guardedPage = page;
       shell.armConfirm(key, () => { guardedPage = undefined; }, 3500);
-      shell.toast('有未保存修改，再返回一次可放弃修改', 'warning');
+      const changedFields = page.type === 'editPersona' && typeof getPersonaEditorChangedFields === 'function'
+        ? getPersonaEditorChangedFields(page)
+        : [];
+      const msg = changedFields.length
+        ? `${changedFields.join('、')} 有未保存修改，再返回一次可放弃修改`
+        : '有未保存修改，再返回一次可放弃修改';
+      shell.toast(msg, 'warning');
       return;
     }
     shell.clearConfirm(key);

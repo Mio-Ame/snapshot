@@ -3,7 +3,7 @@
 // lorebook binding, default persona toggle, current char/chat bindings, and safe delete.
 
 import { Host, autoBackupPersonaBeforeOverwrite, buildCombinedCharNameMap, getOrganizerSettings, getPersonaDescriptionPositions } from './api.js';
-import { PERSONA_DESCRIPTION_ROLES, escapeHtml, formatUserError } from './core.js';
+import { PERSONA_DESCRIPTION_ROLES, diffPersonaDraftFields, escapeHtml, formatUserError } from './core.js';
 import { ICONS } from './drawer.js';
 import { isEventComposing } from './ime-search.js';
 import { movePersonaToTrash } from './card-actions.js';
@@ -57,21 +57,13 @@ export function createPersonaEditorSubpageData(state, persona) {
   };
 }
 
+export function getPersonaEditorChangedFields(d) {
+  if (!d) return [];
+  return diffPersonaDraftFields(d, d.baseline);
+}
+
 export function isPersonaEditorDirty(d) {
-  if (!d) return false;
-  if (d.pendingAvatarFile) return true;
-  const b = d.baseline;
-  if (!b) return true;
-  return String(d.name ?? '') !== String(b.name ?? '')
-    || String(d.title ?? '') !== String(b.title ?? '')
-    || String(d.description ?? '') !== String(b.description ?? '')
-    || String(d.lorebook ?? '') !== String(b.lorebook ?? '')
-    || Number(d.position) !== Number(b.position)
-    || Number(d.depth) !== Number(b.depth)
-    || Number(d.role) !== Number(b.role)
-    || !!d.isDefault !== !!b.isDefault
-    || !!d.bindCurrentChar !== !!b.bindCurrentChar
-    || !!d.bindCurrentChat !== !!b.bindCurrentChat;
+  return getPersonaEditorChangedFields(d).length > 0;
 }
 
 function autoResizeTextarea(ta) {
@@ -399,6 +391,10 @@ export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll
       return;
     }
     if (t.closest('#snap-pe-save-btn')) {
+      if (!isPersonaEditorDirty(d)) {
+        shell.toast('当前人设内容未变化，无需重复保存', 'info');
+        return;
+      }
       const saveBtn = shell.shadow.getElementById('snap-pe-save-btn');
       if (saveBtn) saveBtn.disabled = true;
       try {

@@ -59,7 +59,7 @@ import {
   renderSaveSnapshotSceneTags,
 } from './subpages.js';
 import { downloadJsonFile } from './drawer-dom.js';
-import { markSnapshotDraftDirty } from './snapshot-detail-actions.js';
+import { markSnapshotDraftDirty, syncSnapshotDraftDirty } from './snapshot-detail-actions.js';
 
 export function bindDrawerSubpageEvents(shell, state, {
   applySkinNow,
@@ -123,13 +123,15 @@ export function bindDrawerSubpageEvents(shell, state, {
         }
         draft.charVersion = version;
         d.draft.scope.charVersion = true;
-        markSnapshotDraftDirty(shell, d);
+        syncSnapshotDraftDirty(shell, d);
       } else if (el.id === 'snap-vs-persona-name' || el.id === 'snap-vs-persona-desc') {
         if (!d.draft.persona) d.draft.persona = { avatarId: '', name: '', description: '', lorebook: '' };
         if (el.id === 'snap-vs-persona-name') d.draft.persona.name = el.value;
         if (el.id === 'snap-vs-persona-desc') d.draft.persona.description = el.value;
         d.draft.scope.persona = true;
-        markSnapshotDraftDirty(shell, d);
+        syncSnapshotDraftDirty(shell, d);
+      } else if (el.id === 'snap-vs-persona-ver-name') {
+        d.personaVerNameDraft = el.value;
       }
     }
   }
@@ -397,7 +399,11 @@ export function bindDrawerSubpageEvents(shell, state, {
         if (historyBtn.hasAttribute('data-history-restore')) {
           const res = await restoreHistoryEntryById(state.store, historyBtn.dataset.historyRestore);
           if (!res.ok) shell.toast(res.message || (res.busy ? '正在恢复，请稍候' : '记录不存在或备份失败'), 'warning');
-          else { await refreshAll(true); shell.toast(res.message || '已回到所选记录', res.message ? 'warning' : 'success'); }
+          else {
+            state.lastPersonaOverwriteUndo = null;
+            await refreshAll(true);
+            shell.toast(res.message || '已回到所选记录', res.message ? 'warning' : 'success');
+          }
         } else {
           const changed = historyBtn.hasAttribute('data-history-delete')
             ? deleteHistoryEntry(state.store, historyBtn.dataset.historyDelete)

@@ -1,11 +1,16 @@
+import { generateAutoSchemeName } from './local-entry-schemes.js';
 import {
   buildSnapshotPresetInspectModel,
+  diffPersonaDraftFields,
   duplicateSnapshot,
   formatUserError,
+  isSnapshotDraftDirty,
+  normalizeMultilineText,
   resolveWorldbookScopes,
   resolveSnapshotTargetCharId,
   shouldSwitchSnapshotCharacter,
   toggleDraftDimensionOff,
+  uid,
 } from './core.js';
 import { pickCharVersionFields } from './char-versions.js';
 import { planPresetUpgrade } from './version-migration.js';
@@ -43,6 +48,26 @@ export function markSnapshotDraftDirty(shell, d) {
   else d.tokenStats = null;
   const saveBtn = shell.shadow.getElementById('snap-vs-save-btn');
   if (saveBtn) saveBtn.disabled = false;
+}
+
+export function syncSnapshotDraftDirty(shell, d) {
+  const dirty = isSnapshotDraftDirty(d.draft, d.snapshot);
+  d.dirty = dirty;
+  if (d.tokenStats) d.tokenStatsStale = true;
+  else d.tokenStats = null;
+  const saveBtn = shell.shadow?.getElementById?.('snap-vs-save-btn');
+  if (saveBtn) saveBtn.disabled = !dirty;
+  const head = shell.elSubHead;
+  if (head) {
+    const existingBadge = head.querySelector('.snap-badge.warn');
+    if (dirty && !existingBadge) {
+      const closeBtn = head.querySelector('#snap-sub-close-btn');
+      if (closeBtn) closeBtn.insertAdjacentHTML('beforebegin', '<span class="snap-badge warn">未保存</span>');
+    } else if (!dirty && existingBadge) {
+      existingBadge.remove();
+    }
+  }
+  return dirty;
 }
 
 export function createSnapshotDetailClickHandler(shell, state, {
@@ -234,16 +259,76 @@ export function createSnapshotDetailClickHandler(shell, state, {
       const list = d.draft.charId ? (state.store?.charVersions?.[d.draft.charId] || []) : [];
       const ver = list.find(v => v.id === vid);
       if (ver) {
-        d.draft.charVersion = { id: ver.id, name: ver.name || '未命名版本', fields: pickCharVersionFields(ver) };
+        const nextCv = { id: ver.id, name: ver.name || '未命名版本', fields: pickCharVersionFields(ver) };
+        const curCv = d.draft.charVersion || null;
+        if (curCv && curCv.id === nextCv.id
+          && normalizeMultilineText(curCv.name) === normalizeMultilineText(nextCv.name)
+          && !isSnapshotDraftDirty(curCv.fields || {}, nextCv.fields)) {
+          return;
+        }
+        d.draft.charVersion = nextCv;
         d.draft.scope.charVersion = true;
-        d.dirty = true;
-        if (d.tokenStats) d.tokenStatsStale = true;
+        syncSnapshotDraftDirty(shell, d);
         renderSubpage();
       }
       return;
     }
     if (t.closest('#snap-vs-pick-persona-btn')) {
       openDraftPersonaPicker();
+      return;
+    }
+    if (t.closest('#snap-vs-persona-save-ver-toggle')) {
+      d.savingPersonaVer = !d.savingPersonaVer;
+      d.personaVerNameDraft = '';
+      renderSubpage();
+      if (d.savingPersonaVer) {
+        shell.shadow?.getElementById?.('snap-vs-persona-ver-name')?.focus?.();
+      }
+      return;
+    }
+    if (t.closest('#snap-vs-persona-save-ver-cancel')) {
+      d.savingPersonaVer = false;
+      d.personaVerNameDraft = '';
+      renderSubpage();
+      return;
+    }
+    if (t.closest('#snap-vs-persona-save-ver-confirm')) {
+      const aid = d.draft.persona?.avatarId || state.currentPersona?.avatar_id || '';
+      if (!aid) {
+        shell.toast('请先通过「更换 User」选择一个 User 再保存版本', 'warning');
+        return;
+      }
+      const existingList = state.store.personaVersions[aid] || [];
+      const rawName = String(shell.shadow?.getElementById?.('snap-vs-persona-ver-name')?.value ?? d.personaVerNameDraft ?? '').trim();
+      const vName = rawName || generateAutoSchemeName(existingList.map(v => v.name), { kind: 'version' });
+      const curName = String(shell.shadow?.getElementById?.('snap-vs-persona-name')?.value ?? d.draft.persona?.name ?? '');
+      const curDesc = String(shell.shadow?.getElementById?.('snap-vs-persona-desc')?.value ?? d.draft.persona?.description ?? '');
+      const curLore = typeof d.draft.persona?.lorebook === 'string' ? d.draft.persona.lorebook : '';
+      const newVer = {
+        id: uid('pv'),
+        name: vName,
+        displayName: curName,
+        description: curDesc,
+        lorebook: curLore,
+        updatedAt: Date.now(),
+      };
+      if (!state.store.personaVersions[aid]) state.store.personaVersions[aid] = [];
+      state.store.personaVersions[aid].unshift(newVer);
+      persistStore(state.store);
+      d.draft.persona = {
+        ...(d.draft.persona || {}),
+        avatarId: aid,
+        name: curName,
+        description: curDesc,
+        lorebook: curLore,
+        versionName: vName,
+      };
+      d.draft.scope.persona = true;
+      d.savingPersonaVer = false;
+      d.personaVerNameDraft = '';
+      syncSnapshotDraftDirty(shell, d);
+      renderSubpage();
+      shell.toast(`已存为新 User 版本「${vName}」并绑定到当前方案（未修改酒馆当前状态）`, 'success');
       return;
     }
     const applyPvBtn = t.closest('[data-vs-apply-pv]');
@@ -253,16 +338,36 @@ export function createSnapshotDetailClickHandler(shell, state, {
       const list = aid ? (state.store?.personaVersions?.[aid] || []) : [];
       const ver = list.find(v => v.id === vid);
       if (ver) {
+        const curPv = d.draft.persona || {};
+        const nextName = ver.displayName || curPv.name || '';
+        const nextDesc = String(ver.description || '');
+        const nextLore = typeof ver.lorebook === 'string' ? ver.lorebook : (curPv.lorebook || '');
+        const nextVerName = ver.name || '';
+        const sameContent = normalizeMultilineText(curPv.name) === normalizeMultilineText(nextName)
+          && normalizeMultilineText(curPv.description) === normalizeMultilineText(nextDesc)
+          && normalizeMultilineText(curPv.lorebook) === normalizeMultilineText(nextLore);
+        const alreadyActive = sameContent && (curPv.versionName === nextVerName || (!curPv.versionName && sameContent));
+        if (alreadyActive) {
+          return;
+        }
+        const basePersona = d.snapshot?.persona || {};
+        const changedFields = diffPersonaDraftFields(curPv, basePersona);
+        const confirmKey = `vs-pv-switch:${vid}`;
+        if (changedFields.length > 0 && !shell.isConfirmArmed(confirmKey)) {
+          shell.armConfirm(confirmKey, null, 3500);
+          shell.toast(`当前已修改：${changedFields.join('、')}，再点一次切换版本将覆盖未保存编辑`, 'warning');
+          return;
+        }
+        shell.clearConfirm(confirmKey);
         d.draft.persona = {
-          ...(d.draft.persona || {}),
-          name: ver.displayName || d.draft.persona?.name || '',
-          description: String(ver.description || ''),
-          lorebook: typeof ver.lorebook === 'string' ? ver.lorebook : (d.draft.persona?.lorebook || ''),
-          versionName: ver.name || '',
+          ...curPv,
+          name: nextName,
+          description: nextDesc,
+          lorebook: nextLore,
+          versionName: nextVerName,
         };
         d.draft.scope.persona = true;
-        d.dirty = true;
-        if (d.tokenStats) d.tokenStatsStale = true;
+        syncSnapshotDraftDirty(shell, d);
         renderSubpage();
       }
       return;

@@ -10,6 +10,7 @@ import {
   duplicateSnapshot,
   escapeHtml,
   formatUserError,
+  isPersonaPayloadEqualToLive,
   inspectTagHygiene,
   pickBestMergeKeeper,
   resolveMergeGroupForKeeper,
@@ -558,6 +559,14 @@ export function bindDrawerBodyEvents(shell, state, {
         const list = state.store.personaVersions[state.currentPersona.avatar_id] || [];
         const ver = list.find(x => x.id === vid);
         if (!ver) return;
+        if (isPersonaPayloadEqualToLive({
+          name: ver.displayName || state.currentPersona.name || '',
+          description: ver.description || '',
+          lorebook: typeof ver.lorebook === 'string' ? ver.lorebook : (state.currentPersona.lorebook || ''),
+        }, state.currentPersona)) {
+          shell.toast('当前已在使用该人设，无需重复应用', 'info');
+          return;
+        }
         state.lastPersonaOverwriteUndo = {
           avatarId: state.currentPersona.avatar_id,
           name: state.currentPersona.name || '',

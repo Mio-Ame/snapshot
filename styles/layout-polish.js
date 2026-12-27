@@ -999,7 +999,7 @@ export const LAYOUT_POLISH_STYLE = `
 .snap-plan-card .snap-plan-manifest { margin:3px 0; }
 .snap-plan-card .snap-plan-actions { border-top:1px solid var(--snap-home-line,var(--snap-line)); padding-top:8px; margin-top:3px; }
 
-/* Standard Flex pinned bottom pagination bar (no position: fixed) */
+/* Standard Flex pinned bottom pagination bar (transparent outer bar + compact floating pill) */
 .snap-footer.is-pagination-bar,
 .snap-sub-foot.is-pagination-bar,
 .snap-selector-foot {
@@ -1009,10 +1009,18 @@ export const LAYOUT_POLISH_STYLE = `
   align-items: center;
   justify-content: center;
   min-height: 42px;
-  padding: 5px 12px calc(6px + env(safe-area-inset-bottom, 0px));
-  border-top: 1px solid var(--snap-line) !important;
-  background: var(--snap-panel-bg, var(--snap-card)) !important;
+  padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid rgba(0, 0, 0, 0.06) !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   box-shadow: none !important;
+}
+.snap-root.is-dark .snap-footer.is-pagination-bar,
+.snap-root.is-dark .snap-sub-foot.is-pagination-bar,
+.snap-root.is-dark .snap-selector-foot {
+  border-top-color: rgba(255, 255, 255, 0.08) !important;
+  background: transparent !important;
 }
 .snap-footer.is-pagination-bar[hidden],
 .snap-sub-foot.is-pagination-bar[hidden],
@@ -1030,18 +1038,92 @@ export const LAYOUT_POLISH_STYLE = `
 @supports (-webkit-touch-callout: none) {
   .snap-footer.is-pagination-bar,
   .snap-sub-foot.is-pagination-bar,
-  .snap-selector-foot,
-  .snap-page-pill {
+  .snap-selector-foot {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    background: var(--snap-surface-solid, #f4f5f8) !important;
+    background: transparent !important;
   }
   .snap-root.is-dark .snap-footer.is-pagination-bar,
   .snap-root.is-dark .snap-sub-foot.is-pagination-bar,
-  .snap-root.is-dark .snap-selector-foot,
-  .snap-root.is-dark .snap-page-pill {
-    background: var(--snap-surface-solid, #1c1f26) !important;
+  .snap-root.is-dark .snap-selector-foot {
+    background: transparent !important;
   }
+  .snap-page-pill {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: var(--snap-surface-solid, #f7f8fb) !important;
+  }
+  .snap-root.is-dark .snap-page-pill {
+    background: var(--snap-surface-solid, #232730) !important;
+  }
+}
+
+/* Snapshot detail subpage context header & inline User version save bar */
+.snap-sub-back-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 30px;
+  padding: 0 9px 0 5px;
+  border-radius: 999px;
+  border: 1px solid var(--snap-line);
+  background: var(--snap-tile);
+  color: var(--snap-ink);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.snap-sub-back-pill:hover {
+  background: var(--snap-head-hover-bg);
+}
+.snap-sub-head-stack {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.snap-sub-head-stack .snap-sub-title {
+  flex: none;
+  line-height: 1.25;
+}
+.snap-sub-subtitle {
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--snap-meta-ink, #64748b);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-vs-manifest-cue {
+  font-size: 11px;
+  color: var(--chrono-accent, #2563eb);
+  opacity: 0.85;
+  flex-shrink: 0;
+  margin-left: 4px;
+}
+.snap-vs-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.snap-vs-save-ver-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--snap-line);
+  background: var(--snap-tile);
+}
+.snap-vs-save-ver-bar .snap-input {
+  flex: 1 1 150px;
+  min-width: 0;
+  font-size: 16px;
 }
 
 /* Task 1: Secondary modals/sheets opaque desktop surface (>= 0.96) + zero dark mask + iOS WKWebView 99% solid surface */

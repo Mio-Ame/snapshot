@@ -3801,3 +3801,88 @@ export function resolveEffectivePromptOrderTargets(presetNorm, promptMap = {}, g
 
   return { effectivePromptOrder, effectiveGroupMap, memoryUpdates };
 }
+
+// ── Normalized comparison & dirty-check helpers ────────────────────────────────
+export function normalizeMultilineText(value) {
+  if (value === null || value === undefined) return '';
+  return String(value).replace(/\r\n?/g, '\n');
+}
+
+export function normalizeComparableValue(value, ignoreKeys = null) {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return normalizeMultilineText(value);
+  if (typeof value === 'number' || typeof value === 'boolean') return value;
+  if (Array.isArray(value)) return value.map(item => normalizeComparableValue(item, ignoreKeys));
+  if (typeof value === 'object') {
+    const out = {};
+    const keys = Object.keys(value).sort();
+    for (const k of keys) {
+      if (ignoreKeys && ignoreKeys.has(k)) continue;
+      const v = value[k];
+      if (v === undefined || v === null || v === '') continue;
+      out[k] = normalizeComparableValue(v, ignoreKeys);
+    }
+    return out;
+  }
+  return String(value);
+}
+
+export function areNormalizedValuesEqual(a, b, ignoreKeys = null) {
+  try {
+    return JSON.stringify(normalizeComparableValue(a, ignoreKeys))
+      === JSON.stringify(normalizeComparableValue(b, ignoreKeys));
+  } catch (_) {
+    return false;
+  }
+}
+
+export function diffPersonaDraftFields(draft, baseline) {
+  if (!draft) return [];
+  if (!baseline) return ['人设内容'];
+  const changed = [];
+  if (draft.pendingAvatarFile) changed.push('头像');
+  if (normalizeMultilineText(draft.name) !== normalizeMultilineText(baseline.name)) changed.push('人设名称');
+  if (Object.prototype.hasOwnProperty.call(baseline, 'title')
+    && normalizeMultilineText(draft.title) !== normalizeMultilineText(baseline.title)) {
+    changed.push('人设标题');
+  }
+  if (normalizeMultilineText(draft.description) !== normalizeMultilineText(baseline.description)) changed.push('人设正文');
+  if (Object.prototype.hasOwnProperty.call(baseline, 'lorebook')
+    && normalizeMultilineText(draft.lorebook) !== normalizeMultilineText(baseline.lorebook)) {
+    changed.push('绑定世界书');
+  }
+  if (Object.prototype.hasOwnProperty.call(baseline, 'position')
+    && (Number(draft.position) !== Number(baseline.position)
+      || Number(draft.depth) !== Number(baseline.depth)
+      || Number(draft.role) !== Number(baseline.role))) {
+    changed.push('注入设置');
+  }
+  if (Object.prototype.hasOwnProperty.call(baseline, 'isDefault')
+    && !!draft.isDefault !== !!baseline.isDefault) {
+    changed.push('默认人设');
+  }
+  if ((Object.prototype.hasOwnProperty.call(baseline, 'bindCurrentChar') && !!draft.bindCurrentChar !== !!baseline.bindCurrentChar)
+    || (Object.prototype.hasOwnProperty.call(baseline, 'bindCurrentChat') && !!draft.bindCurrentChat !== !!baseline.bindCurrentChat)) {
+    changed.push('绑定关系');
+  }
+  return changed;
+}
+
+export function isPersonaPayloadEqualToLive(target, live) {
+  if (!target || !live) return false;
+  const targetName = normalizeMultilineText(target.name ?? target.displayName ?? live.name);
+  const liveName = normalizeMultilineText(live.name);
+  const targetDesc = normalizeMultilineText(target.description);
+  const liveDesc = normalizeMultilineText(live.description);
+  const targetLore = normalizeMultilineText(target.lorebook ?? live.lorebook);
+  const liveLore = normalizeMultilineText(live.lorebook);
+  return targetName === liveName && targetDesc === liveDesc && targetLore === liveLore;
+}
+
+const SNAPSHOT_DIRTY_IGNORE_KEYS = new Set(['updatedAt']);
+
+export function isSnapshotDraftDirty(draft, baseline) {
+  if (!draft && !baseline) return false;
+  if (!draft || !baseline) return true;
+  return !areNormalizedValuesEqual(draft, baseline, SNAPSHOT_DIRTY_IGNORE_KEYS);
+}

@@ -1,6 +1,8 @@
 // Pure helpers for「回到上一刻（时光回溯栈）」&「同卡平行时间线（基础方案 + 轻量差异微调）」.
 // Zero DOM / SillyTavern host dependencies — unit-testable in Node ESM.
 
+import { areNormalizedValuesEqual } from './core.js';
+
 export const MAX_HISTORY_ENTRIES = 20;
 export const VISIBLE_HISTORY_ENTRIES = 5;
 
@@ -32,9 +34,13 @@ export function sanitizeHistoryStack(raw) {
     }));
 }
 
-export function pushHistoryEntry(stack, entry) {
+export function pushHistoryEntry(stack, entry, opts = {}) {
   const clean = sanitizeHistoryStack(stack);
   if (!entry?.state || typeof entry.state !== 'object' || Array.isArray(entry.state)) return clean;
+  if (opts && opts.afterState && typeof opts.afterState === 'object'
+    && areNormalizedValuesEqual(entry.state, opts.afterState)) {
+    return clean;
+  }
   const node = {
     id: String(entry.id || `his_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`).slice(0, 64),
     label: String(entry.label || '操作前状态').slice(0, 80),
@@ -45,13 +51,9 @@ export function pushHistoryEntry(stack, entry) {
     personaName: String(entry.personaName || ''),
     bookCount: Number(entry.bookCount) || 0,
   };
-  if (clean.length) {
-    try {
-      if (JSON.stringify(clean[0].state) === JSON.stringify(node.state)) {
-        clean[0] = { ...node, id: clean[0].id };
-        return clean;
-      }
-    } catch (_) {}
+  if (clean.length && areNormalizedValuesEqual(clean[0].state, node.state)) {
+    clean[0] = { ...node, id: clean[0].id };
+    return clean;
   }
   return [node, ...clean.filter(item => item.id !== node.id)].slice(0, MAX_HISTORY_ENTRIES);
 }
