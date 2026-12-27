@@ -126,3 +126,66 @@ test('current snapshot ID is included in heavy payload and stale banner cannot r
   assert.notEqual(key(first),key({historyStack:[{id:'one',createdAt:2}]}));
   assert.notEqual(key(first),key({historyStack:[]}));
 });
+
+function comboApi(host, current = () => ({ id:'char' }), worlds = ['A','B']) {
+  return new Function('Host','world_names','readCurrentCharInfo','pushHistoryEntry','persistStore','this_chid','saveWorldInfo',
+    src.slice(src.indexOf('export async function runWithConcurrency'),src.indexOf('export async function ensureRegexEngine')).replaceAll('export ','')+
+    src.slice(src.indexOf('export async function captureCurrentWorldbookComboData'),src.indexOf('export async function applyWorldbookComboLive')).replaceAll('export ','')+
+    src.slice(src.indexOf('async function applyWorldbookComboUnlocked'),src.indexOf('export async function pushSnapshotHistoryBackup'))+
+    ';return {applyWorldbookComboUnlocked,captureBookSwitches,captureCurrentWorldbookComboData};')(
+      host,worlds,current,pushHistoryEntry,()=>{},'char',async()=>{});
+}
+const comboHost = () => ({getGlobalWorldbooks:()=>['A'],getCharWorldbooks:()=>({primary:'A',additional:['B']}),
+  fetchWorldInfoUncached:async()=>({entries:{0:{uid:0,disable:false,constant:true}}})});
+
+test('missing combo books, malformed combo and failed backup preserve mounts and history',async()=>{
+  for (const combo of [{globalBooks:['deleted'],books:{}},{books:{}},{globalBooks:[],books:{}}]) {
+    const host=comboHost();
+    host.setGlobalWorldbooks=()=>assert.fail('mount changed before validation');
+    if (combo.globalBooks?.length===0) host.fetchWorldInfoUncached=async()=>{throw Error('offline');};
+    const store={historyStack:[]};
+    await assert.rejects(comboApi(host).applyWorldbookComboUnlocked(combo,store));
+    assert.deepEqual(store.historyStack,[]);
+  }
+});
+
+test('combo capture rejects incomplete books and awaits outstanding reads before releasing backup',async()=>{
+  const host=comboHost();
+  host.fetchWorldInfoUncached=async()=>null;
+  await assert.rejects(comboApi(host).captureCurrentWorldbookComboData(),/未保存组合/);
+  let pending=true, calls=0;
+  host.fetchWorldInfoUncached=async name=>{
+    calls++;
+    if(name==='A') throw Error('offline');
+    await new Promise(resolve=>setTimeout(resolve,10)); pending=false;
+    return {entries:{}};
+  };
+  await assert.rejects(comboApi(host).captureBookSwitches(['A','B','C']),/offline/);
+  assert.equal(pending,false);
+  assert.equal(calls,2);
+});
+
+test('combo cancels character changes before writes and can clear primary and additional mounts',async()=>{
+  let id='char';
+  const host=comboHost();
+  host.fetchWorldInfoUncached=async()=>{id='other';return {entries:{}};};
+  host.setGlobalWorldbooks=()=>assert.fail('wrong character write');
+  await assert.rejects(comboApi(host,()=>({id})).applyWorldbookComboUnlocked({globalBooks:[],books:{}},{historyStack:[]}),/角色已切换/);
+  const cleanHost=comboHost(),writes=[];
+  cleanHost.setGlobalWorldbooks=async value=>writes.push(['global',value]);
+  cleanHost.setCharPrimaryWorldbook=async value=>{writes.push(['primary',value]);return true;};
+  cleanHost.setCharAdditionalWorldbooks=async value=>{writes.push(['additional',value]);return true;};
+  const store={historyStack:[]};
+  assert.ok((await comboApi(cleanHost).applyWorldbookComboUnlocked({globalBooks:[],charPrimary:'',charAdditional:[],books:{}},store)).ok);
+  assert.deepEqual(writes,[['global',[]],['primary',''],['additional',[]]]);
+  assert.deepEqual(store.historyStack[0].state.worldbooks.A,{'0':{disable:false,constant:true}});
+});
+
+test('history jump backup includes the target book even when currently unmounted',async()=>{
+  let affected;
+  const api=historyApi(async(_store,_label,books)=>{affected=books;return true;},{
+    listWorldbooks:()=>['B'],batchToggleWorldbookEntries:async()=>({changed:1,skipped:0}),
+  });
+  await api.restoreHistoryEntryById({historyStack:[{id:'x',state:{kind:'worldbook-toggles',bookName:'B',entries:{0:true}}}]},'x');
+  assert.deepEqual(affected,['B']);
+});

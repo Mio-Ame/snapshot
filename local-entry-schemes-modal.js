@@ -595,6 +595,10 @@ export function openWorldbookSchemesModal(shell, state, {
       try {
         const res = await applyWorldbookComboLive(combo, state.store);
         await (onAfterComboApply ? onAfterComboApply(res) : onAfterApply?.());
+        if (!res.ok) {
+          shell.toast('多书组合未完整应用，请检查挂载与条目状态', 'warning');
+          return;
+        }
         const skipText = res.skippedBooks?.length ? `（跳过缺失 ${res.skippedBooks.length} 本）` : '';
         shell.toast(`已应用「${combo.name}」：变更 ${res.entriesChanged} 条${skipText}`, 'success');
       } catch (err) {
