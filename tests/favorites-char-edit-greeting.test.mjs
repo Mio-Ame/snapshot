@@ -9,6 +9,8 @@ import {
   sortSnapshots,
 } from '../core.js';
 import {
+  buildSandboxedFrontendIframe,
+  extractFrontendHtmlBlocks,
   formatGreetingPreviewSync,
   sanitizeGreetingHtml,
   simpleMarkdownToHtml,
@@ -94,4 +96,45 @@ test('UI wiring: star chip, sort menu, in-place char desc edit, greeting zoom/re
 
   // Cold fields folded by default
   assert.match(ctSrc, /高级字段（性格 \/ 场景 \/ 系统提示词等）/);
+});
+
+test('greeting-preview renders fenced and bare frontend HTML status bars in sandboxed iframe without allow-same-origin', () => {
+  const fenced = '开场正文\n```html\n<!DOCTYPE html><html><head><style>body{color:red}</style></head><body><div>HP: 100</div></body></html>\n```';
+  const out = formatGreetingPreviewSync(fenced, {
+    charName: 'Alice',
+    messageFormattingFn: t => `<p>${t}</p>`,
+  });
+  assert.match(out, /<iframe class="snap-greet-iframe" data-curio-frame-id="[^"]+" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer" srcdoc="/);
+  assert.doesNotMatch(out, /allow-same-origin/i);
+  assert.doesNotMatch(out, /<pre><code/i);
+  assert.match(out, /data-curio-fit=&quot;1&quot;/);
+  assert.match(out, /curio-greet-iframe-height/);
+
+  // Style + container fragment inside fenced block
+  const frag = '```html\n<style>.card{width:999px}</style><div class="card">Status</div>\n```';
+  const fragOut = formatGreetingPreviewSync(frag);
+  assert.match(fragOut, /<iframe class="snap-greet-iframe"/);
+  assert.doesNotMatch(fragOut, /allow-same-origin/i);
+
+  // Bare HTML document
+  const bare = '前言<!DOCTYPE html><html><body><section>Panel</section></body></html>';
+  const extracted = extractFrontendHtmlBlocks(bare);
+  assert.equal(extracted.blocks.length, 1);
+  assert.match(extracted.text, /%%CURIO_GREET_IFRAME_0%%/);
+
+  // Fallback upgrade when messageFormattingFn leaves escaped <!DOCTYPE html inside <pre><code>
+  const fallbackOut = formatGreetingPreviewSync('placeholder', {
+    messageFormattingFn: () => '<pre><code>&lt;!DOCTYPE html&gt;&lt;html&gt;&lt;body&gt;&lt;div&gt;Late&lt;/div&gt;&lt;/body&gt;&lt;/html&gt;</code></pre>',
+  });
+  assert.match(fallbackOut, /<iframe class="snap-greet-iframe"/);
+  assert.doesNotMatch(fallbackOut, /<pre><code>/i);
+
+  // Parent height sync verifies ev.source === iframe.contentWindow & styles lock horizontal scroll
+  const caSrc = readFileSync(new URL('../card-actions.js', import.meta.url), 'utf8');
+  const spSrc = readFileSync(new URL('../styles/scheme-polish.js', import.meta.url), 'utf8');
+  assert.match(caSrc, /curio-greet-iframe-height/);
+  assert.match(caSrc, /ev\.source !== iframe\.contentWindow/);
+  assert.match(spSrc, /\.snap-greet-iframe\s*\{/);
+  assert.match(spSrc, /overscroll-behavior-x:\s*none;/);
+  assert.match(spSrc, /touch-action:\s*pan-y;/);
 });

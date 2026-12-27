@@ -59,7 +59,49 @@ export const SCHEME_POLISH_STYLE = `
   color: var(--snap-ink);
   font-size: 12.5px;
   line-height: 1.6;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
+  overflow-wrap: anywhere;
   word-break: break-word;
+}
+.snap-char-greet-pre {
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.snap-char-greet-rendered pre,
+.snap-greet-zoom-body pre {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+.snap-char-greet-rendered img,
+.snap-char-greet-rendered table,
+.snap-greet-zoom-body img,
+.snap-greet-zoom-body table {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.snap-greet-iframe {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-height: 160px;
+  height: 360px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  overflow: hidden;
 }
 .snap-root.is-dark .snap-char-greet-rendered {
   background: transparent;
@@ -176,17 +218,30 @@ export const SCHEME_POLISH_STYLE = `
 .snap-greet-zoom-body {
   flex: 1;
   min-height: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   -webkit-overflow-scrolling: touch;
   padding-right: 2px;
 }
 .snap-greet-zoom-pre {
   margin: 0;
   max-height: none;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
   font-size: 13px;
   line-height: 1.65;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   word-break: break-word;
 }
 

@@ -89,6 +89,114 @@ export function applyRegexScriptFallback(script, text, { charName = '', userName
   }
 }
 
+let greetIframeSeq = 0;
+
+function nextGreetFrameId() {
+  greetIframeSeq = (greetIframeSeq + 1) % 1000000;
+  return `cgf_${Date.now().toString(36)}_${greetIframeSeq}`;
+}
+
+function isFrontendHtmlBlock(raw) {
+  const s = String(raw || '');
+  if (/<!DOCTYPE\s+html\b|<\s*html\b/i.test(s)) return true;
+  if (/<\s*style\b/i.test(s) && /<\s*(?:div|section|table|body|main|details)\b/i.test(s)) return true;
+  return false;
+}
+
+export function extractFrontendHtmlBlocks(text) {
+  let src = String(text || '');
+  const blocks = [];
+  const pushBlock = rawHtml => {
+    const idx = blocks.length;
+    blocks.push(String(rawHtml || '').trim());
+    return `\n%%CURIO_GREET_IFRAME_${idx}%%\n`;
+  };
+
+  // 1. Fenced HTML/status-bar blocks
+  src = src.replace(/```(?:html|htm)?[ \t]*\r?\n([\s\S]*?)```/gi, (match, inner) => {
+    if (!isFrontendHtmlBlock(inner)) return match;
+    return pushBlock(inner);
+  });
+
+  // 2. Bare full HTML documents
+  src = src.replace(/<!DOCTYPE\s+html\b[\s\S]*?<\/\s*html\s*>/gi, match => pushBlock(match));
+  src = src.replace(/<\s*html\b[\s\S]*?<\/\s*html\s*>/gi, match => pushBlock(match));
+
+  return { text: src, blocks };
+}
+
+const CURIO_IFRAME_FIT_STYLE = `<style data-curio-fit="1">html,body{margin:0!important;max-width:100%!important;overflow-x:hidden!important;box-sizing:border-box!important;}*,*::before,*::after{box-sizing:border-box;max-width:100%;}img,svg,video,canvas,table{max-width:100%!important;height:auto;}pre,code{white-space:pre-wrap!important;overflow-wrap:anywhere!important;}</style>`;
+
+function buildHeightReporterScript(frameId) {
+  const safeJsonId = JSON.stringify(String(frameId || ''));
+  return `<script>(function(){var fid=${safeJsonId};function send(){try{var h=Math.max(document.documentElement?document.documentElement.scrollHeight:0,document.body?document.body.scrollHeight:0);window.parent.postMessage({type:'curio-greet-iframe-height',frameId:fid,height:h},'*');}catch(e){}}window.addEventListener('load',send);if(typeof ResizeObserver==='function'){try{new ResizeObserver(send).observe(document.documentElement);}catch(e){}}setTimeout(send,60);})();<\/script>`;
+}
+
+function escapeSrcdocAttr(html) {
+  return String(html || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;');
+}
+
+function unescapeHtmlEntities(str) {
+  return String(str || '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+export function buildSandboxedFrontendIframe(rawDocHtml, frameId = nextGreetFrameId()) {
+  let doc = String(rawDocHtml || '').trim();
+  const hasDoctype = /<!DOCTYPE\s+html\b/i.test(doc);
+  const hasHtmlTag = /<\s*html\b/i.test(doc);
+  if (!hasDoctype && !hasHtmlTag) {
+    doc = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:transparent;">${doc}</body></html>`;
+  } else if (!hasDoctype) {
+    doc = `<!DOCTYPE html>${doc}`;
+  }
+
+  if (/<\s*head\b[^>]*>/i.test(doc)) {
+    doc = doc.replace(/<\s*head\b[^>]*>/i, m => `${m}${CURIO_IFRAME_FIT_STYLE}`);
+  } else if (/<\s*html\b[^>]*>/i.test(doc)) {
+    doc = doc.replace(/<\s*html\b[^>]*>/i, m => `${m}<head>${CURIO_IFRAME_FIT_STYLE}</head>`);
+  } else {
+    doc = `${CURIO_IFRAME_FIT_STYLE}${doc}`;
+  }
+
+  const reporter = buildHeightReporterScript(frameId);
+  if (/<\/\s*body\s*>/i.test(doc)) {
+    doc = doc.replace(/<\/\s*body\s*>/i, `${reporter}</body>`);
+  } else {
+    doc = `${doc}${reporter}`;
+  }
+
+  const safeId = escapeHtml(String(frameId || ''));
+  const srcdoc = escapeSrcdocAttr(doc);
+  return `<iframe class="snap-greet-iframe" data-curio-frame-id="${safeId}" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer" srcdoc="${srcdoc}"></iframe>`;
+}
+
+function restoreFrontendIframes(html, blocks) {
+  let out = String(html || '');
+  if (Array.isArray(blocks) && blocks.length) {
+    for (let i = 0; i < blocks.length; i++) {
+      const iframeHtml = buildSandboxedFrontendIframe(blocks[i], nextGreetFrameId());
+      const pWrappedRe = new RegExp(`<p>\s*%%CURIO_GREET_IFRAME_${i}%%\s*</p>`, 'g');
+      const bareRe = new RegExp(`%%CURIO_GREET_IFRAME_${i}%%`, 'g');
+      out = out.replace(pWrappedRe, () => iframeHtml);
+      out = out.replace(bareRe, () => iframeHtml);
+    }
+  }
+  // Fallback upgrade for escaped full HTML documents left inside <pre><code>
+  out = out.replace(/<pre\b[^>]*>\s*<code\b[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/gi, (match, inner) => {
+    if (!/&lt;!DOCTYPE\s+html\b|&lt;html\b/i.test(inner)) return match;
+    const rawDoc = unescapeHtmlEntities(inner);
+    return buildSandboxedFrontendIframe(rawDoc, nextGreetFrameId());
+  });
+  return out;
+}
+
 export function formatGreetingPreviewSync(rawText, {
   charName = '',
   userName = '',
@@ -117,13 +225,19 @@ export function formatGreetingPreviewSync(rawText, {
       if (typeof processed === 'string') text = processed;
     } catch (_) {}
   }
+
+  const { text: strippedText, blocks } = extractFrontendHtmlBlocks(text);
+  let outHtml = '';
   if (typeof messageFormattingFn === 'function') {
     try {
-      const formatted = messageFormattingFn(text, charName, false, true, -1);
+      const formatted = messageFormattingFn(strippedText, charName, false, true, -1);
       if (typeof formatted === 'string' && formatted.trim()) {
-        return sanitizeGreetingHtml(formatted);
+        outHtml = sanitizeGreetingHtml(formatted);
       }
     } catch (_) {}
   }
-  return simpleMarkdownToHtml(text);
+  if (!outHtml) {
+    outHtml = simpleMarkdownToHtml(strippedText);
+  }
+  return restoreFrontendIframes(outHtml, blocks);
 }

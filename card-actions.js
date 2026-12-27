@@ -224,6 +224,22 @@ export function bindCardTabEvents(shell, state, services, signal) {
   const bindingGate = createActionGate();
   const { Host, applySnapshotLive, persistStore, refreshAll, syncNativePersonaBar, glassSelector } = services;
 
+  // Global sandboxed greeting iframe height sync (verified by ev.source === iframe.contentWindow).
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('message', ev => {
+      const data = ev?.data;
+      if (!data || data.type !== 'curio-greet-iframe-height') return;
+      if (typeof data.frameId !== 'string' || !data.frameId || !Number.isFinite(data.height)) return;
+      const safeId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(data.frameId)
+        : data.frameId.replace(/"/g, '\"');
+      const iframe = shell.shadow?.querySelector?.(`iframe.snap-greet-iframe[data-curio-frame-id="${safeId}"]`);
+      if (!iframe || ev.source !== iframe.contentWindow) return;
+      const nextH = Math.max(80, Math.min(2400, Math.ceil(data.height) + 4));
+      iframe.style.height = `${nextH}px`;
+    }, { signal });
+  }
+
   // IME-safe non-destructive search binding: updates ONLY the list body, never the toolbar/<input>.
   const toolbarSearchCtrl = bindImeSearchRoot(shell.elToolbar, {
     debounceMs: 120,

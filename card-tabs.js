@@ -366,7 +366,7 @@ export function renderCharPreviewZoneHtml(state, c) {
         </div>
         ${greetMode === 'rendered'
           ? `<div class="snap-char-greet-rendered" data-char-greet-body="${cid}">${greetRenderedHtml}</div>`
-          : `<pre class="snap-pre snap-char-preview-pre" data-char-greet-body="${cid}">${escapeHtml(curGreetRaw || '空开场白')}</pre>`}
+          : `<pre class="snap-pre snap-char-preview-pre snap-char-greet-pre" data-char-greet-body="${cid}">${escapeHtml(curGreetRaw || '空开场白')}</pre>`}
       </div>
     ` : ''}
   `;
