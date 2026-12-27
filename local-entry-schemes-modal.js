@@ -1,3 +1,6 @@
+import { bindImeSearchRoot } from './ime-search.js';
+import { generateAutoSchemeName, generatePresetCopyName } from './local-entry-schemes.js';
+import { renderComboBookRows, renderComboAddList } from './local-entry-scheme-picker.js';
 import { syncLiquidSegThumbs } from './liquid-segments.js';
 import { finishCleanup } from './cleanup.js';
 import {
@@ -87,6 +90,9 @@ function bindOverlayIsolation(overlay) {
   overlay.addEventListener('toggle', ev => {
     if (!ev.target.matches?.('details.snap-more[open]')) return;
     overlay.querySelectorAll('details.snap-more[open]').forEach(menu => { if (menu !== ev.target) menu.open = false; });
+    const menu=ev.target.querySelector('.snap-more-menu'), frame=overlay.querySelector('.snap-ls-scroll');
+    if(menu && frame){menu.style.top='calc(100% + 4px)';menu.style.bottom='auto';const r=menu.getBoundingClientRect(),f=frame.getBoundingClientRect(),anchor=ev.target.getBoundingClientRect();const above=anchor.top-f.top,below=f.bottom-anchor.bottom;if(r.height>below&&above>below){menu.style.top='auto';menu.style.bottom='calc(100% + 4px)';}menu.style.maxHeight=Math.max(60,Math.max(above,below)-8)+'px';menu.style.overflowY='auto';}
+
   }, true);
   overlay.addEventListener('click', ev => {
     overlay.querySelectorAll('details.snap-more[open]').forEach(menu => { if (!menu.contains(ev.target)) menu.open = false; });
@@ -99,7 +105,7 @@ function bindOverlayIsolation(overlay) {
 function bindSchemeClick(overlay, shell, handler) {
   let pending = false;
   overlay.addEventListener('click', async ev => {
-    if (pending) { ev.preventDefault(); ev.stopPropagation(); return; }
+    if (pending) { if(ev.target.closest?.('#snap-ls-close-btn')) { await handler(ev); return; } ev.preventDefault(); ev.stopPropagation(); return; }
     pending = true;
     try { await handler(ev); }
     catch (err) { shell.toast(formatUserError(err, '操作失败，请重试'), 'error'); }
@@ -130,16 +136,18 @@ export function openWorldbookSchemesModal(shell, state, {
   overlay.setAttribute('aria-label', '世界书条目方案');
 
   let editingCombo = null;
+  let comboNew = false, comboQuery = '', comboAddQuery = '', comboAddOpen = false;
+  const comboFolds = new Map(), comboLimits = new Map();
   let mode = initialMode === 'combo' ? 'combo' : 'single'; // 'single' | 'combo'
   let armedDeleteId = '';
   let armedOverwriteId = '';
   let renamingId = '';
   let draftName = '';
-  let buildingFull = false;
   let createMode = 'full';
   let partialQuery = '';
   let pickerEntries = [];
   let partialSearch;
+  let comboSearchController;
   let partialSelected = new Map();
   let editingPartialId = '';
   let editingSchemeMode = '';
@@ -150,7 +158,7 @@ export function openWorldbookSchemesModal(shell, state, {
   const close = () => {
     if (closed) return;
     closed = true;
-    finishCleanup([() => partialSearch?.cancelAll(), () => unregisterOverlay(), () => detachEsc()], () => overlay.remove());
+    finishCleanup([() => partialSearch?.cancelAll(), () => comboSearchController?.cancelAll(), () => unregisterOverlay(), () => detachEsc()], () => overlay.remove());
   };
   const detachEsc = attachEscClose(signal, overlay, close);
   unregisterOverlay = shell?.registerOverlay?.(close) || (() => {});
@@ -162,6 +170,11 @@ export function openWorldbookSchemesModal(shell, state, {
   const glSchemes = glIndex ? glIndex.items.filter(it => it.hasLoreScheme) : [];
   const glCurSwipe = Number.isInteger(state.greetingLoreSwipeId) ? state.greetingLoreSwipeId : 0;
 
+  const autoName = () => {
+    const cw = Host.getCharWorldbooks?.() || {};
+    const books = editingCombo ? Object.keys(editingCombo.books) : [...new Set([...(Host.getGlobalWorldbooks?.() || []),cw.primary,...(cw.additional || [])].filter(Boolean))];
+    return generateAutoSchemeName((mode === 'combo' ? state.store.worldbookCombos || [] : state.store.worldbookSchemes?.[bookName] || []).map(s=>s.name), {kind:mode==='combo'?'combo':'',mode:createMode,count:mode==='combo'?books.length:partialSelected.size,selectedNames:mode==='combo'?books:pickerEntries.filter(e=>partialSelected.has(e.id)).map(e=>e.name)});
+  };
   const renderSingleMode = () => {
     const schemes = Array.isArray(state.store?.worldbookSchemes?.[bookName])
       ? state.store.worldbookSchemes[bookName]
@@ -200,22 +213,21 @@ export function openWorldbookSchemesModal(shell, state, {
         enabled: e.disable !== undefined ? !e.disable : e.enabled !== false,
       }));
     const editingScheme = editingPartialId ? schemes.find(s => s.id === editingPartialId) : null;
-    const isEditingView = buildingFull || createMode === 'partial' || !!(editingScheme && editingSchemeMode === 'full');
+    const isEditingView = createMode === 'partial' || !!(editingScheme && editingSchemeMode === 'full');
     pickerEntries = partialPickerEntries(livePickerEntries, partialSelected, editingScheme?.entryNames);
     const mineHtml = `
       <div class="snap-ls-section">
 
         <div class="snap-ls-save-row">
-          <input type="text" class="snap-input" id="snap-ls-name-input" spellcheck="false" maxlength="60" placeholder="输入方案名…" value="${escapeHtml(draftName)}" />
+          <input type="text" class="snap-input" id="snap-ls-name-input" spellcheck="false" maxlength="60" placeholder="方案名（选填，留空自动命名）" value="${escapeHtml(draftName)}" />
           <button type="button" class="snap-btn compact primary" id="snap-ls-save-btn">${editingScheme ? '保存更新' : (createMode === 'partial' ? '保存局部方案' : '保存当前开关')}</button>
         </div>
         <div class="snap-ls-mode-bar">
-          <div class="snap-seg" data-seg-id="ls-create-mode" role="group" aria-label="保存模式">
+          ${!isEditingView ? `<div class="snap-seg" data-seg-id="ls-create-mode" role="group" aria-label="保存模式">
             <button type="button" data-ls-create-mode="full" class="${createMode === 'full' ? 'active' : ''}" aria-pressed="${createMode === 'full'}">全量开关</button>
             <button type="button" data-ls-create-mode="partial" class="${createMode === 'partial' ? 'active' : ''}" aria-pressed="${createMode === 'partial'}">仅选部分条目</button>
-          </div>
-          ${!isEditingView ? '<button type="button" class="snap-btn compact" id="snap-ls-configure-full">调整后保存</button>' : ''}
-          ${isEditingView ? `${editingScheme ? '<button type="button" class="snap-btn compact" id="snap-ls-save-as-new-btn">另存为新</button>' : ''}<button type="button" class="snap-btn compact" id="snap-ls-cancel-edit">返回列表</button>` : ''}
+          </div>` : ''}
+          ${isEditingView ? `${editingScheme ? '<button type="button" class="snap-btn compact" id="snap-ls-save-as-new-btn">另存为新</button>' : ''}` : ''}
         </div>
         ${isEditingView ? renderPartialPickerHtml({
           entries: pickerEntries,
@@ -258,7 +270,7 @@ export function openWorldbookSchemesModal(shell, state, {
               `;
             }).join('')}
           </div>
-        ` : (isEditingView ? '' : '<div class="snap-empty snap-ls-empty">暂无方案，输入名称后点击「保存当前开关」即可记录当前条目开关。</div>')}
+        ` : (isEditingView ? '' : '<div class="snap-empty snap-ls-empty">暂无方案</div>')}
       </div>
     `;
     return authorHtml + mineHtml;
@@ -266,23 +278,22 @@ export function openWorldbookSchemesModal(shell, state, {
 
   const renderComboMode = () => {
     const combos = Array.isArray(state.store?.worldbookCombos) ? state.store.worldbookCombos : [];
-    if (editingCombo) return `
-      <div class="snap-ls-section">
-        <div class="snap-ls-save-row"><input class="snap-input" id="snap-ls-name-input" maxlength="60" placeholder="输入方案名…" value="${escapeHtml(draftName)}" />
-          <button type="button" class="snap-btn compact primary" id="snap-ls-combo-save-edit">保存更新</button></div>
-        <div class="snap-ls-mode-bar"><button type="button" class="snap-btn compact" id="snap-ls-combo-copy-edit">另存为新</button><button type="button" class="snap-btn compact" id="snap-ls-combo-cancel-edit">返回列表</button></div>
-        ${Object.entries(editingCombo.books || {}).map(([name, book], index) => `<div class="snap-ls-group-box">
-          <div class="snap-ls-group-head"><strong>${escapeHtml(name)}</strong></div>
-          ${Object.entries(book.entries || {}).map(([uid, entry]) => `<div class="snap-ls-partial-row"><span>${escapeHtml(book.entryNames?.[uid] || uid)}</span><button type="button" class="snap-switch" role="switch" aria-label="切换条目开关" data-ls-combo-book="${index}" data-ls-combo-entry="${escapeHtml(uid)}" aria-checked="${!entry.disable}" aria-pressed="${!entry.disable}"></button></div>`).join('')}
-        </div>`).join('')}
-      </div>`;
+    const cw=Host.getCharWorldbooks?.() || {};
+    const canCapture=(Host.getGlobalWorldbooks?.() || []).length || cw.primary || (cw.additional || []).length;
+    if (editingCombo) return `<div class="snap-ls-combo-editor">
+      <div class="snap-ls-save-row"><input class="snap-input" id="snap-ls-name-input" maxlength="60" placeholder="组合名（选填，留空自动命名）" value="${escapeHtml(draftName)}" /><button type="button" class="snap-btn compact primary" id="snap-ls-combo-save-edit" ${Object.keys(editingCombo.books).length ? '' : 'disabled'}>${comboNew ? '保存组合' : '保存更新'}</button></div>
+      <div class="snap-ls-mode-bar"><button type="button" class="snap-btn compact" id="snap-ls-combo-copy-edit" ${Object.keys(editingCombo.books).length ? '' : 'disabled'}>另存为新</button><button type="button" class="snap-btn compact" id="snap-ls-combo-add-toggle">+ 添加世界书</button></div>
+      ${comboAddOpen ? `<div class="snap-ls-combo-add-picker"><input class="snap-input" id="snap-ls-combo-add-search" placeholder="搜索世界书…" value="${escapeHtml(comboAddQuery)}" /><div class="snap-ls-combo-add-list">${renderComboAddList(Host.listWorldbooks(),editingCombo,comboAddQuery)}</div></div>` : ''}
+      <div class="snap-ls-mode-bar"><input class="snap-input" id="snap-ls-combo-search" placeholder="搜索书名或条目…" value="${escapeHtml(comboQuery)}" /><button type="button" class="snap-btn compact" data-ls-combo-fold-all="true">全部折叠</button><button type="button" class="snap-btn compact" data-ls-combo-fold-all="false">全部展开</button></div>
+      <div class="snap-ls-combo-books">${renderComboBookRows(editingCombo,{query:comboQuery,folds:comboFolds,limits:comboLimits})}</div>
+    </div>`;
 
     return `
       <div class="snap-ls-section">
 
         <div class="snap-ls-save-row">
-          <input type="text" class="snap-input" id="snap-ls-name-input" spellcheck="false" maxlength="60" placeholder="输入组合名称…" value="${escapeHtml(draftName)}" />
-          <button type="button" class="snap-btn compact primary" id="snap-ls-save-combo-btn" ${busy ? 'disabled' : ''}>保存多书组合</button>
+          <input type="text" class="snap-input" id="snap-ls-name-input" spellcheck="false" maxlength="60" placeholder="组合名（选填，留空自动命名）" value="${escapeHtml(draftName)}" />
+          <button type="button" class="snap-btn compact primary" id="snap-ls-save-combo-btn" ${busy || !canCapture ? 'disabled' : ''}>保存当前组合</button><button type="button" class="snap-btn compact" id="snap-ls-combo-new">+ 自选新建</button>
         </div>
 
         ${combos.length ? `
@@ -325,10 +336,11 @@ export function openWorldbookSchemesModal(shell, state, {
     const singleCount = bookName && Array.isArray(state.store?.worldbookSchemes?.[bookName])
       ? state.store.worldbookSchemes[bookName].length
       : 0;
-    const wbEditingView = mode === 'single' && (buildingFull || createMode === 'partial' || !!(editingPartialId && editingSchemeMode === 'full'));
+    const wbEditingView = mode === 'single' && (createMode === 'partial' || !!(editingPartialId && editingSchemeMode === 'full'));
     overlay.innerHTML = `
       <div class="snap-local-schemes-sheet snap-bg-picker-sheet ${wbEditingView ? 'is-editing' : ''}">
         <div class="snap-bg-picker-head">
+          ${wbEditingView ? '<button type="button" class="snap-btn compact" id="snap-ls-cancel-edit">返回列表</button>' : editingCombo ? '<button type="button" class="snap-btn compact" id="snap-ls-combo-cancel-edit">返回列表</button>' : ''}
           <strong>${mode === 'combo' ? (editingCombo ? `调整 · ${escapeHtml(editingCombo.name)}` : '多书组合') : editingPartialId ? `调整 · ${escapeHtml(draftName)}` : createMode === 'partial' ? '新建局部方案' : '条目方案'}</strong>
           <button type="button" class="snap-icon-btn" id="snap-ls-close-btn" aria-label="关闭">${ICONS.close}</button>
         </div>
@@ -345,6 +357,7 @@ export function openWorldbookSchemesModal(shell, state, {
     `;
     const uiRoot = overlay.getRootNode()?.querySelector?.('.snap-root');
     if (uiRoot) syncLiquidSegThumbs(uiRoot);
+    overlay.querySelectorAll('[data-ls-group-pick]').forEach(el=>{el.indeterminate=el.dataset.indeterminate==='true';});
     const nextScroll = overlay.querySelector('.snap-ls-scroll');
     if (nextScroll && prevScroll > 0) nextScroll.scrollTop = prevScroll;
     const nextPartialScroll = overlay.querySelector('.snap-ls-partial-list');
@@ -360,8 +373,16 @@ export function openWorldbookSchemesModal(shell, state, {
       mode: createMode === 'full' ? 'full' : 'partial',
     });
   });
+  comboSearchController=bindImeSearchRoot(overlay,{signal,matchInput:el=>['snap-ls-combo-search','snap-ls-combo-add-search'].includes(el?.id),onFilter:(input,query)=>{
+    if(!editingCombo || !input.isConnected)return;
+    if(input.id==='snap-ls-combo-search'){comboQuery=query;overlay.querySelector('.snap-ls-combo-books').innerHTML=renderComboBookRows(editingCombo,{query,folds:comboFolds,limits:comboLimits});}
+    else{comboAddQuery=query;overlay.querySelector('.snap-ls-combo-add-list').innerHTML=renderComboAddList(Host.listWorldbooks(),editingCombo,query);}
+  }});
   overlay.addEventListener('input', ev => {
     if (ev.target.id === 'snap-ls-name-input') draftName = ev.target.value;
+    if(ev.target.id==='snap-ls-combo-search')comboQuery=ev.target.value;
+    if(ev.target.id==='snap-ls-combo-add-search')comboAddQuery=ev.target.value;
+
     if (ev.target.id === 'snap-ls-partial-search') partialQuery = ev.target.value;
   });
   overlay.addEventListener('change', ev => {
@@ -386,10 +407,43 @@ export function openWorldbookSchemesModal(shell, state, {
       return;
     }
 
+    if (t.closest('#snap-ls-combo-new')) {
+      const data = await captureCurrentWorldbookComboData();
+      if (closed) return;
+      editingCombo = createWorldbookComboEntry('',data);comboNew=true;draftName='';comboQuery='';comboFolds.clear();comboLimits.clear();render();return;
+    }
+    if (t.closest('#snap-ls-combo-add-toggle')) {comboAddOpen=!comboAddOpen;render();return;}
+    const add = t.closest('[data-ls-combo-add-book]');
+    if (add && editingCombo) {
+      const name = add.dataset.lsComboAddBook, draft = editingCombo;
+      if (Object.hasOwn(draft.books,name)) return;
+      Object.defineProperty(draft.books,name,{value:{entries:{},entryNames:{},loading:true},writable:true,enumerable:true,configurable:true});
+      draft.globalBooks=[...new Set([...draft.globalBooks,name])];comboFolds.set(name,false);render();
+      try {
+        const data=await Host.fetchWorldInfoUncached(name);
+        if(!data?.entries)throw Error('世界书不可用');
+        if(closed || editingCombo!==draft)return;
+        draft.books[name]={entries:Object.fromEntries(Object.values(data.entries).filter(e=>e?.uid!=null).map(e=>[String(e.uid),{disable:!!e.disable,constant:!!e.constant}])),entryNames:Object.fromEntries(Object.values(data.entries).filter(e=>e?.uid!=null).map(e=>[String(e.uid),e.comment||e.name||String(e.uid)]))};
+      } catch(err) {delete draft.books[name];draft.globalBooks=draft.globalBooks.filter(b=>b!==name);shell.toast(formatUserError(err,'加载世界书失败'),'error');}
+      render();return;
+    }
+    const bookButton=t.closest('[data-ls-combo-fold],[data-ls-combo-remove],[data-ls-combo-book-target],[data-ls-combo-more],[data-ls-combo-all]');
+    if(bookButton && editingCombo){
+      const index=Number(bookButton.dataset.lsComboFold ?? bookButton.dataset.lsComboRemove ?? bookButton.dataset.lsComboBookTarget ?? bookButton.dataset.lsComboMore ?? bookButton.dataset.lsComboAll);
+      const name=Object.keys(editingCombo.books)[index], book=editingCombo.books[name];if(!book)return;
+      if(bookButton.hasAttribute('data-ls-combo-fold'))comboFolds.set(name,!(comboFolds.has(name)?comboFolds.get(name):index>0));
+      if(bookButton.hasAttribute('data-ls-combo-remove')){comboLimits.delete(name);comboFolds.delete(name);delete editingCombo.books[name];editingCombo.globalBooks=editingCombo.globalBooks.filter(b=>b!==name);editingCombo.charAdditional=editingCombo.charAdditional.filter(b=>b!==name);if(editingCombo.charPrimary===name)editingCombo.charPrimary='';}
+      if(bookButton.hasAttribute('data-ls-combo-book-target')){const all=Object.values(book.entries);const off=all.every(e=>!e.disable);all.forEach(e=>{e.disable=off;});}
+      if(bookButton.hasAttribute('data-ls-combo-more'))comboLimits.set(name,(comboLimits.get(name)||60)+80);
+      if(bookButton.hasAttribute('data-ls-combo-all'))comboLimits.set(name,Infinity);
+      render();return;
+    }
+    const foldAll=t.closest('[data-ls-combo-fold-all]');
+    if(foldAll && editingCombo){for(const name of Object.keys(editingCombo.books))comboFolds.set(name,foldAll.dataset.lsComboFoldAll==='true');render();return;}
     const comboEdit = t.closest('[data-ls-combo-edit]');
     if (comboEdit) {
       const item = (state.store.worldbookCombos || []).find(c => c.id === comboEdit.dataset.lsComboEdit);
-      if (item) { editingCombo = structuredClone(item); draftName = item.name; render(); }
+      if (item) { editingCombo = structuredClone(item); comboNew = false; comboQuery = '';comboFolds.clear();comboLimits.clear(); draftName = item.name; render(); }
       return;
     }
     if (t.closest('#snap-ls-combo-cancel-edit')) { editingCombo = null; draftName = ''; render(); return; }
@@ -401,9 +455,12 @@ export function openWorldbookSchemesModal(shell, state, {
       return;
     }
     if (editingCombo && (t.closest('#snap-ls-combo-save-edit') || t.closest('#snap-ls-combo-copy-edit'))) {
-      const name = draftName.trim();
-      if (!name) { shell.toast('请输入方案名', 'warning'); return; }
-      const copy = !!t.closest('#snap-ls-combo-copy-edit');
+      const name = draftName.trim() || autoName();
+
+      const copy = comboNew || !!t.closest('#snap-ls-combo-copy-edit');
+      if (!Object.keys(editingCombo.books).length) { shell.toast('请至少添加一本世界书', 'warning'); return; }
+      const bound = new Set([editingCombo.charPrimary,...editingCombo.charAdditional]);
+      editingCombo.globalBooks = [...new Set([...editingCombo.globalBooks,...Object.keys(editingCombo.books).filter(b=>!bound.has(b))])];
       const item = { ...editingCombo, name, updatedAt: Date.now(), ...(copy ? {id:createWorldbookComboEntry(name).id} : {}) };
       state.store.worldbookCombos = upsertWorldbookCombo(state.store.worldbookCombos, item);
       persistStore(state.store);
@@ -415,7 +472,6 @@ export function openWorldbookSchemesModal(shell, state, {
     if (modeBtn) {
       editingCombo = null;
       mode = modeBtn.dataset.lsMode === 'combo' ? 'combo' : 'single';
-      buildingFull = false;
       createMode = 'full';
       editingPartialId = '';
       partialSelected.clear();
@@ -446,12 +502,7 @@ export function openWorldbookSchemesModal(shell, state, {
       }
       return;
     }
-    if (t.closest('#snap-ls-configure-full')) {
-      buildingFull = true;
-      partialSelected = new Map(pickerEntries.map(entry => [entry.id, !!entry.enabled]));
 
-      render(); return;
-    }
     const createModeBtn = t.closest('[data-ls-create-mode]');
     if (createModeBtn) {
       const nextMode = createModeBtn.dataset.lsCreateMode === 'partial' ? 'partial' : 'full';
@@ -462,7 +513,6 @@ export function openWorldbookSchemesModal(shell, state, {
         partialSelected.clear();
         partialQuery = '';
       }
-      buildingFull = false;
       createMode = nextMode;
       render();
       return;
@@ -473,7 +523,6 @@ export function openWorldbookSchemesModal(shell, state, {
       partialSelected.clear();
       partialQuery = '';
       draftName = '';
-      buildingFull = false;
       createMode = 'full';
       render();
       return;
@@ -488,17 +537,6 @@ export function openWorldbookSchemesModal(shell, state, {
         if (allOn || allOff || partialSelected.has(entry.id)) partialSelected.set(entry.id, value);
       }
 
-      render();
-      return;
-    }
-    if (t.closest('#snap-ls-partial-pick-results')) {
-      const q = partialQuery.trim().toLowerCase();
-      for (const entry of pickerEntries) {
-        const groupName = '';
-        if (!q || entry.name.toLowerCase().includes(q) || groupName.toLowerCase().includes(q)) {
-          if (!partialSelected.has(entry.id)) partialSelected.set(entry.id, !!entry.enabled);
-        }
-      }
       render();
       return;
     }
@@ -548,11 +586,8 @@ export function openWorldbookSchemesModal(shell, state, {
     if (t.closest('#snap-ls-save-btn') || t.closest('#snap-ls-save-as-new-btn')) {
       const saveAsNew = !!t.closest('#snap-ls-save-as-new-btn');
       const input = overlay.querySelector('#snap-ls-name-input');
-      const name = String(input?.value || draftName || '').trim();
-      if (!name) {
-        shell.toast('请先输入方案名称', 'warning');
-        return;
-      }
+      const name = String(input?.value || draftName || '').trim() || autoName();
+
       const entries = getEntries() || [];
       const editingScheme = (state.store?.worldbookSchemes?.[bookName] || []).find(scheme => scheme.id === editingPartialId);
       let item;
@@ -566,7 +601,7 @@ export function openWorldbookSchemesModal(shell, state, {
           })),
         });
         if (editingPartialId && !saveAsNew) item.id = editingPartialId;
-      } else if (buildingFull || (editingPartialId && editingSchemeMode === 'full')) {
+      } else if ((editingPartialId && editingSchemeMode === 'full')) {
         item = createWorldbookSchemeEntry(name, entries, {
           mode: 'full',
           selectedMap: Object.fromEntries([...partialSelected].map(([id, enabled]) => {
@@ -585,7 +620,6 @@ export function openWorldbookSchemesModal(shell, state, {
       editingSchemeMode = '';
       partialSelected.clear();
       partialQuery = '';
-      buildingFull = false;
       createMode = 'full';
       armedDeleteId = '';
       armedOverwriteId = '';
@@ -596,8 +630,8 @@ export function openWorldbookSchemesModal(shell, state, {
     }
     if (t.closest('#snap-ls-save-combo-btn') && !busy) {
       const input = overlay.querySelector('#snap-ls-name-input');
-      const name = String(input?.value || draftName || '').trim();
-      if (!name) { shell.toast('请先输入组合名称', 'warning'); return; }
+      const name = String(input?.value || draftName || '').trim() || autoName();
+
       busy = true;
       render();
       try {
@@ -817,7 +851,6 @@ export function openPresetSchemesModal(shell, state, {
   let armedOverwriteId = '';
   let renamingId = '';
   let draftName = '';
-  let buildingFull = false;
   let createMode = 'full';
   let partialQuery = '';
   let pickerEntries = [];
@@ -830,6 +863,9 @@ export function openPresetSchemesModal(shell, state, {
   let currentPresetNorm = null;
   let closed = false;
 
+  const autoName = () => generateAutoSchemeName((state.store.presetSchemes?.[presetName] || []).map(s=>s.name), {
+    mode: createMode, count: partialSelected.size, selectedNames: pickerEntries.filter(e=>partialSelected.has(e.id)).map(e=>e.name),
+  });
   const resolvePresetNorm = () => {
     const provided = typeof getPresetNorm === 'function' ? getPresetNorm() : null;
     if (provided && Array.isArray(provided.groups)) return provided;
@@ -871,13 +907,14 @@ export function openPresetSchemesModal(shell, state, {
         enabled: !!p.enabled,
         }));
     const editingScheme = schemes.find(s => s.id === editingPartialId);
-    const isEditingView = buildingFull || createMode === 'partial' || !!(editingScheme && editingSchemeMode === 'full');
+    const isEditingView = createMode === 'partial' || !!(editingScheme && editingSchemeMode === 'full');
     currentPresetNorm = resolvePresetNorm();
     pickerEntries = partialPickerEntries(livePickerEntries, partialSelected, editingScheme?.promptNames);
 
     overlay.innerHTML = `
       <div class="snap-local-schemes-sheet snap-bg-picker-sheet ${isEditingView ? 'is-editing' : ''}">
         <div class="snap-bg-picker-head">
+          ${isEditingView ? '<button type="button" class="snap-btn compact" id="snap-ls-cancel-edit">返回列表</button>' : ''}
           <strong>${editingScheme ? `调整 · ${escapeHtml(editingScheme.name)}` : createMode === 'partial' ? '新建局部方案' : '条目方案'}</strong>
           <button type="button" class="snap-icon-btn" id="snap-ls-close-btn" aria-label="关闭">${ICONS.close}</button>
         </div>
@@ -885,16 +922,15 @@ export function openPresetSchemesModal(shell, state, {
           <div class="snap-ls-section">
 
             <div class="snap-ls-save-row">
-              <input type="text" class="snap-input" id="snap-ls-name-input" spellcheck="false" maxlength="60" placeholder="输入方案名…" value="${escapeHtml(draftName)}" />
+              <input type="text" class="snap-input" id="snap-ls-name-input" spellcheck="false" maxlength="60" placeholder="方案名（选填，留空自动命名）" value="${escapeHtml(draftName)}" />
               <button type="button" class="snap-btn compact primary" id="snap-ls-save-btn">${editingScheme ? '保存更新' : (createMode === 'partial' ? '保存局部方案' : '保存当前开关')}</button>
             </div>
             <div class="snap-ls-mode-bar">
-              <div class="snap-seg" data-seg-id="ls-create-mode" role="group" aria-label="保存模式">
+              ${!isEditingView ? `<div class="snap-seg" data-seg-id="ls-create-mode" role="group" aria-label="保存模式">
                 <button type="button" data-ls-create-mode="full" class="${createMode === 'full' ? 'active' : ''}" aria-pressed="${createMode === 'full'}">全量开关</button>
                 <button type="button" data-ls-create-mode="partial" class="${createMode === 'partial' ? 'active' : ''}" aria-pressed="${createMode === 'partial'}">仅选部分条目</button>
-              </div>
-              ${!isEditingView ? '<button type="button" class="snap-btn compact" id="snap-ls-configure-full">调整后保存</button>' : ''}
-          ${isEditingView ? `${editingScheme ? '<button type="button" class="snap-btn compact" id="snap-ls-save-as-new-btn">另存为新</button>' : ''}<button type="button" class="snap-btn compact" id="snap-ls-cancel-edit">返回列表</button>` : ''}
+              </div>` : ''}
+          ${isEditingView ? `${editingScheme ? '<button type="button" class="snap-btn compact" id="snap-ls-save-as-new-btn">另存为新</button>' : ''}` : ''}
             </div>
             ${isEditingView ? renderPartialPickerHtml({
               entries: pickerEntries,
@@ -942,13 +978,14 @@ export function openPresetSchemesModal(shell, state, {
                   `;
                 }).join('')}
               </div>
-            ` : (isEditingView ? '' : '<div class="snap-empty snap-ls-empty">暂无方案，输入名称后点击「保存当前开关」即可记录当前预设开关。</div>')}
+            ` : (isEditingView ? '' : '<div class="snap-empty snap-ls-empty">暂无方案</div>')}
           </div>
         </div>
       </div>
     `;
     const uiRoot = overlay.getRootNode()?.querySelector?.('.snap-root');
     if (uiRoot) syncLiquidSegThumbs(uiRoot);
+    overlay.querySelectorAll('[data-ls-group-pick]').forEach(el=>{el.indeterminate=el.dataset.indeterminate==='true';});
     const nextScroll = overlay.querySelector('.snap-ls-scroll');
     if (nextScroll && prevScroll > 0) nextScroll.scrollTop = prevScroll;
     const nextPartialScroll = overlay.querySelector('.snap-ls-partial-list');
@@ -972,6 +1009,9 @@ export function openPresetSchemesModal(shell, state, {
     if (ev.target.id === 'snap-ls-partial-search') partialQuery = ev.target.value;
   });
   overlay.addEventListener('change', ev => {
+    const group=ev.target.closest?.('[data-ls-group-pick]');
+    if(group){const gid=group.dataset.lsGroupPick;for(const e of pickerEntries.filter(e=>currentPresetNorm?.promptGroupMap?.[e.id]===gid)){if(group.checked)partialSelected.set(e.id,partialSelected.has(e.id)?partialSelected.get(e.id):!!e.enabled);else partialSelected.delete(e.id);}if(group.checked){if(!groupSelectedMap.has(gid))groupSelectedMap.set(gid,currentPresetNorm.groupsById?.[gid]?.enabled!==false);}else groupSelectedMap.delete(gid);render();return;}
+
     const chk = ev.target?.closest?.('[data-ls-partial-check]');
     if (!chk) return;
     const pid = chk.dataset.lsPartialCheck;
@@ -993,12 +1033,7 @@ export function openPresetSchemesModal(shell, state, {
     }
 
 
-    if (t.closest('#snap-ls-configure-full')) {
-      buildingFull = true;
-      partialSelected = new Map(pickerEntries.map(entry => [entry.id, !!entry.enabled]));
-      groupSelectedMap = new Map(Object.entries(captureLiveGroupStates(resolvePresetNorm())));
-      render(); return;
-    }
+
     const createModeBtn = t.closest('[data-ls-create-mode]');
     if (createModeBtn) {
       const nextMode = createModeBtn.dataset.lsCreateMode === 'partial' ? 'partial' : 'full';
@@ -1010,7 +1045,6 @@ export function openPresetSchemesModal(shell, state, {
         groupSelectedMap.clear();
         partialQuery = '';
       }
-      buildingFull = false;
       createMode = nextMode;
       render();
       return;
@@ -1022,7 +1056,6 @@ export function openPresetSchemesModal(shell, state, {
       groupSelectedMap.clear();
       partialQuery = '';
       draftName = '';
-      buildingFull = false;
       createMode = 'full';
       render();
       return;
@@ -1042,17 +1075,6 @@ export function openPresetSchemesModal(shell, state, {
       render();
       return;
     }
-    if (t.closest('#snap-ls-partial-pick-results')) {
-      const q = partialQuery.trim().toLowerCase();
-      for (const entry of pickerEntries) {
-        const groupName = String(currentPresetNorm?.groupsById?.[currentPresetNorm?.promptGroupMap?.[entry.id]]?.name || '');
-        if (!q || entry.name.toLowerCase().includes(q) || groupName.toLowerCase().includes(q)) {
-          if (!partialSelected.has(entry.id)) partialSelected.set(entry.id, !!entry.enabled);
-        }
-      }
-      render();
-      return;
-    }
     if (t.closest('#snap-ls-partial-clear')) {
       partialSelected.clear();
       groupSelectedMap.clear();
@@ -1064,18 +1086,6 @@ export function openPresetSchemesModal(shell, state, {
       const gid = grpFoldBtn.dataset.lsGroupFold;
       const wasFolded = groupFoldMap.get(gid) !== false;
       groupFoldMap.set(gid, !wasFolded);
-      render();
-      return;
-    }
-    const grpPickBtn = t.closest('[data-ls-group-pick]');
-    if (grpPickBtn && currentPresetNorm?.promptGroupMap) {
-      const gid = grpPickBtn.dataset.lsGroupPick;
-      const members = pickerEntries.filter(e => currentPresetNorm.promptGroupMap[e.id] === gid);
-      const allPicked = members.length > 0 && members.every(m => partialSelected.has(m.id));
-      for (const m of members) {
-        if (allPicked) partialSelected.delete(m.id);
-        else if (!partialSelected.has(m.id)) partialSelected.set(m.id, !!m.enabled);
-      }
       render();
       return;
     }
@@ -1138,8 +1148,8 @@ export function openPresetSchemesModal(shell, state, {
     if (t.closest('#snap-ls-save-btn') || t.closest('#snap-ls-save-as-new-btn')) {
       const saveAsNew = !!t.closest('#snap-ls-save-as-new-btn');
       const input = overlay.querySelector('#snap-ls-name-input');
-      const name = String(input?.value || draftName || '').trim();
-      if (!name) { shell.toast('请先输入方案名称', 'warning'); return; }
+      const name = String(input?.value || draftName || '').trim() || autoName();
+
       const editingScheme = (state.store?.presetSchemes?.[presetName] || []).find(scheme => scheme.id === editingPartialId);
       const liveGroups = captureLiveGroupStates(resolvePresetNorm());
       let item;
@@ -1156,7 +1166,7 @@ export function openPresetSchemesModal(shell, state, {
           groups: groupSelectedMap.size ? Object.fromEntries(groupSelectedMap) : null,
         });
         if (editingPartialId && !saveAsNew) item.id = editingPartialId;
-      } else if (buildingFull || (editingPartialId && editingSchemeMode === 'full')) {
+      } else if ((editingPartialId && editingSchemeMode === 'full')) {
         item = createPresetSchemeEntry(name, getPrompts() || [], {
           mode: 'full',
           selectedMap: Object.fromEntries([...partialSelected].map(([id, enabled]) => [
@@ -1178,7 +1188,6 @@ export function openPresetSchemesModal(shell, state, {
       partialSelected.clear();
       groupSelectedMap.clear();
       partialQuery = '';
-      buildingFull = false;
       createMode = 'full';
       armedDeleteId = '';
       armedOverwriteId = '';
@@ -1292,6 +1301,7 @@ export function openSavePresetAsModal(shell, state, { defaultName = '', onSaved,
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-label', '另存为新预设');
 
+  const copyName = generatePresetCopyName(defaultName || Host.getLoadedPresetName?.(),Host.listPresets?.() || []);
   let closed = false;
   let unregisterOverlay = () => {};
   const close = () => {
@@ -1310,7 +1320,7 @@ export function openSavePresetAsModal(shell, state, { defaultName = '', onSaved,
         <button type="button" class="snap-icon-btn" id="snap-ls-close-btn" aria-label="关闭">${ICONS.close}</button>
       </div>
       <div class="snap-ls-save-as-body">
-        <input type="text" class="snap-input" id="snap-ls-saveas-input" spellcheck="false" maxlength="100" placeholder="输入新预设名称…" value="${escapeHtml(defaultName)}" />
+        <input type="text" class="snap-input" id="snap-ls-saveas-input" spellcheck="false" maxlength="100" placeholder="输入新预设名称…" value="${escapeHtml(copyName)}" />
         <div class="snap-ls-save-as-foot">
           <button type="button" class="snap-btn compact" id="snap-ls-cancel-btn">取消</button>
           <button type="button" class="snap-btn compact primary" id="snap-ls-confirm-btn">保存新预设</button>
@@ -1328,8 +1338,8 @@ export function openSavePresetAsModal(shell, state, { defaultName = '', onSaved,
     }
     if (t.closest('#snap-ls-confirm-btn')) {
       const inp = overlay.querySelector('#snap-ls-saveas-input');
-      const name = String(inp?.value || '').trim();
-      if (!name) { shell.toast('请输入新预设名称', 'warning'); return; }
+      const name = String(inp?.value || '').trim() || copyName;
+
       try {
         const savedName = await Host.saveActivePresetAsNew(name);
         close();

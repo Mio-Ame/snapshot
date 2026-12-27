@@ -527,3 +527,25 @@ export function deleteWorldbookCombo(list, id) {
   if (!id || !Array.isArray(list)) return Array.isArray(list) ? [...list] : [];
   return list.filter(x => x.id !== id);
 }
+
+export function generateAutoSchemeName(existingNames = [], { mode = 'full', selectedNames = [], count = 0, kind = '', now = Date.now() } = {}) {
+  const date = new Date(now);
+  const pad = n => String(n).padStart(2, '0');
+  const day = `${pad(date.getMonth()+1)}-${pad(date.getDate())}`;
+  const time = `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const first = String(selectedNames.find(n => String(n || '').trim()) || '').trim().slice(0, 24);
+  const base = (kind === 'combo' ? `${first ? first+'等 ' : ''}${count} 本书组合 · ${day}`
+    : mode === 'partial' ? (first ? `${first}等 ${count} 条` : `局部方案 ${time}`)
+    : `${kind === 'version' ? '版本' : kind === 'snapshot' ? '方案' : '全量方案'} ${time}`).slice(0, 52);
+  const names = new Set(existingNames);
+  let result = base, suffix = 2;
+  while (names.has(result)) result = `${base} #${suffix++}`;
+  return result;
+}
+export function generatePresetCopyName(current, existingNames = []) {
+  const base = `${String(current || '预设').slice(0, 85)} - 副本`;
+  const names = new Set(existingNames);
+  let result = base, suffix = 2;
+  while (names.has(result)) result = `${base} ${suffix++}`;
+  return result;
+}

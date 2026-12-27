@@ -1264,11 +1264,29 @@ export const SCHEME_POLISH_STYLE = `
 .snap-ls-item { overflow:visible; }
 .snap-ls-item-actions { flex-wrap:wrap; gap:6px; }
 .snap-ls-item-actions .snap-more-menu { min-width:180px; right:0; }
-.snap-ls-item:has(.snap-more[open]) { position:relative; z-index:5; }
 .snap-ls-item-actions .danger { color:var(--snap-danger); }
-.snap-ls-scroll .snap-more[open] .snap-more-menu { position:static; margin-top:6px; width:100%; max-width:100%; }
-.snap-ls-item-actions:has(.snap-more[open]) .snap-more { flex-basis:100%; }
+.snap-ls-scroll .snap-more[open] .snap-more-menu { position:absolute; right:0; width:210px; max-width:calc(100vw - 44px); }
 .snap-ls-group-box .snap-ls-partial-row > span { min-width:0; overflow-wrap:anywhere; }
 .snap-ls-group-box .snap-switch { flex-shrink:0; }
 .snap-bg-picker-head strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.snap-root .snap-local-schemes-overlay :is(input,textarea,select) { font-size:16px !important; }
+.snap-ls-item-actions { flex-wrap:nowrap; }
+.snap-ls-item-main { flex-basis:120px; }
+.snap-ls-combo-editor,.snap-ls-combo-books { display:flex;flex-direction:column;gap:8px;min-width:0;overflow-x:hidden; }
+.snap-ls-combo-book,.snap-ls-combo-add-picker { border:1px solid var(--snap-line);border-radius:14px;background:var(--snap-card);min-width:0; }
+.snap-ls-combo-book .snap-group-head { position:sticky;top:0;display:flex;gap:6px;align-items:center;z-index:1;background:var(--snap-menu-bg);border-radius:14px;padding:8px; }
+.snap-ls-combo-fold { display:flex;align-items:center;gap:6px;flex:1;min-width:0;border:0;background:transparent;color:var(--snap-ink);cursor:pointer; }
+.snap-ls-combo-fold strong { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.snap-ls-combo-entry { display:flex;align-items:center;gap:8px;padding:9px 10px;border-top:1px solid var(--snap-line); }
+.snap-ls-combo-entry > span { flex:1;min-width:0;overflow-wrap:anywhere; }
+.snap-ls-combo-add-picker { padding:8px; }
+.snap-ls-combo-add-list { display:flex;flex-direction:column;gap:4px;max-height:190px;overflow-y:auto; }
+.snap-ls-partial-head { align-items:center; }
+.snap-ls-group-head > input { flex-shrink:0;accent-color:var(--snap-accent); }
+
+.snap-ls-selection-status { display:flex;align-items:center;flex-wrap:nowrap;gap:5px;width:100%;min-width:0;overflow-x:auto; }
+.snap-ls-combo-fold[aria-expanded="false"] > span:first-child { transform:rotate(-90deg); }
+
+.snap-root :is(#snap-ss-name,#snap-cv-new-name,#snap-char-desc-newver-name,#snap-pv-new-name) { font-size:16px !important; }
 `;

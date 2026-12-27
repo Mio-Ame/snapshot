@@ -278,7 +278,7 @@ test('UI wiring for non-sticky home toolbar, header tap-to-top, WB sort, 条目�
   assert.doesNotMatch(modalSrc, /data-ls-expand=/);
   assert.match(modalSrc, /function schemeActions/);
   assert.doesNotMatch(modalSrc, /id="snap-ls-save-full-btn"/);
-  assert.match(modalSrc, /暂无方案，输入名称后点击「保存当前开关」即可记录当前预设开关。/);
+  assert.match(modalSrc, /generateAutoSchemeName/);
 
   const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
   assert.match(subSrc, /id="snap-vs-pr-schemes-btn"/);
@@ -392,4 +392,27 @@ test('preset group application and history undo preserve group targets, with dir
   assert.match(source('snapshot-detail-actions.js'),/Object\.hasOwn\(savedGroups, group\.id\)/);
   assert.match(source('drawer-token-stats.js'),/state\.liveTokenStats\.approx/);
   assert.doesNotMatch(source('drawer-token-stats.js'),/state\.liveTokenStats\.isEstimated/);
+});
+
+test('Batch 3 automatic full, partial and combo names deduplicate and preset copies remain one-click',async()=>{
+  const {generateAutoSchemeName,generatePresetCopyName}=await import('../local-entry-schemes.js');
+  const options={now:new Date(2026,0,2,3,4).getTime()};
+  const full=generateAutoSchemeName([],options);
+  assert.equal(full,'全量方案 01-02 03:04');
+  assert.equal(generateAutoSchemeName([full],options),full+' #2');
+  assert.equal(generateAutoSchemeName([full,full+' #2'],options),full+' #3');
+  assert.equal(generateAutoSchemeName([],{...options,mode:'partial',selectedNames:['顶部越狱'],count:5}),'顶部越狱等 5 条');
+  assert.match(generateAutoSchemeName([],{...options,kind:'combo',count:3}),/3 本书组合/);
+  assert.equal(generatePresetCopyName('Default',['Default - 副本']),'Default - 副本 2');
+});
+
+test('Batch 3 combo editor batches large books, retains switches and escapes names',async()=>{
+  const {renderComboBookRows}=await import('../local-entry-scheme-picker.js');
+  const combo={books:{Book:{entries:Object.fromEntries(Array.from({length:220},(_,i)=>[i,{disable:i%2===0,constant:true}])),entryNames:{0:'<普通文本>'}}}};
+  const count=html=>(html.match(/data-ls-combo-entry=/g)||[]).length;
+  assert.equal(count(renderComboBookRows(combo)),60);
+  assert.equal(count(renderComboBookRows(combo,{limits:new Map([['Book',140]])})),140);
+  assert.equal(count(renderComboBookRows(combo,{limits:new Map([['Book',Infinity]])})),220);
+  assert.match(renderComboBookRows(combo),/&lt;普通文本&gt;/);
+  assert.equal(combo.books.Book.entries[0].constant,true);
 });

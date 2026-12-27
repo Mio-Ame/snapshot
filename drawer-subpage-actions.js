@@ -1,3 +1,4 @@
+import { generateAutoSchemeName } from './local-entry-schemes.js';
 import { createActionGate } from './action-gate.js';
 import {
   assignCharacterBinding,
@@ -687,7 +688,7 @@ export function bindDrawerSubpageEvents(shell, state, {
           return;
         }
         if (t.closest('#snap-ss-confirm-btn')) {
-          const name = (shell.shadow.getElementById('snap-ss-name')?.value || d.name || '').trim() || '未命名方案';
+          const name = (shell.shadow.getElementById('snap-ss-name')?.value || d.name || '').trim() || generateAutoSchemeName(state.store.snapshots.map(s=>s.name),{kind:'snapshot'});
           const group = (shell.shadow.getElementById('snap-ss-group')?.value || '').trim();
           const note = (shell.shadow.getElementById('snap-ss-note')?.value || '').trim();
           d.scope.worldbooks = !!(d.scope.charWorldbooks || d.scope.globalWorldbooks);

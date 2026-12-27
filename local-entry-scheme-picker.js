@@ -123,6 +123,8 @@ export function renderPartialPickerRows(entries, selectedMap, query, opts = {}) 
           ? !!groupSelectedMap.get(g.id)
           : g.enabled !== false;
 
+        const pickedCount = targetIds.filter(id => selectedMap.has(id)).length;
+        const allPicked = targetIds.length > 0 && pickedCount === targetIds.length;
         let badgeText = '';
         let actionHtml = '';
         if (isFullEdit) {
@@ -136,9 +138,7 @@ export function renderPartialPickerRows(entries, selectedMap, query, opts = {}) 
           const allPicked = targetIds.length > 0 && pickedCount === targetIds.length;
           badgeText = pickedCount ? `已选 ${pickedCount}/${targetIds.length}` : `${targetIds.length} 条`;
           actionHtml = `
-            <button type="button" class="snap-btn compact" data-ls-group-pick="${gid}">
-              ${allPicked ? '取消该组' : '全选该组'}
-            </button>
+
             <button type="button" class="snap-switch" role="switch" data-ls-group-target="${gid}" aria-pressed="${groupOn}" aria-checked="${groupOn}" aria-label="切换分组开关"></button>
           `;
         }
@@ -146,6 +146,7 @@ export function renderPartialPickerRows(entries, selectedMap, query, opts = {}) 
         return `
           <div class="snap-ls-group-box ${folded ? 'is-collapsed' : ''} ${groupOn ? '' : 'is-group-off'}" data-ls-group="${gid}">
             <div class="snap-ls-group-head">
+              ${isFullEdit ? '' : `<input type="checkbox" data-ls-group-pick="${gid}" data-indeterminate="${pickedCount > 0 && !allPicked}" aria-label="选择整组" ${allPicked ? 'checked' : ''} />`}
               <button type="button" class="snap-ls-group-toggle" data-ls-group-fold="${gid}" aria-expanded="${!folded}">
                 <span class="snap-ls-group-chev">${CHEVRON_SVG}</span>
                 <span class="snap-ls-group-name" title="${escapeHtml(g.name)}">${escapeHtml(g.name)}</span>
@@ -190,10 +191,11 @@ export function renderPartialPickerHtml({
     <div class="snap-ls-partial-builder">
       <div class="snap-ls-partial-head">
         <input type="text" class="snap-input" id="snap-ls-partial-search" spellcheck="false" placeholder="${isFullEdit ? '搜索条目或分组…' : '搜索要纳入的条目…'}" value="${escapeHtml(query)}" />
-        ${badgeHtml}
-        ${isFullEdit ? '<button type="button" class="snap-btn compact" id="snap-ls-full-all-on">全开</button><button type="button" class="snap-btn compact" id="snap-ls-full-all-off">全关</button>' : '<button type="button" class="snap-btn compact" id="snap-ls-partial-pick-results">选当前结果</button>'}
-        ${!isFullEdit && (selectedMap.size || groupSelectedMap?.size) ? '<button type="button" class="snap-btn compact" id="snap-ls-selected-on">已选全开</button><button type="button" class="snap-btn compact" id="snap-ls-selected-off">已选全关</button>' : ''}
-        ${!isFullEdit && (selectedMap.size || groupSelectedMap?.size) ? '<button type="button" class="snap-btn compact" id="snap-ls-partial-clear">全不选</button>' : ''}
+        <div class="snap-ls-selection-status">${badgeHtml}
+        ${isFullEdit ? '<button type="button" class="snap-btn compact" id="snap-ls-full-all-on">全开</button><button type="button" class="snap-btn compact" id="snap-ls-full-all-off">全关</button>' : ''}
+        ${!isFullEdit && selectedMap.size >= 2 ? '<button type="button" class="snap-btn compact" id="snap-ls-selected-on">全开</button><button type="button" class="snap-btn compact" id="snap-ls-selected-off">全关</button>' : ''}
+        ${!isFullEdit && (selectedMap.size || groupSelectedMap?.size) ? '<button type="button" class="snap-btn compact" id="snap-ls-partial-clear">清空</button>' : ''}
+        </div>
       </div>
 
       <div class="snap-ls-partial-list">
@@ -211,6 +213,7 @@ export function bindPartialPickerSearch(overlay, signal, updateRows) {
       const list = overlay.querySelector('.snap-ls-partial-list');
       if (!input.isConnected || !list) return;
       list.innerHTML = updateRows(query);
+      list.querySelectorAll('[data-ls-group-pick]').forEach(el=>{el.indeterminate=el.dataset.indeterminate==='true';});
       list.scrollTop = 0;
     },
   });
@@ -222,4 +225,29 @@ export function partialPickerEntries(live, selected, cachedNames) {
     id, enabled, name: `${cachedNames?.[id] || id}（已缺失）`,
   }));
   return [...live, ...missing];
+}
+
+export function renderComboAddList(names, combo, query = '') {
+  const q = query.trim().toLowerCase();
+  return names.filter(name => !q || name.toLowerCase().includes(q)).map(name => `<button type="button" class="snap-btn" data-ls-combo-add-book="${escapeHtml(name)}" ${Object.hasOwn(combo.books, name) ? 'disabled' : ''}>${escapeHtml(name)}${Object.hasOwn(combo.books, name) ? ' · 已加入' : ''}</button>`).join('') || '<div class="snap-note">没有匹配的世界书</div>';
+}
+export function renderComboBookRows(combo, { query = '', folds = new Map(), limits = new Map() } = {}) {
+  const q = query.trim().toLowerCase();
+  return Object.entries(combo.books || {}).map(([name, book], index) => {
+    const all = Object.entries(book.entries || {});
+    const matchesBook = name.toLowerCase().includes(q);
+    const entries = q && !matchesBook ? all.filter(([id]) => String(book.entryNames?.[id] || id).toLowerCase().includes(q)) : all;
+    if (q && !matchesBook && !entries.length) return '';
+    const folded = !q && (folds.has(name) ? folds.get(name) : index > 0);
+    const limit = limits.get(name) || 60;
+    const on = all.filter(([,entry]) => !entry.disable).length;
+    return `<div class="snap-ls-combo-book snap-group-box">
+      <div class="snap-group-head">
+        <button type="button" class="snap-ls-combo-fold" data-ls-combo-fold="${index}" aria-expanded="${!folded}"><span aria-hidden="true">${CHEVRON_SVG}</span><strong title="${escapeHtml(name)}">${escapeHtml(name)}</strong><span class="snap-badge">已开 ${on}/${all.length}</span></button>
+        <button type="button" class="snap-switch" role="switch" data-ls-combo-book-target="${index}" aria-label="整书开关" aria-checked="${!!all.length && on === all.length}"></button>
+        <button type="button" class="snap-icon-btn" data-ls-combo-remove="${index}" aria-label="移除世界书"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg></button>
+      </div>
+      ${folded ? '' : book.loading ? '<div class="snap-note">正在加载条目…</div>' : `<div class="snap-ls-combo-entries">${entries.slice(0,limit).map(([id,entry]) => `<div class="snap-ls-combo-entry"><span title="${escapeHtml(book.entryNames?.[id] || id)}">${escapeHtml(book.entryNames?.[id] || id)}</span><button type="button" class="snap-switch" role="switch" aria-label="切换条目开关" data-ls-combo-book="${index}" data-ls-combo-entry="${escapeHtml(id)}" aria-checked="${!entry.disable}" aria-pressed="${!entry.disable}"></button></div>`).join('')}${entries.length > limit ? `<div class="snap-row"><button type="button" class="snap-btn compact" data-ls-combo-more="${index}">显示更多（剩余 ${entries.length-limit} 条）</button><button type="button" class="snap-btn compact" data-ls-combo-all="${index}">全部展开</button></div>` : ''}</div>`}
+    </div>`;
+  }).join('') || '<div class="snap-note">请添加至少一本世界书</div>';
 }

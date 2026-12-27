@@ -541,7 +541,7 @@ export function bindDrawerToolbarEvents(shell, state, {
       }
       if (t.closest('#snap-pr-save-as-btn') || t.closest('#snap-pr-save-as-menu-btn')) {
         openSavePresetAsModal(shell, state, {
-          defaultName: state.loadedPresetName ? `${state.loadedPresetName} - 副本` : '',
+          defaultName: state.loadedPresetName || '',
           onSaved: async savedName => {
             clearPresetDirty();
             await refreshAll(false);

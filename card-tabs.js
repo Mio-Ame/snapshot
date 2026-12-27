@@ -294,7 +294,7 @@ export function renderCharPreviewZoneHtml(state, c) {
         <textarea class="snap-textarea snap-char-desc-editor" spellcheck="false" data-char-desc-textarea="${cid}" placeholder="输入角色描述…">${escapeHtml(draftDesc)}</textarea>
         ${isSaveNewVerOpen ? `
           <div class="snap-char-desc-newver-row">
-            <input type="text" class="snap-input" id="snap-char-desc-newver-name" spellcheck="false" placeholder="新版本名称" />
+            <input type="text" class="snap-input" id="snap-char-desc-newver-name" spellcheck="false" placeholder="版本名（选填，留空自动命名）" />
             <button type="button" class="snap-btn compact" data-char-desc-newver-cancel="${cid}">取消</button>
             <button type="button" class="snap-btn compact primary" data-char-desc-newver-confirm="${cid}">保存新版本</button>
           </div>
@@ -431,7 +431,7 @@ function renderCharDetailSectionsHtml(shell, state, c) {
         ` : ''}
         ${isCreatingCv ? `
           <div class="snap-char-subform">
-            <input type="text" class="snap-input" id="snap-cv-new-name" spellcheck="false" placeholder="版本名称" />
+            <input type="text" class="snap-input" id="snap-cv-new-name" spellcheck="false" placeholder="版本名（选填，留空自动命名）" />
             <input type="text" class="snap-input" id="snap-cv-new-note" spellcheck="false" placeholder="添加备注..." />
             <div class="snap-inline-foot">
               <button type="button" class="snap-btn compact" data-cv-new-cancel="${cid}">取消</button>
@@ -913,7 +913,7 @@ export function renderPersonaCardHtml(shell, state, p) {
             </div>
           ` : p.isActive && state.userInlineEditor === 'savever' ? `
             <div class="snap-inline-panel" style="border-radius:9px;border:1px solid var(--snap-line);">
-              <input type="text" class="snap-input" id="snap-pv-new-name" spellcheck="false" placeholder="版本名称" />
+              <input type="text" class="snap-input" id="snap-pv-new-name" spellcheck="false" placeholder="版本名（选填，留空自动命名）" />
               <input type="text" class="snap-input" id="snap-pv-new-dn" spellcheck="false" value="${escapeHtml(p.name)}" placeholder="切换时 User 名（可选）" />
               <div class="snap-inline-foot">
                 <button type="button" class="snap-btn compact" id="snap-p-inline-cancel">取消</button>

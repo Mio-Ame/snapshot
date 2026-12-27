@@ -20,10 +20,10 @@ test('full and partial editors offer distinct bulk actions without instruction p
   assert.match(full,/snap-ls-full-all-on/);
   assert.match(full,/snap-ls-full-all-off/);
   assert.doesNotMatch(full,/partial-clear|正在编辑|支持柏宝箱|已按柏宝箱/);
-  const partial=renderPartialPickerHtml({entries,selectedMap:new Map([['a',false]])});
-  assert.match(partial,/>全不选</);
+  const partial=renderPartialPickerHtml({entries,selectedMap:new Map([['a',false],['b',true]])});
+  assert.match(partial,/>清空</);
   assert.match(partial,/snap-ls-selected-on/);
   assert.match(partial,/snap-ls-selected-off/);
-  assert.match(partial,/snap-ls-partial-pick-results/);
+  assert.doesNotMatch(partial,/snap-ls-partial-pick-results/);
   assert.doesNotMatch(partial,/snap-ls-full-all-off/);
 });

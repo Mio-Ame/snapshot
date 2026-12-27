@@ -1149,7 +1149,7 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
     <div class="snap-card">
       <label class="snap-field">
         <span>方案名称</span>
-        <input type="text" class="snap-input" id="snap-ss-name" spellcheck="false" value="${escapeHtml(d.name || '')}" placeholder="输入方案标题…" />
+        <input type="text" class="snap-input" id="snap-ss-name" spellcheck="false" value="${escapeHtml(d.name || '')}" placeholder="方案名（选填，留空自动命名）" />
       </label>
       ${names.length ? `
         <div class="snap-ss-section">

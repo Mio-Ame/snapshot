@@ -1,3 +1,4 @@
+import { generateAutoSchemeName } from './local-entry-schemes.js';
 import { createActionGate } from './action-gate.js';
 import { applyGreetingLoreSchemeLive, formatGreetingForPreview } from './api.js';
 import { buildGreetingLoreIndex, computeGreetingLorePatch } from './greeting-lore-scheme.js';
@@ -1150,7 +1151,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         event.stopPropagation();
         const cid = descNewVerConfirm.dataset.charDescNewverConfirm;
         const verName = (shell.shadow.getElementById('snap-char-desc-newver-name')?.value || '').trim();
-        if (!verName) { shell.toast('请先填写版本名称', 'warning'); return; }
+        const effectiveName = verName || generateAutoSchemeName((state.store.charVersions[cid] || []).map(v=>v.name),{kind:'version'});
         const nextDesc = shell.elBody.querySelector(`[data-char-desc-textarea="${CSS.escape(cid)}"]`)?.value ?? state.charDescDraft ?? '';
         let live = Host.getCharacterDetails?.(cid);
         if (needsLazyCharacterFetch(live) && typeof Host.fetchFullCharacterDetails === 'function') {
@@ -1165,7 +1166,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
           system_prompt: live.system_prompt || '',
           post_history_instructions: live.post_history_instructions || '',
         };
-        const entry = createCharVersionEntry(verName, newFields, '由角色描述编辑另存');
+        const entry = createCharVersionEntry(effectiveName, newFields, '由角色描述编辑另存');
         state.store.charVersions[cid].unshift(entry);
         state.store.activeCharVersions[cid] = entry.id;
         await Host.updateCharacterTextFieldsInPlace(cid, newFields);
@@ -1279,14 +1280,14 @@ export function bindCardTabEvents(shell, state, services, signal) {
         const charId = cvNewSave.dataset.cvNewSave;
         const name = (shell.shadow.getElementById('snap-cv-new-name')?.value || '').trim();
         const note = (shell.shadow.getElementById('snap-cv-new-note')?.value || '').trim();
-        if (!name) { shell.toast('请先填写版本名称', 'warning'); return; }
+        const effectiveName = name || generateAutoSchemeName((state.store.charVersions[charId] || []).map(v=>v.name),{kind:'version'});
         let live = Host.getCharacterDetails(charId);
         if (needsLazyCharacterFetch(live) && typeof Host.fetchFullCharacterDetails === 'function') {
           live = await Host.fetchFullCharacterDetails(charId);
         }
         if (!live) { shell.toast('未读取到角色卡设定', 'error'); return; }
         ensureDefaultCharVersion(state.store, charId, live);
-        const entry = createCharVersionEntry(name, live, note);
+        const entry = createCharVersionEntry(effectiveName, live, note);
         state.store.charVersions[charId].unshift(entry);
         state.store.activeCharVersions[charId] = entry.id;
         state.charVerCreatingId = '';

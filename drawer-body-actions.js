@@ -1,3 +1,4 @@
+import { generateAutoSchemeName } from './local-entry-schemes.js';
 import { createActionGate } from './action-gate.js';
 import {
   applyPersonaMergeToVersions,
@@ -501,7 +502,7 @@ export function bindDrawerBodyEvents(shell, state, {
         return;
       }
       if (t.closest('#snap-pv-create-save') && state.currentPersona) {
-        const vName = shell.shadow.getElementById('snap-pv-new-name')?.value?.trim() || '未命名版本';
+        const vName = shell.shadow.getElementById('snap-pv-new-name')?.value?.trim() || generateAutoSchemeName((state.store.personaVersions[state.currentPersona.avatar_id] || []).map(v=>v.name),{kind:'version'});
         const dn = shell.shadow.getElementById('snap-pv-new-dn')?.value?.trim() || '';
         const aid = state.currentPersona.avatar_id;
         if (!state.store.personaVersions[aid]) state.store.personaVersions[aid] = [];
