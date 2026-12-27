@@ -37,6 +37,7 @@ import {
 
 import {
   PERSONA_DESCRIPTION_POSITIONS,
+  areNormalizedValuesEqual,
   canUseExternalOrganizer,
   createEmptyStore,
   formatUserError,
@@ -3882,6 +3883,124 @@ export async function restoreHistoryEntryById(store, entryId, { keepHistory = tr
   } finally { historyRestoreInFlight = false; }
 }
 
+export async function getCurrentHostBackground() {
+  try {
+    return await captureTavernBackground(chat_metadata);
+  } catch {
+    return null;
+  }
+}
+
+export function applyLiveThemeWithHistory(store, themeName) {
+  const before = String(power_user?.theme || '').trim();
+  const after = String(themeName || '').trim();
+  if (!after || areNormalizedValuesEqual(before, after)) {
+    return { ok: true, changed: false, themeName: before };
+  }
+  const applied = restoreHostTheme(after, power_user, document, saveSettingsDebounced);
+  if (!applied) {
+    return { ok: false, changed: false, themeName: before, message: `主题「${after}」不可用` };
+  }
+  if (store && typeof store === 'object') {
+    store.historyStack = pushHistoryEntry(store.historyStack, {
+      label: `切换主题：${after}`,
+      fromSnapshotId: store.activeSnapshotId || '',
+      state: { kind: 'live-theme', themeName: before },
+    }, { afterState: { kind: 'live-theme', themeName: after } });
+    persistStore(store);
+  }
+  return { ok: true, changed: true, themeName: after };
+}
+
+export async function applyLiveBackgroundWithHistory(store, bg) {
+  const before = await getCurrentHostBackground();
+  const beforeName = String(before?.name || (typeof before === 'string' ? before : '') || '').trim();
+  const afterObj = bg && typeof bg === 'object' ? bg : (typeof bg === 'string' && bg.trim() ? { name: bg.trim() } : null);
+  const afterName = String(afterObj?.name || '').trim();
+  if (areNormalizedValuesEqual(beforeName, afterName)) {
+    return { ok: true, changed: false, background: before };
+  }
+  const ok = await applyTavernBackground(afterObj, {
+    currentChat: readCurrentChatId,
+    getMetadata: () => chat_metadata,
+    saveMetadata,
+    eventSource,
+    eventTypes: event_types,
+  });
+  if (!ok) return { ok: false, changed: false, background: before, message: '背景不可用或无法清空' };
+  const appliedBg = await getCurrentHostBackground() || afterObj;
+  if (store && typeof store === 'object') {
+    store.historyStack = pushHistoryEntry(store.historyStack, {
+      label: afterName ? `切换背景：${afterName}` : '清空聊天背景',
+      fromSnapshotId: store.activeSnapshotId || '',
+      state: { kind: 'live-background', background: before },
+    }, { afterState: { kind: 'live-background', background: appliedBg } });
+    persistStore(store);
+  }
+  return { ok: true, changed: true, background: appliedBg };
+}
+
+export async function applyLiveHelperScriptsWithHistory(store, scope, scriptId, nextEnabled, displayName = '') {
+  if (!Host.isTavernHelperAvailable?.()) {
+    return { ok: false, unavailable: true, changed: false, message: '未检测到酒馆脚本助手' };
+  }
+  const sc = scope === 'local' ? 'local' : 'global';
+  const id = String(scriptId || '').trim();
+  if (!id) return { ok: false, changed: false, message: '脚本 ID 无效' };
+  const liveCat = Host.listTavernHelperScripts?.() || { global: [], local: [] };
+  const before = captureHelperScriptStates(liveCat);
+  const curVal = !!before?.[sc]?.[id];
+  const nextVal = !!nextEnabled;
+  if (areNormalizedValuesEqual(curVal, nextVal)) {
+    return { ok: true, changed: false };
+  }
+  const after = {
+    global: { ...(before.global || {}) },
+    local: { ...(before.local || {}) },
+    names: {
+      global: { ...(before.names?.global || {}) },
+      local: { ...(before.names?.local || {}) },
+    },
+  };
+  after[sc][id] = nextVal;
+  const result = await Host.applyTavernHelperScripts(after);
+  if (!result?.changed) return { ok: false, changed: false, message: '未能修改脚本开关' };
+  if (store && typeof store === 'object') {
+    const labelTitle = String(displayName || before.names?.[sc]?.[id] || id).trim();
+    store.historyStack = pushHistoryEntry(store.historyStack, {
+      label: `${nextVal ? '开启' : '关闭'}脚本：${labelTitle}`,
+      fromSnapshotId: store.activeSnapshotId || '',
+      state: { kind: 'live-helper-scripts', scripts: before },
+    }, { afterState: { kind: 'live-helper-scripts', scripts: after } });
+    persistStore(store);
+  }
+  return { ok: true, changed: true };
+}
+
+export async function applyLiveApiConfigWithHistory(store, nextApi, displayLabel = '') {
+  if (!nextApi || typeof nextApi !== 'object') {
+    return { ok: false, changed: false, message: '无效的 API 配置' };
+  }
+  const before = Host.getCurrentApiConfig?.() || null;
+  if (before && areNormalizedValuesEqual(before, nextApi)) {
+    return { ok: true, changed: false, api: before };
+  }
+  const result = await Host.applyApiConfig(nextApi);
+  if (!result?.applied) return { ok: false, changed: false, api: before, message: 'API 配置不可用' };
+  const applied = Host.getCurrentApiConfig?.() || nextApi;
+  if (store && typeof store === 'object') {
+    const labelTitle = String(displayLabel || nextApi.vaultProfileName || nextApi.profileName || nextApi.model || '自定义配置').trim();
+    store.historyStack = pushHistoryEntry(store.historyStack, {
+      label: `切换 API：${labelTitle}`,
+      fromSnapshotId: store.activeSnapshotId || '',
+      state: { kind: 'live-api', api: before },
+    }, { afterState: { kind: 'live-api', api: applied } });
+    persistStore(store);
+  }
+  return { ok: true, changed: !areNormalizedValuesEqual(before, applied), api: applied };
+}
+
+
 async function restoreHistoryEntryUnlocked(store, entryId, keepHistory) {
   const stack = Array.isArray(store?.historyStack) ? store.historyStack : [];
   if (!entryId || !stack.length) return { ok: false, label: '' };
@@ -3948,6 +4067,29 @@ async function restoreHistoryEntryUnlocked(store, entryId, keepHistory) {
       if (!restoreHostTheme(st.themeName, power_user, document, saveSettingsDebounced)) throw new Error('原主题不可用');
     }
     await restoreWorldbookEntryMaps(st.worldbooks);
+  } else if (st.kind === 'live-theme') {
+    const targetTheme = String(st.themeName || '').trim();
+    if (targetTheme && targetTheme !== String(power_user?.theme || '').trim()) {
+      if (!restoreHostTheme(targetTheme, power_user, document, saveSettingsDebounced)) {
+        throw new Error(`原主题「${targetTheme}」不可用`);
+      }
+    }
+  } else if (st.kind === 'live-background') {
+    const restored = await applyTavernBackground(st.background || null, {
+      currentChat: readCurrentChatId,
+      getMetadata: () => chat_metadata,
+      saveMetadata,
+      eventSource,
+      eventTypes: event_types,
+    });
+    if (!restored) throw new Error('原背景不可用，未撤回');
+  } else if (st.kind === 'live-helper-scripts' && st.scripts) {
+    if (!Host.isTavernHelperAvailable?.()) {
+      throw new Error('酒馆脚本助手未启用，无法恢复脚本开关');
+    }
+    await Host.applyTavernHelperScripts(st.scripts);
+  } else if (st.kind === 'live-api' && st.api) {
+    await Host.applyApiConfig(st.api);
   }
   if (!keepHistory) store.historyStack = (store.historyStack || []).filter(e => e?.id !== entryId);
   const source = top.fromSnapshotId || '';

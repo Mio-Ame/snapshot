@@ -20,8 +20,13 @@ import { isEventComposing } from './ime-search.js';
 import { buildCharacterSelectorItems, buildPersonaSelectorItems, buildPresetSelectorItems } from './selector-model.js';
 import {
   Host,
+  applyLiveApiConfigWithHistory,
+  applyLiveBackgroundWithHistory,
+  applyLiveHelperScriptsWithHistory,
+  applyLiveThemeWithHistory,
   applySnapshotLive,
   captureLiveSnapshot,
+  getCurrentHostBackground,
   getCurrentHostTheme,
   getEffectiveThemeAdapter,
   listAvailableBackgrounds,
@@ -1429,6 +1434,146 @@ export function bindDrawerSubpageEvents(shell, state, {
           syncNativePersonaBar();
           renderAll();
           shell.toast(`已撤销上次导入，恢复为 ${state.store.snapshots.length} 份方案`, 'success');
+          return;
+        }
+      }
+      if (d.type === 'liveTheme') {
+        if (t.closest('#snap-live-pick-theme')) {
+          const themes = listInstalledThemes();
+          openThemePickerModal(shell, {
+            themes,
+            selectedName: getCurrentHostTheme(),
+            currentHostTheme: getCurrentHostTheme(),
+            title: '切换酒馆主题',
+            themeAdapter: getEffectiveThemeAdapter(state.store?.settings?.ecosystem),
+            onSelect: async name => {
+              const res = applyLiveThemeWithHistory(state.store, name);
+              if (!res.ok) {
+                shell.toast(res.message || '切换主题失败', 'error');
+                return;
+              }
+              state.liveThemeName = res.themeName || getCurrentHostTheme();
+              renderSubpage();
+              if (state.tab === 'snapshots' && state.homeSegment === 'status') renderSnapshotsTab(shell, state);
+              shell.toast(res.changed ? `已切换主题「${res.themeName}」（可撤回）` : '当前已是该主题', res.changed ? 'success' : 'info');
+            },
+            onSyncBackground: async bg => {
+              if (!bg) return;
+              const res = await applyLiveBackgroundWithHistory(state.store, bg);
+              if (!res.ok) { shell.toast(res.message || '切换背景失败', 'error'); return; }
+              state.liveBackgroundName = String(res.background?.name || '').trim();
+              renderSubpage();
+              if (state.tab === 'snapshots' && state.homeSegment === 'status') renderSnapshotsTab(shell, state);
+              if (res.changed) shell.toast(`已同步切换背景「${bg.name}」（可撤回）`, 'success');
+            },
+          });
+          return;
+        }
+        if (t.closest('#snap-live-pick-bg')) {
+          const bgs = await listAvailableBackgrounds();
+          const curBg = await getCurrentHostBackground();
+          openBackgroundPickerModal(shell, {
+            backgrounds: bgs,
+            selectedName: String(curBg?.name || '').trim(),
+            title: '切换酒馆背景',
+            onSelect: async bg => {
+              const res = await applyLiveBackgroundWithHistory(state.store, bg);
+              if (!res.ok) { shell.toast(res.message || '切换背景失败', 'error'); return; }
+              state.liveBackgroundName = String(res.background?.name || '').trim();
+              renderSubpage();
+              if (state.tab === 'snapshots' && state.homeSegment === 'status') renderSnapshotsTab(shell, state);
+              shell.toast(res.changed ? `已切换背景「${state.liveBackgroundName || '默认'}」（可撤回）` : '背景未变化', res.changed ? 'success' : 'info');
+            },
+          });
+          return;
+        }
+      }
+      if (d.type === 'liveScripts') {
+        const hsScopeBtn = t.closest('[data-live-hs-scope]');
+        if (hsScopeBtn) {
+          d.scriptScopeManual = true;
+          d.scriptScope = hsScopeBtn.dataset.liveHsScope === 'local' ? 'local' : 'global';
+          renderSubpage();
+          return;
+        }
+        const hsFoldBtn = t.closest('[data-live-hsg-fold]');
+        if (hsFoldBtn) {
+          const fk = hsFoldBtn.dataset.liveHsgFold;
+          if (!d.foldMap || typeof d.foldMap !== 'object') d.foldMap = {};
+          d.foldMap[fk] = d.foldMap[fk] !== true;
+          renderSubpage();
+          return;
+        }
+        const hsToggle = t.closest('[data-live-hs-toggle]');
+        if (hsToggle) {
+          const raw = hsToggle.dataset.liveHsToggle || '';
+          const sep = raw.indexOf('::');
+          if (sep > 0) {
+            const sc = raw.slice(0, sep);
+            const id = raw.slice(sep + 2);
+            const cur = hsToggle.getAttribute('aria-checked') === 'true';
+            const nm = hsToggle.dataset.liveHsName || id;
+            const res = await applyLiveHelperScriptsWithHistory(state.store, sc, id, !cur, nm);
+            if (!res.ok) {
+              shell.toast(res.message || '切换脚本状态失败', 'error');
+              return;
+            }
+            const liveCat = Host.listTavernHelperScripts?.() || { global: [], local: [] };
+            const all = [...(liveCat.global || []), ...(liveCat.local || [])];
+            state.liveHelperScriptStats = { on: all.filter(x => x.enabled).length, total: all.length };
+            renderSubpage();
+            if (state.tab === 'snapshots' && state.homeSegment === 'status') renderSnapshotsTab(shell, state);
+            if (res.changed) shell.toast(`已${!cur ? '开启' : '关闭'}「${nm}」（可撤回）`, 'success');
+          }
+          return;
+        }
+      }
+      if (d.type === 'liveApi') {
+        if (t.closest('#snap-live-api-url-toggle')) {
+          d.revealApiUrl = !d.revealApiUrl;
+          renderSubpage();
+          return;
+        }
+        if (t.closest('#snap-live-api-profile-btn')) {
+          const profiles = Host.listConnectionProfiles?.() || [];
+          const curApi = Host.getCurrentApiConfig?.() || {};
+          if (!profiles.length) {
+            shell.toast('当前酒馆未找到已保存的连接配置', 'info');
+            return;
+          }
+          const items = profiles.map(p => ({
+            id: p.id,
+            name: p.name || p.id,
+            subtitle: p.model || p.api || '',
+            profile: p,
+          }));
+          glassSelector.open({
+            anchor: t.closest('#snap-live-api-profile-btn'),
+            title: '切换 API 连接配置',
+            items,
+            selectedId: curApi.profileId || '',
+            onSelect: async item => {
+              const prof = item?.profile;
+              if (!prof) return;
+              const nextApi = {
+                profileId: prof.id,
+                profileName: prof.name || prof.id || '',
+                source: prof.api || '',
+                model: prof.model || '',
+              };
+              if (curApi.profileId === prof.id) { shell.toast('当前已是该连接配置', 'info'); return; }
+              const res = await applyLiveApiConfigWithHistory(state.store, nextApi, prof.name || prof.id);
+              if (!res.ok) {
+                shell.toast(res.message || '切换 API 失败', 'error');
+                return;
+              }
+              state.liveApiSummary = res.api?.profileName || res.api?.model || '自定义配置';
+              state.liveApiSource = res.api?.source || '';
+              renderSubpage();
+              if (state.tab === 'snapshots' && state.homeSegment === 'status') renderSnapshotsTab(shell, state);
+              shell.toast(res.changed ? `已切换 API「${state.liveApiSummary}」（可撤回）` : 'API 配置未变化', res.changed ? 'success' : 'info');
+            },
+          });
           return;
         }
       }

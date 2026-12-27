@@ -115,7 +115,9 @@ export function createDrawerTokenStats(shell, state, {
   }
 
   function patchLiveTokenBarInPlace() {
-    const existing = shell.elToolbar?.querySelector?.('#snap-token-bar');
+    const existing = shell.shadow?.getElementById?.('snap-token-bar')
+      || shell.elBody?.querySelector?.('#snap-token-bar')
+      || shell.elToolbar?.querySelector?.('#snap-token-bar');
     if (!existing || !state.liveTokenStats) return;
     const scrollEl = shell.elContentScroll;
     const prevRect = existing.getBoundingClientRect?.();

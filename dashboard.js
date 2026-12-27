@@ -392,3 +392,63 @@ export function renderDashboard(state) {
     </section>
   `;
 }
+
+export function getDashboardExtensionItems(state) {
+  const apiName = String(state?.liveApiSummary || '').trim() || '未配置';
+  const apiSub = String(state?.liveApiSource || '').trim() || '点击切换连接';
+  const themeName = String(state?.liveThemeName || '').trim() || '默认主题';
+  const bgClean = String(state?.liveBackgroundName || '')
+    .trim()
+    .replace(/\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i, '');
+  const items = [
+    {
+      id: 'api',
+      label: 'API',
+      value: apiName,
+      sub: apiSub,
+      icon: 'cpu',
+    },
+    {
+      id: 'theme',
+      label: '美化主题',
+      value: themeName,
+      sub: bgClean ? `背景 · ${bgClean}` : '酒馆主题与背景',
+      icon: 'palette',
+    },
+  ];
+  if (state?.tavernHelperAvailable) {
+    const hs = state.liveHelperScriptStats || { on: 0, total: 0 };
+    const on = Math.max(0, Number(hs.on) || 0);
+    const total = Math.max(0, Number(hs.total) || 0);
+    items.push({
+      id: 'scripts',
+      label: '酒馆脚本助手',
+      value: `${on}/${total}`,
+      sub: total > 0 ? `已启用 ${on} 条` : '暂无脚本',
+      icon: 'shield',
+    });
+  }
+  return items;
+}
+
+export function renderCurrentStatusDashboard(state) {
+  const extItems = getDashboardExtensionItems(state);
+  const extHtml = extItems.map(item => `
+    <button type="button" class="snap-dashboard-ext snap-dashboard-tile" data-live-module="${escapeHtml(item.id)}" aria-label="查看${escapeHtml(item.label)}：${escapeHtml(item.value)}">
+      <span class="snap-dashboard-stat-eyebrow">${ICONS[item.icon] || ''}<span>${escapeHtml(item.label)}</span></span>
+      <strong class="snap-dashboard-ext-val" title="${escapeHtml(item.value)}">${escapeHtml(item.value)}</strong>
+      <small class="snap-dashboard-stat-sub" title="${escapeHtml(item.sub)}">${escapeHtml(item.sub)}</small>
+    </button>
+  `).join('');
+  return `
+    <div class="snap-status-view" id="snap-status-view">
+      ${renderDashboard(state)}
+      <section class="snap-dashboard-ext-section" aria-label="外观与扩展">
+        <div class="snap-status-group-label">外观与扩展</div>
+        <div class="snap-dashboard-ext-grid ${extItems.length === 2 ? 'is-two' : ''}">
+          ${extHtml}
+        </div>
+      </section>
+    </div>
+  `;
+}

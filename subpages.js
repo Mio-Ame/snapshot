@@ -28,6 +28,7 @@ import {
 import {
   Host,
   buildCombinedCharNameMap,
+  getCurrentHostTheme,
   getEcosystemDetection,
   getEffectiveOrganizerSettings,
 } from './api.js';
@@ -2359,6 +2360,184 @@ export function renderImportBackupPreviewSubpage(shell, state, d) {
     <button type="button" class="snap-btn" id="snap-sub-cancel-btn">取消</button>
     <button type="button" class="snap-btn primary" id="snap-import-confirm-btn">${mode === 'overwrite' ? '确认覆盖导入' : '确认合并导入'}</button>
   `;
+}
+
+
+// ── Live-mode shared module subpages (opened from Home「当前状态」) ──
+function renderLiveModuleHeader(title) {
+  return `
+    <button type="button" class="snap-icon-btn" id="snap-sub-back-btn" title="返回主面板" aria-label="返回主面板">${ICONS.back}</button>
+    <div class="snap-sub-title-stack">
+      <div class="snap-sub-title">${escapeHtml(title)}</div>
+      <div class="snap-sub-subtitle">当前状态 · 实时生效</div>
+    </div>
+    <button type="button" class="snap-icon-btn" id="snap-sub-close-btn" title="关闭窗口" aria-label="关闭窗口">${ICONS.close}</button>
+  `;
+}
+
+export function renderLiveThemeSubpage(shell, state, d = {}) {
+  const themeName = String(getCurrentHostTheme?.() || state.liveThemeName || '').trim();
+  const bgName = String(state.liveBackgroundName || '').trim();
+  const bgClean = bgName.replace(/\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i, '');
+  const bgSrc = bgName ? `/backgrounds/${encodeURIComponent(bgName)}` : '';
+  const tmInstalled = isThemeMgrInstalled();
+  const tmConflict = (tmInstalled && themeName)
+    ? detectThemeMgrConflict(getCachedThemeMgrData(), {
+        snapTheme: themeName,
+        charId: state.charInfo?.id || '',
+        charAvatar: state.charInfo?.avatar || '',
+        chatId: state.chatId || '',
+      })
+    : null;
+
+  shell.elSubHead.innerHTML = renderLiveModuleHeader('美化主题');
+  shell.elSubBody.innerHTML = `
+    <div class="snap-card" id="snap-live-theme-card">
+      <div class="snap-vs-dim-head">
+        <div class="snap-section-title">酒馆美化主题</div>
+        <span class="snap-badge accent">实时生效</span>
+      </div>
+      <div class="snap-vs-theme-preview">
+        <div class="snap-vs-theme-info">
+          <div class="snap-vs-theme-name" title="${escapeHtml(themeName || '默认主题')}">${escapeHtml(themeName || '默认主题')}</div>
+          <div class="snap-note">切换后立即生效于当前酒馆，并记入操作历史支持撤回</div>
+        </div>
+        <button type="button" class="snap-btn compact" id="snap-live-pick-theme">${themeName ? '更换主题' : '选择主题'}</button>
+      </div>
+      ${tmConflict ? `<div class="snap-vs-conflict-hint">美化管理器已对该${tmConflict.scope === 'chat' ? '聊天' : '角色'}绑定「${escapeHtml(tmConflict.boundTheme)}」，进卡时可能互相覆盖</div>` : ''}
+    </div>
+    <div class="snap-card" id="snap-live-bg-card">
+      <div class="snap-vs-dim-head">
+        <div class="snap-section-title">聊天背景</div>
+        <span class="snap-badge">当前对话</span>
+      </div>
+      <div class="snap-vs-theme-preview">
+        ${bgSrc ? `<img class="snap-vs-bg-thumb" src="${escapeHtml(bgSrc)}" alt="" loading="eager" decoding="async" />` : ''}
+        <div class="snap-vs-theme-info">
+          <div class="snap-vs-theme-name" title="${escapeHtml(bgClean || '未设置')}">${escapeHtml(bgClean || '未设置')}</div>
+          <div class="snap-note">原地切换当前聊天背景，变更自动计入操作历史</div>
+        </div>
+        <button type="button" class="snap-btn compact" id="snap-live-pick-bg">${bgName ? '更换背景' : '选择背景'}</button>
+      </div>
+    </div>
+  `;
+  shell.elSubFoot.hidden = true;
+  shell.elSubFoot.innerHTML = '';
+}
+
+export function renderLiveScriptsSubpage(shell, state, d = {}) {
+  shell.elSubHead.innerHTML = renderLiveModuleHeader('酒馆脚本助手');
+  const available = !!Host.isTavernHelperAvailable?.();
+  if (!available) {
+    shell.elSubBody.innerHTML = `
+      <div class="snap-card">
+        <div class="snap-section-title">酒馆脚本助手未启用</div>
+        <div class="snap-note">当前酒馆未检测到已安装的酒馆助手（TavernHelper），该入口在主面板中会自动隐藏。</div>
+      </div>
+    `;
+    shell.elSubFoot.hidden = true;
+    shell.elSubFoot.innerHTML = '';
+    return;
+  }
+
+  const liveCat = Host.listTavernHelperScripts?.() || { global: [], local: [] };
+  const globalList = Array.isArray(liveCat.global) ? liveCat.global : [];
+  const localList = Array.isArray(liveCat.local) ? liveCat.local : [];
+  const hsCounts = { global: globalList.length, local: localList.length };
+  if (!d.scriptScopeManual) {
+    d.scriptScope = pickDefaultNonEmptyScope(hsCounts, ['global', 'local']);
+  }
+  const curHsScope = d.scriptScope === 'local' ? 'local' : 'global';
+  const activeList = curHsScope === 'local' ? localList : globalList;
+  const activeLabel = curHsScope === 'local' ? '角色 / 预设局部脚本' : '全局脚本';
+  const folders = groupHelperScriptsByFolder(activeList);
+  const onCnt = activeList.filter(x => x.enabled).length;
+  if (!d.foldMap || typeof d.foldMap !== 'object') d.foldMap = {};
+  const chip = (sc, lbl) => {
+    const cnt = hsCounts[sc];
+    const txt = cnt > 0 ? `${lbl} ${cnt}` : `${lbl} <span class="snap-scope-zero">0</span>`;
+    return `<button type="button" class="snap-chip ${curHsScope === sc ? 'active' : ''} ${cnt === 0 ? 'is-zero' : ''}" data-live-hs-scope="${sc}">${txt}</button>`;
+  };
+
+  shell.elSubBody.innerHTML = `
+    <div class="snap-chip-strip">
+      ${chip('global', '全局')}
+      ${chip('local', '局部')}
+    </div>
+    <div class="snap-card">
+      <div class="snap-section-title"><span>${activeLabel}</span><span class="snap-badge" id="snap-live-hs-total-badge">${onCnt}/${activeList.length}</span></div>
+      ${folders.length ? folders.map(folder => {
+        const fOn = folder.items.filter(x => x.enabled).length;
+        const fKey = `live-hs::${curHsScope}::${folder.id}`;
+        const folded = d.foldMap[fKey] === true;
+        return `
+          <div class="snap-group-box ${folded ? 'is-collapsed' : ''}" data-group-id="${escapeHtml(fKey)}" data-anchor-id="${escapeHtml(fKey)}">
+            <div class="snap-group-head">
+              <button type="button" class="snap-group-toggle" data-live-hsg-fold="${escapeHtml(fKey)}" aria-expanded="${!folded}">
+                <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
+                <span class="snap-group-name">${escapeHtml(folder.name)}</span>
+                <span class="snap-badge" data-live-hsg-count="${escapeHtml(fKey)}">${fOn}/${folder.items.length}</span>
+              </button>
+            </div>
+            <div class="snap-group-items">
+              ${folder.items.map(item => `
+                <div class="snap-entry-row ${item.enabled ? 'is-on' : ''}" data-entry-id="live-hs:${curHsScope}::${escapeHtml(item.id)}" data-anchor-id="live-hs:${curHsScope}::${escapeHtml(item.id)}">
+                  <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(item.name || item.id)}</div></div>
+                  <button type="button" class="snap-switch" role="switch" aria-checked="${!!item.enabled}" data-live-hs-toggle="${curHsScope}::${escapeHtml(item.id)}" data-live-hs-name="${escapeHtml(item.name || item.id)}"></button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }).join('') : '<div class="snap-vs-regex-empty">当前范围暂无脚本</div>'}
+    </div>
+  `;
+  shell.elSubFoot.hidden = true;
+  shell.elSubFoot.innerHTML = '';
+}
+
+export function renderLiveApiSubpage(shell, state, d = {}) {
+  const api = Host.getCurrentApiConfig?.() || {};
+  const maskedUrl = api.customUrl ? maskApiEndpoint(api.customUrl) : '';
+  const displayUrl = api.customUrl ? (d.revealApiUrl ? api.customUrl : maskedUrl) : '';
+  shell.elSubHead.innerHTML = renderLiveModuleHeader('API 连接配置');
+  shell.elSubBody.innerHTML = `
+    <div class="snap-card snap-vs-api-card">
+      <div class="snap-vs-dim-head">
+        <div class="snap-section-title">当前 API 连接</div>
+        <span class="snap-badge accent">实时生效</span>
+      </div>
+      <div class="snap-vs-kv-list">
+        <div class="snap-vs-kv-row">
+          <span class="snap-vs-kv-label">连接配置</span>
+          <button type="button" class="snap-vs-kv-picker" id="snap-live-api-profile-btn" title="点击切换已保存的连接配置">
+            <span>${escapeHtml(api.vaultProfileId ? `${api.vaultProfileName || api.vaultProfileId}（小钥匙）` : (api.profileName || '自定义配置'))}</span>
+            <span aria-hidden="true">${ICONS.chevron}</span>
+          </button>
+        </div>
+        <div class="snap-vs-kv-row">
+          <span class="snap-vs-kv-label">来源</span>
+          <span class="snap-vs-kv-value">${escapeHtml(formatApiSourceLabel(api.source))}</span>
+        </div>
+        <div class="snap-vs-kv-row">
+          <span class="snap-vs-kv-label">模型</span>
+          <span class="snap-vs-kv-value" title="${escapeHtml(api.model || '')}">${escapeHtml(api.model || '未指定')}</span>
+        </div>
+        ${api.customUrl ? `
+          <div class="snap-vs-kv-row">
+            <span class="snap-vs-kv-label">端点</span>
+            <span class="snap-vs-url-wrap ${d.revealApiUrl ? 'is-revealed' : ''}">
+              <span class="snap-vs-kv-value" title="${escapeHtml(d.revealApiUrl ? api.customUrl : maskedUrl)}">${escapeHtml(displayUrl)}</span>
+              <button type="button" class="snap-icon-btn compact" id="snap-live-api-url-toggle" title="${d.revealApiUrl ? '隐藏完整地址' : '显示完整地址'}" aria-label="${d.revealApiUrl ? '隐藏完整地址' : '显示完整地址'}">${ICONS.eye}</button>
+            </span>
+          </div>
+        ` : ''}
+      </div>
+      <div class="snap-note" style="margin-top:8px;">切换连接配置后将直接生效于当前酒馆，并支持全局撤回。</div>
+    </div>
+  `;
+  shell.elSubFoot.hidden = true;
+  shell.elSubFoot.innerHTML = '';
 }
 
 

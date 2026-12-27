@@ -26,7 +26,7 @@ import {
 import { ICONS } from './drawer.js';
 const MANIFEST_KIND_SUBTAB = {preset:'preset',worldbook:'worldbooks',regex:'regex',scripts:'scripts',api:'api',reasoning:'overview',persona:'persona',charVersion:'charver',theme:'theme',background:'theme'};
 const MANIFEST_KIND_ICON = { preset: 'layers', persona: 'user', worldbook: 'book', regex: 'code', api: 'cpu', charVersion: 'edit', reasoning: 'spark', theme: 'palette', background: 'image', scripts: 'shield' };
-import { renderDashboard } from './dashboard.js';
+import { renderCurrentStatusDashboard, renderDashboard } from './dashboard.js';
 import { getRegexGroupDefinition } from './regex-groups.js';
 import { groupRegexScripts } from './regex-group-model.js';
 import { resolveWorldbookDisplayLabel } from './worldbook-display.js';
@@ -441,6 +441,28 @@ export function buildHomeGroupPopoverHtml(state) {
 
 export function renderSnapshotsTab(shell, state) {
   const snaps = state.store.snapshots;
+  const homeSeg = state.homeSegment === 'status' ? 'status' : 'schemes';
+  const segHtml = `
+    <div class="snap-home-seg" role="tablist" aria-label="主面板视图切换">
+      <button type="button" role="tab" class="snap-home-seg-btn ${homeSeg === 'schemes' ? 'active' : ''}" data-home-seg="schemes" aria-selected="${homeSeg === 'schemes'}">方案 <span>${snaps.length}</span></button>
+      <button type="button" role="tab" class="snap-home-seg-btn ${homeSeg === 'status' ? 'active' : ''}" data-home-seg="status" aria-selected="${homeSeg === 'status'}">当前状态</button>
+    </div>
+  `;
+
+  if (homeSeg === 'status') {
+    shell.elToolbar.innerHTML = `
+      ${segHtml}
+      <div class="snap-status-head-bar">
+        <span class="snap-status-head-title">当前酒馆实时状态</span>
+        <button type="button" class="snap-btn compact primary snap-home-save-btn" id="snap-save-new-btn" title="保存当前配置为方案">${ICONS.plus}<span>存为方案</span></button>
+      </div>
+    `;
+    state._snapsPageMeta = null;
+    shell.elBody.innerHTML = renderCurrentStatusDashboard(state);
+    if (state.tab === 'snapshots') renderPinnedPaginationFooter(shell, null);
+    return;
+  }
+
   const { groups } = sortHomeGroups(snaps, state.charInfo?.name || '');
   const starredCount = snaps.filter(s => s.starred).length;
   if (state.snapGroup === '__starred__' && !starredCount) state.snapGroup = '';
@@ -453,12 +475,9 @@ export function renderSnapshotsTab(shell, state) {
 
   withPreservedHorizontalScroll(shell.elToolbar, () => {
     shell.elToolbar.innerHTML = `
-    <div class="snap-home-dash-collapsible" id="snap-home-dash-collapsible">
-      ${renderDashboard(state)}
-    </div>
+    ${segHtml}
     ${buildEntryGuideBarHtml(state.store?.settings)}
     <div class="snap-home-sticky-tools">
-      <div class="snap-home-section-head"><strong>我的方案</strong><span>${snaps.length}</span></div>
       <div class="snap-tb-row snap-home-search-row snap-tb-search-row">
         <div class="snap-input-wrap">
           ${ICONS.search}

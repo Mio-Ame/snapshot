@@ -47,6 +47,8 @@ import {
   isNativeCharBarEnabled,
   isNativePersonaBarEnabled,
   isNativeUserTagBarEnabled,
+  getCurrentHostBackground,
+  getCurrentHostTheme,
   loadStore,
   persistStore,
   readCurrentCharInfo,
@@ -105,6 +107,9 @@ import { applyBrandIconToUi, loadCustomBrandIconFromIdb } from './brand-icon.js'
 import { normalizeDefaultOpenMode, resolveLauncherTargetMode } from './quick-switcher-model.js';
 import {
   renderAppearanceSubpage,
+  renderLiveApiSubpage,
+  renderLiveScriptsSubpage,
+  renderLiveThemeSubpage,
   renderCharDiffSubpage,
   renderBindSnapshotCharList,
   renderBindSnapshotChatList,
@@ -167,6 +172,13 @@ function initExtension() {
     dashboardWorldbookNames: [],
 
     // Snapshots tab
+    homeSegment: 'schemes',
+    liveThemeName: '',
+    liveBackgroundName: '',
+    liveApiSummary: '',
+    liveApiSource: '',
+    tavernHelperAvailable: false,
+    liveHelperScriptStats: { on: 0, total: 0 },
     snapGroup: '',
     snapSearch: '',
     snapPage: 1,
@@ -1426,6 +1438,29 @@ function initExtension() {
     }
     state.presets = Host.listPresets();
     syncPresetViewData();
+    try {
+      state.liveThemeName = String(getCurrentHostTheme?.() || '').trim();
+      const curBg = await getCurrentHostBackground();
+      state.liveBackgroundName = String(curBg?.name || (typeof curBg === 'string' ? curBg : '') || '').trim();
+      const curApi = Host.getCurrentApiConfig?.() || {};
+      state.liveApiSummary = String(curApi.vaultProfileName || curApi.profileName || curApi.model || '').trim();
+      state.liveApiSource = String(curApi.source || '').trim();
+      const thAvail = !!Host.isTavernHelperAvailable?.();
+      state.tavernHelperAvailable = thAvail;
+      if (thAvail) {
+        const liveCat = Host.listTavernHelperScripts?.() || { global: [], local: [] };
+        const allScripts = [...(liveCat.global || []), ...(liveCat.local || [])];
+        state.liveHelperScriptStats = {
+          on: allScripts.filter(x => x.enabled).length,
+          total: allScripts.length,
+        };
+      } else {
+        state.liveHelperScriptStats = { on: 0, total: 0 };
+      }
+    } catch {
+      state.tavernHelperAvailable = false;
+      state.liveHelperScriptStats = { on: 0, total: 0 };
+    }
 
     // Sync active character greeting lore scheme index & drift hint
     try {
@@ -1568,6 +1603,9 @@ function initExtension() {
         else if (d.type === 'bindingsConfirm') renderBindingsConfirmSubpage(shell, d);
         else if (d.type === 'bookPicker') renderBookPickerSubpage(shell, state, d);
         else if (d.type === 'appearance') renderAppearanceSubpage(shell, state, d);
+        else if (d.type === 'liveTheme') renderLiveThemeSubpage(shell, state, d);
+        else if (d.type === 'liveScripts') renderLiveScriptsSubpage(shell, state, d);
+        else if (d.type === 'liveApi') renderLiveApiSubpage(shell, state, d);
         else if (d.type === 'history') renderHistorySubpage(shell, state);
         else if (d.type === 'settings') renderSettingsSubpage(shell, state);
         else if (d.type === 'importBackupPreview') renderImportBackupPreviewSubpage(shell, state, d);
@@ -1844,6 +1882,20 @@ function initExtension() {
     }
   }, { signal: ac.signal });
 
+  function openLiveModuleSubpage(mod) {
+    if (mod === 'theme') {
+      shell.openSubpage({ type: 'liveTheme', mode: 'live' });
+      renderSubpage();
+    } else if (mod === 'scripts') {
+      if (!Host.isTavernHelperAvailable?.()) return;
+      shell.openSubpage({ type: 'liveScripts', mode: 'live', scriptScope: 'global', scriptScopeManual: false, foldMap: {} });
+      renderSubpage();
+    } else if (mod === 'api') {
+      shell.openSubpage({ type: 'liveApi', mode: 'live', revealApiUrl: false });
+      renderSubpage();
+    }
+  }
+
   bindDrawerToolbarEvents(shell, state, {
     beginTabSwitch,
     clearPresetDirty,
@@ -1854,6 +1906,7 @@ function initExtension() {
     isActivePresetView,
     listSearchCtrl,
     locateWorldbookRow,
+    openLiveModuleSubpage,
     openSaveSnapshotSubpage,
     patchLiveTokenBarInPlace,
     persistActivePreset,

@@ -40,6 +40,7 @@ export function bindDrawerToolbarEvents(shell, state, {
   isActivePresetView,
   listSearchCtrl,
   locateWorldbookRow,
+  openLiveModuleSubpage,
   openSaveSnapshotSubpage,
   patchLiveTokenBarInPlace,
   persistActivePreset,
@@ -114,9 +115,145 @@ export function bindDrawerToolbarEvents(shell, state, {
     }
   }, { signal });
 
+  async function handleDashboardAndTokenClick(ev) {
+    const t = ev.target;
+    if (t.closest('#snap-token-bar-toggle')) {
+      state.tokenBarExpanded = !state.tokenBarExpanded;
+      patchLiveTokenBarInPlace();
+      return true;
+    }
+    const tokenViewBtn = t.closest('[data-token-view]');
+    if (tokenViewBtn) {
+      state.tokenViewMode = tokenViewBtn.dataset.tokenView === 'actual' ? 'actual' : 'estimate';
+      patchLiveTokenBarInPlace();
+      return true;
+    }
+    if (t.closest('[data-token-wb-toggle]')) {
+      state.tokenWbExpanded = !state.tokenWbExpanded;
+      patchLiveTokenBarInPlace();
+      return true;
+    }
+    const tokUnmountBtn = t.closest('[data-token-book-unmount]');
+    if (tokUnmountBtn) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const bk = tokUnmountBtn.dataset.tokenBookUnmount;
+      const role = tokUnmountBtn.dataset.tokenBookRole || 'global';
+      if (!bk) return true;
+      let ok = false;
+      if (role === 'global') {
+        const next = (state.globalWorldbooks || []).filter(b => b !== bk);
+        ok = await Host.setGlobalWorldbooks(next);
+      } else if (role === 'primary') {
+        ok = await Host.setCharPrimaryWorldbook('');
+      } else if (role === 'additional') {
+        const next = (state.charWorldbooks?.additional || []).filter(b => b !== bk);
+        ok = await Host.setCharAdditionalWorldbooks(next);
+      } else if (role === 'chat') {
+        ok = await Host.setChatWorldbook?.('');
+      }
+      if (ok) {
+        shell.toast?.(`已卸载世界书「${bk}」`, 'success');
+        await refreshAll(true);
+      }
+      return true;
+    }
+    const tokShowAllBtn = t.closest('[data-token-book-show-all]');
+    if (tokShowAllBtn) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const bk = tokShowAllBtn.dataset.tokenBookShowAll;
+      if (!bk) return true;
+      if (!(state.tokenShowAllEntries instanceof Set)) state.tokenShowAllEntries = new Set();
+      state.tokenShowAllEntries.add(bk);
+      patchLiveTokenBarInPlace();
+      return true;
+    }
+    const liveModBtn = t.closest('[data-live-module]');
+    if (liveModBtn) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      popoverManager.closeAll();
+      const mod = liveModBtn.dataset.liveModule;
+      if (mod && typeof openLiveModuleSubpage === 'function') {
+        openLiveModuleSubpage(mod);
+      }
+      return true;
+    }
+    const dashboardTab = t.closest('[data-dashboard-tab]');
+    if (dashboardTab) {
+      popoverManager.closeAll();
+      snapSearchCtrl.cancelAll();
+      listSearchCtrl?.cancelAll?.();
+      const nextTab = dashboardTab.dataset.dashboardTab;
+      const isCurrent = beginTabSwitch(nextTab);
+      state.tab = nextTab;
+      if (nextTab === 'char' && !state.charAutoExpandedOnce) {
+        state.charAutoExpandedOnce = true;
+        state.selectedCharId = (state.charInfo?.id && state.chatId) ? state.charInfo.id : '';
+      }
+      if (nextTab === 'user') {
+        state.userView = 'main';
+        if (!state.userAutoExpandedOnce) {
+          state.userAutoExpandedOnce = true;
+          state.selectedPersonaId = state.currentPersona?.avatar_id || '';
+        }
+      }
+      if (nextTab === 'worldbook') {
+        if (!state.wbManualSelectedBook) setActiveBook(resolveDefaultActiveWorldbook());
+        if (state.activeBook) await ensureBookEntries(state.activeBook, false);
+        if (!isCurrent()) return true;
+      }
+      if (nextTab === 'regex') {
+        const [gList, cList, pList] = await Promise.all([
+          Host.getRegexes('global'),
+          Host.getRegexes('character'),
+          Host.getRegexes('preset'),
+        ]);
+        if (!isCurrent()) return true;
+        const byScope = { global: gList || [], character: cList || [], preset: pList || [] };
+        state.regexScopeCounts = { global: byScope.global.length, character: byScope.character.length, preset: byScope.preset.length };
+        state.regexScopeManual = false;
+        state.regexScope = pickDefaultNonEmptyScope(state.regexScopeCounts);
+        state.regexList = byScope[state.regexScope] || [];
+      }
+      if (nextTab === 'preset') syncPresetViewData();
+      if (isCurrent()) renderAll();
+      return true;
+    }
+    return false;
+  }
+
+  shell.elBody.addEventListener('click', async ev => {
+    try {
+      if (state.tab !== 'snapshots' || state.homeSegment !== 'status') return;
+      await handleDashboardAndTokenClick(ev);
+    } catch (err) {
+      console.error('[Chrono]', err);
+      shell.toast?.(`操作失败：${formatUserError(err, '请稍后重试')}`, 'error');
+    }
+  }, { signal });
+
   shell.elToolbar.addEventListener('click', async ev => {
     try {
       const t = ev.target;
+
+      const homeSegBtn = t.closest('[data-home-seg]');
+      if (homeSegBtn) {
+        ev.preventDefault();
+        const nextSeg = homeSegBtn.dataset.homeSeg === 'status' ? 'status' : 'schemes';
+        if (state.homeSegment !== nextSeg) {
+          popoverManager.closeAll();
+          state.homeSegment = nextSeg;
+          shell.elBody.scrollTop = 0;
+          renderSnapshotsTab(shell, state);
+          renderFooter(shell, state);
+          if (nextSeg === 'status') scheduleLiveTokenStats?.();
+        }
+        return;
+      }
+
+      if (await handleDashboardAndTokenClick(ev)) return;
 
       if (t.closest('#snap-token-bar-toggle')) {
         state.tokenBarExpanded = !state.tokenBarExpanded;
