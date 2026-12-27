@@ -1,3 +1,4 @@
+import { syncLiquidSegThumbs } from './liquid-segments.js';
 import { createFrameScheduler } from './frame-scheduler.js';
 // Unified「迷你速切小面板（Quick Switcher）」component shared by all entries:
 // edge side-bar, floating orb, and #extensionsMenu.
@@ -595,7 +596,7 @@ export function createQuickSwitcherController(shell, state, {
       mainEl.innerHTML = `
         ${buildEntryGuideBarHtml(state.store?.settings, { compact: true })}
         ${hasEntryTab ? `
-          <div class="snap-qs-seg" role="tablist" aria-label="速切分类">
+          <div class="snap-qs-seg" data-seg-id="qs-mode" role="tablist" aria-label="速切分类">
             <button type="button" role="tab" aria-selected="${activeTab === 'schemes'}" class="${activeTab === 'schemes' ? 'active' : ''}" data-qs-tab="schemes">方案</button>
             <button type="button" role="tab" aria-selected="${activeTab === 'entries'}" class="${activeTab === 'entries' ? 'active' : ''}" data-qs-tab="entries">组合</button>
           </div>
@@ -607,6 +608,7 @@ export function createQuickSwitcherController(shell, state, {
         ${undoBarHtml}
       `;
     }, { scrollEl: prevBodyEl, root: mainEl });
+    if (shell.root) syncLiquidSegThumbs(shell.root);
     const nextFilters = mainEl.querySelector('.snap-qs-filters');
     if (nextFilters && prevFilterScroll > 0) nextFilters.scrollLeft = prevFilterScroll;
   }

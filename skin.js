@@ -71,7 +71,7 @@ export const TEXTURE_PRESETS = Object.freeze([
     desc: '高通透 · 折射高光边',
     opacity: 46,
     blur: 28,
-    saturate: 185,
+    saturate: 175,
   },
   Object.freeze({
     id: 'frost',
@@ -631,7 +631,9 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
   const aRgb = hexToRgb(accentHex, isDark ? { r: 187, g: 205, b: 209 } : { r: 82, g: 109, b: 119 });
   const glowRgb = tintRgb || (isDark ? aRgb : ctaRgb);
   const accentInk = isDarkHex(accentHex) ? '#ffffff' : '#131619';
-  const rawAlpha = skin.opacity / 100;
+  const isSolid = skin.texture === 'solid';
+  if (isSolid) solidHex = isDark ? '#161922' : '#f2f4f8';
+  const rawAlpha = isSolid ? 1 : Math.min(0.99, skin.opacity / 100);
   const effectiveAlpha = isDark ? Math.max(0.84, rawAlpha) : rawAlpha;
   const alpha = effectiveAlpha.toFixed(2);
   // Blend pure obsidian (16, 18, 24) with a subtle ambient tint in dark mode.
@@ -649,9 +651,9 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
     ? '#505965'
     : (isDefaultDarkInk ? '#CBD5E1' : `rgba(${iRgb.r}, ${iRgb.g}, ${iRgb.b}, ${isDark ? '0.82' : '0.66'})`);
 
-  const ctaAlpha = isDark && !isAmbient ? '0.84' : '1';
+  const ctaAlpha = isDark && !isAmbient && !isSolid ? '0.84' : '1';
   const ctaHoverRgb = [ctaRgb.r, ctaRgb.g, ctaRgb.b].map(channel => Math.round(channel * 0.9));
-  const lightSat = saturateVal || 185;
+  const lightSat = skin.texture === 'liquid' ? 175 : (saturateVal || 175);
   const darkSat = saturateVal ? Math.max(120, Math.min(180, saturateVal)) : 165;
 
   const glassGlowVar = isAmbient
@@ -694,22 +696,22 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
       '--snap-menu-shadow': isDark
         ? '0 14px 34px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.08)'
         : '0 14px 36px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff',
-      '--snap-ink': inkHex,
-      '--snap-muted': mutedColor,
+      '--snap-ink': !isDark && isAmbient ? '#111827' : inkHex,
+      '--snap-muted': !isDark && isAmbient ? '#475569' : mutedColor,
       '--snap-meta-ink': isDark ? '#CBD5E1' : '#515c6a',
       '--chrono-accent': accentHex,
       '--chrono-accent-rgb': `${ctaRgb.r}, ${ctaRgb.g}, ${ctaRgb.b}`,
-      '--snap-card': isDark ? tileDark : tileLight,
-      '--snap-tile': isDark ? tileDark : tileLight,
-      '--snap-tile-hover': isDark ? tileHoverDark : tileHoverLight,
-      '--snap-tile-border': isDark ? tileBorderDark : tileBorderLight,
+      '--snap-card': isSolid ? (isDark ? 'rgba(30, 34, 46, 0.96)' : 'rgba(255, 255, 255, 0.96)') : (isDark ? 'rgba(255, 255, 255, 0.075)' : 'rgba(255, 255, 255, 0.48)'),
+      '--snap-tile': isSolid ? (isDark ? 'rgba(30, 34, 46, 0.96)' : 'rgba(255, 255, 255, 0.96)') : (isDark ? 'rgba(255, 255, 255, 0.075)' : 'rgba(255, 255, 255, 0.48)'),
+      '--snap-tile-hover': isSolid ? (isDark ? '#232838' : '#ffffff') : (isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.58)'),
+      '--snap-tile-border': isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.76)',
       '--snap-tile-shadow': isDark
-        ? 'none'
-        : 'inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 2px 10px rgba(15, 23, 42, 0.04)',
+        ? '0 4px 16px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.16)'
+        : '0 4px 16px rgba(15, 23, 42, 0.055), 0 1px 2px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.88)',
       '--snap-row-bg': isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.44)',
-      '--snap-card-strong': isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(255, 255, 255, 0.76)',
-      '--snap-inset': isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(34, 49, 59, 0.045)',
-      '--snap-line': lineColorOverride || (isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(34, 49, 59, 0.085)'),
+      '--snap-card-strong': isSolid ? (isDark ? '#232838' : '#ffffff') : (isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.58)'),
+      '--snap-inset': isDark ? 'rgba(255, 255, 255, 0.07)' : 'rgba(15, 23, 42, 0.048)',
+      '--snap-line': isSolid ? (isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.10)') : lineColorOverride || (isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(34, 49, 59, 0.085)'),
       '--snap-specular': isDark ? 'rgba(255, 255, 255, 0.13)' : 'rgba(255, 255, 255, 0.86)',
       '--snap-glass-border': isDark
         ? (isAmbient ? `rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.20)` : 'rgba(255, 255, 255, 0.12)')
@@ -761,7 +763,7 @@ export function applySkinToShadow(rootEl, customStyleEl, skinSettings, bgObjectU
   rootEl.setAttribute('data-snap-font', resolved.fontStyle);
   rootEl.classList.toggle('is-no-blur', skin.blur <= 0);
   rootEl.classList.toggle('is-dark', resolved.theme === 'dark');
-  rootEl.classList.toggle('is-solid-texture', skin.texture === 'solid' || (skin.opacity >= 98 && skin.blur <= 0));
+  rootEl.classList.toggle('is-solid-texture', skin.texture === 'solid');
   Object.entries(resolved.vars).forEach(([k, v]) => {
     rootEl.style.setProperty(k, v);
   });

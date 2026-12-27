@@ -36,8 +36,8 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   letter-spacing: 0.01em;
 }
 .snap-item-card {
-  background: var(--snap-tile);
-  border: 1px solid var(--snap-line);
+  background: var(--snap-card);
+  border: 1px solid var(--snap-tile-border, rgba(255, 255, 255, 0.76));
   border-radius: 16px;
   padding: 10px 11px;
   box-shadow: var(--snap-tile-shadow);
@@ -687,8 +687,8 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
 
 /* Layered Cards & Notice Strips */
 .snap-card {
-  background: var(--snap-tile);
-  border: 1px solid var(--snap-line);
+  background: var(--snap-card);
+  border: 1px solid var(--snap-tile-border, rgba(255, 255, 255, 0.76));
   border-radius: 16px;
   padding: 11px 12px;
   box-shadow: var(--snap-tile-shadow);

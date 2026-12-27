@@ -1,3 +1,4 @@
+import { syncLiquidSegThumbs } from './liquid-segments.js';
 import { finishCleanup } from './cleanup.js';
 import {
   bindPartialPickerSearch,
@@ -209,7 +210,7 @@ export function openWorldbookSchemesModal(shell, state, {
           <button type="button" class="snap-btn compact primary" id="snap-ls-save-btn">${editingScheme ? '保存更新' : (createMode === 'partial' ? '保存局部方案' : '保存当前开关')}</button>
         </div>
         <div class="snap-ls-mode-bar">
-          <div class="snap-seg" role="group" aria-label="保存模式">
+          <div class="snap-seg" data-seg-id="ls-create-mode" role="group" aria-label="保存模式">
             <button type="button" data-ls-create-mode="full" class="${createMode === 'full' ? 'active' : ''}" aria-pressed="${createMode === 'full'}">全量开关</button>
             <button type="button" data-ls-create-mode="partial" class="${createMode === 'partial' ? 'active' : ''}" aria-pressed="${createMode === 'partial'}">仅选部分条目</button>
           </div>
@@ -332,7 +333,7 @@ export function openWorldbookSchemesModal(shell, state, {
           <button type="button" class="snap-icon-btn" id="snap-ls-close-btn" aria-label="关闭">${ICONS.close}</button>
         </div>
         ${wbEditingView || editingCombo ? '' : `
-          <div class="snap-seg snap-ls-seg" role="tablist" aria-label="世界书方案范围">
+          <div class="snap-seg snap-ls-seg" data-seg-id="ls-book-mode" role="tablist" aria-label="世界书方案范围">
             <button type="button" role="tab" aria-selected="${mode === 'single'}" class="${mode === 'single' ? 'active' : ''}" data-ls-mode="single">当前书条目${singleCount ? ` ${singleCount}` : ''}</button>
             <button type="button" role="tab" aria-selected="${mode === 'combo'}" class="${mode === 'combo' ? 'active' : ''}" data-ls-mode="combo">多书组合${comboCount ? ` ${comboCount}` : ''}</button>
           </div>
@@ -342,6 +343,8 @@ export function openWorldbookSchemesModal(shell, state, {
         </div>
       </div>
     `;
+    const uiRoot = overlay.getRootNode()?.querySelector?.('.snap-root');
+    if (uiRoot) syncLiquidSegThumbs(uiRoot);
     const nextScroll = overlay.querySelector('.snap-ls-scroll');
     if (nextScroll && prevScroll > 0) nextScroll.scrollTop = prevScroll;
     const nextPartialScroll = overlay.querySelector('.snap-ls-partial-list');
@@ -886,7 +889,7 @@ export function openPresetSchemesModal(shell, state, {
               <button type="button" class="snap-btn compact primary" id="snap-ls-save-btn">${editingScheme ? '保存更新' : (createMode === 'partial' ? '保存局部方案' : '保存当前开关')}</button>
             </div>
             <div class="snap-ls-mode-bar">
-              <div class="snap-seg" role="group" aria-label="保存模式">
+              <div class="snap-seg" data-seg-id="ls-create-mode" role="group" aria-label="保存模式">
                 <button type="button" data-ls-create-mode="full" class="${createMode === 'full' ? 'active' : ''}" aria-pressed="${createMode === 'full'}">全量开关</button>
                 <button type="button" data-ls-create-mode="partial" class="${createMode === 'partial' ? 'active' : ''}" aria-pressed="${createMode === 'partial'}">仅选部分条目</button>
               </div>
@@ -944,6 +947,8 @@ export function openPresetSchemesModal(shell, state, {
         </div>
       </div>
     `;
+    const uiRoot = overlay.getRootNode()?.querySelector?.('.snap-root');
+    if (uiRoot) syncLiquidSegThumbs(uiRoot);
     const nextScroll = overlay.querySelector('.snap-ls-scroll');
     if (nextScroll && prevScroll > 0) nextScroll.scrollTop = prevScroll;
     const nextPartialScroll = overlay.querySelector('.snap-ls-partial-list');

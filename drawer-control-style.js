@@ -1359,4 +1359,32 @@ input[type="checkbox"] {
     height: 29px;
   }
 }
+
+/* Optical button surfaces never transition the backdrop filter. */
+.snap-root.is-solid-texture :is(.snap-btn,.snap-chip):not(.primary):not(.active):not(.danger):not(.warn):not(.armed) {
+  background: var(--snap-card); border-color: var(--snap-line); box-shadow: none;
+}
+.snap-root:not(.is-solid-texture) :is(.snap-btn,.snap-chip):not(.primary):not(.active):not(.danger):not(.warn):not(.armed) {
+  background: linear-gradient(180deg, rgba(255,255,255,.68), rgba(255,255,255,.46));
+  border: 1px solid rgba(255,255,255,.78);
+  box-shadow: 0 1px 4px rgba(15,23,42,.05), inset 0 1px 0 rgba(255,255,255,.88);
+}
+.snap-root.is-dark:not(.is-solid-texture) :is(.snap-btn,.snap-chip):not(.primary):not(.active):not(.danger):not(.warn):not(.armed) {
+  background: linear-gradient(180deg, rgba(255,255,255,.11), rgba(255,255,255,.06));
+  border-color: rgba(255,255,255,.16);
+  box-shadow: 0 1px 4px rgba(0,0,0,.12), inset 0 1px 0 rgba(255,255,255,.14);
+}
+.snap-root:not(.is-solid-texture) :is(.snap-btn.primary,.snap-btn.active,.snap-chip.active):not(.armed):not(.danger) {
+  background: linear-gradient(180deg, var(--snap-cta-bg), color-mix(in srgb, var(--snap-cta-bg) 94%, #000));
+  border-color: color-mix(in srgb, var(--snap-cta-bg) 75%, #fff);
+  box-shadow: 0 3px 10px rgba(var(--chrono-accent-rgb),.24), inset 0 1px 0 rgba(255,255,255,.36);
+}
+.snap-root :is(.snap-btn,.snap-chip,.snap-qs-pill,.snap-seg button,.snap-qs-seg button) {
+  transition: transform .22s cubic-bezier(.34,1.56,.64,1), background .18s ease, box-shadow .18s ease, color .18s ease;
+}
+.snap-root :is(.snap-btn,.snap-chip,.snap-qs-pill,.snap-seg button,.snap-qs-seg button):active:not(:disabled) { transform: scale(.96); }
+@media (prefers-reduced-motion: reduce) {
+  .snap-root :is(.snap-btn,.snap-chip,.snap-qs-pill,.snap-seg button,.snap-qs-seg button) { transition: none !important; }
+  .snap-root :is(.snap-btn,.snap-chip,.snap-qs-pill,.snap-seg button,.snap-qs-seg button):active { transform: none !important; }
+}
 `;

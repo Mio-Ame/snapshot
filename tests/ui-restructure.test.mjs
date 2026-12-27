@@ -74,7 +74,7 @@ test('floating glass skin keeps requested defaults and honors DIY opacity and bl
   const custom = sanitizeSkinSettings({ ...defaults, opacity: 73, blur: 13 });
   const vars = buildSkinCssVars(custom).vars;
   assert.equal(vars['--snap-glass'], 'rgba(248, 249, 252, 0.73)');
-  assert.equal(vars['--snap-glass-filter'], 'blur(13px) saturate(185%)');
+  assert.equal(vars['--snap-glass-filter'], 'blur(13px) saturate(175%)');
 });
 
 test('light and dark presets meet WCAG AA contrast ratios for primary text, accent and translucent slate CTA', () => {

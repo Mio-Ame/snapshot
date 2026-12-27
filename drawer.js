@@ -1,3 +1,4 @@
+import { observeLiquidSegThumbs } from './liquid-segments.js';
 import { createFrameScheduler } from './frame-scheduler.js';
 // Shadow DOM independent floating panel shell, liquid glass styles,
 // 3-way collapsed launcher (edge strip / floating ball / hidden),
@@ -135,6 +136,7 @@ export function createDrawerShell({
   shadow.appendChild(baseStyle);
   shadow.appendChild(customStyle);
   shadow.appendChild(root);
+  const cleanupLiquidSegments = observeLiquidSegThumbs(root, { signal });
 
   const elDrawer = shadow.getElementById('snap-drawer');
   const elDrawerMain = shadow.getElementById('snap-drawer-main');
@@ -620,6 +622,7 @@ export function createDrawerShell({
     armConfirm,
     clearConfirm,
     destroy: () => {
+      cleanupLiquidSegments();
       clearConfirm();
       launcher.destroy();
       host.remove();

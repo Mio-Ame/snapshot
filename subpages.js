@@ -1183,7 +1183,7 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
       <div class="snap-card" id="snap-ss-bind-card">
         <div class="snap-field">
           <span>自动关联</span>
-          <div class="snap-seg" role="radiogroup" aria-label="保存后自动关联">
+          <div class="snap-seg" data-seg-id="保存后自动关联" role="radiogroup" aria-label="保存后自动关联">
             <button type="button" data-ss-bind-mode="none" class="${bindMode === 'none' ? 'active' : ''}" aria-pressed="${bindMode === 'none'}">不绑定</button>
             <button type="button" data-ss-bind-mode="char" class="${bindMode === 'char' ? 'active' : ''}" aria-pressed="${bindMode === 'char'}" title="关联到当前角色：${escapeHtml(charShortName)}">${escapeHtml(charBtnLabel)}</button>
             <button type="button" data-ss-bind-mode="chat" class="${bindMode === 'chat' ? 'active' : ''}" aria-pressed="${bindMode === 'chat'}" ${hasChatId ? '' : 'disabled'} title="${hasChatId ? '关联到当前聊天档' : '当前无活跃聊天'}">当前聊天</button>
@@ -1496,7 +1496,7 @@ export function renderBindSnapshotSubpage(shell, state, d) {
       ` : '<div class="snap-note">暂未绑定角色或聊天档（优先级：聊天档 > 角色卡）。</div>'}
     </div>
 
-    <div class="snap-seg" role="tablist" aria-label="绑定类型">
+    <div class="snap-seg" data-seg-id="绑定类型" role="tablist" aria-label="绑定类型">
       <button type="button" role="tab" aria-selected="${activeBindTab === 'char'}" class="${activeBindTab === 'char' ? 'active' : ''}" data-bind-tab="char">绑定到角色</button>
       <button type="button" role="tab" aria-selected="${activeBindTab === 'chat'}" class="${activeBindTab === 'chat' ? 'active' : ''}" data-bind-tab="chat">绑定到聊天档${selectedChar && d.chats?.length ? ` (${d.chats.length})` : ''}</button>
     </div>
@@ -1735,7 +1735,7 @@ export function renderAppearanceSubpage(shell, state) {
   shell.elSubBody.innerHTML = `
     <div class="snap-card">
       <div class="snap-section-title">明暗外观</div>
-      <div class="snap-seg" role="radiogroup" aria-label="明暗外观">
+      <div class="snap-seg" data-seg-id="明暗外观" role="radiogroup" aria-label="明暗外观">
         ${APPEARANCE_MODES.map(m => `
           <button type="button" data-skin-mode="${m.id}" class="${skin.appearanceMode === m.id ? 'active' : ''}" aria-pressed="${skin.appearanceMode === m.id}">${escapeHtml(m.label)}</button>
         `).join('')}
@@ -1825,7 +1825,7 @@ export function renderAppearanceSubpage(shell, state) {
       </div>
       <div class="snap-field">
         <span>字体风格</span>
-        <div class="snap-seg" role="radiogroup" aria-label="字体风格">
+        <div class="snap-seg" data-seg-id="字体风格" role="radiogroup" aria-label="字体风格">
           ${FONT_STYLES.map(f => `
             <button type="button" data-skin-font="${f.id}" class="${skin.fontStyle === f.id ? 'active' : ''}" aria-pressed="${skin.fontStyle === f.id}">${escapeHtml(f.label)}</button>
           `).join('')}
@@ -1833,7 +1833,7 @@ export function renderAppearanceSubpage(shell, state) {
       </div>
       <div class="snap-field">
         <span>圆角风格</span>
-        <div class="snap-seg" role="radiogroup" aria-label="圆角风格">
+        <div class="snap-seg" data-seg-id="圆角风格" role="radiogroup" aria-label="圆角风格">
           ${RADIUS_STYLES.map(r => `
             <button type="button" data-skin-radius="${r.id}" class="${skin.radiusStyle === r.id ? 'active' : ''}" aria-pressed="${skin.radiusStyle === r.id}">${escapeHtml(r.label)}</button>
           `).join('')}
@@ -1876,7 +1876,7 @@ export function renderSettingsSubpage(shell, state) {
       <div class="snap-section-title">悬浮面板与收起入口</div>
       <div class="snap-field">
         <span>悬浮球/侧边栏默认打开</span>
-        <div class="snap-seg">
+        <div class="snap-seg" data-seg-id="settings-1">
           <button type="button" data-default-open-mode="remember" class="${defaultOpenMode === 'remember' ? 'active' : ''}">记住上次</button>
           <button type="button" data-default-open-mode="full" class="${defaultOpenMode === 'full' ? 'active' : ''}">完整面板</button>
           <button type="button" data-default-open-mode="mini" class="${defaultOpenMode === 'mini' ? 'active' : ''}">速切小面板</button>
@@ -1884,14 +1884,14 @@ export function renderSettingsSubpage(shell, state) {
       </div>
       <div class="snap-field">
         <span>速切小面板点击行为</span>
-        <div class="snap-seg">
+        <div class="snap-seg" data-seg-id="settings-2">
           <button type="button" data-qs-click-mode="apply" class="${st.quickSwitcherClickMode !== 'preview' ? 'active' : ''}">一键应用</button>
           <button type="button" data-qs-click-mode="preview" class="${st.quickSwitcherClickMode === 'preview' ? 'active' : ''}">先看预览</button>
         </div>
       </div>
       <div class="snap-field">
         <span>收起后的唤起入口</span>
-        <div class="snap-seg">
+        <div class="snap-seg" data-seg-id="settings-3">
           <button type="button" data-launcher-mode="ball" class="${launcherMode === 'ball' ? 'active' : ''}">悬浮球</button>
           <button type="button" data-launcher-mode="edge" class="${launcherMode === 'edge' ? 'active' : ''}">侧边贴边条</button>
           <button type="button" data-launcher-mode="hidden" class="${launcherMode === 'hidden' ? 'active' : ''}">隐藏入口</button>
@@ -1910,7 +1910,7 @@ export function renderSettingsSubpage(shell, state) {
       ${launcherMode !== 'hidden' ? `
         <div class="snap-field">
           <span>贴边方向</span>
-          <div class="snap-seg">
+          <div class="snap-seg" data-seg-id="settings-4">
             <button type="button" data-set-handle-side="left" class="${st.handleSide !== 'right' ? 'active' : ''}">贴左</button>
             <button type="button" data-set-handle-side="right" class="${st.handleSide === 'right' ? 'active' : ''}">贴右</button>
           </div>

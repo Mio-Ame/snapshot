@@ -321,7 +321,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
           <div class="snap-greet-zoom-head">
             <strong class="snap-greet-zoom-title" title="${escapeHtml(c?.name || '')}">开场白 ${drawIdx + 1}/${greetings.length}</strong>
             <div class="snap-row" style="gap:5px;flex-wrap:nowrap;">
-              <div class="snap-seg" role="group" aria-label="预览模式">
+              <div class="snap-seg" data-seg-id="greet-mode" role="group" aria-label="预览模式">
                 <button type="button" class="snap-seg-btn ${drawMode === 'raw' ? 'active' : ''}" data-gz-mode="raw" aria-pressed="${drawMode === 'raw' ? 'true' : 'false'}">原文</button>
                 <button type="button" class="snap-seg-btn ${drawMode === 'rendered' ? 'active' : ''}" data-gz-mode="rendered" aria-pressed="${drawMode === 'rendered' ? 'true' : 'false'}">渲染</button>
               </div>

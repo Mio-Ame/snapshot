@@ -162,7 +162,7 @@ export const APPEARANCE_POLISH_STYLE = `
 .snap-root.is-dark .snap-card {
   background: var(--snap-tile, rgba(255, 255, 255, 0.06));
   border-color: var(--snap-tile-border, rgba(255, 255, 255, 0.09));
-  box-shadow: none;
+  box-shadow: var(--snap-tile-shadow);
 }
 .snap-root.is-dark .snap-card:hover {
   background: var(--snap-tile-hover, rgba(255, 255, 255, 0.09));
@@ -416,14 +416,8 @@ export const APPEARANCE_POLISH_STYLE = `
   }
 }
 
-/* Opaque shells protect readability when heavy blur is unavailable or disabled. */
-.snap-root.is-no-blur .snap-drawer,
-.snap-root.is-no-blur .snap-qs-panel { background: var(--snap-solid) !important; }
-@supports (-webkit-touch-callout: none) {
-  .snap-root { --snap-glass-filter: none !important; }
-  .snap-root .snap-drawer, .snap-root .snap-qs-panel { background: var(--snap-solid) !important; }
-}
+/* Zero blur and WebKit use the selected translucent material as well. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .snap-root .snap-drawer, .snap-root .snap-qs-panel { background: var(--snap-solid) !important; }
+  .snap-root { --snap-glass-filter: none !important; }
 }
 `;

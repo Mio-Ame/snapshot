@@ -692,4 +692,37 @@ export const QUICK_SWITCHER_POLISH_STYLE = `
 .snap-root.is-dark .snap-qs-empty-text {
   color: #CBD5E1;
 }
+
+/* One sliding capsule is shared by the drawer, editors, and the quick switcher. */
+.snap-root :is(.snap-seg,.snap-qs-seg) {
+  position: relative; isolation: isolate; padding: 3px; border-radius: 999px;
+  background: rgba(15,23,42,.055); box-shadow: inset 0 1px 2px rgba(15,23,42,.06);
+}
+.snap-root.is-dark :is(.snap-seg,.snap-qs-seg) { background: rgba(255,255,255,.07); }
+.snap-root :is(.snap-seg,.snap-qs-seg) > :is(button,.snap-seg-btn) { position: relative; z-index: 1; }
+.snap-root :is(.snap-seg,.snap-qs-seg).has-liquid-thumb > :is(button,.snap-seg-btn) {
+  background: transparent !important; border-color: transparent !important; box-shadow: none !important;
+}
+.snap-root :is(.snap-seg,.snap-qs-seg).has-liquid-thumb > :is(.active,.is-active,[aria-pressed="true"],[aria-selected="true"],[aria-checked="true"]) { color: var(--snap-ink); }
+.snap-root.is-dark :is(.snap-seg,.snap-qs-seg).has-liquid-thumb > :is(.active,.is-active,[aria-pressed="true"],[aria-selected="true"],[aria-checked="true"]) { color: #fff; }
+.snap-seg-thumb {
+  position: absolute; top: 3px; bottom: 3px; left: 0; z-index: 0; pointer-events: none;
+  border-radius: 999px; box-sizing: border-box;
+  background: linear-gradient(180deg, rgba(255,255,255,.86), rgba(255,255,255,.64));
+  border: 1px solid rgba(255,255,255,.88);
+  box-shadow: 0 2px 8px rgba(15,23,42,.10), 0 1px 2px rgba(15,23,42,.05), inset 0 1px 0 rgba(255,255,255,.96);
+  transition: transform .28s cubic-bezier(.32,1.18,.42,1), width .28s cubic-bezier(.32,1.18,.42,1);
+}
+.snap-root.is-dark .snap-seg-thumb {
+  background: linear-gradient(180deg, rgba(255,255,255,.20), rgba(255,255,255,.12));
+  border-color: rgba(255,255,255,.22);
+  box-shadow: 0 2px 10px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.24);
+}
+.snap-seg-thumb.is-gliding { will-change: transform, width; filter: none; box-shadow: 0 3px 12px rgba(var(--chrono-accent-rgb),.18), inset 0 1px 0 rgba(255,255,255,.96); }
+.snap-root.is-solid-texture .snap-seg-thumb { background: #fff; border-color: var(--snap-line); }
+.snap-root.is-dark.is-solid-texture .snap-seg-thumb { background: #3b4355; }
+.snap-seg-thumb.is-instant { transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .snap-seg-thumb { transition: none !important; will-change: auto !important; }
+}
 `;

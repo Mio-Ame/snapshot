@@ -163,10 +163,10 @@ test('dark mode enforces outer-dark obsidian shell, inner-light cards, themed sw
   const alpha = Number(glassMatch[4]);
   assert.ok(alpha >= 0.82, `dark shell opacity must be >= 0.82, got ${alpha}`);
 
-  assert.match(built.vars['--snap-tile'], /^rgba\(\d+, \d+, \d+, 0\.065\)$/);
+  assert.match(built.vars['--snap-tile'], /^rgba\(\d+, \d+, \d+, 0\.075\)$/);
   assert.match(built.vars['--snap-tile-hover'], /^rgba\(\d+, \d+, \d+, 0\.11\)$/);
-  assert.match(built.vars['--snap-tile-border'], /^rgba\(\d+, \d+, \d+, 0\.20\)$/);
-  assert.equal(built.vars['--snap-tile-shadow'], 'none');
+  assert.match(built.vars['--snap-tile-border'], /^rgba\(\d+, \d+, \d+, 0\.14\)$/);
+  assert.match(built.vars['--snap-tile-shadow'], /inset 0 1px 0 rgba\(255, 255, 255, 0\.16\)/);
   assert.equal(built.vars['--snap-slider-track'], 'rgba(255, 255, 255, 0.14)');
   assert.equal(built.vars['--snap-switch-on'], built.vars['--chrono-accent']);
   assert.notEqual(built.vars['--snap-switch-on'].toLowerCase(), '#7c98a2');

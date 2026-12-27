@@ -1278,11 +1278,11 @@ test('skin.js presets, sanitization, CSS vars & profile JSON round-trip', () => 
   assert.equal(def.blur, 36);
   const lightVars = buildSkinCssVars(def).vars;
   assert.equal(lightVars['--snap-glass'], 'rgba(248, 249, 252, 0.58)');
-  assert.equal(lightVars['--snap-glass-filter'], 'blur(36px) saturate(185%)');
+  assert.equal(lightVars['--snap-glass-filter'], 'blur(36px) saturate(175%)');
   assert.equal(lightVars['--snap-cta-bg'], 'rgba(78, 110, 129, 1)');
   assert.equal(lightVars['--snap-cta-ink'], '#ffffff');
-  assert.equal(lightVars['--snap-tile'], 'rgba(255, 255, 255, 0.76)');
-  assert.equal(lightVars['--snap-tile-border'], 'rgba(255, 255, 255, 0.68)');
+  assert.equal(lightVars['--snap-tile'], 'rgba(255, 255, 255, 0.48)');
+  assert.equal(lightVars['--snap-tile-border'], 'rgba(255, 255, 255, 0.76)');
   assert.equal(lightVars['--snap-line'], 'rgba(34, 49, 59, 0.085)');
   assert.equal(lightVars['--snap-menu-bg'], 'rgba(255, 255, 255, 0.82)');
 

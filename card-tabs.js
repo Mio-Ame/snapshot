@@ -342,7 +342,7 @@ export function renderCharPreviewZoneHtml(state, c) {
           <div class="snap-char-greet-head-top">
             <span class="snap-char-preview-label snap-char-greet-title">开场白预览（共 ${greetings.length} 条）</span>
             <div class="snap-char-greet-tools">
-              <div class="snap-seg" role="group" aria-label="预览模式">
+              <div class="snap-seg" data-seg-id="greet-mode" role="group" aria-label="预览模式">
                 <button type="button" class="snap-seg-btn ${greetMode === 'raw' ? 'active' : ''}" data-char-greet-mode="${cid}" data-char-greet-mode-val="raw" aria-pressed="${greetMode === 'raw' ? 'true' : 'false'}">原文</button>
                 <button type="button" class="snap-seg-btn ${greetMode === 'rendered' ? 'active' : ''}" data-char-greet-mode="${cid}" data-char-greet-mode-val="rendered" aria-pressed="${greetMode === 'rendered' ? 'true' : 'false'}">渲染</button>
               </div>

@@ -23,8 +23,8 @@ import { CHRONO_POLISH_STYLE } from '../chrono-polish-style.js';
 
 test('glass translucency, wand menu alignment, Home 3-line summary dedupe & invisible resize handle', () => {
   assert.match(DRAWER_BASE_STYLE, /--snap-glass:\s*rgba\(246,\s*248,\s*252,\s*0\.46\)/);
-  assert.match(DRAWER_BASE_STYLE, /--snap-tile:\s*rgba\(255,\s*255,\s*255,\s*0\.60\)/);
-  assert.match(DRAWER_BASE_STYLE, /--snap-tile-border:\s*rgba\(255,\s*255,\s*255,\s*0\.68\)/);
+  assert.match(DRAWER_BASE_STYLE, /--snap-tile:\s*rgba\(255,\s*255,\s*255,\s*0\.48\)/);
+  assert.match(DRAWER_BASE_STYLE, /--snap-tile-border:\s*rgba\(255,\s*255,\s*255,\s*0\.76\)/);
   assert.doesNotMatch(DRAWER_BASE_STYLE, /\.snap-resize-handle\.is-br::after/);
 
   const drawerSrc = readFileSync(new URL('../drawer.js', import.meta.url), 'utf8');
