@@ -6,6 +6,7 @@ import {createGlassSelector} from '../glass-selector.js';
 import {auditContrast,contrast} from '../scripts/audit-contrast.mjs';
 import {applyMigration,undoMigration,buildCharacterMigrationSummary} from '../version-migration.js';
 import {escapeHtml} from '../core.js';
+import {paginateList,renderPaginationBar} from '../pagination.js';
 
 test('WCAG AA for every generated text/background pair, without rounding',()=>{
   assert.equal(contrast([0,0,0],[255,255,255]),21);
@@ -47,8 +48,8 @@ test('selector closes even when overlay unregister fails',()=>{
 
 test('history renders literal names and empty-state controls after last deletion',()=>{
   const src=readFileSync(new URL('../subpages.js',import.meta.url),'utf8');
-  const render=new Function('escapeHtml','ICONS','subHeadHtml',src.slice(src.indexOf('export function renderHistorySubpage')).replace('export ','')+';return renderHistorySubpage;')(escapeHtml,{},String);
-  const shell={elSubHead:{},elSubBody:{},elSubFoot:{}};
+  const render=new Function('escapeHtml','ICONS','subHeadHtml','paginateList','renderPaginationBar','formatBackgroundDisplayName',src.slice(src.indexOf('const HISTORY_PAGE_SIZE')).replace('export ','')+';return renderHistorySubpage;')(escapeHtml,{},String,paginateList,renderPaginationBar,String);
+  const shell={elSubHead:{},elSubBody:{},elSubFoot:{classList:{add(){},remove(){}}}};
   render(shell,{store:{historyStack:[{id:'a',createdAt:1,label:'A & B',fromSnapshotName:'<旧版>',state:{}}]}});
   assert.match(shell.elSubBody.innerHTML,/&lt;旧版&gt;/);
   assert.match(shell.elSubBody.innerHTML,/A &amp; B/);

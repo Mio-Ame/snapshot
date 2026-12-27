@@ -59,7 +59,6 @@ export function bindListTabEvents(shell, state, services, signal) {
         state.presetEntryBaselines?.clear?.();
         clearPresetDirty();
         await refreshAll(false);
-        shell.toast('已切换当前预设', 'success');
       } catch (error) {
         console.error('[Chrono]', error);
         shell.toast(`切换预设失败：${formatUserError(error, '请稍后重试')}`, 'error');

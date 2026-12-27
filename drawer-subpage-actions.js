@@ -156,7 +156,6 @@ export function bindDrawerSubpageEvents(shell, state, {
     d.addingSceneTag = false;
     persistStore(state.store);
     renderSaveSnapshotSceneTags(shell, state, d);
-    shell.toast(`已添加场景标签「${raw}」`, 'success');
   }
 
   shell.elSubpage.addEventListener('keydown', ev => {
@@ -195,13 +194,13 @@ export function bindDrawerSubpageEvents(shell, state, {
       d.query = ev.target.value || '';
       d.themePage = 1;
       d.bgPage = 1;
-      renderLiveThemeResults(shell, state, d);
+      renderLiveThemeResults(shell, state, d, { resetScroll: true });
       return;
     }
     if (d?.type === 'liveScripts' && ev.target?.id === 'snap-live-scripts-search') {
       d.query = ev.target.value || '';
       d.page = 1;
-      renderLiveScriptsResults(shell, state, d);
+      renderLiveScriptsResults(shell, state, d, { resetScroll: true });
       return;
     }
     syncSubpageDraftText(ev.target);
@@ -216,13 +215,13 @@ export function bindDrawerSubpageEvents(shell, state, {
       d.query = el.value || '';
       d.themePage = 1;
       d.bgPage = 1;
-      renderLiveThemeResults(shell, state, d);
+      renderLiveThemeResults(shell, state, d, { resetScroll: true });
       return;
     }
     if (d.type === 'liveScripts' && el.id === 'snap-live-scripts-search') {
       d.query = el.value || '';
       d.page = 1;
-      renderLiveScriptsResults(shell, state, d);
+      renderLiveScriptsResults(shell, state, d, { resetScroll: true });
       return;
     }
     if (d.type === 'settings' && el.id === 'snap-set-ball-size') {
@@ -393,13 +392,11 @@ export function bindDrawerSubpageEvents(shell, state, {
       if (el.id === 'snap-eco-wb-source') {
         state.store.settings.ecosystem = { ...(state.store.settings.ecosystem || {}), wbSource: el.value };
         persistStore(state.store);
-        shell.toast('已更新世界书分组来源偏好', 'success');
         return;
       }
       if (el.id === 'snap-eco-theme-source') {
         state.store.settings.ecosystem = { ...(state.store.settings.ecosystem || {}), themeSource: el.value };
         persistStore(state.store);
-        shell.toast('已更新美化主题分组来源偏好', 'success');
         return;
       }
       if (el.id === 'snap-import-store-file' && el.files?.[0]) {
@@ -576,7 +573,6 @@ export function bindDrawerSubpageEvents(shell, state, {
           state.store.settings.customSceneTags = curTags.filter(x => x !== targetTag);
           persistStore(state.store);
           renderSaveSnapshotSceneTags(shell, state, d);
-          shell.toast(`已移除标签「${targetTag}」`, 'success');
           return;
         }
         const wbFilterBtn = t.closest('[data-ss-book-filter]');
@@ -793,7 +789,6 @@ export function bindDrawerSubpageEvents(shell, state, {
               d.dirty = true;
               d.background = bg;
               d.scope.background = true;
-              shell.toast(`已同步勾选背景「${bg.name}」`, 'success');
             },
           });
           renderSubpage();
@@ -965,7 +960,6 @@ export function bindDrawerSubpageEvents(shell, state, {
             persistStore(state.store);
             renderSubpage();
             renderSnapshotsTab(shell, state);
-            shell.toast('已解除该角色绑定', 'info');
           }
           return;
         }
@@ -978,7 +972,6 @@ export function bindDrawerSubpageEvents(shell, state, {
             persistStore(state.store);
             renderSubpage();
             renderSnapshotsTab(shell, state);
-            shell.toast('已解除该聊天绑定', 'info');
           }
           return;
         }
@@ -1330,9 +1323,6 @@ export function bindDrawerSubpageEvents(shell, state, {
           renderSubpage();
           if (nextId === 'custom' && !hasCustomBrandIcon()) {
             shell.toast('请先点击「上传自定义图」，当前暂用沙漏猫', 'info');
-          } else {
-            const label = BRAND_ICONS.find(b => b.id === nextId)?.label || nextId;
-            shell.toast(`已切换图标为「${label}」`, 'success');
           }
           return;
         }
@@ -1355,7 +1345,6 @@ export function bindDrawerSubpageEvents(shell, state, {
           applySkinNow();
           renderHeader(shell, state);
           renderSubpage();
-          shell.toast('已移除自定义图标并恢复为「沙漏猫」', 'info');
           return;
         }
         if (t.closest('[data-skin-header-cat]')) {
@@ -1377,7 +1366,6 @@ export function bindDrawerSubpageEvents(shell, state, {
           persistStore(state.store);
           applySkinNow();
           renderSubpage();
-          shell.toast('已恢复默认外观参数', 'info');
           return;
         }
       }
@@ -1422,7 +1410,6 @@ export function bindDrawerSubpageEvents(shell, state, {
           if (isBall) state.store.settings.ballPosition = null;
           persistStore(state.store);
           updateHandleConfig();
-          shell.toast(isBall ? '已重置悬浮球位置' : '已重置入口高度', 'info');
           return;
         }
         if (t.closest('#snap-set-native-char-bar')) {
@@ -1558,7 +1545,6 @@ export function bindDrawerSubpageEvents(shell, state, {
           state.liveThemeName = res.themeName || getCurrentHostTheme();
           renderLiveThemeResults(shell, state, d);
           if (state.tab === 'snapshots' && state.homeSegment === 'status') renderSnapshotsTab(shell, state);
-          if (res.changed) shell.toast(`已切换主题「${res.themeName}」`, 'success');
           return;
         }
         const bgBtn = t.closest('[data-live-select-bg]');
@@ -1577,7 +1563,6 @@ export function bindDrawerSubpageEvents(shell, state, {
           state.liveBackgroundName = String(res.background?.name || file).trim();
           renderLiveThemeResults(shell, state, d);
           if (state.tab === 'snapshots' && state.homeSegment === 'status') renderSnapshotsTab(shell, state);
-          if (res.changed) shell.toast('已切换背景', 'success');
           return;
         }
       }
@@ -1595,7 +1580,7 @@ export function bindDrawerSubpageEvents(shell, state, {
           const fk = hsFoldBtn.dataset.liveHsgFold;
           if (!d.foldMap || typeof d.foldMap !== 'object') d.foldMap = {};
           d.foldMap[fk] = d.foldMap[fk] !== true;
-          renderSubpage();
+          renderLiveScriptsResults(shell, state, d);
           return;
         }
         const hsToggle = t.closest('[data-live-hs-toggle]');
@@ -1624,9 +1609,8 @@ export function bindDrawerSubpageEvents(shell, state, {
               localOn: lList.filter(x => x.enabled).length,
               enabledNames: enabled.slice(0, 3).map(x => String(x.name || x.id || '').trim()).filter(Boolean),
             };
-            renderSubpage();
+            renderLiveScriptsResults(shell, state, d);
             if (state.tab === 'snapshots' && state.homeSegment === 'status') renderSnapshotsTab(shell, state);
-            if (res.changed) shell.toast(`已${!cur ? '开启' : '关闭'}「${nm}」（可撤回）`, 'success');
           }
           return;
         }
@@ -1664,7 +1648,7 @@ export function bindDrawerSubpageEvents(shell, state, {
                 source: prof.api || '',
                 model: prof.model || '',
               };
-              if (curApi.profileId === prof.id) { shell.toast('当前已是该连接配置', 'info'); return; }
+              if (curApi.profileId === prof.id) return;
               const res = await applyLiveApiConfigWithHistory(state.store, nextApi, prof.name || prof.id);
               if (!res.ok) {
                 shell.toast(res.message || '切换 API 失败', 'error');
@@ -1674,7 +1658,7 @@ export function bindDrawerSubpageEvents(shell, state, {
               state.liveApiSource = res.api?.source || '';
               renderSubpage();
               if (state.tab === 'snapshots' && state.homeSegment === 'status') renderSnapshotsTab(shell, state);
-              shell.toast(res.changed ? `已切换 API「${state.liveApiSummary}」（可撤回）` : 'API 配置未变化', res.changed ? 'success' : 'info');
+              if (res.changed) shell.toast(`已切换 API「${state.liveApiSummary}」`, 'success');
             },
           });
           return;

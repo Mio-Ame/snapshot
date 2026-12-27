@@ -1210,15 +1210,16 @@ function initExtension() {
         renderBindSnapshotCharList(shell, state, d);
       } else if (key === 'live-theme' && d.type === 'liveTheme') {
         d.themePage = nextPage;
-        renderLiveThemeResults(shell, state, d);
-        shell.elSubBody.scrollTop = 0;
+        renderLiveThemeResults(shell, state, d, { resetScroll: true });
       } else if (key === 'live-bg' && d.type === 'liveTheme') {
         d.bgPage = nextPage;
-        renderLiveThemeResults(shell, state, d);
-        shell.elSubBody.scrollTop = 0;
+        renderLiveThemeResults(shell, state, d, { resetScroll: true });
       } else if (key === 'live-scripts' && d.type === 'liveScripts') {
         d.page = nextPage;
-        renderLiveScriptsResults(shell, state, d);
+        renderLiveScriptsResults(shell, state, d, { resetScroll: true });
+      } else if (key === 'history' && d.type === 'history') {
+        d.page = nextPage;
+        renderHistorySubpage(shell, state, d);
         shell.elSubBody.scrollTop = 0;
       }
     },
@@ -1627,7 +1628,7 @@ function initExtension() {
         else if (d.type === 'liveTheme') renderLiveThemeSubpage(shell, state, d);
         else if (d.type === 'liveScripts') renderLiveScriptsSubpage(shell, state, d);
         else if (d.type === 'liveApi') renderLiveApiSubpage(shell, state, d);
-        else if (d.type === 'history') renderHistorySubpage(shell, state);
+        else if (d.type === 'history') renderHistorySubpage(shell, state, d);
         else if (d.type === 'settings') renderSettingsSubpage(shell, state);
         else if (d.type === 'importBackupPreview') renderImportBackupPreviewSubpage(shell, state, d);
       }, { reset: isSubpageSwitch });

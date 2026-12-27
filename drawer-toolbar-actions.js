@@ -509,7 +509,6 @@ export function bindDrawerToolbarEvents(shell, state, {
         state.store.settings.defaultOpenMode = mode;
         state.store.settings.entryPrefGuided = true;
         persistStore(state.store);
-        shell.toast(`已设为「${OPEN_MODE_LABELS[mode]}」（随时可在设置中调整）`, 'success');
         const guideEl = shell.elToolbar?.querySelector?.('[data-entry-guide]');
         if (guideEl) {
           guideEl.classList.add('is-collapsing');

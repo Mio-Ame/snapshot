@@ -824,7 +824,6 @@ export function bindCardTabEvents(shell, state, services, signal) {
       persistStore(state.store);
       syncNativePersonaBar?.();
       renderCardBatchFooter(shell, state, mode);
-      shell.toast(`已创建标签「${tag}」`, 'info');
       return;
     }
     if (target.closest('#snap-batch-pop-apply')) {
@@ -1957,7 +1956,6 @@ export function bindCardTabEvents(shell, state, services, signal) {
         const avatarId = personaLock.dataset.pLock;
         const nowLocked = await Host.togglePersonaChatLock(avatarId);
         await refreshAll(false);
-        shell.toast(nowLocked ? '已将该 User 锁定到当前聊天' : '已取消当前聊天锁定', 'success');
         return;
       }
       const activate = target.closest('[data-p-activate]');
@@ -1969,7 +1967,6 @@ export function bindCardTabEvents(shell, state, services, signal) {
         state.selectedPersonaId = avatarId;
         state.userConfirmDeleteId = '';
         await refreshAll(false);
-        shell.toast('已切换当前 User', 'success');
         return;
       }
       const pUndoOverwrite = target.closest('[data-p-undo-overwrite]');

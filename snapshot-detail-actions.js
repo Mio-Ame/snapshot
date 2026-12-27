@@ -159,7 +159,6 @@ export function createSnapshotDetailClickHandler(shell, state, {
             d.draft.charVersion = { id: '', name: '默认设定', fields: pickCharVersionFields(details) };
             d.draft.scope.charVersion = true;
             d.editingDim = 'charVersion';
-            shell.toast(`已关联「${d.draft.charName}」并载入角色设定，记得点击「保存修改」`, 'info');
           }
           preserveScrollPosition(
             shell.shadow?.getElementById?.('snap-vs-charver-editor') || shell.elSubBody,
@@ -207,7 +206,6 @@ export function createSnapshotDetailClickHandler(shell, state, {
             () => renderSubpage(),
             { scrollEl: shell.elSubBody, root: shell.shadow || shell.elSubBody },
           );
-          shell.toast(`已切换方案 User 为「${d.draft.persona.name}」，记得点击「保存修改」`, 'info');
         },
       });
     };
@@ -422,7 +420,6 @@ export function createSnapshotDetailClickHandler(shell, state, {
             d.draft.background = bg;
             d.draft.scope.background = true;
             d.dirty = true;
-            shell.toast(`已同步勾选背景「${bg.name}」`, 'success');
           },
         });
         renderSubpage();
@@ -496,7 +493,6 @@ export function createSnapshotDetailClickHandler(shell, state, {
         if (d.tokenStats) d.tokenStatsStale = true;
         d.editingDim = 'charVersion';
         renderSubpage();
-        shell.toast(`已载入「${d.draft.charName || '当前角色'}」的角色设定，记得点击「保存修改」`, 'info');
         return;
       }
       const res = await captureSingleDimension(dim, state.store);
@@ -529,7 +525,6 @@ export function createSnapshotDetailClickHandler(shell, state, {
         d.subTab = dim === 'helperScripts' ? 'scripts' : dim;
       }
       preserveScrollPosition(quickAddBtn || dimToggle || shell.elSubBody, renderSubpage, { root: shell.elSubBody, scrollEl: shell.elSubBody });
-      shell.toast('已抓取当前酒馆状态并加入方案，记得点击「保存修改」', 'info');
       return;
     }
     const advFoldBtn = t.closest('[data-vs-adv-fold]');
@@ -1061,7 +1056,6 @@ export function createSnapshotDetailClickHandler(shell, state, {
         persistStore(state.store);
         renderSubpage();
         renderSnapshotsTab(shell, state);
-        shell.toast('已解除该角色绑定', 'info');
       }
       return;
     }
@@ -1081,7 +1075,6 @@ export function createSnapshotDetailClickHandler(shell, state, {
         persistStore(state.store);
         renderSubpage();
         renderSnapshotsTab(shell, state);
-        shell.toast('已解除该聊天绑定', 'info');
       }
       return;
     }
@@ -1113,7 +1106,6 @@ export function createSnapshotDetailClickHandler(shell, state, {
           d.draft.background = bg;
           d.draft.scope.background = true;
           d.dirty = true;
-          shell.toast(`已同步勾选背景「${bg.name}」`, 'success');
         },
       });
       renderSubpage();
@@ -1294,7 +1286,6 @@ export function createSnapshotDetailClickHandler(shell, state, {
           if (d.tokenStats) d.tokenStatsStale = true;
           d.foldMap = {};
           renderSubpage();
-          shell.toast(`已切换方案预设为「${item.id}」（保存后生效）`, 'info');
         },
       });
       return;

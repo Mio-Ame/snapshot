@@ -3815,6 +3815,10 @@ function isRestorableState(state) {
     case 'preset-local-scheme': return !!state.presetName && map(state.prompts);
     case 'quick-snapshot': return Array.isArray(state.globalBooks) || map(state.worldbooks)
       || map(state.prompts) || !!state.personaId || !!state.themeName;
+    case 'live-theme': return typeof state.themeName === 'string';
+    case 'live-background': return state.background == null || typeof state.background === 'string' || map(state.background);
+    case 'live-helper-scripts': return map(state.scripts);
+    case 'live-api': return map(state.api);
     default: return false;
   }
 }

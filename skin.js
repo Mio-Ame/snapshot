@@ -586,9 +586,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
     isDark = useHost
       ? (typeof hostSample?.isDark === 'boolean' ? hostSample.isDark : false)
       : skin.appearanceMode === 'dark';
-    const seedHex = (useHost && hostSample?.accentColor && (skin.ambientColor === '#4e6882' || skin.ambientColor === '#4e6e81'))
-      ? hostSample.accentColor
-      : skin.ambientColor;
+    const seedHex = skin.ambientColor;
     const derived = deriveAmbientPalette(seedHex, { isDark, texture: tex.id });
     panelHex = derived.panelHex;
     solidHex = derived.solidHex;

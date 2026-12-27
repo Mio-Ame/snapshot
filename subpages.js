@@ -2416,9 +2416,29 @@ export function renderLiveThemeSubpage(shell, state, d = {}) {
   }
 }
 
-export function renderLiveThemeResults(shell, state, d = {}) {
+function restoreSubBodyScroll(shell, prevTop, resetScroll) {
+  const el = shell?.elSubBody;
+  if (!el) return;
+  if (resetScroll) {
+    el.scrollTop = 0;
+    return;
+  }
+  if (prevTop > 0) {
+    el.scrollTop = prevTop;
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        if (el.isConnected !== false && Math.abs(el.scrollTop - prevTop) > 2) {
+          el.scrollTop = prevTop;
+        }
+      });
+    }
+  }
+}
+
+export function renderLiveThemeResults(shell, state, d = {}, opts = {}) {
   const host = shell?.shadow?.getElementById('snap-live-theme-results');
   if (!host) return;
+  const prevTop = opts.resetScroll ? 0 : (shell?.elSubBody?.scrollTop || 0);
   const mode = d.mode === 'pick-theme' || d.mode === 'pick-bg' ? d.mode : 'live';
   const curSeg = mode === 'pick-bg'
     ? 'background'
@@ -2523,6 +2543,7 @@ export function renderLiveThemeResults(shell, state, d = {}) {
         foot.innerHTML = '';
       }
     }
+    restoreSubBodyScroll(shell, prevTop, !!opts.resetScroll);
     return;
   }
 
@@ -2569,6 +2590,7 @@ export function renderLiveThemeResults(shell, state, d = {}) {
       foot.innerHTML = '';
     }
   }
+  restoreSubBodyScroll(shell, prevTop, !!opts.resetScroll);
 }
 
 function renderApiKvListHtml(api = {}, opts = {}) {
@@ -2657,7 +2679,8 @@ function renderHelperScriptsFolderListHtml(folders, opts = {}) {
 
 const LIVE_SCRIPTS_PAGE_SIZE = 30;
 
-export function renderLiveScriptsResults(shell, state, d = {}) {
+export function renderLiveScriptsResults(shell, state, d = {}, opts = {}) {
+  const prevTop = opts.resetScroll ? 0 : (shell?.elSubBody?.scrollTop || 0);
   const liveCat = Host.listTavernHelperScripts?.() || { global: [], local: [] };
   const globalList = Array.isArray(liveCat.global) ? liveCat.global : [];
   const localList = Array.isArray(liveCat.local) ? liveCat.local : [];
@@ -2708,6 +2731,7 @@ export function renderLiveScriptsResults(shell, state, d = {}) {
       foot.innerHTML = '';
     }
   }
+  restoreSubBodyScroll(shell, prevTop, !!opts.resetScroll);
 }
 
 export function renderLiveScriptsSubpage(shell, state, d = {}) {
@@ -2789,19 +2813,68 @@ const HISTORY_KIND_LABELS = Object.freeze({
   'preset-scheme': '预设条目方案',
 });
 
-export function renderHistorySubpage(shell, state) {
+const HISTORY_PAGE_SIZE = 8;
+
+export function renderHistorySubpage(shell, state, d = {}) {
   const history = state.store?.historyStack;
   const stack = Array.isArray(history) ? history.filter(e => e?.id) : [];
+  const paged = paginateList(stack, d.page || 1, HISTORY_PAGE_SIZE);
+  d.page = paged.page;
+  const oldestId = stack.length ? stack.at(-1).id : '';
+
   shell.elSubHead.innerHTML = subHeadHtml('操作历史');
-  shell.elSubFoot.innerHTML = '';
-  shell.elSubBody.innerHTML = `<div class="snap-card"><button class="snap-btn danger" data-history-clear ${stack.length ? '' : 'disabled'}>清空历史</button></div>
-    ${stack.length >= 2 ? `<div class="snap-card"><button class="snap-btn" data-history-restore="${escapeHtml(stack[0].id)}">撤销上一步</button><button class="snap-btn" data-history-restore="${escapeHtml(stack.at(-1).id)}">回到最早记录</button></div>` : ''}
-    ${stack.map((e, i) => {
+  shell.elSubBody.innerHTML = `
+    <div class="snap-card snap-history-toolbar">
+      ${stack.length >= 1 ? `<button type="button" class="snap-btn" data-history-restore="${escapeHtml(stack[0].id)}">撤销上一步</button>` : ''}
+      ${stack.length >= 2 ? `<button type="button" class="snap-btn" data-history-restore="${escapeHtml(oldestId)}">回到最早记录</button>` : ''}
+      <button type="button" class="snap-btn danger" data-history-clear ${stack.length ? '' : 'disabled'}>清空历史</button>
+    </div>
+    ${paged.items.map(e => {
       const st = e.state || {};
       const personaLabel = e.personaName || (st.personaId && !/\.(?:png|jpe?g|webp|gif|avif)$/i.test(String(st.personaId)) ? st.personaId : '');
       const kindLabel = st.kind && st.kind !== 'quick-snapshot' ? (HISTORY_KIND_LABELS[st.kind] || '') : '';
       const bgLabel = st.background ? formatBackgroundDisplayName(st.background) : '';
-      const details = [[ICONS.layers, st.presetName], [ICONS.user, personaLabel], [ICONS.book, e.bookCount ? `${e.bookCount} 本` : st.bookName], [ICONS.palette, st.themeName || (bgLabel && bgLabel !== '无' ? bgLabel : '')], [ICONS.edit, kindLabel]];
-      return `<article class="snap-card snap-history-card"><div class="snap-card-title">${escapeHtml(e.fromSnapshotName || st.presetName || st.bookName || '操作前状态')} ${i === stack.length - 1 ? '<small>最早</small>' : ''}</div><p>${escapeHtml(e.label)}</p><time>${escapeHtml(new Date(e.createdAt).toLocaleString())}</time><div class="snap-plan-manifest">${details.filter(([,v]) => v).map(([icon,v]) => `<span class="snap-manifest-pill">${icon || ''}<span>${escapeHtml(String(v))}</span></span>`).join('')}</div><div class="snap-history-actions"><button class="snap-btn" data-history-restore="${escapeHtml(e.id)}">回到此步</button><button class="snap-btn danger" data-history-delete="${escapeHtml(e.id)}">删除</button></div></article>`;
-    }).join('') || '<div class="snap-empty">暂无操作历史</div>'}`;
+      const details = [
+        [ICONS.layers, st.presetName],
+        [ICONS.user, personaLabel],
+        [ICONS.book, e.bookCount ? `${e.bookCount} 本` : st.bookName],
+        [ICONS.palette, st.themeName || (bgLabel && bgLabel !== '无' ? bgLabel : '')],
+        [ICONS.edit, kindLabel],
+      ].filter(([, v]) => v);
+      const isOldest = e.id === oldestId;
+      return `
+        <article class="snap-card snap-history-card">
+          <div class="snap-history-head">
+            <div class="snap-card-title">${escapeHtml(e.fromSnapshotName || st.presetName || st.bookName || '操作前状态')}${isOldest ? ' <small>最早</small>' : ''}</div>
+            <time class="snap-history-time">${escapeHtml(new Date(e.createdAt).toLocaleString())}</time>
+          </div>
+          <p class="snap-history-label">${escapeHtml(e.label)}</p>
+          ${details.length ? `<div class="snap-plan-manifest">${details.map(([icon, v]) => `<span class="snap-manifest-pill">${icon || ''}<span>${escapeHtml(String(v))}</span></span>`).join('')}</div>` : ''}
+          <div class="snap-history-actions">
+            <button type="button" class="snap-btn compact" data-history-restore="${escapeHtml(e.id)}">回到此步</button>
+            <button type="button" class="snap-btn compact danger" data-history-delete="${escapeHtml(e.id)}">删除</button>
+          </div>
+        </article>
+      `;
+    }).join('') || '<div class="snap-empty">暂无操作历史</div>'}
+  `;
+
+  const foot = shell?.elSubFoot;
+  if (foot) {
+    if (paged.totalPages > 1) {
+      foot.classList.add('is-pagination-bar');
+      foot.hidden = false;
+      foot.innerHTML = renderPaginationBar({
+        key: 'history',
+        page: paged.page,
+        totalPages: paged.totalPages,
+        totalItems: paged.totalItems,
+        pinned: true,
+      });
+    } else {
+      foot.classList.remove('is-pagination-bar');
+      foot.hidden = true;
+      foot.innerHTML = '';
+    }
+  }
 }

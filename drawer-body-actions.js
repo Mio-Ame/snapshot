@@ -347,7 +347,6 @@ export function bindDrawerBodyEvents(shell, state, {
         if (src === 'chat' && state.chatId) delete state.store.bindings.chats[state.chatId];
         if (src === 'character' && state.charInfo.id) delete state.store.bindings.characters[state.charInfo.id];
         persistStore(state.store);
-        shell.toast('已解除绑定', 'info');
         renderSnapshotsTab(shell, state);
         return;
       }
