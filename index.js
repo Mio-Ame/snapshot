@@ -107,6 +107,7 @@ import {
   renderImportBackupPreviewSubpage,
   renderMissingAuditSubpage,
   renderSaveSnapshotBookList,
+  renderSaveSnapshotHelperScriptsList,
   renderSaveSnapshotSubpage,
   renderSettingsSubpage,
   renderHistorySubpage,
@@ -838,6 +839,7 @@ function initExtension() {
     signal: ac.signal,
     matchInput: el => [
       'snap-ss-book-search',
+      'snap-ss-hs-search',
       'snap-bp-search',
       'snap-bind-char-search',
       'snap-vs-pr-search',
@@ -850,6 +852,9 @@ function initExtension() {
         d.bookGroupPages = {};
         d._scrollBookTop = true;
         renderSaveSnapshotBookList(shell, state, d);
+      } else if (d.type === 'saveSnapshot' && el.id === 'snap-ss-hs-search') {
+        d.hsQuery = val;
+        renderSaveSnapshotHelperScriptsList(shell, state, d);
       } else if (d.type === 'bookPicker' && el.id === 'snap-bp-search') {
         d.query = val;
         d.page = 1;

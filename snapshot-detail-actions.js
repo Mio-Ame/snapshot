@@ -709,6 +709,55 @@ export function createSnapshotDetailClickHandler(shell, state, {
       const totalEl = shell.shadow.getElementById('snap-vs-pr-total-badge');
       if (totalEl) totalEl.textContent = `${model.effectiveOnTotal}/${model.totalPrompts}`;
     };
+    if (t.closest('#snap-vs-wb-fold-all') && d.draft.worldbooks?.entries) {
+      const books = Object.keys(d.draft.worldbooks.entries || {});
+      const anyExpanded = books.some(bk => d.foldMap[`wb::${bk}`] === false);
+      const nextCollapsed = anyExpanded;
+      books.forEach(bk => { d.foldMap[`wb::${bk}`] = nextCollapsed; });
+      preserveScrollPosition(t, () => renderSubpage(), { root: shell.shadow || shell.elSubBody });
+      return;
+    }
+    if (t.closest('#snap-vs-pr-only-on') && d.draft.preset) {
+      d.presetOnlyOn = !d.presetOnlyOn;
+      const btn = shell.shadow.getElementById('snap-vs-pr-only-on');
+      if (btn) {
+        btn.classList.toggle('active', !!d.presetOnlyOn);
+        btn.setAttribute('aria-pressed', String(!!d.presetOnlyOn));
+      }
+      preserveScrollPosition(t, () => renderViewSnapshotPresetList(shell, state, d), { root: shell.shadow || shell.elSubBody });
+      return;
+    }
+    if (t.closest('#snap-vs-pr-fold-all') && d.draft.preset) {
+      const norm = Host.getPresetByNameNormalized(d.draft.preset.name) || state.livePresetNorm;
+      const model = buildSnapshotPresetInspectModel(d.draft.preset, norm, { search: d.query || '', onlyOn: !!d.presetOnlyOn });
+      const groupIds = model.nodes.filter(n => n.type === 'group').map(n => n.group.id);
+      const anyExpanded = groupIds.some(gid => d.foldMap[`pr::${gid}`] === false);
+      const nextCollapsed = anyExpanded;
+      groupIds.forEach(gid => { d.foldMap[`pr::${gid}`] = nextCollapsed; });
+      const foldBtn = shell.shadow.getElementById('snap-vs-pr-fold-all');
+      if (foldBtn) foldBtn.textContent = nextCollapsed ? '全部展开' : '全部折叠';
+      preserveScrollPosition(t, () => renderViewSnapshotPresetList(shell, state, d), { root: shell.shadow || shell.elSubBody });
+      return;
+    }
+    if (t.closest('#snap-vs-rg-fold-all') && d.draft.regex) {
+      const activeSc = d.regexScope || 'global';
+      const rows = buildSnapshotRegexRows(d.draft, activeSc, d.liveRegexNames?.[activeSc]);
+      const groups = getSnapshotRegexGroups(d.draft, activeSc, state.loadedPresetName, rows) || [];
+      if (groups.length) {
+        d.regexGroupCollapsed ||= {};
+        const anyExpanded = groups.some(g => {
+          const ck = `${activeSc}:${g.id}`;
+          const isCol = Object.prototype.hasOwnProperty.call(d.regexGroupCollapsed, ck)
+            ? !!d.regexGroupCollapsed[ck]
+            : !!g.collapsed;
+          return !isCol;
+        });
+        const nextCollapsed = anyExpanded;
+        groups.forEach(g => { d.regexGroupCollapsed[`${activeSc}:${g.id}`] = nextCollapsed; });
+        preserveScrollPosition(t, () => renderSubpage(), { root: shell.shadow || shell.elSubBody });
+      }
+      return;
+    }
     const wbFold = t.closest('[data-vs-wb-fold]');
     if (wbFold) {
       const key = `wb::${wbFold.dataset.vsWbFold}`;

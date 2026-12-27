@@ -50,10 +50,12 @@ import {
   saveCustomBrandIconFile,
 } from './brand-icon.js';
 import { normalizeDefaultOpenMode } from './quick-switcher-model.js';
+import { countHelperScripts } from './tavern-helper-scripts.js';
 import {
   renderBindSnapshotCharList,
   renderBindSnapshotChatList,
   renderSaveSnapshotBookList,
+  renderSaveSnapshotHelperScriptsList,
   renderSaveSnapshotSceneTags,
 } from './subpages.js';
 import { downloadJsonFile } from './drawer-dom.js';
@@ -267,7 +269,7 @@ export function bindDrawerSubpageEvents(shell, state, {
           renderSubpage();
           return;
         }
-        if (key === 'theme' || key === 'background' || key === 'avatars') {
+        if (key === 'theme' || key === 'background' || key === 'avatars' || key === 'helperScripts') {
           renderSubpage();
           if (key === 'avatars' && checked && !d.avatars?.char && !d.avatars?.user) {
             openSaveAvatarModal(d);
@@ -560,6 +562,48 @@ export function bindDrawerSubpageEvents(shell, state, {
           }
           return;
         }
+        if (t.closest('#snap-ss-wb-collapse-all')) {
+          if (!d.bookGroupOpen || typeof d.bookGroupOpen !== 'object') d.bookGroupOpen = {};
+          shell.elSubBody.querySelectorAll('[data-ss-wb-group]').forEach(el => {
+            const gid = el.dataset.ssWbGroup;
+            if (gid) d.bookGroupOpen[gid] = false;
+          });
+          Object.keys(d.bookGroupOpen).forEach(k => { d.bookGroupOpen[k] = false; });
+          if (d.expandedWbBooks instanceof Set) d.expandedWbBooks.clear();
+          renderSaveSnapshotBookList(shell, state, d);
+          return;
+        }
+        const wbBatchBtn = t.closest('[data-ss-wb-book-batch]');
+        if (wbBatchBtn) {
+          const bk = wbBatchBtn.dataset.ssWbBook;
+          const nextOn = wbBatchBtn.dataset.ssWbBookBatch === 'on';
+          const cached = state.bookEntriesCache.get(bk);
+          if (bk && Array.isArray(cached)) {
+            if (!d.bookEntryOverrides || typeof d.bookEntryOverrides !== 'object') d.bookEntryOverrides = {};
+            const ov = d.bookEntryOverrides[bk] || (d.bookEntryOverrides[bk] = {});
+            cached.forEach(e => { ov[String(e.uid)] = nextOn; });
+            d.dirty = true;
+            renderSaveSnapshotBookList(shell, state, d);
+          }
+          return;
+        }
+        const wbMoreBtn = t.closest('[data-ss-wb-more]');
+        if (wbMoreBtn) {
+          const bk = wbMoreBtn.dataset.ssWbMore;
+          if (!d.bookEntryLimits || typeof d.bookEntryLimits !== 'object') d.bookEntryLimits = {};
+          const cur = Number.isFinite(d.bookEntryLimits[bk]) ? d.bookEntryLimits[bk] : 60;
+          d.bookEntryLimits[bk] = cur + 80;
+          renderSaveSnapshotBookList(shell, state, d);
+          return;
+        }
+        const wbMoreAllBtn = t.closest('[data-ss-wb-more-all]');
+        if (wbMoreAllBtn) {
+          const bk = wbMoreAllBtn.dataset.ssWbMoreAll;
+          if (!d.bookEntryLimits || typeof d.bookEntryLimits !== 'object') d.bookEntryLimits = {};
+          d.bookEntryLimits[bk] = 'all';
+          renderSaveSnapshotBookList(shell, state, d);
+          return;
+        }
         const wbEntrySw = t.closest('[data-ss-wb-entry-uid]');
         if (wbEntrySw) {
           const bk = wbEntrySw.dataset.ssWbEntryBook;
@@ -567,6 +611,10 @@ export function bindDrawerSubpageEvents(shell, state, {
           const prevOn = wbEntrySw.getAttribute('aria-checked') === 'true';
           const nextOn = !prevOn;
           const applyLocalEntryState = (isOn) => {
+            if (!d.bookEntryOverrides || typeof d.bookEntryOverrides !== 'object') d.bookEntryOverrides = {};
+            if (!d.bookEntryOverrides[bk]) d.bookEntryOverrides[bk] = {};
+            d.bookEntryOverrides[bk][String(entryUid)] = isOn;
+            d.dirty = true;
             shell.elSubBody.querySelectorAll('[data-ss-wb-entry-uid]').forEach(sw => {
               if (sw.dataset.ssWbEntryBook === bk && sw.dataset.ssWbEntryUid === entryUid) {
                 sw.setAttribute('aria-checked', String(isOn));
@@ -574,9 +622,8 @@ export function bindDrawerSubpageEvents(shell, state, {
             });
             const cached = state.bookEntriesCache.get(bk);
             if (Array.isArray(cached)) {
-              const targetEntry = cached.find(e => String(e.uid) === String(entryUid));
-              if (targetEntry) targetEntry.enabled = isOn;
-              const onCnt = cached.filter(e => e.enabled !== false).length;
+              const ov = d.bookEntryOverrides[bk] || {};
+              const onCnt = cached.filter(e => (Object.prototype.hasOwnProperty.call(ov, String(e.uid)) ? !!ov[String(e.uid)] : e.enabled !== false)).length;
               const countText = `已开 ${onCnt}/${cached.length}`;
               shell.elSubBody.querySelectorAll('[data-ss-wb-book-wrap]').forEach(wrap => {
                 if (wrap.dataset.ssWbBookWrap !== bk) return;
@@ -591,12 +638,76 @@ export function bindDrawerSubpageEvents(shell, state, {
             }
           };
           applyLocalEntryState(nextOn);
-          try {
-            await Host.toggleWorldbookEntry(bk, entryUid, nextOn);
-          } catch (err) {
-            applyLocalEntryState(prevOn);
-            shell.toast(`切换条目失败：${formatUserError(err, '请稍后重试')}`, 'error');
+          return;
+        }
+        const hsFoldBtn = t.closest('[data-ss-hs-fold]');
+        if (hsFoldBtn) {
+          d.hsPanelOpen = !d.hsPanelOpen;
+          renderSubpage();
+          return;
+        }
+        const hsScopeBtn = t.closest('[data-ss-hs-scope]');
+        if (hsScopeBtn) {
+          const nextSc = hsScopeBtn.dataset.ssHsScope === 'local' ? 'local' : 'global';
+          if (d.hsScope !== nextSc) {
+            d.hsScope = nextSc;
+            renderSubpage();
           }
+          return;
+        }
+        const syncSaveHsCountersInPlace = () => {
+          const cnt = countHelperScripts(d.helperScriptsDraft);
+          const badge = shell.shadow.getElementById('snap-ss-hs-count');
+          if (badge) badge.textContent = `已开 ${cnt.on}/${cnt.total}`;
+          const tileBtn = shell.elSubBody.querySelector('[data-ss-tile-action="helperScripts"]');
+          if (tileBtn) {
+            const baseTxt = cnt.total > 0 ? `${cnt.on}/${cnt.total} 已开` : `${cnt.on} 个已开`;
+            const chev = tileBtn.querySelector('svg');
+            tileBtn.textContent = `${baseTxt} · 调整`;
+            if (chev) tileBtn.appendChild(chev);
+          }
+          const gBtn = shell.elSubBody.querySelector('[data-ss-hs-scope="global"]');
+          if (gBtn) gBtn.textContent = `全局脚本 (${cnt.globalOn}/${cnt.globalTotal})`;
+          const lBtn = shell.elSubBody.querySelector('[data-ss-hs-scope="local"]');
+          if (lBtn) lBtn.textContent = `角色与预设脚本 (${cnt.localOn}/${cnt.localTotal})`;
+        };
+        const hsToggleSw = t.closest('[data-ss-hs-toggle]');
+        if (hsToggleSw && d.helperScriptsDraft) {
+          const [sc, ...idParts] = hsToggleSw.dataset.ssHsToggle.split('::');
+          const id = idParts.join('::');
+          const list = Array.isArray(d.helperScriptsDraft[sc]) ? d.helperScriptsDraft[sc] : [];
+          const target = list.find(it => String(it.id) === id);
+          if (target) {
+            target.enabled = !target.enabled;
+            d.dirty = true;
+            hsToggleSw.setAttribute('aria-checked', String(target.enabled));
+            hsToggleSw.closest('.snap-entry-row')?.classList.toggle('is-on', target.enabled);
+            const grpBox = hsToggleSw.closest('[data-ss-hs-folder]');
+            if (grpBox) {
+              const sws = Array.from(grpBox.querySelectorAll('[data-ss-hs-toggle]'));
+              const fOn = sws.filter(s => s.getAttribute('aria-checked') === 'true').length;
+              const fBadge = grpBox.querySelector('.snap-badge');
+              if (fBadge) fBadge.textContent = `${fOn}/${sws.length}`;
+            }
+            syncSaveHsCountersInPlace();
+          }
+          return;
+        }
+        const hsBatchBtn = t.closest('[data-ss-hs-batch]');
+        if (hsBatchBtn && d.helperScriptsDraft) {
+          const nextOn = hsBatchBtn.dataset.ssHsBatch === 'on';
+          const sc = d.hsScope === 'local' && d.helperScriptsDraft.local?.length ? 'local'
+            : (d.helperScriptsDraft.global?.length ? 'global' : 'local');
+          const list = Array.isArray(d.helperScriptsDraft[sc]) ? d.helperScriptsDraft[sc] : [];
+          const q = String(d.hsQuery || '').trim().toLowerCase();
+          list.forEach(it => {
+            if (!q || `${it.name || ''} ${it.folderName || ''}`.toLowerCase().includes(q)) {
+              it.enabled = nextOn;
+            }
+          });
+          d.dirty = true;
+          renderSaveSnapshotHelperScriptsList(shell, state, d);
+          syncSaveHsCountersInPlace();
           return;
         }
         const wbGroupFold = t.closest('[data-ss-wb-group-fold]');
@@ -665,6 +776,15 @@ export function bindDrawerSubpageEvents(shell, state, {
             openSaveAvatarModal(d);
             return;
           }
+          if (act === 'helperScripts') {
+            d.scope.helperScripts = true;
+            d.hsPanelOpen = true;
+            renderSubpage();
+            requestAnimationFrame(() => {
+              shell.shadow.getElementById('snap-ss-hs-card')?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+            });
+            return;
+          }
         }
         if (t.closest('#snap-ss-theme-btn')) {
           openSaveThemePicker();
@@ -700,6 +820,8 @@ export function bindDrawerSubpageEvents(shell, state, {
             scope: d.scope,
             avatars: d.avatars || null,
             selectedBooks: d.selectedBooks,
+            helperScriptsDraft: d.helperScriptsDraft || null,
+            worldbookEntryOverrides: d.bookEntryOverrides || null,
           }, state.store);
           if (d.scope.theme && d.theme) {
             snap.theme = d.theme;

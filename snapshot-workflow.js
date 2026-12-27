@@ -220,6 +220,21 @@ export function createSnapshotWorkflow(shell, state, {
       group: state.charInfo?.name || '',
       existingNames: state.store.snapshots.map(s => s.name),
     });
+    const rawHs = Host.isTavernHelperAvailable?.()
+      ? (Host.listTavernHelperScripts?.() || { global: [], local: [] })
+      : { global: [], local: [] };
+    const cloneHs = list => (Array.isArray(list) ? list : []).map(it => ({
+      id: String(it.id),
+      name: String(it.name || it.id),
+      enabled: !!it.enabled,
+      folderId: String(it.folderId || ''),
+      folderName: String(it.folderName || ''),
+      folderEnabled: it.folderEnabled !== false,
+    }));
+    const helperScriptsDraft = {
+      global: cloneHs(rawHs.global),
+      local: cloneHs(rawHs.local),
+    };
     shell.openSubpage({
       type: 'saveSnapshot',
       name: suggested.primary || '',
@@ -235,6 +250,12 @@ export function createSnapshotWorkflow(shell, state, {
       bookGroupOpen: { __mounted__: true },
       bookGroupPages: {},
       expandedWbBooks: new Set(),
+      bookEntryOverrides: {},
+      bookEntryLimits: {},
+      helperScriptsDraft,
+      hsPanelOpen: false,
+      hsScope: helperScriptsDraft.global.length ? 'global' : (helperScriptsDraft.local.length ? 'local' : 'global'),
+      hsQuery: '',
       addingSceneTag: false,
     });
   }

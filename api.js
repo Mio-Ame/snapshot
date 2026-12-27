@@ -63,6 +63,7 @@ import { ensureDefaultCharVersion, pickCharVersionFields, resolveSnapshotCharVer
 import {
   applyHelperScriptStatesToList,
   captureHelperScriptStates,
+  collectRuntimeLocalHelperScripts,
   detectTavernHelperRuntime,
   extractHelperScriptsFromSettings,
   flattenScriptNodes,
@@ -1361,17 +1362,23 @@ export const Host = {
       } catch (_) {}
     }
     const extracted = extractHelperScriptsFromSettings(ext, curChar, presetRaw);
-    if (extracted.global.length === 0 && typeof window !== 'undefined' && window.TavernHelper) {
-      try {
-        const runtimeTrees =
-          window.TavernHelper.getScriptTrees?.({ type: 'global' })
-          || window.TavernHelper.getScriptTrees?.()
-          || window.TavernHelper.getScripts?.({ type: 'global' })
-          || window.TavernHelper.getScripts?.();
-        if (Array.isArray(runtimeTrees) && runtimeTrees.length) {
-          extracted.global = flattenScriptNodes(runtimeTrees, []);
-        }
-      } catch (_) {}
+    if (typeof window !== 'undefined' && window.TavernHelper) {
+      if (extracted.global.length === 0) {
+        try {
+          const runtimeTrees =
+            window.TavernHelper.getScriptTrees?.({ type: 'global' })
+            || window.TavernHelper.getScriptTrees?.()
+            || window.TavernHelper.getScripts?.({ type: 'global' })
+            || window.TavernHelper.getScripts?.();
+          if (Array.isArray(runtimeTrees) && runtimeTrees.length) {
+            extracted.global = flattenScriptNodes(runtimeTrees, []);
+          }
+        } catch (_) {}
+      }
+      if (extracted.local.length === 0) {
+        const runtimeLocal = collectRuntimeLocalHelperScripts(window.TavernHelper);
+        if (runtimeLocal.length) extracted.local = runtimeLocal;
+      }
     }
     return extracted;
   },
@@ -2585,9 +2592,12 @@ async function captureUnlocked(opts, store) {
       }
     }
   }
-  if (opts.scope.helperScripts && Host.isTavernHelperAvailable()) {
+  if (opts.scope.helperScripts && (opts.helperScriptsDraft || Host.isTavernHelperAvailable())) {
     snap.scope.helperScripts = true;
-    snap.helperScripts = captureHelperScriptStates(Host.listTavernHelperScripts());
+    const hsCatalog = (opts.helperScriptsDraft && typeof opts.helperScriptsDraft === 'object')
+      ? opts.helperScriptsDraft
+      : Host.listTavernHelperScripts();
+    snap.helperScripts = captureHelperScriptStates(hsCatalog);
   }
 
   if (scope.persona) {
@@ -2646,6 +2656,14 @@ async function captureUnlocked(opts, store) {
       const data = await Host.fetchWorldInfoUncached(bk);
       if (data?.entries) {
         const state = captureEntryState(data.entries, captureStrategy);
+        const bookOv = opts.worldbookEntryOverrides?.[bk];
+        if (bookOv && typeof bookOv === 'object') {
+          for (const [uidKey, val] of Object.entries(bookOv)) {
+            if (Object.prototype.hasOwnProperty.call(state.toggles, uidKey)) {
+              state.toggles[uidKey] = !!val;
+            }
+          }
+        }
         state.names = Object.fromEntries(Object.values(data.entries).filter(entry => entry?.uid != null && entry.comment)
           .map(entry => [String(entry.uid), String(entry.comment).slice(0, 140)]));
         books.set(bk, state);

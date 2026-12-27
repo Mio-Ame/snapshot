@@ -60,7 +60,7 @@ import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './paginati
 import { withPreservedScroll } from './scroll-preserve.js';
 import { diffCharVersionFields, normalizeSnapshotCharVersion, resolveSnapshotCharVersion } from './char-versions.js';
 import { formatChatTimestampShort } from './chat-preview.js';
-import { groupHelperScriptsByFolder, resolveHelperScriptDisplayList } from './tavern-helper-scripts.js';
+import { countHelperScripts, groupHelperScriptsByFolder, resolveHelperScriptDisplayList } from './tavern-helper-scripts.js';
 import { pickDefaultNonEmptyScope } from './background-picker.js';
 import {
   collectCharacterTokensText,
@@ -164,7 +164,7 @@ export function buildViewSnapshotWbInlinePanelHtml(e) {
 
 function buildViewSnapshotPresetNodesHtml(snap, state, d) {
   const norm = Host.getPresetByNameNormalized(snap.preset.name) || state.livePresetNorm;
-  const model = buildSnapshotPresetInspectModel(snap.preset, norm, { search: d.query || '' });
+  const model = buildSnapshotPresetInspectModel(snap.preset, norm, { search: d.query || '', onlyOn: !!d.presetOnlyOn });
   const expandedSet = d.expandedPrIds instanceof Set ? d.expandedPrIds : new Set();
 
   const renderPromptRow = (it, wrapped = false) => {
@@ -488,9 +488,12 @@ export function renderViewSnapshotSubpage(shell, state, d) {
           </label>
         </div>
         ${wbOn ? `
-          <div class="snap-row" style="justify-content:space-between;">
+          <div class="snap-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px;">
             <span class="snap-note">主书：${escapeHtml(wb.char?.primary || '无')} · 全局：${(wb.global || []).length} 本</span>
-            <button type="button" class="snap-btn compact soft" id="snap-vs-wb-add-btn">${ICONS.plus}<span>添加世界书</span></button>
+            <div class="snap-row" style="gap:6px;">
+              ${books.length ? `<button type="button" class="snap-btn compact" id="snap-vs-wb-fold-all">${books.some(bk => d.foldMap[`wb::${bk}`] === false) ? '全部折叠' : '全部展开'}</button>` : ''}
+              <button type="button" class="snap-btn compact soft" id="snap-vs-wb-add-btn">${ICONS.plus}<span>添加世界书</span></button>
+            </div>
           </div>
         ` : '<div class="snap-note">当前方案不控制世界书，应用时将保持酒馆现有世界书状态不变。</div>'}
       </div>
@@ -588,9 +591,13 @@ export function renderViewSnapshotSubpage(shell, state, d) {
               <button type="button" class="snap-switch" role="switch" aria-checked="true" data-vs-dim-toggle="preset" aria-label="包含预设"></button>
             </label>
           </div>
-          <div class="snap-input-wrap">
-            ${ICONS.search}
-            <input type="text" id="snap-vs-pr-search" spellcheck="false" placeholder="筛选预设条目…" value="${escapeHtml(d.query || '')}" />
+          <div class="snap-row" style="gap:6px;align-items:center;">
+            <div class="snap-input-wrap" style="flex:1;min-width:0;">
+              ${ICONS.search}
+              <input type="text" id="snap-vs-pr-search" spellcheck="false" placeholder="筛选预设条目…" value="${escapeHtml(d.query || '')}" />
+            </div>
+            <button type="button" class="snap-chip ${d.presetOnlyOn ? 'active' : ''}" id="snap-vs-pr-only-on" aria-pressed="${!!d.presetOnlyOn}">只看已开</button>
+            ${model.nodes.some(n => n.type === 'group') ? `<button type="button" class="snap-btn compact" id="snap-vs-pr-fold-all">${model.nodes.some(n => n.type === 'group' && d.foldMap[`pr::${n.group.id}`] === false) ? '全部折叠' : '全部展开'}</button>` : ''}
           </div>
         </div>
         <div class="snap-entry-list" id="snap-vs-pr-list">${listHtml}</div>
@@ -648,12 +655,19 @@ export function renderViewSnapshotSubpage(shell, state, d) {
 
       body += `
         <div class="snap-card snap-vs-regex-card" data-vs-rg-card="${activeSc}">
-          <div class="snap-chip-strip snap-vs-rg-scope-strip">
-            ${rgScopes.map(sc => {
-              const c = scopeCounts[sc];
-              const isSel = sc === activeSc;
-              return `<button type="button" class="snap-chip ${isSel ? 'active' : ''}" data-vs-rg-scope="${sc}" aria-pressed="${isSel}">${scopeLabels[sc]} <span data-vs-rg-count="${sc}">${c.on}/${c.total}</span></button>`;
-            }).join('')}
+          <div class="snap-row" style="justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <div class="snap-chip-strip snap-vs-rg-scope-strip" style="margin:0;">
+              ${rgScopes.map(sc => {
+                const c = scopeCounts[sc];
+                const isSel = sc === activeSc;
+                return `<button type="button" class="snap-chip ${isSel ? 'active' : ''}" data-vs-rg-scope="${sc}" aria-pressed="${isSel}">${scopeLabels[sc]} <span data-vs-rg-count="${sc}">${c.on}/${c.total}</span></button>`;
+              }).join('')}
+            </div>
+            ${grouped && grouped.length ? `<button type="button" class="snap-btn compact" id="snap-vs-rg-fold-all">${grouped.some(g => {
+              const ck = `${activeSc}:${g.id}`;
+              const isCol = Object.prototype.hasOwnProperty.call(collapsedMap, ck) ? !!collapsedMap[ck] : !!g.collapsed;
+              return !isCol;
+            }) ? '全部折叠' : '全部展开'}</button>` : ''}
           </div>
           ${activeSc === 'character' ? `
             <div class="snap-row snap-vs-rg-char-bar">
@@ -902,12 +916,20 @@ function buildSaveSnapshotBookListHtml(state, d) {
           const bkEsc = escapeHtml(item.name);
           const entries = cache?.get?.(item.name);
           const hasEntries = Array.isArray(entries);
-          const onCount = hasEntries ? entries.filter(e => e.enabled !== false).length : 0;
+          const bookOv = d.bookEntryOverrides?.[item.name] || null;
+          const isEntryOn = e => (bookOv && Object.prototype.hasOwnProperty.call(bookOv, String(e.uid)))
+            ? !!bookOv[String(e.uid)]
+            : e.enabled !== false;
+          const onCount = hasEntries ? entries.filter(isEntryOn).length : 0;
           const totalCount = hasEntries ? entries.length : 0;
           const isBookExp = expandedBooks.has(item.name);
           const countSub = hasEntries ? `已开 ${onCount}/${totalCount}` : '';
           const subLine = [item.display.subtitle, countSub].filter(Boolean).join(' · ');
           const btnLabel = isBookExp ? '收起' : '条目';
+          const limitRaw = d.bookEntryLimits?.[item.name];
+          const entryLimit = limitRaw === 'all' ? totalCount : (Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : 60);
+          const visibleEntries = hasEntries ? entries.slice(0, entryLimit) : [];
+          const remainingCount = hasEntries ? Math.max(0, totalCount - visibleEntries.length) : 0;
           return `
             <div class="snap-ss-wb-entry-wrap ${isBookExp ? 'is-expanded' : ''}" data-ss-wb-book-wrap="${bkEsc}">
               <div class="snap-ss-wb-row">
@@ -925,15 +947,30 @@ function buildSaveSnapshotBookListHtml(state, d) {
               </div>
               ${isBookExp ? `
                 <div class="snap-ss-wb-entries">
-                  ${hasEntries ? (entries.length ? entries.map(e => `
-                    <div class="snap-ss-wb-entry">
-                      <div class="snap-ss-wb-entry-copy">
-                        <strong title="${escapeHtml(e.name || `条目 ${e.uid}`)}">${escapeHtml(e.name || `条目 ${e.uid}`)}</strong>
-                        ${e.content ? `<small>${escapeHtml(String(e.content).replace(/\s+/g, ' ').slice(0, 48))}</small>` : ''}
+                  ${hasEntries ? (entries.length ? `
+                    <div class="snap-row" style="justify-content:space-between;align-items:center;padding:4px 2px 6px;gap:6px;">
+                      <span class="snap-note">仅调整本次保存草稿，不修改酒馆原书</span>
+                      <div class="snap-row" style="gap:6px;">
+                        <button type="button" class="snap-btn compact" data-ss-wb-book-batch="on" data-ss-wb-book="${bkEsc}">全开</button>
+                        <button type="button" class="snap-btn compact" data-ss-wb-book-batch="off" data-ss-wb-book="${bkEsc}">全关</button>
                       </div>
-                      <button type="button" class="snap-switch" role="switch" aria-checked="${e.enabled !== false}" data-ss-wb-entry-book="${bkEsc}" data-ss-wb-entry-uid="${escapeHtml(String(e.uid))}" aria-label="切换 ${escapeHtml(e.name || `条目 ${e.uid}`)}"></button>
                     </div>
-                  `).join('') : '<div class="snap-note">此世界书暂无条目</div>') : '<div class="snap-note">正在加载条目…</div>'}
+                    ${visibleEntries.map(e => `
+                      <div class="snap-ss-wb-entry">
+                        <div class="snap-ss-wb-entry-copy">
+                          <strong title="${escapeHtml(e.name || `条目 ${e.uid}`)}">${escapeHtml(e.name || `条目 ${e.uid}`)}</strong>
+                          ${e.content ? `<small>${escapeHtml(String(e.content).replace(/\s+/g, ' ').slice(0, 48))}</small>` : ''}
+                        </div>
+                        <button type="button" class="snap-switch" role="switch" aria-checked="${isEntryOn(e)}" data-ss-wb-entry-book="${bkEsc}" data-ss-wb-entry-uid="${escapeHtml(String(e.uid))}" aria-label="切换 ${escapeHtml(e.name || `条目 ${e.uid}`)}"></button>
+                      </div>
+                    `).join('')}
+                    ${remainingCount > 0 ? `
+                      <div class="snap-row" style="justify-content:center;gap:8px;padding:8px 0 4px;">
+                        <button type="button" class="snap-btn compact soft" data-ss-wb-more="${bkEsc}">显示更多（剩余 ${remainingCount} 条）</button>
+                        <button type="button" class="snap-btn compact" data-ss-wb-more-all="${bkEsc}">全部展开</button>
+                      </div>
+                    ` : ''}
+                  ` : '<div class="snap-note">此世界书暂无条目</div>') : '<div class="snap-note">正在加载条目…</div>'}
                 </div>
               ` : ''}
             </div>
@@ -1084,10 +1121,15 @@ export function buildScopeTileSubtitle(state, d, key) {
       return { text: '未收录', title: '点击选择酒馆背景并自动勾选', action: 'background' };
     }
     case 'helperScripts': {
-      const list = Array.isArray(state?.helperScripts) ? state.helperScripts : [];
-      const onCount = list.filter(s => s?.enabled).length;
-      const txt = `${onCount} 个已开`;
-      return { text: txt, title: txt, action: '' };
+      const src = (d?.helperScriptsDraft && typeof d.helperScriptsDraft === 'object')
+        ? d.helperScriptsDraft
+        : (Host.isTavernHelperAvailable?.() ? (Host.listTavernHelperScripts?.() || { global: [], local: [] }) : { global: [], local: [] });
+      const cnt = countHelperScripts(src);
+      const baseTxt = cnt.total > 0 ? `${cnt.on}/${cnt.total} 已开` : `${cnt.on} 个已开`;
+      if (sc.helperScripts) {
+        return { text: `${baseTxt} · 调整`, title: `酒馆助手脚本：${baseTxt}，点击展开微调`, action: 'helperScripts' };
+      }
+      return { text: baseTxt, title: `酒馆助手脚本：${baseTxt}`, action: '' };
     }
     case 'avatars': {
       const hasChar = !!d?.avatars?.char;
@@ -1105,6 +1147,51 @@ export function buildScopeTileSubtitle(state, d, key) {
     default:
       return { text: '', title: '', action: '' };
   }
+}
+
+function buildSaveSnapshotHelperScriptsListHtml(d) {
+  const draft = (d?.helperScriptsDraft && typeof d.helperScriptsDraft === 'object')
+    ? d.helperScriptsDraft
+    : { global: [], local: [] };
+  const hasGlobal = Array.isArray(draft.global) && draft.global.length > 0;
+  const hasLocal = Array.isArray(draft.local) && draft.local.length > 0;
+  const activeScope = d.hsScope === 'local' && hasLocal ? 'local' : (hasGlobal ? 'global' : (hasLocal ? 'local' : 'global'));
+  const rawList = Array.isArray(draft[activeScope]) ? draft[activeScope] : [];
+  const q = String(d.hsQuery || '').trim().toLowerCase();
+  const filtered = q
+    ? rawList.filter(it => `${it.name || ''} ${it.folderName || ''}`.toLowerCase().includes(q))
+    : rawList;
+  if (!filtered.length) {
+    return `<div class="snap-note" style="padding:8px 4px;">${rawList.length ? '没有匹配的脚本' : '当前分类暂无脚本'}</div>`;
+  }
+  const folders = groupHelperScriptsByFolder(filtered);
+  const showFolderHeaders = folders.length > 1 || (folders.length === 1 && folders[0].id !== '__ungrouped__');
+  const renderItem = item => `
+    <div class="snap-entry-row ${item.enabled ? 'is-on' : ''}" data-ss-hs-row="${activeScope}::${escapeHtml(item.id)}">
+      <div class="snap-entry-text"><div class="snap-entry-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div></div>
+      <button type="button" class="snap-switch" role="switch" aria-checked="${!!item.enabled}" data-ss-hs-toggle="${activeScope}::${escapeHtml(item.id)}" aria-label="切换 ${escapeHtml(item.name)}"></button>
+    </div>
+  `;
+  if (!showFolderHeaders) {
+    return `<div class="snap-entry-list">${filtered.map(renderItem).join('')}</div>`;
+  }
+  return folders.map(folder => `
+    <div class="snap-group-box" data-ss-hs-folder="${escapeHtml(folder.id)}">
+      <div class="snap-group-head">
+        <span class="snap-group-name">${escapeHtml(folder.name)}</span>
+        <span class="snap-badge">${folder.items.filter(x => x.enabled).length}/${folder.items.length}</span>
+      </div>
+      <div class="snap-group-items">${folder.items.map(renderItem).join('')}</div>
+    </div>
+  `).join('');
+}
+
+export function renderSaveSnapshotHelperScriptsList(shell, state, d) {
+  const listEl = shell.shadow?.getElementById?.('snap-ss-hs-list');
+  if (!listEl) return;
+  withPreservedScroll(shell.elSubpage, () => {
+    listEl.innerHTML = buildSaveSnapshotHelperScriptsListHtml(d);
+  });
 }
 
 export function renderSaveSnapshotSubpage(shell, state, d) {
@@ -1227,14 +1314,58 @@ export function renderSaveSnapshotSubpage(shell, state, d) {
           ${ICONS.search}
           <input type="text" id="snap-ss-book-search" spellcheck="false" placeholder="筛选世界书或角色名…" value="${escapeHtml(d.bookQuery || '')}" />
         </div>
-        <div class="snap-chip-strip snap-bp-filters">
-          ${wbFilters.map(([fid, flbl]) => `<button type="button" class="snap-chip ${wbFilter === fid ? 'active' : ''}" data-ss-book-filter="${escapeHtml(fid)}">${escapeHtml(flbl)}</button>`).join('')}
+        <div class="snap-row" style="justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+          <div class="snap-chip-strip snap-bp-filters" style="margin:0;flex:1;min-width:0;">
+            ${wbFilters.map(([fid, flbl]) => `<button type="button" class="snap-chip ${wbFilter === fid ? 'active' : ''}" data-ss-book-filter="${escapeHtml(fid)}">${escapeHtml(flbl)}</button>`).join('')}
+          </div>
+          <button type="button" class="snap-btn compact" id="snap-ss-wb-collapse-all">全部折叠</button>
         </div>
         <div class="snap-ss-wb-list" id="snap-ss-book-list">
           ${buildSaveSnapshotBookListHtml(state, d)}
         </div>
       </div>
     ` : ''}
+
+    ${(d.scope.helperScripts && Host.isTavernHelperAvailable?.()) ? (() => {
+      const hsDraft = (d.helperScriptsDraft && typeof d.helperScriptsDraft === 'object')
+        ? d.helperScriptsDraft
+        : { global: [], local: [] };
+      const hsCnt = countHelperScripts(hsDraft);
+      const hasBoth = hsCnt.globalTotal > 0 && hsCnt.localTotal > 0;
+      const curHsScope = d.hsScope === 'local' && hsCnt.localTotal > 0 ? 'local' : (hsCnt.globalTotal > 0 ? 'global' : (hsCnt.localTotal > 0 ? 'local' : 'global'));
+      const isOpen = !!d.hsPanelOpen;
+      return `
+        <div class="snap-card" id="snap-ss-hs-card">
+          <div class="snap-group-head" style="padding:0;">
+            <button type="button" class="snap-group-toggle" data-ss-hs-fold="1" aria-expanded="${isOpen}" style="flex:1;min-width:0;">
+              <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
+              <span class="snap-group-name">酒馆助手脚本开关</span>
+              <span class="snap-badge accent" id="snap-ss-hs-count">已开 ${hsCnt.on}/${hsCnt.total}</span>
+            </button>
+          </div>
+          ${isOpen ? `
+            <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
+              <div class="snap-note">仅调整本次保存草稿，不修改当前酒馆脚本状态</div>
+              ${hasBoth ? `
+                <div class="snap-seg" data-seg-id="保存脚本分类" role="radiogroup" aria-label="酒馆助手脚本分类">
+                  <button type="button" data-ss-hs-scope="global" class="${curHsScope === 'global' ? 'active' : ''}" aria-pressed="${curHsScope === 'global'}">全局脚本 (${hsCnt.globalOn}/${hsCnt.globalTotal})</button>
+                  <button type="button" data-ss-hs-scope="local" class="${curHsScope === 'local' ? 'active' : ''}" aria-pressed="${curHsScope === 'local'}">角色与预设脚本 (${hsCnt.localOn}/${hsCnt.localTotal})</button>
+                </div>
+              ` : ''}
+              <div class="snap-row" style="gap:6px;align-items:center;">
+                <div class="snap-input-wrap" style="flex:1;min-width:0;">
+                  ${ICONS.search}
+                  <input type="text" id="snap-ss-hs-search" spellcheck="false" placeholder="搜索脚本名…" value="${escapeHtml(d.hsQuery || '')}" />
+                </div>
+                <button type="button" class="snap-btn compact" data-ss-hs-batch="on">全开</button>
+                <button type="button" class="snap-btn compact" data-ss-hs-batch="off">全关</button>
+              </div>
+              <div id="snap-ss-hs-list">${buildSaveSnapshotHelperScriptsListHtml(d)}</div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    })() : ''}
   `;
 
   shell.elSubBody.innerHTML = body;

@@ -65,6 +65,36 @@ function dedupeScripts(list) {
   return out;
 }
 
+export function collectRuntimeLocalHelperScripts(th = null) {
+  if (!th || typeof th !== 'object') return [];
+  const raw = [];
+  const tryCollect = fn => {
+    try {
+      const res = fn();
+      if (Array.isArray(res) && res.length) flattenScriptNodes(res, raw);
+    } catch (_) {}
+  };
+  tryCollect(() => th.getScriptTrees?.({ type: 'character' }));
+  tryCollect(() => th.getScriptTrees?.({ type: 'preset' }));
+  tryCollect(() => th.getScripts?.({ type: 'character' }));
+  tryCollect(() => th.getScripts?.({ type: 'preset' }));
+  return dedupeScripts(raw);
+}
+
+export function countHelperScripts(catalog = null) {
+  const globalList = Array.isArray(catalog?.global) ? catalog.global : [];
+  const localList = Array.isArray(catalog?.local) ? catalog.local : [];
+  const all = [...globalList, ...localList];
+  return {
+    on: all.filter(s => s?.enabled === true).length,
+    total: all.length,
+    globalOn: globalList.filter(s => s?.enabled === true).length,
+    globalTotal: globalList.length,
+    localOn: localList.filter(s => s?.enabled === true).length,
+    localTotal: localList.length,
+  };
+}
+
 export function extractHelperScriptsFromSettings(extSettings = null, charRaw = null, presetRaw = null) {
   const globalRaw = [];
   const localRaw = [];
