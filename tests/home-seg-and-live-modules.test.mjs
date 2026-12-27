@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { getDashboardExtensionItems, renderCurrentStatusDashboard, renderDashboard } from '../dashboard.js';
+import { getBentoModuleItems, getDashboardExtensionItems, renderCurrentStatusDashboard, renderDashboard, renderStatusHeroSection } from '../dashboard.js';
 import { pushHistoryEntry } from '../timelines.js';
 
 const LAYOUT_POLISH_STYLES = fs.readFileSync(new URL('../styles/layout-polish.js', import.meta.url), 'utf8');
@@ -125,6 +125,60 @@ describe('Source & CSS red-line compliance for 2-segment Home & live subpages', 
     assert.ok(LAYOUT_POLISH_STYLES.includes('.snap-dashboard-ext-grid'));
     assert.ok(LAYOUT_POLISH_STYLES.includes('@media (max-width: 320px)'));
     assert.ok(LAYOUT_POLISH_STYLES.includes('@supports (-webkit-touch-callout: none)'));
+    assert.equal(LAYOUT_POLISH_STYLES.includes(':has('), false);
+  });
+});
+
+describe('Apple Bento Current-Status Hero & 6-Module Grid', () => {
+  it('renders dedicated Hero container with 58px avatar, persona excerpt, placeholder icon, and minimal theme hook', () => {
+    const htmlWithPersona = renderStatusHeroSection({
+      charInfo: { id: 'c1', name: '林栖', avatar: 'linqi.png' },
+      chatId: 'chat_01',
+      currentPersona: { avatar_id: 'u1.png', name: '阿茶', title: '日常版', description: '喜欢喝乌龙茶、常驻雨夜咖啡馆的自由插画师。' },
+    });
+    assert.ok(htmlWithPersona.includes('data-hero-theme="minimal"'));
+    assert.ok(htmlWithPersona.includes('snap-bento-avatar'));
+    assert.ok(htmlWithPersona.includes('林栖'));
+    assert.ok(htmlWithPersona.includes('阿茶'));
+    assert.ok(htmlWithPersona.includes('日常版'));
+    assert.ok(htmlWithPersona.includes('喜欢喝乌龙茶'));
+
+    const htmlEmpty = renderStatusHeroSection({});
+    assert.ok(htmlEmpty.includes('is-placeholder'));
+    assert.ok(htmlEmpty.includes('未选择角色'));
+  });
+
+  it('builds 6 Bento modules when TavernHelper is installed and cleanly hides scripts to 5 when uninstalled', () => {
+    const five = getBentoModuleItems({
+      globalWorldbooks: ['世界观A'],
+      loadedPresetName: '默认预设',
+      dashboardRegexCount: 6,
+      dashboardRegexBreakdown: { global: 4, character: 0, preset: 2 },
+      liveApiSummary: 'Gemini 2.5 Pro',
+      liveThemeName: 'Apple Light',
+      tavernHelperAvailable: false,
+    });
+    assert.deepEqual(five.map(x => x.id), ['worldbook', 'preset', 'regex', 'api', 'theme']);
+
+    const six = getBentoModuleItems({
+      globalWorldbooks: ['世界观A'],
+      loadedPresetName: '默认预设',
+      dashboardRegexCount: 6,
+      liveApiSummary: 'Gemini 2.5 Pro',
+      liveThemeName: 'Apple Light',
+      tavernHelperAvailable: true,
+      liveHelperScriptStats: { on: 3, total: 5 },
+    });
+    assert.deepEqual(six.map(x => x.id), ['worldbook', 'preset', 'regex', 'api', 'theme', 'scripts']);
+    assert.equal(six.find(x => x.id === 'scripts').metric, '3/5');
+  });
+
+  it('includes responsive Bento CSS for 240-280px narrow, iOS solid fallback, and zero :has()', () => {
+    assert.ok(LAYOUT_POLISH_STYLES.includes('.snap-bento-hero'));
+    assert.ok(LAYOUT_POLISH_STYLES.includes('.snap-bento-grid'));
+    assert.ok(LAYOUT_POLISH_STYLES.includes('width: 58px;'));
+    assert.ok(LAYOUT_POLISH_STYLES.includes('@media (max-width: 290px)'));
+    assert.ok(LAYOUT_POLISH_STYLES.includes('@media (max-width: 255px)'));
     assert.equal(LAYOUT_POLISH_STYLES.includes(':has('), false);
   });
 });

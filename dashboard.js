@@ -431,24 +431,156 @@ export function getDashboardExtensionItems(state) {
   return items;
 }
 
+function cleanHeroExcerpt(raw, maxLen = 96) {
+  const txt = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!txt) return '';
+  return txt.length > maxLen ? `${txt.slice(0, maxLen)}…` : txt;
+}
+
+export function renderStatusHeroSection(state, { heroTheme = 'minimal' } = {}) {
+  const rows = getDashboardRows(state || {});
+  const char = rows.find(r => r.id === 'char') || { value: '未选择角色', detail: '点击查看角色卡' };
+  const user = rows.find(r => r.id === 'user') || { value: '未选择 User', detail: '点击查看人设' };
+  const hasChar = !!(state?.charInfo?.name && state?.chatId);
+  const charAvatar = hasChar && state?.charInfo?.avatar
+    ? `/thumbnail?type=avatar&file=${encodeURIComponent(state.charInfo.avatar)}`
+    : '';
+  const curPersona = state?.currentPersona || null;
+  const bust = curPersona?.avatar_id ? state?.avatarCacheBust?.[curPersona.avatar_id] : '';
+  const userAvatar = curPersona?.avatar_id
+    ? `/User Avatars/${encodeURIComponent(curPersona.avatar_id)}${bust ? `?t=${encodeURIComponent(bust)}` : ''}`
+    : '';
+
+  const activeSnap = state?.store?.activeSnapshotId
+    ? (state.store?.snapshots || []).find(s => s?.id === state.store.activeSnapshotId)
+    : null;
+  const charVersionHint = hasChar
+    ? (activeSnap?.charVersionName || activeSnap?.name || '当前对话生效中')
+    : '点击查看或切换角色卡';
+  const userVersionHint = curPersona
+    ? (String(curPersona.title || curPersona.versionName || '').trim() || '当前人设生效中')
+    : '点击选择或编辑人设';
+  const userExcerpt = cleanHeroExcerpt(curPersona?.description || curPersona?.desc || '');
+  const charExcerpt = hasChar
+    ? cleanHeroExcerpt(state?.charInfo?.tagline || state?.charInfo?.creator_notes || '')
+    : '';
+
+  return `
+    <section class="snap-bento-hero" data-hero-theme="${escapeHtml(heroTheme)}" aria-label="角色与人设">
+      <button type="button" class="snap-bento-hero-card snap-dashboard-tile" data-dashboard-tab="char" aria-label="查看角色：${escapeHtml(char.value)}">
+        <span class="snap-bento-avatar ${charAvatar ? '' : 'is-placeholder'}">
+          ${charAvatar ? `<img class="snap-thumb-img" src="${escapeHtml(charAvatar)}" alt="" loading="eager" decoding="async" />` : ICONS.user}
+        </span>
+        <span class="snap-bento-hero-body">
+          <span class="snap-bento-hero-eyebrow">角色</span>
+          <strong class="snap-bento-hero-name" title="${escapeHtml(char.value)}">${escapeHtml(char.value)}</strong>
+          <span class="snap-bento-hero-meta" title="${escapeHtml(charVersionHint)}">${hasChar ? '<i class="snap-bento-live-dot" aria-hidden="true"></i>' : ''}<span>${escapeHtml(charVersionHint)}</span></span>
+          ${charExcerpt ? `<span class="snap-bento-hero-desc" title="${escapeHtml(charExcerpt)}">${escapeHtml(charExcerpt)}</span>` : ''}
+        </span>
+      </button>
+      <button type="button" class="snap-bento-hero-card snap-dashboard-tile" data-dashboard-tab="user" aria-label="查看 User：${escapeHtml(user.value)}">
+        <span class="snap-bento-avatar ${userAvatar ? '' : 'is-placeholder'}">
+          ${userAvatar ? `<img class="snap-thumb-img" src="${escapeHtml(userAvatar)}" alt="" loading="eager" decoding="async" />` : ICONS.user}
+        </span>
+        <span class="snap-bento-hero-body">
+          <span class="snap-bento-hero-eyebrow">User 人设</span>
+          <strong class="snap-bento-hero-name" title="${escapeHtml(user.value)}">${escapeHtml(user.value)}</strong>
+          <span class="snap-bento-hero-meta" title="${escapeHtml(userVersionHint)}"><span>${escapeHtml(userVersionHint)}</span></span>
+          ${userExcerpt ? `<span class="snap-bento-hero-desc" title="${escapeHtml(userExcerpt)}">${escapeHtml(userExcerpt)}</span>` : ''}
+        </span>
+      </button>
+    </section>
+  `;
+}
+
+export function getBentoModuleItems(state) {
+  const rows = getDashboardRows(state || {});
+  const wb = rows.find(r => r.id === 'worldbook') || { count: 0, detail: '未挂载' };
+  const pr = rows.find(r => r.id === 'preset') || { count: 0, detail: '未选择预设' };
+  const rg = rows.find(r => r.id === 'regex') || { count: 0, detail: '暂无启用' };
+  const extItems = getDashboardExtensionItems(state || {});
+  const coreItems = [
+    {
+      id: 'worldbook',
+      routeType: 'tab',
+      label: '世界书',
+      metric: `${wb.count}`,
+      unit: '本',
+      sub: wb.detail,
+      icon: 'book',
+    },
+    {
+      id: 'preset',
+      routeType: 'tab',
+      label: '预设',
+      metric: `${pr.count}`,
+      unit: '条',
+      sub: pr.detail,
+      icon: 'layers',
+    },
+    {
+      id: 'regex',
+      routeType: 'tab',
+      label: '正则',
+      metric: `${rg.count}`,
+      unit: '条',
+      sub: rg.detail,
+      icon: 'code',
+    },
+  ];
+  const liveItems = extItems.map(item => ({
+    id: item.id,
+    routeType: 'live',
+    label: item.label,
+    metric: item.value,
+    unit: '',
+    sub: item.sub,
+    icon: item.icon,
+  }));
+  return [...coreItems, ...liveItems];
+}
+
 export function renderCurrentStatusDashboard(state) {
-  const extItems = getDashboardExtensionItems(state);
-  const extHtml = extItems.map(item => `
-    <button type="button" class="snap-dashboard-ext snap-dashboard-tile" data-live-module="${escapeHtml(item.id)}" aria-label="查看${escapeHtml(item.label)}：${escapeHtml(item.value)}">
-      <span class="snap-dashboard-stat-eyebrow">${ICONS[item.icon] || ''}<span>${escapeHtml(item.label)}</span></span>
-      <strong class="snap-dashboard-ext-val" title="${escapeHtml(item.value)}">${escapeHtml(item.value)}</strong>
-      <small class="snap-dashboard-stat-sub" title="${escapeHtml(item.sub)}">${escapeHtml(item.sub)}</small>
-    </button>
-  `).join('');
+  const modules = getBentoModuleItems(state || {});
+  const bentoHtml = modules.map(item => {
+    const routeAttr = item.routeType === 'live'
+      ? `data-live-module="${escapeHtml(item.id)}"`
+      : `data-dashboard-tab="${escapeHtml(item.id)}"`;
+    const isNumeric = !!item.unit || /^\d+(?:\/\d+)?$/.test(String(item.metric || ''));
+    return `
+      <button type="button" class="snap-bento-card snap-dashboard-tile" ${routeAttr} aria-label="查看${escapeHtml(item.label)}：${escapeHtml(item.metric)}${escapeHtml(item.unit)}">
+        <span class="snap-bento-card-head">
+          <span class="snap-bento-card-ico" aria-hidden="true">${ICONS[item.icon] || ''}</span>
+          <span class="snap-bento-card-title">${escapeHtml(item.label)}</span>
+        </span>
+        <span class="snap-bento-card-metric ${isNumeric ? 'is-num' : 'is-text'}" title="${escapeHtml(item.metric)}${escapeHtml(item.unit)}">
+          <strong>${escapeHtml(item.metric)}</strong>${item.unit ? `<em>${escapeHtml(item.unit)}</em>` : ''}
+        </span>
+        <span class="snap-bento-card-sub" title="${escapeHtml(item.sub)}">${escapeHtml(item.sub)}</span>
+      </button>
+    `;
+  }).join('');
+
+  const tokenBarHtml = state?.liveTokenStats
+    ? renderTokenMicroBar(state.liveTokenStats, !!state.tokenBarExpanded, {
+        viewMode: state.tokenViewMode || 'estimate',
+        actualStats: state.lastActualTokenStats || null,
+        wbExpanded: !!state.tokenWbExpanded,
+        expandedTokenBooks: state.tokenExpandedBooks,
+        tokenShowAllEntries: state.tokenShowAllEntries,
+        bookEntriesMap: state.bookEntriesCache,
+      })
+    : '';
+
   return `
     <div class="snap-status-view" id="snap-status-view">
-      ${renderDashboard(state)}
-      <section class="snap-dashboard-ext-section" aria-label="外观与扩展">
-        <div class="snap-status-group-label">外观与扩展</div>
-        <div class="snap-dashboard-ext-grid ${extItems.length === 2 ? 'is-two' : ''}">
-          ${extHtml}
+      ${renderStatusHeroSection(state)}
+      <section class="snap-bento-section" aria-label="核心模块与外观">
+        <div class="snap-bento-grid">
+          ${bentoHtml}
         </div>
       </section>
+      ${tokenBarHtml ? `<section class="snap-bento-token-wrap" aria-label="当前上下文 Token 分布">${tokenBarHtml}</section>` : ''}
     </div>
   `;
 }

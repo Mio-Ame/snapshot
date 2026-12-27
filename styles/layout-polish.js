@@ -1565,4 +1565,234 @@ export const LAYOUT_POLISH_STYLE = `
     background: var(--snap-surface-solid, #ffffff);
   }
 }
+
+/* ── Apple Bento Current-Status Layout (Hero + 6-Module Grid + Token Card) ── */
+.snap-bento-hero {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.snap-bento-hero-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  text-align: left;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.snap-bento-avatar {
+  width: 58px;
+  height: 58px;
+  flex: 0 0 58px;
+  border-radius: 14px;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--snap-line, rgba(0, 0, 0, 0.09));
+  background: var(--snap-tile, rgba(120, 125, 140, 0.1));
+  color: var(--snap-muted);
+}
+.snap-bento-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.snap-bento-avatar.is-placeholder svg {
+  width: 24px;
+  height: 24px;
+  opacity: 0.65;
+}
+.snap-bento-hero-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.snap-bento-hero-eyebrow {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--snap-muted);
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+.snap-bento-hero-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--snap-ink);
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-bento-hero-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--snap-muted);
+  min-width: 0;
+  max-width: 100%;
+}
+.snap-bento-hero-meta > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-bento-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22c55e;
+  flex-shrink: 0;
+}
+.snap-bento-hero-desc {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.38;
+  color: var(--snap-muted);
+  opacity: 0.88;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: break-word;
+}
+.snap-bento-section {
+  min-width: 0;
+  max-width: 100%;
+}
+.snap-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.snap-bento-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  text-align: left;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 82px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.snap-bento-card-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+.snap-bento-card-ico {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--snap-muted);
+}
+.snap-bento-card-ico svg {
+  width: 15px;
+  height: 15px;
+}
+.snap-bento-card-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--snap-ink);
+  opacity: 0.86;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-bento-card-metric {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+  color: var(--snap-ink);
+  font-variant-numeric: tabular-nums;
+}
+.snap-bento-card-metric.is-num strong {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.snap-bento-card-metric.is-num em {
+  font-style: normal;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--snap-muted);
+}
+.snap-bento-card-metric.is-text strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  width: 100%;
+}
+.snap-bento-card-sub {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--snap-muted);
+  width: 100%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: break-word;
+}
+.snap-bento-token-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+.snap-status-view .snap-token-bar {
+  border-radius: 14px;
+}
+@media (max-width: 290px) {
+  .snap-bento-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .snap-bento-avatar {
+    width: 52px;
+    height: 52px;
+    flex: 0 0 52px;
+  }
+}
+@media (max-width: 255px) {
+  .snap-bento-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@supports (-webkit-touch-callout: none) {
+  .snap-bento-hero-card,
+  .snap-bento-card {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: var(--snap-surface-solid, #ffffff);
+  }
+}
 `;
