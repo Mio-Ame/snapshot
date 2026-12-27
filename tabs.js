@@ -38,6 +38,7 @@ import { computeGreetingLorePatch } from './greeting-lore-scheme.js';
 import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
 import { WB_SORT_MODES, sortWorldbookEntries } from './local-entry-schemes.js';
 import { buildEntryGuideBarHtml } from './quick-switcher-model.js';
+import { buildInlineWorldbookPickerHtml, restoreWbPickerScroll, syncWbPickerScroll } from './worldbook-picker.js';
 
 export const MAIN_TABS = Object.freeze([
   { id: 'snapshots', label: '方案' },
@@ -707,12 +708,14 @@ export function renderWorldbookTab(shell, state, entries = []) {
   const wbSchemeCount = activeBook && Array.isArray(state.store?.worldbookSchemes?.[activeBook])
     ? state.store.worldbookSchemes[activeBook].length
     : 0;
+  const pickerOpen = !!state.wbPickerOpen;
   withPreservedHorizontalScroll(shell.elToolbar, () => {
     shell.elToolbar.innerHTML = `
+    <div class="snap-wb-picker-anchor">
     <div class="snap-tb-row snap-wb-head-row">
-      <button type="button" class="snap-btn snap-wb-selector-btn" id="snap-book-picker-btn" style="flex:1;justify-content:space-between;min-width:0;">
+      <button type="button" class="snap-btn snap-wb-selector-btn ${pickerOpen ? 'is-open' : ''}" id="snap-book-picker-btn" aria-expanded="${pickerOpen ? 'true' : 'false'}" style="flex:1;justify-content:space-between;min-width:0;">
         <span class="snap-wb-active-label"><strong>${escapeHtml(label)}</strong>${fmt?.subtitle ? `<small>${escapeHtml(fmt.subtitle)}</small>` : ''}</span>
-        ${ICONS.chevron}
+        <span class="snap-wb-selector-chev" aria-hidden="true">${ICONS.chevron}</span>
       </button>
       <button type="button" class="snap-btn snap-tb-action-btn snap-wb-schemes-btn" id="snap-wb-schemes-btn" data-action="open-wb-schemes" ${activeBook ? '' : 'disabled'} title="单册条目方案与作者开场配置">条目方案${wbSchemeCount ? ` ${wbSchemeCount}` : ''}</button>
       <details class="snap-more">
@@ -729,6 +732,8 @@ export function renderWorldbookTab(shell, state, entries = []) {
         </div>
       </details>
     </div>
+    ${pickerOpen ? buildInlineWorldbookPickerHtml(state) : ''}
+    </div>
     <div class="snap-tb-row snap-home-search-row snap-tb-search-row">
       <div class="snap-input-wrap">
         ${ICONS.search}
@@ -742,6 +747,13 @@ export function renderWorldbookTab(shell, state, entries = []) {
   `;
   });
 
+  if (pickerOpen) {
+    const pickerList = shell.elToolbar?.querySelector?.('#snap-wb-picker-list');
+    if (pickerList) {
+      pickerList.addEventListener('scroll', () => syncWbPickerScroll(state, pickerList.scrollTop), { passive: true });
+      restoreWbPickerScroll(pickerList, state);
+    }
+  }
   renderWorldbookBody(shell, state, entries);
 }
 

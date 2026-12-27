@@ -1546,3 +1546,17 @@ test('Batch 2 defaults, page sizes and frozen snapshot order preserve explicit c
   assert.deepEqual(applyFrozenSnapshotOrder([{id:'b'},{id:'new'},{id:'a'}],['a','b']).map(x=>x.id),['new','a','b']);
   assert.deepEqual(sortSnapshots([{id:'a',updatedAt:1,lastUsedAt:9},{id:'b',updatedAt:2,lastUsedAt:1}]).map(x=>x.id),['b','a']);
 });
+
+test('analyzeEntryTags & inspectTagHygiene ignore SillyTavern angle-bracket macro tags like <user> and <char>', () => {
+  const single = analyzeEntryTags('<twitter_status>记录对<user>当前的观察与<char>的互动</twitter_status>');
+  assert.deepEqual(single.unclosed, []);
+  assert.deepEqual(single.topWrappers, ['twitter_status']);
+
+  const hygiene = inspectTagHygiene([
+    { uid: '1', name: 'A', enabled: true, content: '背景设定：面向 <user> 与 <char> 的对话，含 <bot> <persona> <scenario> <example_dialogue> <start>' },
+    { uid: '2', name: 'B', enabled: true, content: '补充规则：<USER> 与 <CHAR> 共同行动，</user> 也不应误报' },
+    { uid: '3', name: 'C', enabled: true, content: '<twitter_status>对<user>的持续观察</twitter_status>' },
+  ]);
+  assert.equal(hygiene.unclosedCount, 0);
+  assert.deepEqual(hygiene.duplicateTags, []);
+});

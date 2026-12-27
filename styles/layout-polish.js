@@ -742,6 +742,7 @@ export const LAYOUT_POLISH_STYLE = `
   .snap-root.is-solid-texture .snap-qs-panel,
   .snap-root.is-solid-texture .snap-more-menu,
   .snap-root.is-solid-texture .snap-group-popover,
+  .snap-root.is-solid-texture .snap-wb-picker-dropdown,
   .snap-root.is-solid-texture .snap-tag-create-pop,
   .snap-root.is-solid-texture .snap-batch-tag-pop,
   .snap-root.is-solid-texture .snap-local-schemes-sheet,
@@ -755,6 +756,7 @@ export const LAYOUT_POLISH_STYLE = `
   .snap-root.is-dark.is-solid-texture .snap-qs-panel,
   .snap-root.is-dark.is-solid-texture .snap-more-menu,
   .snap-root.is-dark.is-solid-texture .snap-group-popover,
+  .snap-root.is-dark.is-solid-texture .snap-wb-picker-dropdown,
   .snap-root.is-dark.is-solid-texture .snap-tag-create-pop,
   .snap-root.is-dark.is-solid-texture .snap-batch-tag-pop,
   .snap-root.is-dark.is-solid-texture .snap-local-schemes-sheet,
@@ -763,12 +765,16 @@ export const LAYOUT_POLISH_STYLE = `
     background-image: none !important;
   }
   .snap-root.is-solid-texture .snap-ss-wb-list .snap-group-head,
-  .snap-root.is-solid-texture .snap-bp-list .snap-bp-section-title,
+  .snap-root.is-solid-texture .snap-bp-list .snap-bp-section-title {
+    background-color: color-mix(in srgb, var(--snap-card) 92%, var(--snap-inset));
+  }
   .snap-root.is-solid-texture .snap-ss-wb-entry-wrap.is-expanded > .snap-ss-wb-row {
     background-color: color-mix(in srgb, var(--snap-solid) 94%, transparent) !important;
   }
   .snap-root.is-dark.is-solid-texture .snap-ss-wb-list .snap-group-head,
-  .snap-root.is-dark.is-solid-texture .snap-bp-list .snap-bp-section-title,
+  .snap-root.is-dark.is-solid-texture .snap-bp-list .snap-bp-section-title {
+    background-color: color-mix(in srgb, var(--snap-card) 92%, var(--snap-inset));
+  }
   .snap-root.is-dark.is-solid-texture .snap-ss-wb-entry-wrap.is-expanded > .snap-ss-wb-row {
     background-color: color-mix(in srgb, var(--snap-solid) 95%, transparent) !important;
   }

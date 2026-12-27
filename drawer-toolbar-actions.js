@@ -23,6 +23,12 @@ import { pickDefaultNonEmptyScope } from './background-picker.js';
 import { openPresetSchemesModal, openSavePresetAsModal, openWorldbookSchemesModal } from './local-entry-schemes-modal.js';
 import { OPEN_MODE_LABELS, normalizeDefaultOpenMode } from './quick-switcher-model.js';
 import { copyTextSafe } from './drawer-dom.js';
+import {
+  ensureWbPickerSession,
+  recordRecentWorldbook,
+  renderInlineWorldbookPickerList,
+  syncWbPickerScroll,
+} from './worldbook-picker.js';
 
 export function bindDrawerToolbarEvents(shell, state, {
   beginTabSwitch,
@@ -45,6 +51,7 @@ export function bindDrawerToolbarEvents(shell, state, {
   setCachedBookEntries,
   setActiveBook,
   setHomeGroupPopoverOpen,
+  setWorldbookPickerOpen,
   signal,
   snapSearchCtrl,
   syncHomeStickyStuck,
@@ -397,7 +404,66 @@ export function bindDrawerToolbarEvents(shell, state, {
       }
 
       if (t.closest('#snap-book-picker-btn')) {
-        shell.openSubpage({ type: 'bookPicker', query: '', groupFilter: '' });
+        ev.stopPropagation();
+        if (typeof setWorldbookPickerOpen === 'function') {
+          setWorldbookPickerOpen(!state.wbPickerOpen);
+        } else {
+          shell.openSubpage({ type: 'bookPicker' });
+        }
+        return;
+      }
+      if (t.closest('[data-action="close-wb-picker"]')) {
+        ev.stopPropagation();
+        setWorldbookPickerOpen?.(false);
+        return;
+      }
+      if (t.closest('#snap-wb-picker-dropdown')) {
+        const favorite = t.closest('[data-bp-favorite]');
+        if (favorite) {
+          ev.stopPropagation();
+          const name = favorite.dataset.bpFavorite;
+          const pins = state.store.settings.pinnedWorldbooks;
+          const idx = pins.indexOf(name);
+          if (idx >= 0) pins.splice(idx, 1);
+          else pins.push(name);
+          persistStore(state.store);
+          renderInlineWorldbookPickerList(shell, state);
+          return;
+        }
+        const bpFold = t.closest('[data-bp-section-fold]');
+        if (bpFold) {
+          ev.stopPropagation();
+          const sid = bpFold.dataset.bpSectionFold;
+          const session = ensureWbPickerSession(state);
+          session.collapsedSections = session.collapsedSections || {};
+          session.collapsedSections[sid] = !session.collapsedSections[sid];
+          renderInlineWorldbookPickerList(shell, state);
+          return;
+        }
+        const bpGrp = t.closest('[data-bp-grp]');
+        if (bpGrp) {
+          ev.stopPropagation();
+          const session = ensureWbPickerSession(state);
+          session.filter = bpGrp.dataset.bpGrp || '';
+          session.scrollTop = 0;
+          renderInlineWorldbookPickerList(shell, state, { resetScroll: true });
+          return;
+        }
+        const bpPick = t.closest('[data-bp-pick]');
+        if (bpPick) {
+          ev.stopPropagation();
+          const listEl = shell.elToolbar?.querySelector?.('#snap-wb-picker-list');
+          if (listEl) syncWbPickerScroll(state, listEl.scrollTop);
+          setActiveBook(bpPick.dataset.bpPick);
+          state.wbManualSelectedBook = state.activeBook;
+          recordRecentWorldbook(state.activeBook);
+          state.expandedWbUids.clear();
+          setWorldbookPickerOpen?.(false);
+          await ensureBookEntries(state.activeBook, false);
+          renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
+          renderFooter(shell, state);
+          return;
+        }
         return;
       }
       if (t.closest('#snap-wb-schemes-btn') || t.closest('[data-action="open-wb-schemes"]')) {

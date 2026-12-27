@@ -39,7 +39,7 @@ import {
   sanitizeSkinSettings,
 } from './skin.js';
 import { renderFooter, renderHeader, renderSnapshotsTab, renderWorldbookTab } from './tabs.js';
-import { recordRecentWorldbook, renderWorldbookPickerList } from './worldbook-picker.js';
+import { ensureWbPickerSession, recordRecentWorldbook, renderWorldbookPickerList, syncWbPickerScroll } from './worldbook-picker.js';
 import { openBackgroundPickerModal } from './background-picker.js';
 import { openThemePickerModal } from './theme-picker.js';
 import {
@@ -1137,22 +1137,27 @@ export function bindDrawerSubpageEvents(shell, state, {
         const bpFold = t.closest('[data-bp-section-fold]');
         if (bpFold) {
           const sid = bpFold.dataset.bpSectionFold;
+          const session = ensureWbPickerSession(state);
           d.collapsedSections = d.collapsedSections || {};
           d.collapsedSections[sid] = !d.collapsedSections[sid];
-          d.page = 1;
+          session.collapsedSections = { ...d.collapsedSections };
           renderWorldbookPickerList(shell, state, d);
           return;
         }
         const grp = t.closest('[data-bp-grp]');
         if (grp) {
+          const session = ensureWbPickerSession(state);
           d.groupFilter = grp.dataset.bpGrp || '';
-          d.page = 1;
+          session.filter = d.groupFilter;
+          session.scrollTop = 0;
           d._scrollPickerTop = true;
-          renderSubpage();
+          renderWorldbookPickerList(shell, state, d);
           return;
         }
         const pick = t.closest('[data-bp-pick]');
         if (pick) {
+          const listEl = shell.elSubBody?.querySelector?.('.snap-bp-list');
+          if (listEl) syncWbPickerScroll(state, listEl.scrollTop);
           setActiveBook(pick.dataset.bpPick);
           state.wbManualSelectedBook = state.activeBook;
           recordRecentWorldbook(state.activeBook);

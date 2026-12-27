@@ -7,17 +7,59 @@ import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './paginati
 
 const RECENTS_KEY = 'snapshot.worldbook-picker.recents.v1';
 
+export function isSystemHiddenWorldbook(name) {
+  return /^__.+__$/.test(String(name || '').trim());
+}
+
+export function ensureWbPickerSession(state) {
+  if (!state.wbPickerSession || typeof state.wbPickerSession !== 'object') {
+    state.wbPickerSession = {
+      filter: '',
+      query: '',
+      collapsedSections: null,
+      groupPages: {},
+      scrollTop: 0,
+    };
+  }
+  if (!state.wbPickerSession.groupPages || typeof state.wbPickerSession.groupPages !== 'object') {
+    state.wbPickerSession.groupPages = {};
+  }
+  return state.wbPickerSession;
+}
+
+export function syncWbPickerScroll(state, scrollTop) {
+  const session = ensureWbPickerSession(state);
+  session.scrollTop = Math.max(0, Number(scrollTop) || 0);
+}
+
+export function restoreWbPickerScroll(listEl, state) {
+  if (!listEl) return;
+  const session = ensureWbPickerSession(state);
+  const targetTop = Math.max(0, Number(session.scrollTop) || 0);
+  if (!targetTop) return;
+  const apply = () => {
+    try { listEl.scrollTop = targetTop; } catch (_) {}
+  };
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(apply);
+  } else {
+    apply();
+  }
+}
+
 export function getRecentWorldbooks() {
   try {
     const raw = JSON.parse(localStorage.getItem(RECENTS_KEY) || '[]');
-    return Array.isArray(raw) ? raw.filter(name => typeof name === 'string').slice(0, 12) : [];
+    return Array.isArray(raw)
+      ? raw.filter(name => typeof name === 'string' && name && !isSystemHiddenWorldbook(name)).slice(0, 12)
+      : [];
   } catch (_) {
     return [];
   }
 }
 
 export function recordRecentWorldbook(name) {
-  if (!name) return;
+  if (!name || isSystemHiddenWorldbook(name)) return;
   const recents = [name, ...getRecentWorldbooks().filter(item => item !== name)].slice(0, 12);
   try { localStorage.setItem(RECENTS_KEY, JSON.stringify(recents)); } catch (_) {}
 }
@@ -26,16 +68,52 @@ function subHeadHtml(title) {
   return `<button type="button" class="snap-icon-btn" id="snap-sub-back-btn" title="返回">${ICONS.back}</button><div class="snap-sub-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div><button type="button" class="snap-icon-btn" id="snap-sub-close-btn" title="关闭窗口" aria-label="关闭窗口">${ICONS.close}</button>`;
 }
 
+function hydrateDescriptorFromSession(state, d) {
+  const session = ensureWbPickerSession(state);
+  if (d.groupFilter === undefined) d.groupFilter = session.filter || '';
+  if (d.query === undefined) d.query = session.query || '';
+  if (!d.collapsedSections && session.collapsedSections && typeof session.collapsedSections === 'object') {
+    d.collapsedSections = { ...session.collapsedSections };
+  }
+  if (!d.groupPages || typeof d.groupPages !== 'object') {
+    d.groupPages = { ...(session.groupPages || {}) };
+  }
+  return session;
+}
+
+function persistDescriptorToSession(state, d) {
+  const session = ensureWbPickerSession(state);
+  session.filter = d.groupFilter || '';
+  session.query = d.query || '';
+  if (d.collapsedSections && typeof d.collapsedSections === 'object') {
+    session.collapsedSections = { ...d.collapsedSections };
+  }
+  if (d.groupPages && typeof d.groupPages === 'object') {
+    session.groupPages = { ...d.groupPages };
+  }
+}
+
 export function renderWorldbookPickerList(shell, state, d) {
-  const { filters, allItems, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned } = computePickerModel(state, d);
-  const allChip = shell.elSubBody.querySelector?.('[data-bp-grp=""]');
-  if (allChip) allChip.textContent = `全部 ${allItems.length}`;
+  hydrateDescriptorFromSession(state, d);
+  const { filters, activeFilter, allItems, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned } = computePickerModel(state, d);
+  const filtersEl = shell.elSubBody.querySelector?.('.snap-bp-filters');
+  if (filtersEl) {
+    filtersEl.innerHTML = filters.map(filter => `<button type="button" class="snap-chip ${activeFilter === filter.id ? 'active' : ''}" data-bp-grp="${escapeHtml(filter.id)}">${escapeHtml(filter.name)}</button>`).join('');
+  } else {
+    const allChip = shell.elSubBody.querySelector?.('[data-bp-grp=""]');
+    if (allChip) allChip.textContent = `全部 ${allItems.length}`;
+  }
   const listEl = shell.elSubBody.querySelector?.('.snap-bp-list');
   if (listEl) {
+    const prevTop = listEl.scrollTop;
     listEl.innerHTML = buildPickerListHtml(state, d, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned);
     if (d._scrollPickerTop) {
       d._scrollPickerTop = false;
       listEl.scrollTop = 0;
+      syncWbPickerScroll(state, 0);
+    } else {
+      listEl.scrollTop = prevTop;
+      syncWbPickerScroll(state, listEl.scrollTop);
     }
   }
   return { filters, allItems };
@@ -43,16 +121,18 @@ export function renderWorldbookPickerList(shell, state, d) {
 
 export function computePickerModel(state, d = {}) {
   const org = getEffectiveOrganizerSettings(state.store?.settings?.ecosystem);
-  const pinned = [...new Set([...(state.store?.settings?.pinnedWorldbooks || []), ...(Array.isArray(org?.pinnedBooks) ? org.pinnedBooks : [])])];
-  const localPinned = new Set(state.store?.settings?.pinnedWorldbooks || []);
-  const organizerPinned = new Set(Array.isArray(org?.pinnedBooks) ? org.pinnedBooks : []);
+  const pinned = [...new Set([...(state.store?.settings?.pinnedWorldbooks || []), ...(Array.isArray(org?.pinnedBooks) ? org.pinnedBooks : [])])]
+    .filter(name => !isSystemHiddenWorldbook(name));
+  const localPinned = new Set((state.store?.settings?.pinnedWorldbooks || []).filter(name => !isSystemHiddenWorldbook(name)));
+  const organizerPinned = new Set((Array.isArray(org?.pinnedBooks) ? org.pinnedBooks : []).filter(name => !isSystemHiddenWorldbook(name)));
   const recent = getRecentWorldbooks();
   const charNameMap = buildCombinedCharNameMap(org);
-  const grouped = groupWorldbooksByOrganizer(state.worldbooks || [], org, {
+  const visibleWorldbooks = (state.worldbooks || []).filter(name => !isSystemHiddenWorldbook(name));
+  const grouped = groupWorldbooksByOrganizer(visibleWorldbooks, org, {
     pinned,
-    globalBooks: state.globalWorldbooks || [],
-    charBooks: [state.charWorldbooks?.primary, ...(state.charWorldbooks?.additional || [])].filter(Boolean),
-    chatBook: state.chatWorldbook,
+    globalBooks: (state.globalWorldbooks || []).filter(name => !isSystemHiddenWorldbook(name)),
+    charBooks: [state.charWorldbooks?.primary, ...(state.charWorldbooks?.additional || [])].filter(name => name && !isSystemHiddenWorldbook(name)),
+    chatBook: isSystemHiddenWorldbook(state.chatWorldbook) ? '' : state.chatWorldbook,
     charNameMap,
     liveCharBookMap: buildLiveCharBookMap(),
     search: d.query || '',
@@ -84,7 +164,7 @@ export function computePickerModel(state, d = {}) {
     ...(Array.isArray(state.charWorldbooks?.additional) ? state.charWorldbooks.additional : []),
     state.chatWorldbook,
     state.currentPersona?.lorebook,
-  ].filter(Boolean));
+  ].filter(name => name && !isSystemHiddenWorldbook(name)));
 
   const mountedItems = allItems.filter(item => mountedSet.has(item.name));
   const favoriteItems = allItems.filter(item => favoriteSet.has(item.name));
@@ -108,7 +188,10 @@ export function computePickerModel(state, d = {}) {
       })
       .map(section => ({ id: section.id, name: section.name || section.id })),
   ];
-  const activeFilter = d.groupFilter || '';
+  const validFilterIds = new Set(filters.map(filter => filter.id));
+  const activeFilter = validFilterIds.has(d.groupFilter || '') ? (d.groupFilter || '') : '';
+  d.groupFilter = activeFilter;
+
   let shownSections = displaySections;
   if (activeFilter === '__favorites__' || activeFilter === '__recent__' || activeFilter === '__mounted__') {
     const selected = activeFilter === '__favorites__'
@@ -124,13 +207,15 @@ export function computePickerModel(state, d = {}) {
   return { org, charNameMap, favoriteSet, localPinned, organizerPinned, filters, activeFilter, allItems, displaySections, shownSections };
 }
 
-function buildPickerListHtml(state, d, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned) {
+export function buildPickerListHtml(state, d, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned) {
+  const nonEmptySections = (shownSections || []).filter(sec => sec.items?.length);
+  if (!nonEmptySections.length) return '<div class="snap-empty">没有匹配的世界书</div>';
+
   if (!d.collapsedSections || typeof d.collapsedSections !== 'object') {
     d.collapsedSections = {};
     // Default-expand only the first non-empty group so the picker never opens mostly blank
     let firstExpanded = false;
-    for (const sec of shownSections) {
-      if (!sec.items?.length) continue;
+    for (const sec of nonEmptySections) {
       if (!firstExpanded) {
         d.collapsedSections[sec.id] = false;
         firstExpanded = true;
@@ -139,65 +224,109 @@ function buildPickerListHtml(state, d, shownSections, org, charNameMap, favorite
       }
     }
   }
+  if (!d.groupPages || typeof d.groupPages !== 'object') d.groupPages = {};
+
   const collapsedMap = d.collapsedSections;
-  const flatRows = [];
-  for (const section of shownSections) {
+  const pageSize = getEffectivePageSize(state) || DEFAULT_PAGE_SIZE;
+
+  const sectionsHtml = nonEmptySections.map(section => {
     const items = section.items || [];
-    if (!items.length) continue;
-    const isCollapsed = !!collapsedMap[section.id];
-    if (isCollapsed) {
-      flatRows.push({ type: 'collapsed-header', section, count: items.length });
-    } else {
-      for (const item of items) flatRows.push({ type: 'item', section, count: items.length, item });
-    }
-  }
-  if (!flatRows.length) return '<div class="snap-empty">没有匹配的世界书</div>';
+    const sidRaw = section.id;
+    const sid = escapeHtml(sidRaw);
+    const isCollapsed = !!collapsedMap[sidRaw];
 
-  const paged = paginateList(flatRows, d.page || 1, getEffectivePageSize(state));
-  d.page = paged.page;
-
-  const groupedPage = [];
-  for (const row of paged.items) {
-    if (row.type === 'collapsed-header') {
-      groupedPage.push({ section: row.section, count: row.count, collapsed: true, items: [] });
-      continue;
+    let bodyHtml = '';
+    if (!isCollapsed) {
+      const paged = paginateList(items, d.groupPages[sidRaw] || 1, pageSize);
+      d.groupPages[sidRaw] = paged.page;
+      const itemsHtml = `<div class="snap-bp-section-items">${paged.items.map(item => {
+        const isCur = state.activeBook === item.name;
+        const isFavorite = favoriteSet.has(item.name);
+        const isLocalFavorite = localPinned.has(item.name);
+        const isOrganizerFavorite = organizerPinned.has(item.name);
+        const favoriteAction = isOrganizerFavorite ? '' : `data-bp-favorite="${escapeHtml(item.name)}"`;
+        const favoriteTitle = isOrganizerFavorite ? '已收藏 · 由分组数据维护' : (isLocalFavorite ? '取消收藏' : '收藏常用世界书');
+        const display = resolveWorldbookDisplayLabel(item.name, charNameMap, 'role', org);
+        const nameClass = display.isCharLabel ? 'is-bound-book' : 'is-unbound-book';
+        return `<div class="snap-bp-item ${isCur ? 'is-current' : ''}"><button type="button" class="snap-bp-pick" data-bp-pick="${escapeHtml(item.name)}"><span class="snap-bp-name ${nameClass}"><span class="snap-bp-primary">${escapeHtml(display.primary || item.name)}</span>${display.subtitle ? `<small>${escapeHtml(display.subtitle)}</small>` : ''}</span>${isCur ? '<span class="snap-badge ok">当前</span>' : ''}</button><button type="button" class="snap-bp-favorite ${isFavorite ? 'is-favorite' : ''}" ${favoriteAction} ${isOrganizerFavorite ? 'disabled' : ''} title="${favoriteTitle}" aria-label="${favoriteTitle}">${isFavorite ? ICONS.starFill : ICONS.star}</button></div>`;
+      }).join('')}</div>`;
+      const pagerBar = paged.totalPages > 1
+        ? `<div class="snap-bp-section-pager">${renderPaginationBar({
+          key: `bp-grp::${sidRaw}`,
+          page: paged.page,
+          totalPages: paged.totalPages,
+          totalItems: paged.totalItems,
+          pageSize,
+        })}</div>`
+        : '';
+      bodyHtml = itemsHtml + pagerBar;
     }
-    let last = groupedPage[groupedPage.length - 1];
-    if (!last || last.section.id !== row.section.id || last.collapsed) {
-      last = { section: row.section, count: row.count, collapsed: false, items: [] };
-      groupedPage.push(last);
-    }
-    last.items.push(row.item);
-  }
 
-  const sectionsHtml = groupedPage.map(grp => {
-    const sid = escapeHtml(grp.section.id);
-    const itemsHtml = grp.collapsed ? '' : `<div class="snap-bp-section-items">${grp.items.map(item => {
-      const isCur = state.activeBook === item.name;
-      const isFavorite = favoriteSet.has(item.name);
-      const isLocalFavorite = localPinned.has(item.name);
-      const isOrganizerFavorite = organizerPinned.has(item.name);
-      const favoriteAction = isOrganizerFavorite ? '' : `data-bp-favorite="${escapeHtml(item.name)}"`;
-      const favoriteTitle = isOrganizerFavorite ? '已收藏 · 由分组数据维护' : (isLocalFavorite ? '取消收藏' : '收藏常用世界书');
-      const display = resolveWorldbookDisplayLabel(item.name, charNameMap, 'role', org);
-      const nameClass = display.isCharLabel ? 'is-bound-book' : 'is-unbound-book';
-      return `<div class="snap-bp-item ${isCur ? 'is-current' : ''}"><button type="button" class="snap-bp-pick" data-bp-pick="${escapeHtml(item.name)}"><span class="snap-bp-name ${nameClass}"><span class="snap-bp-primary">${escapeHtml(display.primary || item.name)}</span>${display.subtitle ? `<small>${escapeHtml(display.subtitle)}</small>` : ''}</span>${isCur ? '<span class="snap-badge ok">当前</span>' : ''}</button><button type="button" class="snap-bp-favorite ${isFavorite ? 'is-favorite' : ''}" ${favoriteAction} ${isOrganizerFavorite ? 'disabled' : ''} title="${favoriteTitle}" aria-label="${favoriteTitle}">${isFavorite ? ICONS.starFill : ICONS.star}</button></div>`;
-    }).join('')}</div>`;
-    return `<section class="snap-bp-section"><button type="button" class="snap-bp-section-title ${grp.collapsed ? 'is-collapsed' : 'is-expanded'}" data-bp-section-fold="${sid}" aria-expanded="${!grp.collapsed}"><span class="snap-bp-sec-chev" aria-hidden="true">${ICONS.chevron}</span><span class="snap-bp-sec-ico" aria-hidden="true">${ICONS.folder || ICONS.book}</span><span class="snap-bp-sec-name">${escapeHtml(grp.section.name || grp.section.id)}</span><span class="snap-badge snap-bp-sec-count">${grp.count} 本</span></button>${itemsHtml}</section>`;
+    return `<section class="snap-bp-section snap-group-box ${isCollapsed ? 'is-collapsed' : 'is-expanded'}" data-bp-section="${sid}"><button type="button" class="snap-bp-section-title ${isCollapsed ? 'is-collapsed' : 'is-expanded'}" data-bp-section-fold="${sid}" aria-expanded="${!isCollapsed}"><span class="snap-bp-sec-chev" aria-hidden="true">${ICONS.chevron}</span><span class="snap-bp-sec-ico" aria-hidden="true">${ICONS.folder || ICONS.book}</span><span class="snap-bp-sec-name">${escapeHtml(section.name || section.id)}</span><span class="snap-badge snap-bp-sec-count">${items.length} 本</span></button>${bodyHtml}</section>`;
   }).join('');
 
-  return sectionsHtml + renderPaginationBar({
-    key: 'bp',
-    page: paged.page,
-    totalPages: paged.totalPages,
-    totalItems: paged.totalItems,
-  });
+  persistDescriptorToSession(state, d);
+  return sectionsHtml;
+}
+
+export function buildInlineWorldbookPickerHtml(state) {
+  const session = ensureWbPickerSession(state);
+  const d = {
+    query: session.query || '',
+    groupFilter: session.filter || '',
+    collapsedSections: session.collapsedSections ? { ...session.collapsedSections } : null,
+    groupPages: { ...(session.groupPages || {}) },
+  };
+  const { org, charNameMap, favoriteSet, localPinned, organizerPinned, filters, activeFilter, shownSections } = computePickerModel(state, d);
+  const listHtml = buildPickerListHtml(state, d, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned);
+  return `
+    <div class="snap-wb-picker-backdrop" data-action="close-wb-picker" aria-hidden="true"></div>
+    <div class="snap-wb-picker-dropdown" id="snap-wb-picker-dropdown" role="dialog" aria-label="选择世界书">
+      <div class="snap-bp-fixed snap-wb-picker-fixed">
+        <div class="snap-input-wrap">${ICONS.search}<input type="text" id="snap-bp-inline-search" spellcheck="false" placeholder="搜索世界书或角色名…" value="${escapeHtml(d.query || '')}" /></div>
+        <div class="snap-chip-strip snap-bp-filters">${filters.map(filter => `<button type="button" class="snap-chip ${activeFilter === filter.id ? 'active' : ''}" data-bp-grp="${escapeHtml(filter.id)}">${escapeHtml(filter.name)}</button>`).join('')}</div>
+      </div>
+      <div class="snap-bp-list snap-wb-picker-list" id="snap-wb-picker-list">
+        ${listHtml}
+      </div>
+    </div>
+  `;
+}
+
+export function renderInlineWorldbookPickerList(shell, state, { resetScroll = false } = {}) {
+  const dropdown = shell.elToolbar?.querySelector?.('#snap-wb-picker-dropdown');
+  if (!dropdown) return;
+  const session = ensureWbPickerSession(state);
+  const d = {
+    query: session.query || '',
+    groupFilter: session.filter || '',
+    collapsedSections: session.collapsedSections ? { ...session.collapsedSections } : null,
+    groupPages: { ...(session.groupPages || {}) },
+  };
+  const { org, charNameMap, favoriteSet, localPinned, organizerPinned, filters, activeFilter, shownSections } = computePickerModel(state, d);
+  const filtersEl = dropdown.querySelector('.snap-bp-filters');
+  if (filtersEl) {
+    filtersEl.innerHTML = filters.map(filter => `<button type="button" class="snap-chip ${activeFilter === filter.id ? 'active' : ''}" data-bp-grp="${escapeHtml(filter.id)}">${escapeHtml(filter.name)}</button>`).join('');
+  }
+  const listEl = dropdown.querySelector('.snap-bp-list');
+  if (listEl) {
+    const prevTop = listEl.scrollTop;
+    listEl.innerHTML = buildPickerListHtml(state, d, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned);
+    if (resetScroll) {
+      listEl.scrollTop = 0;
+      syncWbPickerScroll(state, 0);
+    } else {
+      listEl.scrollTop = prevTop;
+      syncWbPickerScroll(state, listEl.scrollTop);
+    }
+  }
 }
 
 export function renderWorldbookPickerSubpage(shell, state, d) {
+  hydrateDescriptorFromSession(state, d);
   shell.elSubpage.classList.add('is-book-picker');
   shell.elSubHead.innerHTML = subHeadHtml('选择世界书');
-  const { org, charNameMap, favoriteSet, localPinned, organizerPinned, filters, activeFilter, allItems, shownSections } = computePickerModel(state, d);
+  const { org, charNameMap, favoriteSet, localPinned, organizerPinned, filters, activeFilter, shownSections } = computePickerModel(state, d);
 
   shell.elSubBody.innerHTML = `
     <div class="snap-bp-fixed">
@@ -208,6 +337,11 @@ export function renderWorldbookPickerSubpage(shell, state, d) {
       ${buildPickerListHtml(state, d, shownSections, org, charNameMap, favoriteSet, localPinned, organizerPinned)}
     </div>
   `;
+  const listEl = shell.elSubBody.querySelector?.('.snap-bp-list');
+  if (listEl) {
+    listEl.addEventListener?.('scroll', () => syncWbPickerScroll(state, listEl.scrollTop), { passive: true });
+    restoreWbPickerScroll(listEl, state);
+  }
   shell.elSubFoot.innerHTML = '';
   shell.elSubFoot.hidden = true;
 }

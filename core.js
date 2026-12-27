@@ -1053,6 +1053,10 @@ const VOID_TAGS = new Set(['br', 'hr', 'img', 'input', 'meta', 'link', 'area', '
 const STANDARD_HTML_TAGS = new Set(('div span p section article main header footer nav aside details summary ul ol li dl dt dd table thead tbody tfoot tr td th h1 h2 h3 h4 h5 h6 strong em b i u s small sub sup blockquote pre code a style font center figure figcaption mark html head body title script noscript template slot button label form fieldset legend select option optgroup textarea output progress meter audio video canvas picture iframe object data time address abbr cite q del ins kbd samp var ruby rt rp bdi bdo dialog menu search caption colgroup hgroup datalist map dfn acronym big strike tt rb rtc menuitem').split(' '));
 const ENTRY_TAG_SOURCE = String.raw`<(\/?)([a-zA-Z\u4e00-\u9fa5][a-zA-Z0-9_\-\u4e00-\u9fa5]*)(?:\s+(?:[^<>"']|"[^"]*"|'[^']*')*?)?(\/?)\s*>`;
 
+const TAVERN_MACRO_TAGS = new Set([
+  'user', 'char', 'bot', 'start', 'persona', 'scenario', 'example_dialogue',
+]);
+
 function scanEntryTags(content) {
   // Detection only. Replacing examples with spaces also avoids joining unrelated fragments.
   const tag = ENTRY_TAG_SOURCE;
@@ -1073,7 +1077,7 @@ function scanEntryTags(content) {
   let match;
   while ((match = re.exec(cleaned)) !== null) {
     const name = match[2], key = name.toLowerCase();
-    if (match[3] === '/' || VOID_TAGS.has(key)) continue;
+    if (TAVERN_MACRO_TAGS.has(key) || match[3] === '/' || VOID_TAGS.has(key)) continue;
     if (!match[1]) {
       if (!stack.length) topWrappers.push(name);
       stack.push({ name, key, position: match.index, close: false, crossEntry: true });

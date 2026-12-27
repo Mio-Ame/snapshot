@@ -87,7 +87,14 @@ import {
   renderWorldbookTab,
 } from './tabs.js';
 import { dismissTagPopoversInPlace, renderCharTab, renderUserTab } from './card-tabs.js';
-import { renderWorldbookPickerList } from './worldbook-picker.js';
+import {
+  buildInlineWorldbookPickerHtml,
+  ensureWbPickerSession,
+  renderInlineWorldbookPickerList,
+  renderWorldbookPickerList,
+  restoreWbPickerScroll,
+  syncWbPickerScroll,
+} from './worldbook-picker.js';
 import { buildGreetingLoreIndex, computeGreetingLorePatch } from './greeting-lore-scheme.js';
 import { pickDefaultNonEmptyScope } from './background-picker.js';
 import { isThemeMgrInstalled, loadThemeMgrData } from './theme-mgr-bridge.js';
@@ -174,6 +181,14 @@ function initExtension() {
     wbLastCharId: '',
     wbEntrySearch: '',
     wbOnlyOn: false,
+    wbPickerOpen: false,
+    wbPickerSession: {
+      filter: '',
+      query: '',
+      collapsedSections: null,
+      groupPages: {},
+      scrollTop: 0,
+    },
     expandedWbUids: new Set(),
     wbEntryBaselines: new Map(),
     wbEntryDrafts: new Map(),
@@ -805,31 +820,64 @@ function initExtension() {
     root: shell.root,
     shadow: shell.shadow,
     signal: ac.signal,
-    hasCustomOpen: () => !!(state.charCreatingTag || state.userCreatingTag || state.charBatchPopover || state.userBatchPopover || state.groupPopoverOpen),
+    hasCustomOpen: () => !!(state.charCreatingTag || state.userCreatingTag || state.charBatchPopover || state.userBatchPopover || state.groupPopoverOpen || state.wbPickerOpen),
     onDismissCustom: () => {
       let closed = dismissTagPopoversInPlace(shell, state);
       if (state.groupPopoverOpen) {
         setHomeGroupPopoverOpen(false);
         closed = true;
       }
+      if (state.wbPickerOpen) {
+        setWorldbookPickerOpen(false);
+        closed = true;
+      }
       return closed;
     },
   });
 
-  // IME-safe non-destructive search binding for Home Snapshots search input & group popover search.
+  // IME-safe non-destructive search binding for Home Snapshots, group popover, & inline worldbook picker search.
   const snapSearchCtrl = bindImeSearchRoot(shell.elToolbar, {
     debounceMs: 120,
     signal: ac.signal,
-    matchInput: el => el?.id === 'snap-search-input' || el?.id === 'snap-group-pop-search',
+    matchInput: el => el?.id === 'snap-search-input' || el?.id === 'snap-group-pop-search' || el?.id === 'snap-bp-inline-search',
     onFilter: (el, val) => {
       if (el?.id === 'snap-group-pop-search') {
         state.groupPopoverQuery = val;
         renderHomeGroupPopoverGrid(shell, state);
         return;
       }
+      if (el?.id === 'snap-bp-inline-search') {
+        const session = ensureWbPickerSession(state);
+        session.query = val;
+        session.groupPages = {};
+        session.scrollTop = 0;
+        renderInlineWorldbookPickerList(shell, state, { resetScroll: true });
+        return;
+      }
       state.snapSearch = val;
       state.snapPage = 1;
       renderSnapshotsBody(shell, state);
+    },
+  });
+
+  bindPaginationEvents(shell.elToolbar, {
+    signal: ac.signal,
+    onPageChange: (nextPage, key) => {
+      if (!key.startsWith('bp-grp::')) return;
+      const gid = key.slice('bp-grp::'.length);
+      const session = ensureWbPickerSession(state);
+      session.groupPages[gid] = nextPage;
+      renderInlineWorldbookPickerList(shell, state);
+      const listEl = shell.elToolbar?.querySelector?.('#snap-wb-picker-list');
+      const secEl = listEl?.querySelector?.(`[data-bp-section="${CSS.escape ? CSS.escape(gid) : gid}"]`);
+      if (secEl && listEl) {
+        const listRect = listEl.getBoundingClientRect();
+        const secRect = secEl.getBoundingClientRect();
+        if (secRect.top < listRect.top) {
+          listEl.scrollTop += (secRect.top - listRect.top) - 6;
+        }
+        syncWbPickerScroll(state, listEl.scrollTop);
+      }
     },
   });
 
@@ -856,8 +904,12 @@ function initExtension() {
         d.hsQuery = val;
         renderSaveSnapshotHelperScriptsList(shell, state, d);
       } else if (d.type === 'bookPicker' && el.id === 'snap-bp-search') {
+        const session = ensureWbPickerSession(state);
         d.query = val;
-        d.page = 1;
+        d.groupPages = {};
+        session.query = val;
+        session.groupPages = {};
+        session.scrollTop = 0;
         d._scrollPickerTop = true;
         renderWorldbookPickerList(shell, state, d);
       } else if (d.type === 'bindSnapshot' && el.id === 'snap-bind-char-search') {
@@ -943,6 +995,33 @@ function initExtension() {
     }
   }
 
+  function setWorldbookPickerOpen(open) {
+    try {
+      const next = !!open;
+      const existingList = shell.elToolbar?.querySelector?.('#snap-wb-picker-list');
+      if (existingList) syncWbPickerScroll(state, existingList.scrollTop);
+      state.wbPickerOpen = next;
+      const btn = shell.elToolbar?.querySelector?.('#snap-book-picker-btn');
+      if (btn) {
+        btn.classList.toggle('is-open', next);
+        btn.setAttribute('aria-expanded', String(next));
+      }
+      shell.elToolbar?.querySelector?.('.snap-wb-picker-backdrop')?.remove();
+      shell.elToolbar?.querySelector?.('#snap-wb-picker-dropdown')?.remove();
+      if (next) {
+        const anchor = shell.elToolbar?.querySelector?.('.snap-wb-picker-anchor') || shell.elToolbar;
+        anchor?.insertAdjacentHTML?.('beforeend', buildInlineWorldbookPickerHtml(state));
+        const listEl = shell.elToolbar?.querySelector?.('#snap-wb-picker-list');
+        if (listEl) {
+          listEl.addEventListener('scroll', () => syncWbPickerScroll(state, listEl.scrollTop), { passive: true, signal: ac.signal });
+          restoreWbPickerScroll(listEl, state);
+        }
+      }
+    } catch (err) {
+      console.warn('[Chrono] toggle worldbook picker failed:', err);
+    }
+  }
+
   // Home search/group bar scrolls naturally with the list (no sticky opaque slab).
   const syncHomeStickyStuck = () => {
     const tools = shell.elToolbar?.querySelector?.('.snap-home-sticky-tools');
@@ -1018,7 +1097,24 @@ function initExtension() {
     onPageChange: (nextPage, key) => {
       const d = shell.getSubpage();
       if (!d) return;
-      if (key === 'bp' && d.type === 'bookPicker') {
+      if (key.startsWith('bp-grp::') && d.type === 'bookPicker') {
+        const gid = key.slice('bp-grp::'.length);
+        const session = ensureWbPickerSession(state);
+        if (!d.groupPages || typeof d.groupPages !== 'object') d.groupPages = {};
+        d.groupPages[gid] = nextPage;
+        session.groupPages[gid] = nextPage;
+        renderWorldbookPickerList(shell, state, d);
+        const listEl = shell.elSubBody?.querySelector?.('.snap-bp-list');
+        const secEl = listEl?.querySelector?.(`[data-bp-section="${CSS.escape ? CSS.escape(gid) : gid}"]`);
+        if (secEl && listEl) {
+          const listRect = listEl.getBoundingClientRect();
+          const secRect = secEl.getBoundingClientRect();
+          if (secRect.top < listRect.top) {
+            listEl.scrollTop += (secRect.top - listRect.top) - 6;
+          }
+          syncWbPickerScroll(state, listEl.scrollTop);
+        }
+      } else if (key === 'bp' && d.type === 'bookPicker') {
         d.page = nextPage;
         d._scrollPickerTop = true;
         renderWorldbookPickerList(shell, state, d);
@@ -1503,6 +1599,7 @@ function initExtension() {
   }
 
   function beginTabSwitch(tab) {
+    if (state.wbPickerOpen) setWorldbookPickerOpen(false);
     const seq = ++tabSwitchSeq;
     return () => seq === tabSwitchSeq && state.tab === tab && state.open;
   }
@@ -1707,6 +1804,7 @@ function initExtension() {
     setCachedBookEntries,
     setActiveBook,
     setHomeGroupPopoverOpen,
+    setWorldbookPickerOpen,
     signal: ac.signal,
     snapSearchCtrl,
     syncHomeStickyStuck,
