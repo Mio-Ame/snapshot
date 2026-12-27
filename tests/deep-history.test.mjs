@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildHomeSnapshotManifestItems } from '../core.js';
 import { computeQuickSwitcherPosition } from '../quick-switcher-model.js';
-import { pushHistoryEntry } from '../timelines.js';
+import { MAX_HISTORY_ENTRIES, pushHistoryEntry } from '../timelines.js';
 
 test('manifest counts current and legacy mount names once even without entry maps', () => {
   const worldbooks = { global:['A'], globalBooks:['A'], char:{ primary:'B', additional:['C'] }, chat:'D', persona:{book:'E'} };
@@ -27,9 +27,9 @@ test('browser-normalized SVG stays intact and external edits are repaired', () =
 
 const src = readFileSync(new URL('../api.js',import.meta.url),'utf8');
 export function historyApi(backup = async () => true, host = {}) {
-  return new Function('pushSnapshotHistoryBackup','persistStore','Host','restoreWorldbookEntryMaps',
+  return new Function('MAX_HISTORY_ENTRIES','pushSnapshotHistoryBackup','persistStore','Host','restoreWorldbookEntryMaps',
     src.slice(src.indexOf('function isRestorableState')).replaceAll('export ','') +
-    ';return {restoreHistoryEntryById,restoreLastHistoryEntryLive,clearHistoryStack,deleteHistoryEntry};')(backup,()=>{},host,async()=>{});
+    ';return {restoreHistoryEntryById,restoreLastHistoryEntryLive,clearHistoryStack,deleteHistoryEntry};')(MAX_HISTORY_ENTRIES,backup,()=>{},host,async()=>{});
 }
 test('empty, invalid, deleted source, repeated jump and final undo', async () => {
   const api = historyApi();
@@ -72,16 +72,17 @@ test('50 concurrent restores execute once, preserve full-stack target on error, 
     store.historyStack=pushHistoryEntry(store.historyStack,{id:'backup',state:{kind:'quick-snapshot',worldbooks:{}}});
     return true;
   },host);
-  const store={historyStack:Array.from({length:8},(_,i)=>({id:String(i),state:{kind:'worldbook-toggles',bookName:'A',entries:{1:true}}}))};
+  const store={historyStack:Array.from({length:MAX_HISTORY_ENTRIES},(_,i)=>({id:String(i),state:{kind:'worldbook-toggles',bookName:'A',entries:{1:true}}}))};
+  const target=String(MAX_HISTORY_ENTRIES-1);
   const t=performance.now();
-  const pending=Array.from({length:50},()=>api.restoreHistoryEntryById(store,'7'));
+  const pending=Array.from({length:50},()=>api.restoreHistoryEntryById(store,target));
   assert.equal(api.clearHistoryStack(store),false);
-  assert.equal(api.deleteHistoryEntry(store,'7'),false);
+  assert.equal(api.deleteHistoryEntry(store,target),false);
   const results=await Promise.allSettled(pending);
   assert.equal(results.filter(r=>r.value?.busy).length,49);
   assert.equal(results[0].reason.message,'offline');
   assert.equal(writes,1);
-  assert.equal(store.historyStack.at(-1).id,'7');
+  assert.equal(store.historyStack.at(-1).id,target);
   assert.ok(api.clearHistoryStack(store));
   assert.deepEqual(store.historyStack,[]);
   console.log('50 restores ms',performance.now()-t);

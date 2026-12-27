@@ -1047,83 +1047,88 @@ export function buildPresetSyncOverrideTree(targetPresetNorm, newPromptIds, opts
 
 const VOID_TAGS = new Set(['br', 'hr', 'img', 'input', 'meta', 'link', 'area', 'base', 'col', 'embed', 'param', 'source', 'track', 'wbr']);
 
-export function analyzeEntryTags(content) {
-  const raw = String(content || '');
-  const cleaned = raw.replace(/<%[\s\S]*?%>/g, '').replace(/<!--[\s\S]*?-->/g, '');
-  const re = /<(\/?)([a-zA-Z\u4e00-\u9fa5][a-zA-Z0-9_\-\u4e00-\u9fa5]*)(?:\s+(?:[^<>"']|"[^"]*"|'[^']*')*?)?(\/?)\s*>/g;
+const STANDARD_HTML_TAGS = new Set(('div span p section article main header footer nav aside details summary ul ol li dl dt dd table thead tbody tfoot tr td th h1 h2 h3 h4 h5 h6 strong em b i u s small sub sup blockquote pre code a style font center figure figcaption mark html head body title script noscript template slot button label form fieldset legend select option optgroup textarea output progress meter audio video canvas picture iframe object data time address abbr cite q del ins kbd samp var ruby rt rp bdi bdo dialog menu search caption colgroup hgroup datalist map dfn acronym big strike tt rb rtc menuitem').split(' '));
+const ENTRY_TAG_SOURCE = String.raw`<(\/?)([a-zA-Z\u4e00-\u9fa5][a-zA-Z0-9_\-\u4e00-\u9fa5]*)(?:\s+(?:[^<>"']|"[^"]*"|'[^']*')*?)?(\/?)\s*>`;
+
+function scanEntryTags(content) {
+  // Detection only. Replacing examples with spaces also avoids joining unrelated fragments.
+  const tag = ENTRY_TAG_SOURCE;
+  const quoted = ['\\(\\s*TAG\\s*\\)', '（\\s*TAG\\s*）', '「\\s*TAG\\s*」', '“\\s*TAG\\s*”', '"\\s*TAG\\s*"', "'\\s*TAG\\s*'"]
+    .map(pair => pair.replace('TAG', tag)).join('|');
+  const cleaned = String(content || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`\n]*`/g, ' ')
+    .replace(/{{[\s\S]*?}}/g, ' ')
+    .replace(/<%[\s\S]*?%>/g, ' ')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(new RegExp(quoted, 'g'), ' ')
+    .replace(new RegExp(`${tag}(?:\\s*[、，,/]\\s*${tag})+`, 'g'), ' ');
+  const re = new RegExp(ENTRY_TAG_SOURCE, 'g');
   const stack = [];
-  const unclosed = [];
+  const issues = [];
   const topWrappers = [];
   let match;
-
   while ((match = re.exec(cleaned)) !== null) {
-    const isClose = match[1] === '/';
-    const tagName = match[2];
-    const tagKey = tagName.toLowerCase();
-    const isSelf = match[3] === '/' || VOID_TAGS.has(tagKey);
-    if (isSelf) continue;
-
-    if (!isClose) {
-      if (stack.length === 0) topWrappers.push(tagName);
-      stack.push({ name: tagName, key: tagKey });
+    const name = match[2], key = name.toLowerCase();
+    if (match[3] === '/' || VOID_TAGS.has(key)) continue;
+    if (!match[1]) {
+      if (!stack.length) topWrappers.push(name);
+      stack.push({ name, key, position: match.index, close: false, crossEntry: true });
     } else {
       let found = -1;
       for (let i = stack.length - 1; i >= 0; i--) {
-        if (stack[i].key === tagKey) { found = i; break; }
+        if (stack[i].key === key) { found = i; break; }
       }
       if (found >= 0) {
-        for (let j = stack.length - 1; j > found; j--) {
-          unclosed.push(stack[j].name);
-        }
+        for (let j = stack.length - 1; j > found; j--) issues.push({ ...stack[j], crossEntry: false });
         stack.length = found;
-      } else {
-        unclosed.push('/' + tagName);
-      }
+      } else issues.push({ name: '/' + name, key, position: match.index, close: true, crossEntry: true });
     }
   }
-  while (stack.length) {
-    unclosed.push(stack.pop().name);
-  }
+  while (stack.length) issues.push(stack.pop());
+  return { issues, topWrappers: Array.from(new Set(topWrappers)) };
+}
 
-  return {
-    unclosed: Array.from(new Set(unclosed)),
-    topWrappers: Array.from(new Set(topWrappers)),
-  };
+export function analyzeEntryTags(content) {
+  const { issues, topWrappers } = scanEntryTags(content);
+  return { unclosed: Array.from(new Set(issues.map(issue => issue.name))), topWrappers };
 }
 
 export function inspectTagHygiene(entries) {
   const byUid = {};
-  const wrapperOwners = {};
-  const list = Array.isArray(entries) ? entries : [];
-
-  list.forEach(entry => {
-    if (!entry || !entry.enabled) return;
-    const res = analyzeEntryTags(entry.content || '');
-    const key = String(entry.uid);
-    byUid[key] = { unclosed: res.unclosed, duplicateTags: [] };
-    res.topWrappers.forEach(tag => {
-      const lk = tag.toLowerCase();
-      if (!wrapperOwners[lk]) wrapperOwners[lk] = { display: tag, uids: [] };
-      wrapperOwners[lk].uids.push(key);
-    });
-  });
-
-  const duplicateTags = [];
-  Object.keys(wrapperOwners).forEach(lk => {
-    const info = wrapperOwners[lk];
-    if (info.uids.length >= 2) {
-      duplicateTags.push({ tag: info.display, count: info.uids.length, uids: info.uids });
-      info.uids.forEach(u => {
-        if (byUid[u]) byUid[u].duplicateTags.push(info.display);
-      });
+  const wrapperOwners = new Map();
+  const records = [];
+  const pending = [];
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    if (!entry || !entry.enabled) continue;
+    const result = scanEntryTags(entry.content || '');
+    const uid = String(entry.uid);
+    records.push({ uid, issues: result.issues });
+    Object.defineProperty(byUid, uid, { value: { unclosed: [], duplicateTags: [] }, enumerable: true, configurable: true });
+    for (const tag of result.topWrappers) {
+      const key = tag.toLowerCase();
+      if (STANDARD_HTML_TAGS.has(key)) continue;
+      if (!wrapperOwners.has(key)) wrapperOwners.set(key, { tag, uids: [], seen: new Set() });
+      const owner = wrapperOwners.get(key);
+      if (!owner.seen.has(uid)) { owner.seen.add(uid); owner.uids.push(uid); }
     }
-  });
-
-  let unclosedCount = 0;
-  Object.keys(byUid).forEach(u => {
-    if (byUid[u].unclosed.length) unclosedCount++;
-  });
-
+    // Keep multiplicity and order internally. A mismatched local nesting error is never cancelled.
+    for (const issue of result.issues.filter(issue => issue.crossEntry).sort((a, b) => a.position - b.position)) {
+      if (!issue.close) pending.push({ uid, issue });
+      else if (pending.at(-1)?.issue.key === issue.key && pending.at(-1).uid !== uid) {
+        pending.pop().issue.paired = true;
+        issue.paired = true;
+      }
+    }
+  }
+  const duplicateTags = [];
+  for (const { tag, uids } of wrapperOwners.values()) {
+    if (uids.length < 2) continue;
+    duplicateTags.push({ tag, count: uids.length, uids });
+    for (const uid of uids) byUid[uid].duplicateTags.push(tag);
+  }
+  for (const { uid, issues } of records) byUid[uid].unclosed = Array.from(new Set(issues.filter(issue => !issue.paired).map(issue => issue.name)));
+  const unclosedCount = Object.values(byUid).filter(item => item.unclosed.length).length;
   return { byUid, duplicateTags, unclosedCount };
 }
 

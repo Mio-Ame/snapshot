@@ -58,7 +58,7 @@ import { applyEntryState, captureEntryState, countMissingEnabledEntryStates } fr
 import { applyTavernBackground, captureTavernBackground } from './tavern-background.js';
 import { cleanChatDisplayName, cleanChatSnippetText, extractChatPreviewData, parseChatMessagesPayload } from './chat-preview.js';
 import { formatGreetingPreviewSync, applyRegexScriptFallback } from './greeting-preview.js';
-import { pushHistoryEntry } from './timelines.js';
+import { MAX_HISTORY_ENTRIES, pushHistoryEntry } from './timelines.js';
 import { ensureDefaultCharVersion, pickCharVersionFields, resolveSnapshotCharVersion } from './char-versions.js';
 import {
   applyHelperScriptStatesToList,
@@ -348,6 +348,56 @@ function mergeByIdArray(baseArr, localArr) {
   return Array.from(map.values());
 }
 
+let cssProfilesAtLoad = [];
+let persistRevision = 0;
+
+function hasLegacyCssBodies(raw) {
+  return Array.isArray(raw?.settings?.skin?.cssProfiles)
+    && raw.settings.skin.cssProfiles.some(p => typeof p?.css === 'string' && p.css.length);
+}
+
+function mergeHydratedSkin(legacySkin, idbData, localSkin) {
+  const skin = { ...(legacySkin || {}), ...(localSkin || {}) };
+  const validProfiles = list => (Array.isArray(list) ? list : []).filter(p => p && typeof p === 'object' && !Array.isArray(p))
+    .map((p, index) => ({ ...p, id: String(p.id || cssProfilesAtLoad.find(old => old.css === p.css && old.name === p.name)?.id || `css-recovered-${index}`) }));
+  const legacyProfiles = validProfiles(legacySkin?.cssProfiles);
+  let profiles = validProfiles(Array.isArray(idbData.skinCssProfiles) ? idbData.skinCssProfiles : legacyProfiles);
+  // Recover a previous unsuccessful migration without replacing newer persisted profiles.
+  if (Array.isArray(idbData.skinCssProfiles) && hasLegacyCssBodies({ settings: { skin: legacySkin } })) {
+    const saved = new Map(profiles.map(p => [p.id, p]));
+    for (const p of legacyProfiles) {
+      if (saved.has(p.id) && !(typeof p.css === 'string' && p.css.length)) continue;
+      if (!saved.has(p.id) || Number(p.updatedAt || 0) >= Number(saved.get(p.id).updatedAt || 0)) saved.set(p.id, p);
+    }
+    profiles = [...saved.values()];
+  }
+  if (localSkin) {
+    const saved = new Map(profiles.map(p => [p.id, p]));
+    const baseline = new Map(cssProfilesAtLoad.map(p => [p.id, p]));
+    const local = new Map((localSkin.cssProfiles || []).map(p => [p.id, p]));
+    for (const id of baseline.keys()) if (!local.has(id)) saved.delete(id);
+    for (const [id, p] of local) {
+      const before = baseline.get(id);
+      if (!before) { saved.set(id, p); continue; }
+      const previous = saved.get(id);
+      const changed = ['css', 'name', 'updatedAt'].filter(key => p[key] !== before[key]);
+      if (!previous && !changed.length) continue;
+      const merged = { ...(previous || p) };
+      for (const key of changed) merged[key] = p[key];
+      saved.set(id, merged);
+    }
+    profiles = [...saved.values()];
+  }
+  skin.cssProfiles = profiles;
+  return skin;
+}
+
+function publishLightSettings(store) {
+  if (!extension_settings || typeof extension_settings !== 'object') return;
+  extension_settings[EXT_KEY] = extractLightSettings(store);
+  try { saveSettingsDebounced(); } catch (_) {}
+}
+
 function mergePreHydrationChanges(baseData, localStore) {
   if (!localStore || typeof localStore !== 'object') return baseData;
   const merged = { ...baseData };
@@ -380,13 +430,19 @@ export function loadStore() {
   const raw = extension_settings?.[EXT_KEY];
   const clean = sanitizeStore(raw || createEmptyStore());
   clean.settings.skin = sanitizeSkinSettings(clean.settings.skin);
+  cssProfilesAtLoad = clean.settings.skin.cssProfiles.map(p => ({ ...p }));
   inMemoryStore = clean;
   return inMemoryStore;
 }
 
 export async function hydrateStoreFromIdb() {
   const legacyRaw = extension_settings?.[EXT_KEY];
-  const idbData = await loadHeavyStoreFromIdb();
+  let idbData;
+  try { idbData = await loadHeavyStoreFromIdb(); }
+  catch (error) {
+    reportIdbWriteResult({ ok: false, error });
+    return loadStore(); // Leave hydration pending so a failed read cannot overwrite stored CSS.
+  }
   // Include edits made while the IndexedDB read was pending.
   const localBefore = preHydrationDirty ? inMemoryStore : null;
   if (idbData) {
@@ -397,35 +453,35 @@ export async function hydrateStoreFromIdb() {
       settings: {
         ...(legacyRaw?.settings && typeof legacyRaw.settings === 'object' ? legacyRaw.settings : {}),
         ...(localBefore?.settings && typeof localBefore.settings === 'object' ? localBefore.settings : {}),
+        skin: mergeHydratedSkin(legacyRaw?.settings?.skin, idbData, localBefore?.settings?.skin),
         ...(idbData.tempAvatars ? { tempAvatars: idbData.tempAvatars } : {}),
       },
     });
     merged.settings.skin = sanitizeSkinSettings(merged.settings.skin);
     inMemoryStore = merged;
-    const needFlush = preHydrationDirty;
+    const needFlush = preHydrationDirty || hasLegacyCssBodies(legacyRaw);
+    const revision = persistRevision;
     idbHydrated = true;
     preHydrationDirty = false;
-    if (hasHeavyDataInLegacyObject(legacyRaw) && extension_settings && typeof extension_settings === 'object') {
-      extension_settings[EXT_KEY] = extractLightSettings(merged);
-      try { saveSettingsDebounced(); } catch (_) {}
-    }
     if (needFlush) {
       const res = await saveHeavyStoreToIdb(inMemoryStore);
       reportIdbWriteResult(res);
-    }
+      // Do not erase the only durable copy if migration fails or newer edits are pending.
+      if (res?.ok && revision === persistRevision && hasHeavyDataInLegacyObject(legacyRaw)) publishLightSettings(inMemoryStore);
+    } else if (hasHeavyDataInLegacyObject(legacyRaw)) publishLightSettings(merged);
     return merged;
   }
 
   const current = loadStore();
   const needFlush = preHydrationDirty || hasHeavyDataInLegacyObject(legacyRaw);
+  const revision = persistRevision;
   idbHydrated = true;
   preHydrationDirty = false;
   if (needFlush) {
     const res = await saveHeavyStoreToIdb(current);
     reportIdbWriteResult(res);
-    if (res?.ok && hasHeavyDataInLegacyObject(legacyRaw) && extension_settings && typeof extension_settings === 'object') {
-      extension_settings[EXT_KEY] = extractLightSettings(current);
-      try { saveSettingsDebounced(); } catch (_) {}
+    if (res?.ok && revision === persistRevision && hasHeavyDataInLegacyObject(legacyRaw) && extension_settings && typeof extension_settings === 'object') {
+      publishLightSettings(current);
     }
   }
   return current;
@@ -459,16 +515,18 @@ export function persistStore(store) {
   } else {
     inMemoryStore = clean;
   }
-  // Keep ST extension_settings strictly lightweight (<5KB); heavy data persists in IndexedDB st_chrono_db.
-  if (extension_settings && typeof extension_settings === 'object') {
-    extension_settings[EXT_KEY] = extractLightSettings(inMemoryStore);
-  }
+  // Keep legacy CSS until its first successful atomic IDB write.
+  const legacyCss = hasLegacyCssBodies(extension_settings?.[EXT_KEY]);
+  const revision = ++persistRevision;
+  if (!legacyCss) publishLightSettings(inMemoryStore);
   if (!idbHydrated) {
     preHydrationDirty = true;
   } else {
-    void saveHeavyStoreToIdb(inMemoryStore).then(reportIdbWriteResult);
+    void saveHeavyStoreToIdb(inMemoryStore).then(res => {
+      reportIdbWriteResult(res);
+      if (res?.ok && legacyCss && revision === persistRevision) publishLightSettings(inMemoryStore);
+    });
   }
-  try { saveSettingsDebounced(); } catch (_) {}
   return inMemoryStore;
 }
 
@@ -3761,7 +3819,7 @@ async function restoreHistoryEntryUnlocked(store, entryId, keepHistory) {
     }
     // Pin the oldest target before host writes, even if a later write fails.
     if (!store.historyStack.some(e => e?.id === top.id)) {
-      store.historyStack = [...store.historyStack.slice(0, 7), top];
+      store.historyStack = [...store.historyStack.slice(0, MAX_HISTORY_ENTRIES - 1), top];
       persistStore(store);
     }
   }

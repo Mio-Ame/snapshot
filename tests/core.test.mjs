@@ -1505,3 +1505,35 @@ test('User and Char cards separate plugin selection from host-current state', ()
   assert.match(shell.elBody.innerHTML, /data-char-select="c2"/);
   assert.match(shell.elBody.innerHTML, /data-char-enter="c2"/);
 });
+
+test('tag hygiene ignores examples in Markdown, macros, quotes and tag enumerations without editing input',()=>{
+  const text='正文（</content>）结束后 (<tag>) 「<示例>」 “<示例>” "<示例>" \'<示例>\'\n<section>、<details>、<summary>、<div>、<h3>...\n<a>,<b> <a>，<b> <a>/<b>\n```html\n<未闭合>\n``` `</孤立>` {{macro <忽略>}}';
+  const input=String(text);
+  assert.deepEqual(analyzeEntryTags(text),{unclosed:[],topWrappers:[]});
+  assert.equal(text,input);
+  assert.deepEqual(analyzeEntryTags('<真实>正文').unclosed,['真实']);
+  assert.deepEqual(analyzeEntryTags('<p>正常</p><div>不完整').unclosed,['div']);
+  assert.deepEqual(analyzeEntryTags('(<outer><inner>)').unclosed,['inner','outer']);
+});
+
+test('tag hygiene skips standard HTML duplicate owners and still reports custom wrapper duplicates',()=>{
+  const result=inspectTagHygiene([
+    {uid:1,enabled:true,content:'<div>A</div><section>one</section>'},
+    {uid:2,enabled:true,content:'<DIV>B</DIV><section>two</section>'},
+  ]);
+  assert.deepEqual(result.duplicateTags,[]);
+  const custom=inspectTagHygiene([1,2].map(uid=>({uid,enabled:true,content:'<小剧场>正文</小剧场>'})));
+  assert.deepEqual(custom.duplicateTags,[{tag:'小剧场',count:2,uids:['1','2']}]);
+});
+
+test('cross-entry wrappers pair only in order, retain multiplicity and preserve malformed local nesting',()=>{
+  const inspect=contents=>inspectTagHygiene(contents.map((content,uid)=>({uid,enabled:true,content})));
+  assert.equal(inspect(['<小剧场>正文','结尾</小剧场>']).unclosedCount,0);
+  assert.equal(inspect(['<外层><内层>正文','结尾</内层></外层>']).unclosedCount,0);
+  assert.equal(inspect(['</小剧场>','<小剧场>']).unclosedCount,2);
+  assert.equal(inspect(['<重复><重复>','</重复>']).unclosedCount,1);
+  assert.equal(inspect(['<外层>','<内层>','</外层>','</内层>']).unclosedCount,2);
+  assert.equal(inspect(['<a><错误></a>','</错误>']).unclosedCount,2);
+  const disabled=inspectTagHygiene([{uid:1,enabled:true,content:'<小剧场>'},{uid:2,enabled:false,content:'</小剧场>'}]);
+  assert.equal(disabled.unclosedCount,1);
+});

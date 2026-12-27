@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { createNavStack } from '../nav-stack.js';
-import { CHRONO_DB_NAME, CHRONO_STORES, extractLightSettings, hasHeavyDataInLegacyObject } from '../chrono-db.js';
+import { CHRONO_DB_NAME, CHRONO_DB_VERSION, CHRONO_STORES, extractLightSettings, hasHeavyDataInLegacyObject } from '../chrono-db.js';
 import {
   MAX_HISTORY_ENTRIES,
   countTimelineOverrides,
@@ -84,13 +84,13 @@ test('chrono-db isolates heavy data from ST extension_settings', () => {
   assert.equal(light._migratedToIdb, true);
 });
 
-test('rollback history stack caps at 8 and timelines diff overrides without cloning base scheme', () => {
+test('rollback history stack uses the configured cap and timelines diff overrides without cloning base scheme', () => {
   let stack = [];
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < MAX_HISTORY_ENTRIES + 4; i++) {
     stack = pushHistoryEntry(stack, { id: `h${i}`, label: `node-${i}`, state: { i } });
   }
   assert.equal(stack.length, MAX_HISTORY_ENTRIES);
-  assert.equal(stack[0].id, 'h11');
+  assert.equal(stack[0].id, `h${MAX_HISTORY_ENTRIES + 3}`);
 
   const timelines = sanitizeTimelinesMap({
     'hero.png': [{
@@ -228,4 +228,120 @@ test('buildHomeSnapshotManifestItems keeps preset/persona even when in title and
   });
   assert.equal(resActive.bindings[0].isCurrent, true);
   assert.equal(resActive.bindings[1].isCurrent, true);
+});
+
+test('Batch 1 light defaults preserve explicit choices and keep large CSS bodies out of settings',()=>{
+  assert.equal(extractLightSettings({}).settings.showNativePersonaBar,true);
+  assert.equal(extractLightSettings({}).settings.snapshotSort,'updatedAt');
+  const explicit=extractLightSettings({settings:{showNativePersonaBar:false,snapshotSort:'lastUsed'}});
+  assert.equal(explicit.settings.showNativePersonaBar,false);
+  assert.equal(explicit.settings.snapshotSort,'lastUsed');
+  const profiles=Array.from({length:30},(_,i)=>({id:`css-${i}`,name:`方案${i}`,css:'/* retained in IDB */'.repeat(3000),updatedAt:100+i}));
+  const raw={settings:{skin:{texture:'liquid',opacity:46,blur:28,fontStyle:'mixed',activeCssProfileId:'css-29',customCssEnabled:true,cssProfiles:profiles,unknownLargeField:'x'.repeat(100000)}}};
+  const light=extractLightSettings(raw);
+  assert.equal(light.settings.skin.activeCssProfileId,'css-29');
+  assert.equal(light.settings.skin.texture,'liquid');
+  assert.ok(light.settings.skin.cssProfiles.every(p=>p.css===''));
+  assert.equal(light.settings.skin.unknownLargeField,undefined);
+  assert.ok(Buffer.byteLength(JSON.stringify(light),'utf8')<10240);
+  assert.equal(raw.settings.skin.cssProfiles[0].css,profiles[0].css);
+  assert.ok(hasHeavyDataInLegacyObject(raw));
+  assert.equal(hasHeavyDataInLegacyObject(light),false);
+  const src=readFileSync(new URL('../chrono-db.js',import.meta.url),'utf8');
+  const payload=new Function(src.slice(src.indexOf('function buildHeavyPayloads'),src.indexOf('async function writeHeavyPayloadsOnce'))+';return buildHeavyPayloads;')()(raw);
+  assert.deepEqual(payload.schemes.skinCssProfiles,profiles);
+  assert.equal(CHRONO_DB_VERSION,1);
+});
+
+async function batchOneStorageHarness(raw,read,write=async()=>({ok:true})) {
+  const {sanitizeStore,createEmptyStore}=await import('../core.js');
+  const {sanitizeSkinSettings}=await import('../skin.js');
+  const source=readFileSync(new URL('../api.js',import.meta.url),'utf8');
+  const settings={chrono:raw}, failures=[];
+  const make=new Function('loadHeavyStoreFromIdb','sanitizeStore','sanitizeSkinSettings','extension_settings','EXT_KEY',
+    'saveHeavyStoreToIdb','reportIdbWriteResult','hasHeavyDataInLegacyObject','extractLightSettings','saveSettingsDebounced','createEmptyStore',
+    'let inMemoryStore=null,preHydrationDirty=false,idbHydrated=false;'+
+    source.slice(source.indexOf('function mergeByIdArray'),source.indexOf('export function isNativeCharBarEnabled')).replaceAll('export ','')+
+    ';return {loadStore,hydrateStoreFromIdb,persistStore,hydrated:()=>idbHydrated};');
+  return {api:make(read,sanitizeStore,sanitizeSkinSettings,settings,'chrono',write,result=>failures.push(result),hasHeavyDataInLegacyObject,extractLightSettings,()=>{},createEmptyStore),settings,failures};
+}
+
+test('Batch 1 migrates legacy CSS with an existing IDB payload only after durable success',async()=>{
+  const profile={id:'css',name:'Saved',css:'.snap-card { color: red; }',updatedAt:10};
+  for(const ok of [true,false]) {
+    const raw={settings:{skin:{activeCssProfileId:'css',cssProfiles:[profile]}}};
+    let written;
+    const h=await batchOneStorageHarness(raw,async()=>({snapshots:[]}),async store=>{written=structuredClone(store);return {ok};});
+    const store=await h.api.hydrateStoreFromIdb();
+    assert.equal(store.settings.skin.cssProfiles[0].css,profile.css);
+    assert.equal(written.settings.skin.cssProfiles[0].css,profile.css);
+    assert.equal(h.settings.chrono.settings.skin.cssProfiles[0].css,ok?'':profile.css);
+  }
+});
+
+test('Batch 1 hydration preserves CSS through pending theme edits, respects CSS deletion and does not resurrect an empty library',async()=>{
+  const profile={id:'css',name:'Saved',css:'.snap-card { color: red; }',updatedAt:10};
+  for(const edit of ['theme','rename','body','delete','corrupt']) {
+    let finish;
+    const raw=extractLightSettings({settings:{skin:{activeCssProfileId:'css',cssProfiles:[profile]}}});
+    const h=await batchOneStorageHarness(raw,()=>new Promise(resolve=>{finish=resolve;}));
+    const store=h.api.loadStore();
+    const pending=h.api.hydrateStoreFromIdb();
+    if(edit==='theme') store.settings.skin.texture='frost';
+    if(edit==='rename') store.settings.skin.cssProfiles[0].name='Renamed';
+    if(edit==='body') store.settings.skin.cssProfiles[0].css='/* local edit */';
+    if(edit==='delete') store.settings.skin.cssProfiles=[];
+    h.api.persistStore(store);
+    finish({skinCssProfiles:edit==='corrupt'?[null,3,profile,{name:'Recovered',css:'/* orphan */'}]:[profile]});
+    const loaded=await pending;
+    if(edit==='delete') assert.deepEqual(loaded.settings.skin.cssProfiles,[]);
+    else {
+      assert.equal(loaded.settings.skin.cssProfiles[0].css,edit==='body'?'/* local edit */':profile.css);
+      assert.equal(loaded.settings.skin.activeCssProfileId,'css');
+      if(edit==='rename') assert.equal(loaded.settings.skin.cssProfiles[0].name,'Renamed');
+      if(edit==='corrupt') assert.ok(loaded.settings.skin.cssProfiles.some(p=>p.css==='/* orphan */'));
+    }
+  }
+  const h=await batchOneStorageHarness(extractLightSettings({settings:{skin:{cssProfiles:[profile]}}}),async()=>({skinCssProfiles:[]}));
+  assert.deepEqual((await h.api.hydrateStoreFromIdb()).settings.skin.cssProfiles,[]);
+});
+
+test('Batch 1 failed reads do not authorize writes, and legacy CSS survives failed persistence',async()=>{
+  const profile={id:'css',name:'Saved',css:'/* legacy */',updatedAt:10};
+  const raw={settings:{skin:{cssProfiles:[profile]}}};
+  const failed=await batchOneStorageHarness(raw,async()=>{throw Error('read failed');},()=>assert.fail('write after failed read'));
+  const loaded=await failed.api.hydrateStoreFromIdb();
+  assert.equal(failed.api.hydrated(),false);
+  assert.equal(loaded.settings.skin.cssProfiles[0].css,profile.css);
+  assert.equal(failed.failures[0].error.message,'read failed');
+  let calls=0;
+  const h=await batchOneStorageHarness(raw,async()=>null,async()=>({ok:++calls===1}));
+  await h.api.hydrateStoreFromIdb();
+  h.settings.chrono=raw;
+  h.api.persistStore(h.api.loadStore());
+  await Promise.resolve();
+  assert.equal(h.settings.chrono.settings.skin.cssProfiles[0].css,profile.css);
+});
+
+test('Batch 1 hydration reads reject open and request failures instead of treating stored data as empty',async()=>{
+  const original=globalThis.indexedDB;
+  try {
+    for(const failure of ['open','read']) {
+      globalThis.indexedDB={open(){
+        const request={};
+        queueMicrotask(()=>{
+          if(failure==='open') {request.error=Error('open failed');request.onerror();return;}
+          request.result={transaction:()=>({objectStore:()=>({get:()=>{
+            const read={};
+            queueMicrotask(()=>{read.error=Error('read failed');read.onerror();});
+            return read;
+          }})})};
+          request.onsuccess();
+        });
+        return request;
+      }};
+      const db=await import(`../chrono-db.js?batch-one-failure=${failure}`);
+      await assert.rejects(db.loadHeavyStoreFromIdb(),failure==='open'?/读取不可用/:/read failed/);
+    }
+  } finally {if(original===undefined)delete globalThis.indexedDB;else globalThis.indexedDB=original;}
 });

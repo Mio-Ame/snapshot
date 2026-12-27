@@ -1,7 +1,7 @@
 // Pure helpers for「回到上一刻（时光回溯栈）」&「同卡平行时间线（基础方案 + 轻量差异微调）」.
 // Zero DOM / SillyTavern host dependencies — unit-testable in Node ESM.
 
-export const MAX_HISTORY_ENTRIES = 8;
+export const MAX_HISTORY_ENTRIES = 20;
 export const VISIBLE_HISTORY_ENTRIES = 5;
 
 export const TIMELINE_SCENE_TAGS = Object.freeze([

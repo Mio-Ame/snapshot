@@ -63,9 +63,12 @@ function openChronoDb() {
   return dbPromise;
 }
 
-export async function idbGetValue(storeName, key, _retry = true) {
+export async function idbGetValue(storeName, key, _retry = true, strict = false) {
   const db = await openChronoDb();
-  if (!db) return undefined;
+  if (!db) {
+    if (strict) throw new Error('IndexedDB 读取不可用');
+    return undefined;
+  }
   try {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(storeName, 'readonly');
@@ -76,8 +79,9 @@ export async function idbGetValue(storeName, key, _retry = true) {
   } catch (err) {
     if (_retry && isClosedConnectionError(err)) {
       resetChronoDb();
-      return idbGetValue(storeName, key, false);
+      return idbGetValue(storeName, key, false, strict);
     }
+    if (strict) throw err;
     return undefined;
   }
 }
@@ -122,6 +126,24 @@ export async function idbDeleteValue(storeName, key, _retry = true) {
   }
 }
 
+function extractLightSkinSettings(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const keys = ['preset', 'appearanceMode', 'texture', 'ambientColor', 'radiusStyle', 'fontStyle', 'fontSize', 'fontScale',
+    'brandIconId', 'useAmbientEngine', 'panelColor', 'inkColor', 'accentColor', 'opacity', 'blur', 'backdropOpacity',
+    'hasBgImage', 'bgDim', 'customCssEnabled', 'activeCssProfileId'];
+  const skin = {};
+  for (const key of keys) {
+    const value = raw[key];
+    if (typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) skin[key] = value;
+    else if (typeof value === 'string') skin[key] = value.slice(0, key === 'activeCssProfileId' ? 64 : 160);
+  }
+  // Metadata keeps the active profile stable before hydration. Bodies live in schemes/main.
+  skin.cssProfiles = (Array.isArray(raw.cssProfiles) ? raw.cssProfiles : []).filter(p => p?.id).slice(0, 30)
+    .map(p => ({ id: String(p.id).slice(0, 64), name: String(p.name || '').slice(0, 40),
+      updatedAt: Number(p.updatedAt) || 0, css: '' }));
+  return skin;
+}
+
 export function extractLightSettings(store) {
   const st = store?.settings && typeof store.settings === 'object' ? store.settings : {};
   return {
@@ -145,7 +167,7 @@ export function extractLightSettings(store) {
       handleY: Number.isFinite(Number(st.handleY)) ? Number(st.handleY) : 0.38,
       showNativeCharBar: st.showNativeCharBar !== false,
       showNativeUserTagBar: st.showNativeUserTagBar !== false,
-      showNativePersonaBar: st.showNativePersonaBar === true,
+      showNativePersonaBar: st.showNativePersonaBar !== false,
       showGreetingLoreHint: st.showGreetingLoreHint !== false,
       showHeaderCat: st.showHeaderCat !== false,
       wbSort: ['custom', 'orderDesc', 'orderAsc', 'titleAsc', 'enabledFirst'].includes(st.wbSort) ? st.wbSort : 'custom',
@@ -156,7 +178,7 @@ export function extractLightSettings(store) {
       bindingRestoreMode: st.bindingRestoreMode || 'ask',
       pinnedWorldbooks: Array.isArray(st.pinnedWorldbooks) ? st.pinnedWorldbooks : [],
       pageSize: [10, 15, 25, 50].includes(Number(st.pageSize)) ? Number(st.pageSize) : (Number(st.pageSize) === 12 ? 15 : 25),
-      snapshotSort: ['lastUsed', 'updatedAt', 'createdAt', 'name', 'tokens'].includes(st.snapshotSort) ? st.snapshotSort : 'lastUsed',
+      snapshotSort: ['lastUsed', 'updatedAt', 'createdAt', 'name', 'tokens'].includes(st.snapshotSort) ? st.snapshotSort : 'updatedAt',
       snapshotPinnedFirst: st.snapshotPinnedFirst !== false,
       customSceneTags: Array.isArray(st.customSceneTags) ? st.customSceneTags : [],
       ecosystem: {
@@ -164,7 +186,7 @@ export function extractLightSettings(store) {
         themeSource: ['auto', 'theme_mgr', 'st_mate', 'default'].includes(st.ecosystem?.themeSource) ? st.ecosystem.themeSource : 'auto',
         apiVaultEnabled: st.ecosystem?.apiVaultEnabled !== false,
       },
-      skin: st.skin || null,
+      skin: extractLightSkinSettings(st.skin),
     },
     _migratedToIdb: true,
   };
@@ -173,7 +195,8 @@ export function extractLightSettings(store) {
 export function hasHeavyDataInLegacyObject(raw) {
   if (!raw || typeof raw !== 'object') return false;
   return Boolean(
-    (Array.isArray(raw.snapshots) && raw.snapshots.length)
+    (Array.isArray(raw.settings?.skin?.cssProfiles) && raw.settings.skin.cssProfiles.some(p => typeof p?.css === 'string' && p.css.length))
+    || (Array.isArray(raw.snapshots) && raw.snapshots.length)
     || (raw.charVersions && Object.keys(raw.charVersions).length)
     || (raw.personaVersions && Object.keys(raw.personaVersions).length)
     || (raw.timelines && Object.keys(raw.timelines).length)
@@ -193,6 +216,7 @@ export function hasHeavyDataInLegacyObject(raw) {
 function buildHeavyPayloads(store) {
   return {
     schemes: {
+      skinCssProfiles: Array.isArray(store.settings?.skin?.cssProfiles) ? store.settings.skin.cssProfiles : [],
       activeSnapshotId: store.activeSnapshotId || '',
       snapshots: Array.isArray(store.snapshots) ? store.snapshots : [],
       bindings: store.bindings || { chats: {}, chatChars: {}, characters: {} },
@@ -270,11 +294,11 @@ export function saveHeavyStoreToIdb(store) {
 
 export async function loadHeavyStoreFromIdb() {
   const [schemes, timelines, versions, avatars, history] = await Promise.all([
-    idbGetValue('schemes', 'main'),
-    idbGetValue('timelines', 'main'),
-    idbGetValue('versions', 'main'),
-    idbGetValue('avatars', 'meta'),
-    idbGetValue('history', 'stack'),
+    idbGetValue('schemes', 'main', true, true),
+    idbGetValue('timelines', 'main', true, true),
+    idbGetValue('versions', 'main', true, true),
+    idbGetValue('avatars', 'meta', true, true),
+    idbGetValue('history', 'stack', true, true),
   ]);
   if (schemes === undefined && timelines === undefined && versions === undefined && avatars === undefined && history === undefined) {
     return null;

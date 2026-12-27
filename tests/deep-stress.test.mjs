@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {sanitizeStore,inspectSnapshotHealth,markStoreOnWorldbookDeleted,buildHomeSnapshotManifestItems} from '../core.js';
-import {pushHistoryEntry,sanitizeHistoryStack} from '../timelines.js';
+import {MAX_HISTORY_ENTRIES,pushHistoryEntry,sanitizeHistoryStack} from '../timelines.js';
 
 const api=readFileSync(new URL('../api.js',import.meta.url),'utf8');
 const books=Array.from({length:1000},(_,i)=>'Book'+i);
@@ -60,9 +60,9 @@ test('global book diff and marking read at most linear list elements',()=>{
   }
 });
 
-test('100 imported records cap at 8 and 50 identical large pushes remain one',()=>{
+test('100 imported records use the configured cap and 50 identical large pushes remain one',()=>{
   const t=performance.now();
-  assert.equal(sanitizeHistoryStack(history).length,8);
+  assert.equal(sanitizeHistoryStack(history).length,MAX_HISTORY_ENTRIES);
   let stack=[];
   for(let i=0;i<50;i++) stack=pushHistoryEntry(stack,{id:String(i),state:{kind:'quick-snapshot',globalBooks:[...books],prompts:{...rules}}});
   assert.equal(stack.length,1);
