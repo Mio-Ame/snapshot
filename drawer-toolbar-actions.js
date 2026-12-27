@@ -227,6 +227,11 @@ export function bindDrawerToolbarEvents(shell, state, {
   shell.elBody.addEventListener('click', async ev => {
     try {
       if (state.tab !== 'snapshots' || state.homeSegment !== 'status') return;
+      if (ev.target?.closest?.('#snap-save-new-btn')) {
+        ev.preventDefault();
+        openSaveSnapshotSubpage();
+        return;
+      }
       await handleDashboardAndTokenClick(ev);
     } catch (err) {
       console.error('[Chrono]', err);

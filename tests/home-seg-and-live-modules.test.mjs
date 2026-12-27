@@ -122,8 +122,8 @@ describe('Source & CSS red-line compliance for 2-segment Home & live subpages', 
 
   it('contains narrow viewport 2-col fallback, iOS solid surface fallback, and zero :has() selectors', () => {
     assert.ok(LAYOUT_POLISH_STYLES.includes('.snap-home-seg'));
-    assert.ok(LAYOUT_POLISH_STYLES.includes('.snap-dashboard-ext-grid'));
-    assert.ok(LAYOUT_POLISH_STYLES.includes('@media (max-width: 320px)'));
+    assert.ok(LAYOUT_POLISH_STYLES.includes('.snap-bento-grid'));
+    assert.ok(LAYOUT_POLISH_STYLES.includes('@media (max-width: 290px)'));
     assert.ok(LAYOUT_POLISH_STYLES.includes('@supports (-webkit-touch-callout: none)'));
     assert.equal(LAYOUT_POLISH_STYLES.includes(':has('), false);
   });
@@ -176,9 +176,27 @@ describe('Apple Bento Current-Status Hero & 6-Module Grid', () => {
   it('includes responsive Bento CSS for 240-280px narrow, iOS solid fallback, and zero :has()', () => {
     assert.ok(LAYOUT_POLISH_STYLES.includes('.snap-bento-hero'));
     assert.ok(LAYOUT_POLISH_STYLES.includes('.snap-bento-grid'));
-    assert.ok(LAYOUT_POLISH_STYLES.includes('width: 58px;'));
+    assert.ok(LAYOUT_POLISH_STYLES.includes('width: 56px;'));
     assert.ok(LAYOUT_POLISH_STYLES.includes('@media (max-width: 290px)'));
     assert.ok(LAYOUT_POLISH_STYLES.includes('@media (max-width: 255px)'));
     assert.equal(LAYOUT_POLISH_STYLES.includes(':has('), false);
+  });
+});
+
+describe('Anti-regression guards: 56px avatar containment, transparent seg bar & zero filler title', () => {
+  it('locks .snap-bento-avatar to 56x56 with position: relative and overrides .snap-thumb-img absolute escape', () => {
+    assert.match(LAYOUT_POLISH_STYLES, /\.snap-bento-avatar\s*\{[^}]*position:\s*relative;[^}]*width:\s*56px;[^}]*height:\s*56px;[^}]*max-width:\s*56px;[^}]*max-height:\s*56px;[^}]*overflow:\s*hidden;/);
+    assert.match(LAYOUT_POLISH_STYLES, /\.snap-bento-avatar \.snap-thumb-img\s*\{[^}]*position:\s*static\s*!important;[^}]*inset:\s*auto\s*!important;[^}]*width:\s*56px;[^}]*height:\s*56px;/);
+  });
+
+  it('keeps .snap-home-seg-bar and bottom pagination outer bar transparent without hardcoded solid grey/white bars', () => {
+    assert.match(LAYOUT_POLISH_STYLES, /\.snap-home-seg-bar\s*\{[^}]*background:\s*transparent;/);
+    assert.match(LAYOUT_POLISH_STYLES, /\.snap-footer\.is-pagination-bar[\s\S]*?background:\s*transparent;/);
+    assert.equal(LAYOUT_POLISH_STYLES.includes('#e9ecf1'), false);
+    assert.equal(LAYOUT_POLISH_STYLES.includes('--snap-tile-solid'), false);
+    const tabsSrc = fs.readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
+    assert.ok(tabsSrc.includes('class="snap-home-seg-bar"'));
+    assert.ok(tabsSrc.includes('class="snap-seg snap-home-seg"'));
+    assert.equal(tabsSrc.includes('当前酒馆实时状态'), false);
   });
 });

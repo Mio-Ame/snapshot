@@ -572,6 +572,13 @@ export function renderCurrentStatusDashboard(state) {
       })
     : '';
 
+  const activeSnap = state?.store?.activeSnapshotId
+    ? (state.store?.snapshots || []).find(s => s?.id === state.store.activeSnapshotId)
+    : null;
+  const activeSchemeHint = activeSnap?.name
+    ? `<span class="snap-bento-active-scheme" title="${escapeHtml(activeSnap.name)}">当前方案：${escapeHtml(activeSnap.name)}</span>`
+    : '<span class="snap-bento-active-scheme is-muted">未关联方案</span>';
+
   return `
     <div class="snap-status-view" id="snap-status-view">
       ${renderStatusHeroSection(state)}
@@ -581,6 +588,10 @@ export function renderCurrentStatusDashboard(state) {
         </div>
       </section>
       ${tokenBarHtml ? `<section class="snap-bento-token-wrap" aria-label="当前上下文 Token 分布">${tokenBarHtml}</section>` : ''}
+      <div class="snap-bento-action-bar">
+        ${activeSchemeHint}
+        <button type="button" class="snap-btn compact primary snap-home-save-btn" id="snap-save-new-btn" title="保存当前配置为方案">${ICONS.plus}<span>存为方案</span></button>
+      </div>
     </div>
   `;
 }

@@ -443,20 +443,16 @@ export function renderSnapshotsTab(shell, state) {
   const snaps = state.store.snapshots;
   const homeSeg = state.homeSegment === 'status' ? 'status' : 'schemes';
   const segHtml = `
-    <div class="snap-home-seg" role="tablist" aria-label="主面板视图切换">
-      <button type="button" role="tab" class="snap-home-seg-btn ${homeSeg === 'schemes' ? 'active' : ''}" data-home-seg="schemes" aria-selected="${homeSeg === 'schemes'}">方案 <span>${snaps.length}</span></button>
-      <button type="button" role="tab" class="snap-home-seg-btn ${homeSeg === 'status' ? 'active' : ''}" data-home-seg="status" aria-selected="${homeSeg === 'status'}">当前状态</button>
+    <div class="snap-home-seg-bar">
+      <div class="snap-seg snap-home-seg" role="tablist" aria-label="主面板视图切换">
+        <button type="button" role="tab" class="snap-seg-btn snap-home-seg-btn ${homeSeg === 'schemes' ? 'active' : ''}" data-home-seg="schemes" aria-selected="${homeSeg === 'schemes'}">方案 <span class="snap-home-seg-count">${snaps.length}</span></button>
+        <button type="button" role="tab" class="snap-seg-btn snap-home-seg-btn ${homeSeg === 'status' ? 'active' : ''}" data-home-seg="status" aria-selected="${homeSeg === 'status'}">当前状态</button>
+      </div>
     </div>
   `;
 
   if (homeSeg === 'status') {
-    shell.elToolbar.innerHTML = `
-      ${segHtml}
-      <div class="snap-status-head-bar">
-        <span class="snap-status-head-title">当前酒馆实时状态</span>
-        <button type="button" class="snap-btn compact primary snap-home-save-btn" id="snap-save-new-btn" title="保存当前配置为方案">${ICONS.plus}<span>存为方案</span></button>
-      </div>
-    `;
+    shell.elToolbar.innerHTML = segHtml;
     state._snapsPageMeta = null;
     shell.elBody.innerHTML = renderCurrentStatusDashboard(state);
     if (state.tab === 'snapshots') renderPinnedPaginationFooter(shell, null);
