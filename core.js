@@ -1051,7 +1051,7 @@ export function buildPresetSyncOverrideTree(targetPresetNorm, newPromptIds, opts
 const VOID_TAGS = new Set(['br', 'hr', 'img', 'input', 'meta', 'link', 'area', 'base', 'col', 'embed', 'param', 'source', 'track', 'wbr']);
 
 const STANDARD_HTML_TAGS = new Set(('div span p section article main header footer nav aside details summary ul ol li dl dt dd table thead tbody tfoot tr td th h1 h2 h3 h4 h5 h6 strong em b i u s small sub sup blockquote pre code a style font center figure figcaption mark html head body title script noscript template slot button label form fieldset legend select option optgroup textarea output progress meter audio video canvas picture iframe object data time address abbr cite q del ins kbd samp var ruby rt rp bdi bdo dialog menu search caption colgroup hgroup datalist map dfn acronym big strike tt rb rtc menuitem').split(' '));
-const ENTRY_TAG_SOURCE = String.raw`<(\/?)([a-zA-Z\u4e00-\u9fa5][a-zA-Z0-9_\-\u4e00-\u9fa5]*)(?:\s+(?:[^<>"']|"[^"]*"|'[^']*')*?)?(\/?)\s*>`;
+const ENTRY_TAG_SOURCE = String.raw`<(\/?)([a-zA-Z\u4e00-\u9fa5][a-zA-Z0-9_\-:\u4e00-\u9fa5]*)(?:\s+(?:[^<>"']|"[^"]*"|'[^']*')*?)?(\/?)\s*>`;
 
 const TAVERN_MACRO_TAGS = new Set([
   'user', 'char', 'bot', 'start', 'persona', 'scenario', 'example_dialogue',
@@ -1099,6 +1099,159 @@ function scanEntryTags(content) {
 export function analyzeEntryTags(content) {
   const { issues, topWrappers } = scanEntryTags(content);
   return { unclosed: Array.from(new Set(issues.map(issue => issue.name))), topWrappers };
+}
+
+// =========================
+// Worldbook Entry Deduplication (XML-safe, CJK 2/3-gram + Jaccard)
+// =========================
+
+export function stripWorldbookXmlForDedup(rawText) {
+  let text = String(rawText ?? '');
+  if (!text) return '';
+  // 1. Only remove explicit paired non-content blocks (<style>, <script>, HTML comments)
+  text = text
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<!--[\s\S]*?-->/g, ' ');
+  // 2. Strip individual XML/HTML tag shells without eating body text or inequalities like "好感度 < 50 且 信任 > 80"
+  text = text.replace(/<\/?[a-zA-Z\u4e00-\u9fa5_][^>\n]{0,80}>/g, ' ');
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+export function extractWorldbookDedupFeatures(rawText) {
+  const stripped = stripWorldbookXmlForDedup(rawText);
+  const lower = stripped.toLowerCase();
+  const compact = lower.replace(/[\s\p{P}\p{S}]+/gu, '');
+  const features = new Set();
+
+  // CJK 2-gram and 3-gram features
+  const cjkRuns = lower.match(/[\u4e00-\u9fa5]+/g) || [];
+  for (const run of cjkRuns) {
+    for (let i = 0; i <= run.length - 2; i++) {
+      features.add(run.slice(i, i + 2));
+    }
+    for (let i = 0; i <= run.length - 3; i++) {
+      features.add(run.slice(i, i + 3));
+    }
+  }
+
+  // English / numeric word tokens (ignore isolated single char/digit < 2)
+  const wordTokens = lower.match(/[a-z0-9]+/g) || [];
+  for (const tok of wordTokens) {
+    if (tok.length >= 2) features.add(tok);
+  }
+
+  return {
+    stripped,
+    compact,
+    effectiveChars: compact.length,
+    features,
+  };
+}
+
+export function computeFeatureJaccard(setA, setB) {
+  if (!setA?.size || !setB?.size) return 0;
+  let inter = 0;
+  const [small, big] = setA.size <= setB.size ? [setA, setB] : [setB, setA];
+  small.forEach(tok => {
+    if (big.has(tok)) inter++;
+  });
+  const union = setA.size + setB.size - inter;
+  return union > 0 ? inter / union : 0;
+}
+
+function normalizeDedupKeys(entry) {
+  const raw = Array.isArray(entry?.keys)
+    ? entry.keys
+    : Array.isArray(entry?.key)
+      ? entry.key
+      : (typeof entry?.key === 'string' ? entry.key.split(',') : []);
+  const norm = raw
+    .map(k => String(k || '').trim().toLowerCase())
+    .filter(Boolean);
+  return Array.from(new Set(norm)).sort();
+}
+
+function normalizeDedupComment(entry) {
+  return String(entry?.comment ?? entry?.name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+export function inspectWorldbookDuplicates(entries, {
+  similarityThreshold = 0.72,
+  maxLengthRatio = 3,
+} = {}) {
+  const list = (Array.isArray(entries) ? entries : []).filter(Boolean);
+  const prepared = list.map((entry, idx) => {
+    const uid = String(entry.uid ?? idx);
+    const feat = extractWorldbookDedupFeatures(entry.content || '');
+    const keys = normalizeDedupKeys(entry);
+    const comment = normalizeDedupComment(entry);
+    return {
+      uid,
+      entry,
+      feat,
+      keysSig: keys.length ? keys.join('\u0001') : '',
+      comment,
+    };
+  });
+
+  const pairs = [];
+  const byUid = {};
+  const addHit = (uid, peerUid, reasons, similarity) => {
+    if (!Object.prototype.hasOwnProperty.call(byUid, uid)) {
+      Object.defineProperty(byUid, uid, { value: [], enumerable: true, configurable: true });
+    }
+    byUid[uid].push({ peerUid, reasons, similarity });
+  };
+
+  for (let i = 0; i < prepared.length; i++) {
+    for (let j = i + 1; j < prepared.length; j++) {
+      const a = prepared[i];
+      const b = prepared[j];
+      const reasons = [];
+      let similarity = 0;
+
+      // 1. Exact content match (non-empty >= 4 chars after stripping whitespace/punctuation)
+      if (a.feat.effectiveChars >= 4 && a.feat.compact === b.feat.compact) {
+        similarity = 1;
+        reasons.push('正文完全一致');
+      } else if (
+        a.feat.effectiveChars >= 10
+        && b.feat.effectiveChars >= 10
+        && a.feat.features.size >= 5
+        && b.feat.features.size >= 5
+      ) {
+        // 2. Fuzzy similarity with length ratio pruning (> 3:1 skipped)
+        const longer = Math.max(a.feat.effectiveChars, b.feat.effectiveChars);
+        const shorter = Math.min(a.feat.effectiveChars, b.feat.effectiveChars);
+        if (shorter > 0 && (longer / shorter) <= maxLengthRatio) {
+          const sim = computeFeatureJaccard(a.feat.features, b.feat.features);
+          if (sim >= similarityThreshold) {
+            similarity = sim;
+            reasons.push(`正文相似度 ${Math.round(sim * 100)}%`);
+          }
+        }
+      }
+
+      // 3. Exact trigger keys match (disabled when key is empty / constant blue-light)
+      if (a.keysSig && b.keysSig && a.keysSig === b.keysSig) {
+        reasons.push('触发词完全一致');
+      }
+
+      // 4. Exact comment/title match (disabled when comment/name is empty)
+      if (a.comment && b.comment && a.comment === b.comment) {
+        reasons.push('标题完全一致');
+      }
+
+      if (reasons.length) {
+        pairs.push({ uidA: a.uid, uidB: b.uid, reasons, similarity });
+        addHit(a.uid, b.uid, reasons, similarity);
+        addHit(b.uid, a.uid, reasons, similarity);
+      }
+    }
+  }
+
+  return { pairs, byUid };
 }
 
 export function inspectTagHygiene(entries) {
@@ -3520,4 +3673,39 @@ export function applyFrozenSnapshotOrder(list, ids) {
   if (!Array.isArray(ids)) return list;
   const order = new Map(ids.map((id, i) => [id, i]));
   return [...list].sort((a, b) => (order.get(a.id) ?? -1) - (order.get(b.id) ?? -1));
+}
+
+export const MAX_RECENT_WORLDBOOKS = 25;
+
+export function normalizeRecentWorldbookRecords(raw, maxItems = MAX_RECENT_WORLDBOOKS) {
+  const arr = Array.isArray(raw) ? raw : [];
+  const seen = new Set();
+  const out = [];
+  for (const item of arr) {
+    const isObj = item && typeof item === 'object';
+    const name = String(isObj ? item.name : item || '').trim();
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    const ts = isObj && Number.isFinite(Number(item.ts)) ? Number(item.ts) : 0;
+    out.push({ name, ts });
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+export function pruneRecentWorldbookRecords(records, validWorldbooks = null, maxItems = MAX_RECENT_WORLDBOOKS) {
+  const normalized = normalizeRecentWorldbookRecords(records, maxItems);
+  if (!validWorldbooks) return normalized;
+  const validSet = validWorldbooks instanceof Set
+    ? validWorldbooks
+    : new Set(Array.isArray(validWorldbooks) ? validWorldbooks.map(x => String(x || '').trim()).filter(Boolean) : []);
+  return normalized.filter(r => validSet.has(r.name)).slice(0, maxItems);
+}
+
+export function upsertRecentWorldbookRecord(records, bookName, now = Date.now(), maxItems = MAX_RECENT_WORLDBOOKS) {
+  const key = String(bookName || '').trim();
+  const base = normalizeRecentWorldbookRecords(records, maxItems);
+  if (!key) return base;
+  const ts = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+  return [{ name: key, ts }, ...base.filter(r => r.name !== key)].slice(0, maxItems);
 }

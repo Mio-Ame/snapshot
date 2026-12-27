@@ -36,7 +36,7 @@ export function cleanChatSnippetText(rawText, maxLen = 140) {
     text = text.replace(re, ' ');
   }
   // Remove any remaining bare XML/HTML angle-bracket tags (<content>, </content>, <br>, <div ...>, etc.)
-  text = text.replace(/<\/?[a-zA-Z\u4e00-\u9fa5][a-zA-Z0-9_\u4e00-\u9fa5:-]*(?:\s+[^<>]*)?\/?>/g, ' ');
+  text = text.replace(/<\/?[a-zA-Z\u4e00-\u9fa5_][a-zA-Z0-9_\u4e00-\u9fa5:-]*(?:\s+[^<>\n]{0,80})?\/?>/g, ' ');
   // Normalize whitespace & collapse repeated spaces/newlines
   text = text.replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!maxLen || text.length <= maxLen) return text;

@@ -88,3 +88,70 @@ test('worldbook tab uses WBO-style inline expandable picker dropdown with unifie
   assert.match(CHRONO_POLISH_STYLE, /\.snap-wb-selector-btn\.is-open \.snap-wb-selector-chev\s*\{[\s\S]*?rotate\(180deg\)/);
   assert.match(CHRONO_POLISH_STYLE, /\.snap-wb-picker-backdrop\s*\{[\s\S]*?background:\s*transparent;/);
 });
+
+test('Task 2: recent worldbooks enforce LRU cap 25, legacy string compat, zombie pruning, and write throttle', async () => {
+  const {
+    MAX_RECENT_WORLDBOOKS,
+    normalizeRecentWorldbookRecords,
+    pruneRecentWorldbookRecords,
+    upsertRecentWorldbookRecord,
+  } = await import('../core.js');
+
+  assert.equal(MAX_RECENT_WORLDBOOKS, 25);
+
+  // Legacy plain-string array + mixed object records -> normalized { name, ts }
+  const normalized = normalizeRecentWorldbookRecords(['BookA', { name: 'BookB', ts: 1234 }, 'BookA', '']);
+  assert.deepEqual(normalized, [
+    { name: 'BookA', ts: 0 },
+    { name: 'BookB', ts: 1234 },
+  ]);
+
+  // Lazy pruning drops deleted/renamed zombie books
+  const pruned = pruneRecentWorldbookRecords(['LegacyBook', 'DeletedZombie'], ['LegacyBook', 'FreshBook']);
+  assert.deepEqual(pruned, [{ name: 'LegacyBook', ts: 0 }]);
+
+  // Insert 30 distinct books -> hard cap at 25, newest at index 0
+  let recents = [];
+  for (let i = 1; i <= 30; i += 1) {
+    recents = upsertRecentWorldbookRecord(recents, `Book_${i}`, 10000 + i * 10000);
+  }
+  assert.equal(recents.length, 25);
+  assert.equal(recents[0].name, 'Book_30');
+  assert.equal(recents[24].name, 'Book_6');
+
+  // Re-recording an existing book hoists it to top without duplicates
+  recents = upsertRecentWorldbookRecord(recents, 'Book_10', 999999);
+  assert.equal(recents.length, 25);
+  assert.equal(recents[0].name, 'Book_10');
+  assert.equal(recents.filter(r => r.name === 'Book_10').length, 1);
+
+  // Verify worldbook-picker.js preserves existing RECENTS_KEY, lazy pruning, and 5000ms throttle
+  assert.match(pickerSrc, /const RECENTS_KEY = 'snapshot\.worldbook-picker\.recents\.v1';/);
+  assert.match(pickerSrc, /const RECENT_WRITE_THROTTLE_MS = 5000;/);
+  assert.match(pickerSrc, /_lastRecentWrite\.name === cleanName && \(now - _lastRecentWrite\.ts\) < throttleMs/);
+  assert.match(pickerSrc, /slice\(0,\s*MAX_RECENT_WORLDBOOKS\)/);
+});
+
+test('Task 3 & 4: pinned Flex bottom pagination bars, iOS WKWebView solid surface, and safe chat-preview tag stripping', async () => {
+  const { LAYOUT_POLISH_STYLE } = await import('../styles/layout-polish.js');
+  const glassSrc = readFileSync(new URL('../glass-selector.js', import.meta.url), 'utf8');
+  const chatPreviewSrc = readFileSync(new URL('../chat-preview.js', import.meta.url), 'utf8');
+  const timelinesSrc = readFileSync(new URL('../timelines.js', import.meta.url), 'utf8');
+
+  // Flex pinned pagination bars in tabs.js, glass-selector.js, subpages.js
+  assert.match(tabsSrc, /function renderPinnedPaginationFooter\(shell, pageMeta\)/);
+  assert.match(tabsSrc, /renderPinnedPaginationFooter\(shell, pageMeta\)/);
+  assert.match(glassSrc, /id="snap-gs-foot"/);
+  assert.match(glassSrc, /listEl\.scrollTop = 0/);
+  assert.match(subpagesSrc, /function renderBindSnapshotCharFooter\(shell, state, d\)/);
+  assert.match(subpagesSrc, /listEl\.scrollTop = 0/);
+
+  // Standard Flex pinned bottom bar CSS + iOS WKWebView backdrop-filter: none !important + no :has()
+  assert.match(LAYOUT_POLISH_STYLE, /\.snap-footer\.is-pagination-bar,[\s\S]*?\.snap-sub-foot\.is-pagination-bar,[\s\S]*?\.snap-selector-foot[\s\S]*?flex-shrink:\s*0;/);
+  assert.match(LAYOUT_POLISH_STYLE, /@supports \(-webkit-touch-callout: none\)[\s\S]*?backdrop-filter:\s*none !important;/);
+  assert.doesNotMatch(LAYOUT_POLISH_STYLE, /:has\(/);
+
+  // Task 4: chat-preview.js bounded single-line tag regex & timelines.js history cap
+  assert.match(chatPreviewSrc, /\[\^<>\\n\]\{0,80\}/);
+  assert.match(timelinesSrc, /const MAX_HISTORY_ENTRIES = 20;/);
+});

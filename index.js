@@ -949,7 +949,16 @@ function initExtension() {
   bindPaginationEvents(shell.elFooter, {
     signal: ac.signal,
     onPageChange: (nextPage, key) => {
-      if (key === 'char') {
+      if (key === 'snaps') {
+        state.snapPage = nextPage;
+        renderSnapshotsBody(shell, state);
+        if (shell.elContentScroll) shell.elContentScroll.scrollTop = 0;
+        shell.elBody.scrollTop = 0;
+      } else if (key === 'wbEntries') {
+        state.wbEntryPage = nextPage;
+        renderWorldbookBody(shell, state, getCachedBookEntries(state.activeBook) || []);
+        shell.elBody.scrollTop = 0;
+      } else if (key === 'char') {
         state.charPage = nextPage;
         renderCharTab(shell, state);
         shell.elBody.scrollTop = 0;

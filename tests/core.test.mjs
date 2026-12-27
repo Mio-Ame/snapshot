@@ -1560,3 +1560,96 @@ test('analyzeEntryTags & inspectTagHygiene ignore SillyTavern angle-bracket macr
   assert.equal(hygiene.unclosedCount, 0);
   assert.deepEqual(hygiene.duplicateTags, []);
 });
+
+test('Task 1: stripWorldbookXmlForDedup preserves Chinese body & inequalities while stripping XML shells and style/script/comments', async () => {
+  const {
+    stripWorldbookXmlForDedup,
+    extractWorldbookDedupFeatures,
+    inspectWorldbookDuplicates,
+  } = await import('../core.js');
+
+  const e1 = {
+    uid: 'r1',
+    comment: '回复规则',
+    key: [],
+    constant: true,
+    content: '<reply message rule>每次回复严格控制在三段以内，保持人物克制与细腻动作描写，不要替用户做决定。</reply message rule>',
+  };
+  const e2 = {
+    uid: 'r2',
+    comment: '七草日设定',
+    key: ['七草日', '节气'],
+    content: '<festival id="七草日">正月初七清晨烹煮七草粥，城中各户悬挂青竹祈福，市集售卖春芽与糯米团。</festival>',
+  };
+  const e3 = {
+    uid: 'r3',
+    comment: '曲时秋档案',
+    key: ['曲时秋'],
+    content: '<主要角色:曲时秋>二十六岁，旧书修复师，性格沉静寡言，左手腕有旧伤，喜饮焙茶，常居南巷工作室。</主要角色:曲时秋>',
+  };
+
+  const s1 = stripWorldbookXmlForDedup(e1.content);
+  const s2 = stripWorldbookXmlForDedup(e2.content);
+  const s3 = stripWorldbookXmlForDedup(e3.content);
+  assert.match(s1, /每次回复严格控制在三段以内/);
+  assert.match(s2, /正月初七清晨烹煮七草粥/);
+  assert.match(s3, /旧书修复师/);
+  assert.doesNotMatch(s1, /<reply/i);
+  assert.doesNotMatch(s2, /<festival/i);
+  assert.doesNotMatch(s3, /<主要角色:曲时秋>/);
+
+  // Preserve inequalities and strip paired style/script/comment blocks safely
+  const exprText = stripWorldbookXmlForDedup(
+    '<style>.a{color:red}</style><!-- 注释 --><script>alert(1)</script><rule>当好感度 < 50 且 信任 > 80 时触发特殊分支</rule>'
+  );
+  assert.match(exprText, /好感度 < 50 且 信任 > 80/);
+  assert.doesNotMatch(exprText, /color:red|alert|注释/);
+
+  // Feature extraction produces CJK 2/3-grams and >=2-char alphanumeric tokens
+  const f3 = extractWorldbookDedupFeatures(e3.content);
+  assert.ok(f3.features.size >= 10);
+  assert.ok(f3.features.has('曲时') || f3.features.has('旧书'));
+
+  // The 3 unrelated XML-wrapped Chinese entries must NOT be flagged as duplicates
+  const noDup = inspectWorldbookDuplicates([e1, e2, e3]);
+  assert.equal(noDup.pairs.length, 0);
+
+  // Empty keys (constant blue-light) and empty comments must NOT trigger key/title duplicates
+  const emptyMeta = inspectWorldbookDuplicates([
+    { uid: 'b1', comment: '', key: [], constant: true, content: '第一段完全不同的世界观地理描写，涵盖北境雪原与冰川峡谷。' },
+    { uid: 'b2', comment: '   ', key: [''], constant: true, content: '第二段完全不同的货币制度说明，涵盖银币铸造与商行汇票。' },
+  ]);
+  assert.equal(emptyMeta.pairs.length, 0);
+
+  // Short / empty entries after stripping XML must short-circuit to 0 (no empty-hash collision)
+  const shortXml = inspectWorldbookDuplicates([
+    { uid: 'x1', comment: '短标签甲', key: ['甲'], content: '<wrap>甲乙</wrap>' },
+    { uid: 'x2', comment: '短标签乙', key: ['乙'], content: '<wrap>丙丁</wrap>' },
+  ]);
+  assert.equal(shortXml.pairs.length, 0);
+
+  // Length ratio > 3:1 must be pruned even when short text is a substring of long text
+  const baseBody = '星海港务局夜间宵禁制度严格执行，所有入港船只必须提前申报货物清单。';
+  const ratioPruned = inspectWorldbookDuplicates([
+    { uid: 'l1', comment: '短版', key: ['港口短'], content: baseBody },
+    {
+      uid: 'l2',
+      comment: '长版',
+      key: ['港口长'],
+      content: baseBody + '此外港区东侧设有三座灯塔与十余处补给仓库，冬季海雾频发期间由巡逻艇全天候护航，并记录每艘商船的吃水深度、船员名册、压舱物来源与关税缴纳凭证，违者扣留船只并处以高额罚金。',
+    },
+  ]);
+  assert.equal(ratioPruned.pairs.length, 0);
+
+  // True duplicates must be recalled with explicit match reasons
+  const trueDups = inspectWorldbookDuplicates([
+    { uid: 'd1', comment: '茶馆规矩', key: ['青竹茶馆'], content: '<note>青竹茶馆亥时打烊，二楼雅间仅接待持玉牌的熟客，严禁喧哗。</note>' },
+    { uid: 'd2', comment: '茶馆规矩副本', key: ['茶馆副本'], content: '<rule>青竹茶馆亥时打烊，二楼雅间仅接待持玉牌的熟客，严禁喧哗。</rule>' },
+    { uid: 'd3', comment: '茶馆规矩修订', key: ['茶馆修订'], content: '<rule>青竹茶馆亥时打烊，二楼雅间仅接待持玉牌的熟客，严禁大声喧哗。</rule>' },
+    { uid: 'd4', comment: '另一条', key: ['青竹茶馆'], content: '完全不同的正文内容：西市铁匠铺专打玄铁匕首与防身短刃。' },
+  ]);
+  const byPair = new Map(trueDups.pairs.map(p => [`${p.uidA}-${p.uidB}`, p]));
+  assert.ok(byPair.get('d1-d2')?.reasons?.includes('正文完全一致'));
+  assert.ok((byPair.get('d1-d3')?.reasons || []).some(r => /^正文相似度 \d+%$/.test(r)));
+  assert.ok(byPair.get('d1-d4')?.reasons?.includes('触发词完全一致'));
+});

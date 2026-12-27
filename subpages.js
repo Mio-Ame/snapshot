@@ -1463,12 +1463,26 @@ function buildBindSnapshotCharListHtml(state, d) {
         <button type="button" class="snap-btn compact snap-bind-action-btn ${isMine ? 'soft' : ''}" data-bind-char="${escapeHtml(c.id)}">${isMine ? '已绑定' : '绑定'}</button>
       </div>
     `;
-  }).join('') + renderPaginationBar({
+  }).join('');
+}
+
+function buildBindSnapshotCharPagerHtml(state, d) {
+  const items = buildCharacterSelectorItems(state.characters, state.store.bindings, {
+    charTagMap: state.charTagMap,
+    activeCharId: state.charInfo?.id || '',
+    snapId: d.snapshot?.id || '',
+  });
+  const filtered = filterSelectorItems(items, { query: d.charQuery || '', tag: d.charTag || '' });
+  if (!filtered.length) return '';
+  const paged = paginateList(filtered, d.charPage || 1, getEffectivePageSize(state));
+  d.charPage = paged.page;
+  return paged.totalPages > 1 ? renderPaginationBar({
     key: 'bind-char',
     page: paged.page,
     totalPages: paged.totalPages,
     totalItems: paged.totalItems,
-  });
+    pinned: true,
+  }) : '';
 }
 
 function buildBindSnapshotChatListHtml(state, d) {
@@ -1540,10 +1554,27 @@ function buildBindSnapshotChatListHtml(state, d) {
   }).join('');
 }
 
+function renderBindSnapshotCharFooter(shell, state, d) {
+  if (!shell?.elSubFoot) return;
+  const activeBindTab = d?.activeBindTab === 'chat' ? 'chat' : 'char';
+  const pagerHtml = activeBindTab === 'char' ? buildBindSnapshotCharPagerHtml(state, d) : '';
+  if (!pagerHtml) {
+    shell.elSubFoot.classList?.remove('is-pagination-bar');
+    shell.elSubFoot.hidden = true;
+    shell.elSubFoot.innerHTML = '';
+    return;
+  }
+  shell.elSubFoot.classList?.add('is-pagination-bar');
+  shell.elSubFoot.hidden = false;
+  shell.elSubFoot.innerHTML = pagerHtml;
+}
+
 export function renderBindSnapshotCharList(shell, state, d) {
   const listEl = shell.shadow?.getElementById?.('snap-bind-char-list');
   if (!listEl) return;
   listEl.innerHTML = buildBindSnapshotCharListHtml(state, d);
+  listEl.scrollTop = 0;
+  renderBindSnapshotCharFooter(shell, state, d);
 }
 
 export function renderBindSnapshotChatList(shell, state, d) {
@@ -1635,8 +1666,13 @@ export function renderBindSnapshotSubpage(shell, state, d) {
 
     ${activeBindTab === 'chat' ? chatCardHtml : charCardHtml}
   `;
-  shell.elSubFoot.hidden = true;
-  shell.elSubFoot.innerHTML = '';
+  if (activeBindTab === 'chat') {
+    shell.elSubFoot.classList?.remove('is-pagination-bar');
+    shell.elSubFoot.hidden = true;
+    shell.elSubFoot.innerHTML = '';
+  } else {
+    renderBindSnapshotCharFooter(shell, state, d);
+  }
 }
 
 // =========================

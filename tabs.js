@@ -146,6 +146,30 @@ export function renderTabs(shell, state) {
   shell.elTabs.hidden = true;
 }
 
+function renderPinnedPaginationFooter(shell, pageMeta) {
+  if (!shell?.elFooter) return;
+  const pagerHtml = pageMeta && pageMeta.totalPages > 1
+    ? renderPaginationBar({
+      key: pageMeta.key,
+      page: pageMeta.page,
+      totalPages: pageMeta.totalPages,
+      totalItems: pageMeta.totalItems,
+      pageSize: pageMeta.pageSize,
+      pinned: true,
+    })
+    : '';
+  if (!pagerHtml) {
+    shell.elFooter.hidden = true;
+    shell.elFooter.classList?.remove('is-batch-bar', 'is-pagination-bar');
+    shell.elFooter.innerHTML = '';
+    return;
+  }
+  shell.elFooter.hidden = false;
+  shell.elFooter.classList?.remove('is-batch-bar');
+  shell.elFooter.classList?.add('is-pagination-bar');
+  shell.elFooter.innerHTML = pagerHtml;
+}
+
 export function renderFooter(shell, state) {
   if (state.tab === 'char') {
     renderCardFooter(shell, state, 'char');
@@ -153,6 +177,14 @@ export function renderFooter(shell, state) {
   }
   if (state.tab === 'user' && state.userView === 'main') {
     renderCardFooter(shell, state, 'user');
+    return;
+  }
+  if (state.tab === 'snapshots' && state._snapsPageMeta) {
+    renderPinnedPaginationFooter(shell, state._snapsPageMeta);
+    return;
+  }
+  if (state.tab === 'worldbook' && state._wbEntriesPageMeta) {
+    renderPinnedPaginationFooter(shell, state._wbEntriesPageMeta);
     return;
   }
   shell.elFooter.hidden = true;
@@ -233,7 +265,9 @@ function renderSnapshotsBodyInner(shell, state) {
         <span>${snaps.length ? '没有匹配的方案' : '暂无方案，点击上方「+ 保存」记录当前配置'}</span>
       </div>
     `;
+    state._snapsPageMeta = null;
     shell.elBody.innerHTML = html;
+    if (state.tab === 'snapshots') renderPinnedPaginationFooter(shell, null);
     return;
   }
 
@@ -306,14 +340,16 @@ function renderSnapshotsBodyInner(shell, state) {
     `;
   }).join('');
 
-  html += renderPaginationBar({
+  state._snapsPageMeta = paged.totalPages > 1 ? {
     key: 'snaps',
     page: paged.page,
     totalPages: paged.totalPages,
     totalItems: paged.totalItems,
-  });
+    pageSize: getEffectivePageSize(state),
+  } : null;
 
   shell.elBody.innerHTML = html;
+  if (state.tab === 'snapshots') renderPinnedPaginationFooter(shell, state._snapsPageMeta);
 }
 
 function sortHomeGroups(snaps, activeCharName = '') {
@@ -603,7 +639,9 @@ export function renderWorldbookBody(shell, state, entries = []) {
 function renderWorldbookBodyInner(shell, state, entries = []) {
   const activeBook = state.activeBook;
   if (!activeBook) {
+    state._wbEntriesPageMeta = null;
     shell.elBody.innerHTML = '<div class="snap-empty">酒馆中暂无世界书</div>';
+    if (state.tab === 'worldbook') renderPinnedPaginationFooter(shell, null);
     return;
   }
 
@@ -630,8 +668,10 @@ function renderWorldbookBodyInner(shell, state, entries = []) {
   }
 
   if (!filtered.length) {
+    state._wbEntriesPageMeta = null;
     html += `<div class="snap-empty">${entries.length ? '没有匹配的条目' : '当前世界书暂无条目'}</div>`;
     shell.elBody.innerHTML = html;
+    if (state.tab === 'worldbook') renderPinnedPaginationFooter(shell, null);
     return;
   }
 
@@ -675,16 +715,16 @@ function renderWorldbookBodyInner(shell, state, entries = []) {
     `;
   }).join('') + `</div>`;
 
-  if (wbPaged.totalPages > 1) {
-    html += renderPaginationBar({
-      key: 'wbEntries',
-      page: wbPaged.page,
-      totalPages: wbPaged.totalPages,
-      totalItems: wbPaged.totalItems,
-    });
-  }
+  state._wbEntriesPageMeta = wbPaged.totalPages > 1 ? {
+    key: 'wbEntries',
+    page: wbPaged.page,
+    totalPages: wbPaged.totalPages,
+    totalItems: wbPaged.totalItems,
+    pageSize: wbPageSize,
+  } : null;
 
   shell.elBody.innerHTML = html;
+  if (state.tab === 'worldbook') renderPinnedPaginationFooter(shell, state._wbEntriesPageMeta);
 }
 
 export function renderWorldbookTab(shell, state, entries = []) {

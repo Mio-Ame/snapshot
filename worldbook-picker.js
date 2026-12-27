@@ -1,11 +1,13 @@
 import { getEffectivePageSize } from './core.js';
-import { escapeHtml, groupWorldbooksByOrganizer } from './core.js';
+import { escapeHtml, groupWorldbooksByOrganizer, MAX_RECENT_WORLDBOOKS } from './core.js';
 import { buildCombinedCharNameMap, buildLiveCharBookMap, getEffectiveOrganizerSettings } from './api.js';
 import { ICONS } from './drawer.js';
 import { resolveWorldbookDisplayLabel } from './worldbook-display.js';
 import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
 
 const RECENTS_KEY = 'snapshot.worldbook-picker.recents.v1';
+const RECENT_WRITE_THROTTLE_MS = 5000;
+let _lastRecentWrite = { name: '', ts: 0 };
 
 export function isSystemHiddenWorldbook(name) {
   return /^__.+__$/.test(String(name || '').trim());
@@ -47,21 +49,86 @@ export function restoreWbPickerScroll(listEl, state) {
   }
 }
 
-export function getRecentWorldbooks() {
+export function normalizeRecentWorldbookRecords(raw, validWorldbooks = null) {
+  if (!Array.isArray(raw)) return { entries: [], mutated: false };
+  const validSet = validWorldbooks
+    ? new Set((Array.isArray(validWorldbooks) ? validWorldbooks : [...validWorldbooks]).map(v => String(v || '').trim()).filter(Boolean))
+    : null;
+  const seen = new Set();
+  const entries = [];
+  let mutated = false;
+
+  for (const item of raw) {
+    let name = '';
+    let ts = 0;
+    if (typeof item === 'string') {
+      name = item.trim();
+      ts = 0;
+      mutated = true; // legacy string format -> upgrade lazily
+    } else if (item && typeof item === 'object' && typeof item.name === 'string') {
+      name = item.name.trim();
+      ts = Number.isFinite(Number(item.ts)) ? Number(item.ts) : 0;
+    } else {
+      mutated = true;
+      continue;
+    }
+    if (!name || isSystemHiddenWorldbook(name)) {
+      mutated = true;
+      continue;
+    }
+    if (validSet && !validSet.has(name)) {
+      mutated = true;
+      continue;
+    }
+    if (seen.has(name)) {
+      mutated = true;
+      continue;
+    }
+    seen.add(name);
+    entries.push({ name, ts });
+    if (entries.length >= MAX_RECENT_WORLDBOOKS) {
+      if (raw.length > MAX_RECENT_WORLDBOOKS) mutated = true;
+      break;
+    }
+  }
+  return { entries, mutated };
+}
+
+export function readRecentWorldbookEntries(validWorldbooks = null) {
   try {
     const raw = JSON.parse(localStorage.getItem(RECENTS_KEY) || '[]');
-    return Array.isArray(raw)
-      ? raw.filter(name => typeof name === 'string' && name && !isSystemHiddenWorldbook(name)).slice(0, 12)
-      : [];
+    const { entries, mutated } = normalizeRecentWorldbookRecords(raw, validWorldbooks);
+    if (mutated && validWorldbooks) {
+      try { localStorage.setItem(RECENTS_KEY, JSON.stringify(entries)); } catch (_) {}
+    }
+    return entries;
   } catch (_) {
     return [];
   }
 }
 
-export function recordRecentWorldbook(name) {
-  if (!name || isSystemHiddenWorldbook(name)) return;
-  const recents = [name, ...getRecentWorldbooks().filter(item => item !== name)].slice(0, 12);
-  try { localStorage.setItem(RECENTS_KEY, JSON.stringify(recents)); } catch (_) {}
+export function getRecentWorldbooks(validWorldbooks = null) {
+  return readRecentWorldbookEntries(validWorldbooks).map(entry => entry.name);
+}
+
+export function recordRecentWorldbook(name, { now = Date.now(), throttleMs = RECENT_WRITE_THROTTLE_MS, validWorldbooks = null } = {}) {
+  const cleanName = String(name || '').trim();
+  if (!cleanName || isSystemHiddenWorldbook(cleanName)) return false;
+  if (_lastRecentWrite.name === cleanName && (now - _lastRecentWrite.ts) < throttleMs) {
+    return false;
+  }
+  const existing = readRecentWorldbookEntries(validWorldbooks);
+  if (existing[0]?.name === cleanName && existing[0].ts > 0 && (now - existing[0].ts) < throttleMs) {
+    _lastRecentWrite = { name: cleanName, ts: now };
+    return false;
+  }
+  const next = [
+    { name: cleanName, ts: now },
+    ...existing.filter(item => item.name !== cleanName),
+  ].slice(0, MAX_RECENT_WORLDBOOKS);
+  _lastRecentWrite = { name: cleanName, ts: now };
+  try { localStorage.setItem(RECENTS_KEY, JSON.stringify(next)); } catch (_) {}
+  return true;
 }
 
 function subHeadHtml(title) {
@@ -125,9 +192,9 @@ export function computePickerModel(state, d = {}) {
     .filter(name => !isSystemHiddenWorldbook(name));
   const localPinned = new Set((state.store?.settings?.pinnedWorldbooks || []).filter(name => !isSystemHiddenWorldbook(name)));
   const organizerPinned = new Set((Array.isArray(org?.pinnedBooks) ? org.pinnedBooks : []).filter(name => !isSystemHiddenWorldbook(name)));
-  const recent = getRecentWorldbooks();
-  const charNameMap = buildCombinedCharNameMap(org);
   const visibleWorldbooks = (state.worldbooks || []).filter(name => !isSystemHiddenWorldbook(name));
+  const recent = getRecentWorldbooks(visibleWorldbooks);
+  const charNameMap = buildCombinedCharNameMap(org);
   const grouped = groupWorldbooksByOrganizer(visibleWorldbooks, org, {
     pinned,
     globalBooks: (state.globalWorldbooks || []).filter(name => !isSystemHiddenWorldbook(name)),

@@ -998,4 +998,49 @@ export const LAYOUT_POLISH_STYLE = `
 .snap-drawer-main[data-tab="snapshots"] .snap-dashboard { gap:7px; margin-bottom:6px; }
 .snap-plan-card .snap-plan-manifest { margin:3px 0; }
 .snap-plan-card .snap-plan-actions { border-top:1px solid var(--snap-home-line,var(--snap-line)); padding-top:8px; margin-top:3px; }
+
+/* Standard Flex pinned bottom pagination bar (no position: fixed) */
+.snap-footer.is-pagination-bar,
+.snap-sub-foot.is-pagination-bar,
+.snap-selector-foot {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 5px 12px calc(6px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--snap-line) !important;
+  background: var(--snap-panel-bg, var(--snap-card)) !important;
+  box-shadow: none !important;
+}
+.snap-footer.is-pagination-bar[hidden],
+.snap-sub-foot.is-pagination-bar[hidden],
+.snap-selector-foot[hidden] {
+  display: none !important;
+}
+.snap-selector-list,
+.snap-body,
+.snap-sub-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+@supports (-webkit-touch-callout: none) {
+  .snap-footer.is-pagination-bar,
+  .snap-sub-foot.is-pagination-bar,
+  .snap-selector-foot,
+  .snap-page-pill {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: var(--snap-surface-solid, #f4f5f8) !important;
+  }
+  .snap-root.is-dark .snap-footer.is-pagination-bar,
+  .snap-root.is-dark .snap-sub-foot.is-pagination-bar,
+  .snap-root.is-dark .snap-selector-foot,
+  .snap-root.is-dark .snap-page-pill {
+    background: var(--snap-surface-solid, #1c1f26) !important;
+  }
+}
 `;

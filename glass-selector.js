@@ -143,8 +143,13 @@ export function createGlassSelector(shell, { signal, getPageSize } = {}) {
       </button>
     ` : '';
 
+    const footEl = overlay.querySelector('#snap-gs-foot');
     if (!filtered.length && !emptyRow) {
       listEl.innerHTML = `<div class="snap-empty">${escapeHtml(active.emptySearchText || '没有匹配项')}</div>`;
+      if (footEl) {
+        footEl.innerHTML = '';
+        footEl.hidden = true;
+      }
       return;
     }
 
@@ -179,12 +184,18 @@ export function createGlassSelector(shell, { signal, getPageSize } = {}) {
       `;
     }).join('');
 
-    listEl.innerHTML = emptyRow + rowsHtml + renderPaginationBar({
+    listEl.innerHTML = emptyRow + rowsHtml;
+    const pagerHtml = paged.totalPages > 1 ? renderPaginationBar({
       key: 'gs',
       page: paged.page,
       totalPages: paged.totalPages,
       totalItems: paged.totalItems,
-    });
+      pinned: true,
+    }) : '';
+    if (footEl) {
+      footEl.innerHTML = pagerHtml;
+      footEl.hidden = !pagerHtml;
+    }
     if (scrollTop) listEl.scrollTop = 0;
   }
 
@@ -242,6 +253,7 @@ export function createGlassSelector(shell, { signal, getPageSize } = {}) {
           </div>
         ` : ''}
         <div class="snap-selector-list" id="snap-gs-list"></div>
+        <div class="snap-selector-foot" id="snap-gs-foot" hidden></div>
       </div>
     `;
 

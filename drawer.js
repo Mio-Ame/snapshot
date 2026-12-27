@@ -404,6 +404,7 @@ export function createDrawerShell({
   }
 
   function openSubpage(page) {
+    elSubFoot.classList.remove('is-pagination-bar');
     if (!page) return;
     subpageStack.push(page);
     syncSubpageVisual();
@@ -417,6 +418,7 @@ export function createDrawerShell({
   }
 
   function closeSubpage() {
+    elSubFoot.classList.remove('is-pagination-bar');
     if (!subpageStack.length) return null;
     const popped = subpageStack.pop();
     if (typeof onSubpageClose === 'function') {
