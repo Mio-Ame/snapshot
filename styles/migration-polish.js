@@ -665,15 +665,11 @@ export const MIGRATION_POLISH_STYLE = `
   justify-content: center;
   padding: 12px;
   box-sizing: border-box;
-  background: rgba(255, 255, 255, 0.48);
-  backdrop-filter: blur(8px);
-  backdrop-filter: var(--snap-glass-filter);
-  -webkit-backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: var(--snap-glass-filter);
+  background: rgba(255, 255, 255, 0.16);
   pointer-events: auto;
 }
 .snap-root.is-dark .snap-vd-overlay {
-  background: rgba(10, 14, 22, 0.56);
+  background: transparent;
 }
 .snap-vd-sheet {
   position: relative;
@@ -683,7 +679,7 @@ export const MIGRATION_POLISH_STYLE = `
   flex-direction: column;
   border-radius: 20px;
   border: 1px solid var(--snap-tile-border);
-  background: var(--snap-tile);
+  background: rgba(250, 251, 254, 0.96);
   backdrop-filter: blur(32px) saturate(180%);
   backdrop-filter: var(--snap-glass-filter);
   -webkit-backdrop-filter: blur(32px) saturate(180%);
@@ -695,7 +691,7 @@ export const MIGRATION_POLISH_STYLE = `
   box-sizing: border-box;
 }
 .snap-root.is-dark .snap-vd-sheet {
-  background: rgba(18, 21, 28, 0.94);
+  background: rgba(20, 23, 30, 0.96);
   border-color: rgba(255, 255, 255, 0.12);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.50);
 }

@@ -1066,11 +1066,40 @@ export function openPresetSchemesModal(shell, state, {
     const selectedOff = t.closest('#snap-ls-selected-off');
     if (allOn || allOff || selectedOn || selectedOff) {
       const value = !!(allOn || selectedOn);
-      for (const entry of pickerEntries) {
-        if (allOn || allOff || partialSelected.has(entry.id)) partialSelected.set(entry.id, value);
-      }
-      for (const group of currentPresetNorm?.groups || []) {
-        if (allOn || allOff || groupSelectedMap.has(group.id)) groupSelectedMap.set(group.id, value);
+      const q = String(partialQuery || '').trim().toLowerCase();
+      const masterGroups = (currentPresetNorm?.groups || []).filter(g => g && !g.managedByMembers);
+      const promptGroupMap = currentPresetNorm?.promptGroupMap || {};
+      if ((allOn || allOff) && q) {
+        // Scoped to current search filter only
+        for (const entry of pickerEntries) {
+          const gid = promptGroupMap[entry.id];
+          const gName = gid && currentPresetNorm?.groupsById?.[gid]?.name ? String(currentPresetNorm.groupsById[gid].name).toLowerCase() : '';
+          if (entry.name.toLowerCase().includes(q) || gName.includes(q)) {
+            partialSelected.set(entry.id, value);
+            if (value && gid && currentPresetNorm?.groupsById?.[gid] && !currentPresetNorm.groupsById[gid].managedByMembers) {
+              groupSelectedMap.set(gid, true);
+            }
+          }
+        }
+      } else if ((allOn || allOff) && masterGroups.length) {
+        // Preserve Baibai group member check memory: toggle master group switches + ungrouped entries
+        const masterGroupIds = new Set(masterGroups.map(g => g.id));
+        for (const group of masterGroups) {
+          groupSelectedMap.set(group.id, value);
+        }
+        for (const entry of pickerEntries) {
+          const gid = promptGroupMap[entry.id];
+          if (!gid || !masterGroupIds.has(gid)) {
+            partialSelected.set(entry.id, value);
+          }
+        }
+      } else {
+        for (const entry of pickerEntries) {
+          if (allOn || allOff || partialSelected.has(entry.id)) partialSelected.set(entry.id, value);
+        }
+        for (const group of currentPresetNorm?.groups || []) {
+          if (allOn || allOff || groupSelectedMap.has(group.id)) groupSelectedMap.set(group.id, value);
+        }
       }
       render();
       return;
@@ -1102,7 +1131,16 @@ export function openPresetSchemesModal(shell, state, {
     if (targetBtn) {
       const pid = targetBtn.dataset.lsPartialTarget;
       if (partialSelected.has(pid)) {
-        partialSelected.set(pid, !partialSelected.get(pid));
+        const nextVal = !partialSelected.get(pid);
+        partialSelected.set(pid, nextVal);
+        if (nextVal) {
+          const gid = currentPresetNorm?.promptGroupMap?.[pid];
+          const grp = gid ? currentPresetNorm?.groupsById?.[gid] : null;
+          if (grp && !grp.managedByMembers) {
+            const curGroupOn = groupSelectedMap.has(gid) ? !!groupSelectedMap.get(gid) : grp.enabled !== false;
+            if (!curGroupOn) groupSelectedMap.set(gid, true);
+          }
+        }
         render();
       }
       return;

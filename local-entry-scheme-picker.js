@@ -1,4 +1,4 @@
-import { buildPresetRenderNodes, escapeHtml } from './core.js';
+import { buildPresetRenderNodes, computeEffectivePresetEnabledCount, escapeHtml } from './core.js';
 import { bindImeSearchRoot } from './ime-search.js';
 
 const CHEVRON_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
@@ -129,7 +129,7 @@ export function renderPartialPickerRows(entries, selectedMap, query, opts = {}) 
         let actionHtml = '';
         if (isFullEdit) {
           const onCount = targetIds.filter(id => selectedMap.has(id) ? !!selectedMap.get(id) : false).length;
-          badgeText = `开 ${onCount}/${targetIds.length}`;
+          badgeText = groupOn ? `开 ${onCount}/${targetIds.length}` : `已停用 · ${onCount}/${targetIds.length}`;
           actionHtml = `
             <button type="button" class="snap-switch" role="switch" data-ls-group-target="${gid}" aria-pressed="${groupOn}" aria-checked="${groupOn}" aria-label="切换分组开关"></button>
           `;
@@ -181,8 +181,13 @@ export function renderPartialPickerHtml({
 }) {
   const isFullEdit = mode === 'full';
   const hasGroups = !!(presetNorm?.groups?.length);
+  const hasQuery = !!String(query || '').trim();
   const onCount = isFullEdit
-    ? entries.filter(e => (selectedMap.has(e.id) ? !!selectedMap.get(e.id) : !!e.enabled)).length
+    ? computeEffectivePresetEnabledCount(
+      presetNorm ? { ...presetNorm, prompts: entries } : { prompts: entries },
+      selectedMap,
+      groupSelectedMap,
+    ).effectiveOnCount
     : 0;
   const badgeHtml = isFullEdit
     ? `<span class="snap-badge accent">已开 ${onCount}/${entries.length}</span>`
@@ -192,8 +197,8 @@ export function renderPartialPickerHtml({
       <div class="snap-ls-partial-head">
         <input type="text" class="snap-input" id="snap-ls-partial-search" spellcheck="false" placeholder="${isFullEdit ? '搜索条目或分组…' : '搜索要纳入的条目…'}" value="${escapeHtml(query)}" />
         <div class="snap-ls-selection-status">${badgeHtml}
-        ${isFullEdit ? '<button type="button" class="snap-btn compact" id="snap-ls-full-all-on">全开</button><button type="button" class="snap-btn compact" id="snap-ls-full-all-off">全关</button>' : ''}
-        ${!isFullEdit && selectedMap.size >= 2 ? '<button type="button" class="snap-btn compact" id="snap-ls-selected-on">全开</button><button type="button" class="snap-btn compact" id="snap-ls-selected-off">全关</button>' : ''}
+        ${isFullEdit ? `<button type="button" class="snap-btn compact" id="snap-ls-full-all-on" title="${hasQuery ? '仅开启当前筛选结果中的条目' : (hasGroups ? '开启全部分组总闸与未分组条目（保留组内勾选记忆）' : '开启全部条目')}">${hasQuery ? '筛选全开' : '全部开启'}</button><button type="button" class="snap-btn compact" id="snap-ls-full-all-off" title="${hasQuery ? '仅关闭当前筛选结果中的条目' : (hasGroups ? '关闭全部分组总闸与未分组条目（保留组内勾选记忆）' : '关闭全部条目')}">${hasQuery ? '筛选全关' : '全部关闭'}</button>` : ''}
+        ${!isFullEdit && selectedMap.size >= 2 ? '<button type="button" class="snap-btn compact" id="snap-ls-selected-on" title="仅开启已选中的条目">已选全开</button><button type="button" class="snap-btn compact" id="snap-ls-selected-off" title="仅关闭已选中的条目">已选全关</button>' : ''}
         ${!isFullEdit && (selectedMap.size || groupSelectedMap?.size) ? '<button type="button" class="snap-btn compact" id="snap-ls-partial-clear">清空</button>' : ''}
         </div>
       </div>

@@ -2004,11 +2004,68 @@ export const Host = {
       try { await eventSource.emit(event_types.OAI_PRESET_CHANGED_AFTER); } catch (_) {}
     }
   },
+  syncBaibaiGroupPromptOrderInMemory(oai, groupMap, promptMap = null) {
+    if (!oai) return 0;
+    const runtime = getRuntimePresetGroups();
+    const oaiBucket = findPresetGroupsBucket(oai);
+    const diskBucket = findPresetGroupsBucket(this.getActiveDiskPreset());
+    const canonical = runtime || oaiBucket?.data || diskBucket?.data;
+    if (!canonical || !Array.isArray(canonical.groups)) return 0;
+    const promptsMeta = canonical.prompts && typeof canonical.prompts === 'object' ? canonical.prompts : (canonical.prompts = {});
+    const oaiMeta = oaiBucket?.data?.prompts && typeof oaiBucket.data.prompts === 'object' ? oaiBucket.data.prompts : null;
+    const diskMeta = diskBucket?.data?.prompts && typeof diskBucket.data.prompts === 'object' ? diskBucket.data.prompts : null;
+    const setSavedMem = (pid, val) => {
+      for (const meta of [promptsMeta, oaiMeta, diskMeta]) {
+        if (!meta) continue;
+        if (!meta[pid] || typeof meta[pid] !== 'object') meta[pid] = {};
+        meta[pid].savedEnabled = !!val;
+      }
+    };
+    const groupEnabledById = new Map();
+    canonical.groups.forEach(g => {
+      const gid = String(g?.id ?? '');
+      if (!gid) return;
+      groupEnabledById.set(gid, Object.prototype.hasOwnProperty.call(groupMap || {}, gid) ? !!groupMap[gid] : g.enabled !== false);
+    });
+    const order = pickActivePromptOrder(oai.prompt_order);
+    let changed = 0;
+    order.forEach(item => {
+      const pid = String(item.identifier);
+      const pmeta = promptsMeta[pid];
+      const gid = pmeta && typeof pmeta === 'object' ? String(pmeta.groupId ?? '') : '';
+      if (!gid || !groupEnabledById.has(gid)) return;
+      const groupOn = groupEnabledById.get(gid);
+      const hasExplicitGroup = Object.prototype.hasOwnProperty.call(groupMap || {}, gid);
+      const hasExplicitPrompt = !!(promptMap && Object.prototype.hasOwnProperty.call(promptMap, pid));
+      if (!groupOn) {
+        if (hasExplicitGroup || hasExplicitPrompt) {
+          const remembered = hasExplicitPrompt ? !!promptMap[pid] : (typeof pmeta.savedEnabled === 'boolean' ? pmeta.savedEnabled : !!item.enabled);
+          setSavedMem(pid, remembered);
+        }
+        if (item.enabled !== false) {
+          item.enabled = false;
+          changed++;
+        }
+      } else if (hasExplicitGroup && !hasExplicitPrompt) {
+        if (typeof pmeta.savedEnabled === 'boolean' && !!item.enabled !== pmeta.savedEnabled) {
+          item.enabled = pmeta.savedEnabled;
+          changed++;
+        }
+      } else if (hasExplicitPrompt) {
+        setSavedMem(pid, !!promptMap[pid]);
+      }
+    });
+    return changed;
+  },
   async togglePresetGroup(groupId, enabled) {
     const oai = getContext()?.chatCompletionSettings;
     if (!oai) throw new Error('未能读取 chatCompletionSettings');
-    const { changed, matched } = this.applyPresetGroupMapInMemory({ [String(groupId)]: !!enabled }, { syncToDiskCache: true });
+    const gidStr = String(groupId);
+    const wanted = !!enabled;
+    const { changed: grpChanged, matched } = this.applyPresetGroupMapInMemory({ [gidStr]: wanted }, { syncToDiskCache: true });
     if (matched.size === 0) throw new Error('未找到对应的预设分组');
+    const orderChanged = this.syncBaibaiGroupPromptOrderInMemory(oai, { [gidStr]: wanted });
+    const changed = grpChanged + orderChanged;
     let savedPreset = null;
     let error = '';
     if (changed > 0 || matched.size > 0) {
@@ -2071,6 +2128,10 @@ export const Host = {
         }
       }
     });
+
+    if (wantedGroups.length || wantedPrompts.length) {
+      changed += this.syncBaibaiGroupPromptOrderInMemory(oai, groupMap || {}, promptMap || {});
+    }
 
     wantedPrompts.forEach(k => { if (!matchedPrompts.has(k) && !!promptMap[k]) skipped++; });
     wantedGroups.forEach(k => { if (!matchedGroups.has(k) && !!groupMap[k]) skipped++; });

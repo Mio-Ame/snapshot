@@ -7,6 +7,7 @@ import {
   SNAPSHOT_SORT_MODES,
   buildHomeSnapshotManifestItems,
   buildPresetRenderNodes,
+  computeEffectivePresetEnabledCount,
   escapeHtml,
   formatTimeShort,
   inspectTagHygiene,
@@ -882,7 +883,8 @@ function renderPresetBodyInner(shell, state) {
     return `
       <div class="snap-group-box snap-preset-group-box ${collapsed ? 'is-collapsed' : ''} ${g.enabled ? '' : 'is-disabled'}" data-group-id="${gid}" data-anchor-id="prg:${gid}">
         ${renderGroupHead('prg', g.id, g.name, node.enabledCount, node.totalCount, collapsed,
-          g.managedByMembers ? node.enabledCount === node.totalCount : !!g.enabled, foreign)}
+          g.managedByMembers ? node.enabledCount === node.totalCount : !!g.enabled, foreign,
+          (!g.managedByMembers && !g.enabled) ? `已停用 · ${node.enabledCount}/${node.totalCount}` : '')}
         <div class="snap-group-items snap-preset-group-items">
           ${collapsed ? '' : node.items.map(item => `<div class="snap-preset-member">${renderPresetPromptRowHtml(state, item)}</div>`).join('')}
         </div>
@@ -951,7 +953,7 @@ export function renderPresetTab(shell, state) {
   const groupNodes = visiblePresetGroupNodes(state);
   const anyExpanded = groupNodes.some(n => !presetNodeCollapsed(state, n));
   const defFoldOn = state.store.settings.presetGroupsDefaultCollapsed !== false;
-  const onCount = (state.livePresetNorm.prompts || []).filter(p => p.enabled).length;
+  const onCount = computeEffectivePresetEnabledCount(state.livePresetNorm).effectiveOnCount;
   const dirtyCount = Math.max(0, Number(state.presetDirtyCount) || 0);
   const prSchemeCount = viewName && Array.isArray(state.store?.presetSchemes?.[viewName])
     ? state.store.presetSchemes[viewName].length
@@ -1142,7 +1144,7 @@ export function buildRegexInlinePanelHtml(r) {
   `;
 }
 
-function renderGroupHead(prefix, id, name, enabledCount, totalCount, collapsed, enabled, disabled = false) {
+function renderGroupHead(prefix, id, name, enabledCount, totalCount, collapsed, enabled, disabled = false, badgeText = '') {
   const safeId = escapeHtml(id);
   return `<div class="snap-group-head">
     <button type="button" class="snap-group-toggle" data-${prefix}-fold="${safeId}" aria-expanded="${!collapsed}">
@@ -1150,7 +1152,7 @@ function renderGroupHead(prefix, id, name, enabledCount, totalCount, collapsed, 
       <span class="snap-group-name">${escapeHtml(name)}</span>
     </button>
     <div class="snap-group-tools">
-      <span class="snap-badge ${enabled ? 'accent' : ''}" data-${prefix}-count="${safeId}">${enabledCount}/${totalCount}</span>
+      <span class="snap-badge ${enabled ? 'accent' : ''}" data-${prefix}-count="${safeId}">${escapeHtml(badgeText || `${enabledCount}/${totalCount}`)}</span>
       <button type="button" class="snap-switch" role="switch" aria-label="${escapeHtml(name)}" aria-checked="${enabled}" data-${prefix}-toggle="${safeId}" ${disabled ? 'disabled' : ''}></button>
     </div>
   </div>`;

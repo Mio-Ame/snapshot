@@ -3709,3 +3709,95 @@ export function upsertRecentWorldbookRecord(records, bookName, now = Date.now(),
   const ts = Number.isFinite(Number(now)) ? Number(now) : Date.now();
   return [{ name: key, ts }, ...base.filter(r => r.name !== key)].slice(0, maxItems);
 }
+
+export function isBaibaiMasterGroup(group) {
+  return !!(group && typeof group === 'object' && !group.managedByMembers);
+}
+
+export function computeEffectivePresetEnabledCount(presetNorm, promptStateMap = null, groupStateMap = null) {
+  const prompts = Array.isArray(presetNorm?.prompts) ? presetNorm.prompts : [];
+  const groupsById = presetNorm?.groupsById && typeof presetNorm.groupsById === 'object' ? presetNorm.groupsById : {};
+  const promptGroupMap = presetNorm?.promptGroupMap && typeof presetNorm.promptGroupMap === 'object' ? presetNorm.promptGroupMap : {};
+  let effectiveOnCount = 0;
+  let rawOnCount = 0;
+  for (const p of prompts) {
+    if (!p) continue;
+    const pid = String(p.id ?? p.identifier ?? '');
+    const rawOn = promptStateMap && typeof promptStateMap.has === 'function' && promptStateMap.has(pid)
+      ? !!promptStateMap.get(pid)
+      : !!p.enabled;
+    if (rawOn) rawOnCount += 1;
+    const gid = Object.prototype.hasOwnProperty.call(promptGroupMap, pid) ? promptGroupMap[pid] : '';
+    const grp = gid && Object.prototype.hasOwnProperty.call(groupsById, gid) ? groupsById[gid] : null;
+    if (isBaibaiMasterGroup(grp)) {
+      const groupOn = groupStateMap && typeof groupStateMap.has === 'function' && groupStateMap.has(gid)
+        ? !!groupStateMap.get(gid)
+        : grp.enabled !== false;
+      if (rawOn && groupOn) effectiveOnCount += 1;
+    } else if (rawOn) {
+      effectiveOnCount += 1;
+    }
+  }
+  return { effectiveOnCount, rawOnCount, totalCount: prompts.length };
+}
+
+export function resolveEffectivePromptOrderTargets(presetNorm, promptMap = {}, groupMap = {}, savedMemoryMap = {}) {
+  const prompts = Array.isArray(presetNorm?.prompts) ? presetNorm.prompts : [];
+  const groupsById = presetNorm?.groupsById && typeof presetNorm.groupsById === 'object' ? presetNorm.groupsById : {};
+  const promptGroupMap = presetNorm?.promptGroupMap && typeof presetNorm.promptGroupMap === 'object' ? presetNorm.promptGroupMap : {};
+  const effectiveGroupMap = { ...(groupMap && typeof groupMap === 'object' ? groupMap : {}) };
+  const effectivePromptOrder = {};
+  const memoryUpdates = {};
+
+  // 1. Conflict linkage: explicitly enabling a member prompt inside an OFF Baibai group auto-enables its group master switch
+  for (const [pid, wanted] of Object.entries(promptMap || {})) {
+    if (!wanted) continue;
+    const gid = Object.prototype.hasOwnProperty.call(promptGroupMap, pid) ? promptGroupMap[pid] : '';
+    const grp = gid && Object.prototype.hasOwnProperty.call(groupsById, gid) ? groupsById[gid] : null;
+    if (!isBaibaiMasterGroup(grp)) continue;
+    const explicitlyForcedOff = Object.prototype.hasOwnProperty.call(groupMap || {}, gid) && !groupMap[gid];
+    const currentGroupOn = Object.prototype.hasOwnProperty.call(effectiveGroupMap, gid)
+      ? !!effectiveGroupMap[gid]
+      : grp.enabled !== false;
+    if (!currentGroupOn && !explicitlyForcedOff) {
+      effectiveGroupMap[gid] = true;
+    }
+  }
+
+  // 2. Compute effective native prompt_order enabled states while preserving member check memory
+  for (const p of prompts) {
+    if (!p) continue;
+    const pid = String(p.id ?? p.identifier ?? '');
+    const hasExplicitPrompt = Object.prototype.hasOwnProperty.call(promptMap || {}, pid);
+    const gid = Object.prototype.hasOwnProperty.call(promptGroupMap, pid) ? promptGroupMap[pid] : '';
+    const grp = gid && Object.prototype.hasOwnProperty.call(groupsById, gid) ? groupsById[gid] : null;
+    if (!isBaibaiMasterGroup(grp)) {
+      if (hasExplicitPrompt) effectivePromptOrder[pid] = !!promptMap[pid];
+      continue;
+    }
+    const hasExplicitGroup = Object.prototype.hasOwnProperty.call(effectiveGroupMap, gid);
+    const groupOn = hasExplicitGroup ? !!effectiveGroupMap[gid] : grp.enabled !== false;
+    const hasSavedMem = Object.prototype.hasOwnProperty.call(savedMemoryMap || {}, pid);
+    const remembered = hasExplicitPrompt
+      ? !!promptMap[pid]
+      : (hasSavedMem ? !!savedMemoryMap[pid] : !!p.enabled);
+
+    if (!groupOn) {
+      // Group master switch is OFF: preserve check memory, force native prompt_order disabled so ST never sends it
+      if (hasExplicitGroup || hasExplicitPrompt) {
+        memoryUpdates[pid] = remembered;
+        effectivePromptOrder[pid] = false;
+      }
+    } else {
+      // Group master switch is ON: restore remembered check state (or explicit prompt target)
+      if (hasExplicitPrompt) {
+        effectivePromptOrder[pid] = !!promptMap[pid];
+        memoryUpdates[pid] = !!promptMap[pid];
+      } else if (hasExplicitGroup) {
+        effectivePromptOrder[pid] = remembered;
+      }
+    }
+  }
+
+  return { effectivePromptOrder, effectiveGroupMap, memoryUpdates };
+}

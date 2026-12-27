@@ -416,3 +416,116 @@ test('Batch 3 combo editor batches large books, retains switches and escapes nam
   assert.match(renderComboBookRows(combo),/&lt;普通文本&gt;/);
   assert.equal(combo.books.Book.entries[0].constant,true);
 });
+
+test('Task 1: secondary modals enforce 99% iOS WKWebView solid surface, >=0.96 desktop opacity, and zero dark backdrop', async () => {
+  const { LAYOUT_POLISH_STYLE } = await import('../styles/layout-polish.js');
+  const { SCHEME_POLISH_STYLE } = await import('../styles/scheme-polish.js');
+  const { MIGRATION_POLISH_STYLE } = await import('../styles/migration-polish.js');
+
+  // iOS WKWebView solid surface not gated on .is-solid-texture
+  assert.match(LAYOUT_POLISH_STYLE, /@supports \(-webkit-touch-callout: none\)[\s\S]*?\.snap-root \.snap-local-schemes-sheet,[\s\S]*?\.snap-root \.snap-selector-sheet,[\s\S]*?backdrop-filter: none !important;[\s\S]*?0\.99/);
+  // Desktop >= 0.96 opacity
+  assert.match(LAYOUT_POLISH_STYLE, /\.snap-root \.snap-local-schemes-sheet,[\s\S]*?rgba\(250, 251, 254, 0\.96\)/);
+  // Zero dark gray/black overlay masks on secondary modals
+  assert.doesNotMatch(SCHEME_POLISH_STYLE, /\.snap-bg-picker-overlay\s*\{[^}]*rgba\(15, 23, 42, 0\.24\)/);
+  assert.doesNotMatch(SCHEME_POLISH_STYLE, /\.snap-root\.is-dark \.snap-bg-picker-overlay\s*\{[^}]*0\.62/);
+  assert.doesNotMatch(MIGRATION_POLISH_STYLE, /\.snap-root\.is-dark \.snap-vd-overlay\s*\{[^}]*0\.56/);
+  // Zero :has()
+  assert.doesNotMatch(LAYOUT_POLISH_STYLE, /:has\(/);
+  assert.doesNotMatch(SCHEME_POLISH_STYLE, /:has\(/);
+  assert.doesNotMatch(MIGRATION_POLISH_STYLE, /:has\(/);
+});
+
+test('Task 2: Baibai group master switch alignment, member auto-enable linkage, effective count, and no-Baibai fallback', async () => {
+  const {
+    computeEffectivePresetEnabledCount,
+    resolveEffectivePromptOrderTargets,
+  } = await import('../core.js');
+  const { renderPartialPickerHtml } = await import('../local-entry-scheme-picker.js');
+
+  const presetNorm = {
+    prompts: [
+      { id: 'p1', name: '规则一', enabled: true },
+      { id: 'p2', name: '规则二', enabled: true },
+      { id: 'p3', name: '规则三', enabled: false },
+      { id: 'p4', name: '文风一', enabled: true },
+      { id: 'p5', name: '独立条目', enabled: true },
+    ],
+    groups: [
+      { id: 'g1', name: '停用分组', enabled: false, managedByMembers: false },
+      { id: 'g2', name: '启用分组', enabled: true, managedByMembers: false },
+    ],
+    groupsById: {
+      g1: { id: 'g1', name: '停用分组', enabled: false, managedByMembers: false },
+      g2: { id: 'g2', name: '启用分组', enabled: true, managedByMembers: false },
+    },
+    promptGroupMap: { p1: 'g1', p2: 'g1', p3: 'g1', p4: 'g2' },
+  };
+
+  // 1. Effective enabled count excludes checked entries inside OFF Baibai groups
+  const counts = computeEffectivePresetEnabledCount(presetNorm);
+  assert.equal(counts.rawOnCount, 4);
+  assert.equal(counts.effectiveOnCount, 2); // p4 (g2 ON) + p5 (ungrouped)
+  assert.equal(counts.totalCount, 5);
+
+  // 2. Fallback without Baibai groups counts all enabled prompts directly
+  const noGroupNorm = { prompts: presetNorm.prompts, groups: [], groupsById: {}, promptGroupMap: {} };
+  const noGroupCounts = computeEffectivePresetEnabledCount(noGroupNorm);
+  assert.equal(noGroupCounts.effectiveOnCount, 4);
+  assert.equal(noGroupCounts.rawOnCount, 4);
+
+  // 3. Closing a Baibai group forces native prompt_order false while saving check memory
+  const closedRes = resolveEffectivePromptOrderTargets(presetNorm, {}, { g2: false });
+  assert.equal(closedRes.effectivePromptOrder.p4, false);
+  assert.equal(closedRes.memoryUpdates.p4, true);
+
+  // 4. Re-opening a Baibai group restores remembered check memory into prompt_order
+  const reopenedRes = resolveEffectivePromptOrderTargets(presetNorm, {}, { g1: true }, { p1: true, p2: true, p3: false });
+  assert.equal(reopenedRes.effectivePromptOrder.p1, true);
+  assert.equal(reopenedRes.effectivePromptOrder.p2, true);
+  assert.equal(reopenedRes.effectivePromptOrder.p3, false);
+
+  // 5. Conflict linkage: manually enabling a member inside an OFF Baibai group auto-enables the group master switch
+  const linkedRes = resolveEffectivePromptOrderTargets(presetNorm, { p3: true }, {});
+  assert.equal(linkedRes.effectiveGroupMap.g1, true);
+  assert.equal(linkedRes.effectivePromptOrder.p3, true);
+
+  // 6. UI badge for OFF group NEVER shows "开 2/3"; shows "已停用 · 2/3" and effective top count "已开 2/5"
+  const selMap = new Map([['p1', true], ['p2', true], ['p3', false], ['p4', true], ['p5', true]]);
+  const grpMap = new Map([['g1', false], ['g2', true]]);
+  const htmlFull = renderPartialPickerHtml({
+    entries: presetNorm.prompts,
+    selectedMap: selMap,
+    query: '',
+    mode: 'full',
+    presetNorm,
+    groupSelectedMap: grpMap,
+  });
+  assert.match(htmlFull, /已开 2\/5/);
+  assert.match(htmlFull, /已停用 · 2\/3/);
+  assert.doesNotMatch(htmlFull, />开 2\/3</);
+  assert.match(htmlFull, />全部开启</);
+  assert.match(htmlFull, />全部关闭</);
+
+  // 7. With search query, button labels clarify scope as 筛选全开 / 筛选全关
+  const htmlFiltered = renderPartialPickerHtml({
+    entries: presetNorm.prompts,
+    selectedMap: selMap,
+    query: '规则',
+    mode: 'full',
+    presetNorm,
+    groupSelectedMap: grpMap,
+  });
+  assert.match(htmlFiltered, />筛选全开</);
+  assert.match(htmlFiltered, />筛选全关</);
+
+  // 8. Without Baibai groups, picker falls back cleanly with full effective count
+  const htmlNoGroup = renderPartialPickerHtml({
+    entries: presetNorm.prompts,
+    selectedMap: selMap,
+    query: '',
+    mode: 'full',
+    presetNorm: noGroupNorm,
+  });
+  assert.match(htmlNoGroup, /已开 4\/5/);
+});

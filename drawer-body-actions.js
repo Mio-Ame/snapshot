@@ -4,6 +4,7 @@ import {
   applyPersonaMergeToVersions,
   buildPersonaMergePlan,
   buildReleaseVersionToNativePayload,
+  computeEffectivePresetEnabledCount,
   computeMergeHitsForKeeper,
   detectProliferatedPersonas,
   duplicateSnapshot,
@@ -858,7 +859,7 @@ export function bindDrawerBodyEvents(shell, state, {
           saveBtn.classList.toggle('primary', dirtyCount > 0);
           saveBtn.textContent = dirtyCount > 0 ? `更新预设 · ${dirtyCount}` : '更新预设';
         }
-        const onCount = (state.livePresetNorm?.prompts || []).filter(p => p.enabled).length;
+        const onCount = computeEffectivePresetEnabledCount(state.livePresetNorm).effectiveOnCount;
         const onlyOnBtn = shell.shadow.getElementById('snap-pr-onlyon-btn');
         if (onlyOnBtn && state.presetOnlyOn) onlyOnBtn.textContent = `已开 ${onCount}`;
         const foldAllBtn = shell.shadow.getElementById('snap-pr-fold-all-btn');
@@ -878,7 +879,7 @@ export function bindDrawerBodyEvents(shell, state, {
         groupBox.classList.toggle('is-disabled', !g.enabled);
         const badge = groupBox.querySelector(`[data-prg-count="${escGid}"]`);
         if (badge) {
-          badge.textContent = `${node.enabledCount}/${node.totalCount}`;
+          badge.textContent = (!g.managedByMembers && !g.enabled) ? `已停用 · ${node.enabledCount}/${node.totalCount}` : `${node.enabledCount}/${node.totalCount}`;
           badge.classList.toggle('accent', groupOn);
         }
         const sw = groupBox.querySelector(`[data-prg-toggle="${escGid}"]`);
@@ -974,7 +975,14 @@ export function bindDrawerBodyEvents(shell, state, {
         const presetName = state.loadedPresetName;
         const pid = prToggle.dataset.prToggle;
         const nextEnabled = prToggle.getAttribute('aria-checked') !== 'true';
-        await editActivePreset([pid], () => Host.togglePresetPrompt(pid, nextEnabled));
+        const parentGid = state.livePresetNorm?.promptGroupMap?.[pid];
+        const parentGroup = parentGid ? state.livePresetNorm?.groupsById?.[parentGid] : null;
+        const needAutoEnableGroup = !!(nextEnabled && parentGroup && !parentGroup.managedByMembers && parentGroup.enabled === false);
+        if (needAutoEnableGroup) {
+          await editActivePreset([pid, parentGid], () => Host.batchTogglePresetStates({ [pid]: true }, { [parentGid]: true }));
+        } else {
+          await editActivePreset([pid], () => Host.togglePresetPrompt(pid, nextEnabled));
+        }
         if (!isActivePresetView(presetName)) return;
         const on = state.livePresetNorm.prompts.find(prompt => prompt.id === pid)?.enabled ?? nextEnabled;
         if (state.presetOnlyOn && !on) {
