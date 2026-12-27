@@ -268,14 +268,16 @@ export function createSnapshotWorkflow(shell, state, {
     });
   }
 
-  async function openViewSnapshotSubpage(snap, subTab = 'overview') {
+  async function openViewSnapshotSubpage(snap, subTab = 'overview', opts = {}) {
     const draft = structuredClone(snap);
     const d = {
       type: 'viewSnapshot',
       snapshot: snap,
       draft,
       dirty: false,
-      subTab: ['overview','preset','worldbooks','regex','scripts','api','persona','charver'].includes(subTab) ? subTab : 'overview',
+      subTab: ['overview','preset','worldbooks','regex','scripts','api','theme','persona','charver'].includes(subTab) ? subTab : 'overview',
+      _instantTabCenter: true,
+      _jumpManifestId: String(opts?.manifestId || ''),
       foldMap: {},
       wbDetails: {},
       expandedPrIds: new Set(),

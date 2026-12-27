@@ -307,3 +307,31 @@ export function withPreservedScroll(root, renderFn, { reset = false, selectors =
   }
   return result;
 }
+
+export function computeCenteredTabScrollLeft(barWidth, activeLeft, activeWidth, maxScroll = Infinity) {
+  const bw = Number(barWidth) || 0;
+  const al = Number(activeLeft) || 0;
+  const aw = Number(activeWidth) || 0;
+  const raw = al - (bw - aw) / 2;
+  const hi = Number.isFinite(maxScroll) ? Math.max(0, maxScroll) : Infinity;
+  return Math.max(0, Math.min(hi, Math.round(raw)));
+}
+
+export function centerActiveHorizontalTab(tabBar, activeEl, { instant = false } = {}) {
+  if (!tabBar || !activeEl) return 0;
+  const maxScroll = Math.max(0, (tabBar.scrollWidth || 0) - (tabBar.clientWidth || 0));
+  const left = computeCenteredTabScrollLeft(
+    tabBar.clientWidth,
+    activeEl.offsetLeft,
+    activeEl.offsetWidth,
+    maxScroll,
+  );
+  if (typeof tabBar.scrollTo === 'function') {
+    tabBar.scrollTo({ left, behavior: instant ? 'auto' : 'smooth' });
+  } else {
+    tabBar.scrollLeft = left;
+  }
+  const atEnd = maxScroll <= 2 || (left + tabBar.clientWidth >= tabBar.scrollWidth - 2);
+  tabBar.classList?.toggle?.('is-at-end', atEnd);
+  return left;
+}

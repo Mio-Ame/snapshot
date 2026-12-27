@@ -24,7 +24,7 @@ import {
   isRegexModuleEnabled,
 } from './api.js';
 import { ICONS } from './drawer.js';
-const MANIFEST_KIND_SUBTAB = {preset:'preset',worldbook:'worldbooks',regex:'regex',scripts:'scripts',api:'api',reasoning:'api',persona:'persona',charVersion:'charver',theme:'overview',background:'overview'};
+const MANIFEST_KIND_SUBTAB = {preset:'preset',worldbook:'worldbooks',regex:'regex',scripts:'scripts',api:'api',reasoning:'overview',persona:'persona',charVersion:'charver',theme:'theme',background:'theme'};
 const MANIFEST_KIND_ICON = { preset: 'layers', persona: 'user', worldbook: 'book', regex: 'code', api: 'cpu', charVersion: 'edit', reasoning: 'spark', theme: 'palette', background: 'image', scripts: 'shield' };
 import { renderDashboard } from './dashboard.js';
 import { getRegexGroupDefinition } from './regex-groups.js';
@@ -293,7 +293,9 @@ function renderSnapshotsBodyInner(shell, state) {
           const title = it.title || (it.value ? `${it.label}：${it.value}` : it.label);
           const warnHtml = it.warn ? `<span class="snap-manifest-pill is-warn" title="${escapeHtml(it.warn)}">${escapeHtml(it.warn)}</span>` : '';
           const tag = state.snapBatchMode ? 'span' : 'button';
-          const action = state.snapBatchMode ? '' : `type="button" data-snap-view="${sid}" data-snap-subtab="${MANIFEST_KIND_SUBTAB[it.kind] || 'overview'}"`;
+          const targetTab = MANIFEST_KIND_SUBTAB[it.kind] || 'overview';
+          const manifestJumpAttr = targetTab === 'overview' ? ` data-snap-manifest="${escapeHtml(it.kind)}"` : '';
+          const action = state.snapBatchMode ? '' : `type="button" data-snap-view="${sid}" data-snap-subtab="${targetTab}"${manifestJumpAttr}`;
           return `<${tag} class="snap-manifest-pill ${state.snapBatchMode ? '' : 'is-clickable'} is-kind-${it.kind}" ${action} title="${escapeHtml(title)}${state.snapBatchMode ? '' : ' · 点击直达'}" aria-label="${escapeHtml(title)}"><span class="snap-manifest-ico" aria-hidden="true">${ICONS[MANIFEST_KIND_ICON[it.kind]] || ''}</span><span class="snap-manifest-val">${escapeHtml(text)}</span></${tag}>${warnHtml}`;
         }).join('')}
         ${bindingItems.map(b => `<${state.snapBatchMode ? 'span' : 'button type="button"'} ${state.snapBatchMode ? '' : `data-snap-bind="${sid}"`} class="snap-manifest-pill is-bind ${b.isCurrent ? 'is-current' : ''}" title="${escapeHtml(b.label)}">${ICONS.link}<span>${escapeHtml(b.label)}</span></${state.snapBatchMode ? 'span' : 'button'}>`).join('')}
@@ -1146,14 +1148,17 @@ export function buildRegexInlinePanelHtml(r) {
 
 function renderGroupHead(prefix, id, name, enabledCount, totalCount, collapsed, enabled, disabled = false, badgeText = '') {
   const safeId = escapeHtml(id);
+  const partial = prefix === 'rg-group' && !enabled && enabledCount > 0 && enabledCount < totalCount;
+  const ariaChecked = enabled ? 'true' : (partial ? 'mixed' : 'false');
+  const badgeCls = enabled ? 'accent' : (partial ? 'is-partial' : '');
   return `<div class="snap-group-head">
     <button type="button" class="snap-group-toggle" data-${prefix}-fold="${safeId}" aria-expanded="${!collapsed}">
       <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
       <span class="snap-group-name">${escapeHtml(name)}</span>
     </button>
     <div class="snap-group-tools">
-      <span class="snap-badge ${enabled ? 'accent' : ''}" data-${prefix}-count="${safeId}">${escapeHtml(badgeText || `${enabledCount}/${totalCount}`)}</span>
-      <button type="button" class="snap-switch" role="switch" aria-label="${escapeHtml(name)}" aria-checked="${enabled}" data-${prefix}-toggle="${safeId}" ${disabled ? 'disabled' : ''}></button>
+      <span class="snap-badge ${badgeCls}" data-${prefix}-count="${safeId}">${escapeHtml(badgeText || `${enabledCount}/${totalCount}`)}</span>
+      <button type="button" class="snap-switch ${partial ? 'is-partial' : ''}" role="switch" aria-label="${escapeHtml(name)}" aria-checked="${ariaChecked}" data-${prefix}-toggle="${safeId}" ${disabled ? 'disabled' : ''}></button>
     </div>
   </div>`;
 }

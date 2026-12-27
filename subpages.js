@@ -58,7 +58,7 @@ import { renderGlassSelectTrigger } from './glass-selector.js';
 import { buildCharacterSelectorItems, filterSelectorItems } from './selector-model.js';
 import { renderTokenCardContent } from './dashboard.js';
 import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
-import { withPreservedScroll } from './scroll-preserve.js';
+import { centerActiveHorizontalTab, withPreservedScroll } from './scroll-preserve.js';
 import { diffCharVersionFields, normalizeSnapshotCharVersion, resolveSnapshotCharVersion } from './char-versions.js';
 import { formatChatTimestampShort } from './chat-preview.js';
 import { countHelperScripts, groupHelperScriptsByFolder, resolveHelperScriptDisplayList } from './tavern-helper-scripts.js';
@@ -253,6 +253,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
     regex: '正则',
     scripts: '脚本',
     api: 'API',
+    theme: '主题与背景',
   };
   const headerTitle = curTab === 'charver'
     ? `角色设定 · ${snap.charName || '未指定'}`
@@ -266,7 +267,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
     : {};
   shell.elSubHead.innerHTML = subHeadHtml(headerTitle, dirtyBadge, headOpts);
 
-  const showScriptsTab = !!(Host.isTavernHelperAvailable?.() || snap.scope?.helperScripts || snap.helperScripts);
+  const showScriptsTab = !!(Host.isTavernHelperAvailable?.() || snap.scope?.helperScripts || snap.helperScripts || curTab === 'scripts');
   const subTabs = [
     { id: 'overview', label: '概览' },
     { id: 'worldbooks', label: '世界书' },
@@ -274,6 +275,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
     { id: 'regex', label: '正则' },
     ...(showScriptsTab ? [{ id: 'scripts', label: '脚本' }] : []),
     { id: 'api', label: 'API' },
+    { id: 'theme', label: '主题' },
   ];
   let body = isSecondaryEditor ? '' : `
     <div class="snap-sub-tabs">
@@ -331,17 +333,15 @@ export function renderViewSnapshotSubpage(shell, state, d) {
       const canJump = isInteractive || (!!row.tab && row.included);
       const jumpAttr = isAvatarRow
         ? 'data-vs-open-avatar-modal="1"'
-        : isThemeRow
-          ? 'data-vs-pick-theme="1"'
-          : isBgRow
-            ? 'data-vs-pick-bg="1"'
-            : isCharVerRow
-              ? 'data-vs-tab="charver"'
-              : isPersonaRow
-                ? 'data-vs-tab="persona"'
-                : isReasoningRow
-                  ? 'data-vs-pick-reasoning="1"'
-                  : `data-vs-tab="${row.tab}"`;
+        : (isThemeRow || isBgRow)
+          ? 'data-vs-tab="theme"'
+          : isCharVerRow
+            ? 'data-vs-tab="charver"'
+            : isPersonaRow
+              ? 'data-vs-tab="persona"'
+              : isReasoningRow
+                ? 'data-vs-pick-reasoning="1"'
+                : `data-vs-tab="${row.tab}"`;
       const conflictHtml = (isThemeRow && tmConflict)
         ? `<div class="snap-vs-conflict-hint">美化管理器已对该${tmConflict.scope === 'chat' ? '聊天' : '角色'}绑定「${escapeHtml(tmConflict.boundTheme)}」，进卡时可能互相覆盖</div>`
         : '';
@@ -349,7 +349,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         ? '选择'
         : '编辑';
       return `
-        <div class="snap-vs-manifest-row ${row.included ? '' : 'is-off'} ${managingDims ? 'is-managing' : ''}">
+        <div class="snap-vs-manifest-row ${row.included ? '' : 'is-off'} ${managingDims ? 'is-managing' : ''}" data-vs-manifest-id="${escapeHtml(row.id)}">
           <button type="button" class="snap-vs-manifest-main" ${canJump ? jumpAttr : 'disabled'}>
             <span class="snap-vs-manifest-label">${escapeHtml(row.label)}</span>
             <span class="snap-vs-manifest-val" title="${escapeHtml(row.value)}">
@@ -726,6 +726,9 @@ export function renderViewSnapshotSubpage(shell, state, d) {
                     : !!group.collapsed;
                   const onCount = group.scripts.filter(s => !!activeMap[s.id]).length;
                   const allOn = group.scripts.length > 0 && onCount === group.scripts.length;
+                  const partialOn = !allOn && onCount > 0 && onCount < group.scripts.length;
+                  const ariaChecked = allOn ? 'true' : (partialOn ? 'mixed' : 'false');
+                  const badgeCls = allOn ? 'accent' : (partialOn ? 'is-partial' : '');
                   const gid = escapeHtml(group.id);
                   return `
                     <section class="snap-group-box snap-preset-group-box ${collapsed ? 'is-collapsed' : ''}" data-vs-rg-group="${gid}">
@@ -735,8 +738,8 @@ export function renderViewSnapshotSubpage(shell, state, d) {
                           <span class="snap-group-name">${escapeHtml(group.name)}</span>
                         </button>
                         <div class="snap-group-tools">
-                          <span class="snap-badge ${allOn ? 'accent' : ''}" data-vs-rg-group-count="${gid}">${onCount}/${group.scripts.length}</span>
-                          <button type="button" class="snap-switch" role="switch" aria-label="${escapeHtml(group.name)}" aria-checked="${allOn}" data-vs-rg-group-toggle="${activeSc}::${gid}"></button>
+                          <span class="snap-badge ${badgeCls}" data-vs-rg-group-count="${gid}">${onCount}/${group.scripts.length}</span>
+                          <button type="button" class="snap-switch ${partialOn ? 'is-partial' : ''}" role="switch" aria-label="${escapeHtml(group.name)}" aria-checked="${ariaChecked}" data-vs-rg-group-toggle="${activeSc}::${gid}"></button>
                         </div>
                       </div>
                       <div class="snap-group-items snap-preset-group-items">${collapsed ? '' : group.scripts.map(renderRgRow).join('')}</div>
@@ -792,6 +795,58 @@ export function renderViewSnapshotSubpage(shell, state, d) {
             ` : ''}
           </div>
         ` : '<div class="snap-note">当前方案不控制 API，应用时将保持酒馆现有连接不变。</div>'}
+      </div>
+    `;
+  } else if (curTab === 'theme') {
+    const themeOn = !!(snap.scope?.theme && snap.theme);
+    const bgOn = !!(snap.scope?.background && snap.background);
+    const themeName = String(snap.theme || '').trim();
+    const bgName = String(snap.background?.name || (typeof snap.background === 'string' ? snap.background : '') || '').trim();
+    const bgClean = bgName.replace(/\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i, '');
+    const bgSrc = bgName ? `/backgrounds/${encodeURIComponent(bgName)}` : '';
+    const tmInstalled = isThemeMgrInstalled();
+    const tmConflict = (tmInstalled && themeOn && themeName)
+      ? detectThemeMgrConflict(getCachedThemeMgrData(), {
+          snapTheme: themeName,
+          charId: snap.charId || state.charInfo?.id || '',
+          charAvatar: snap.charAvatar || state.charInfo?.avatar || '',
+          chatId: state.chatId || '',
+        })
+      : null;
+    body += `
+      <div class="snap-card ${themeOn ? '' : 'snap-vs-dim-off-card'}" id="snap-vs-theme-card">
+        <div class="snap-vs-dim-head">
+          <div class="snap-section-title">酒馆美化主题</div>
+          <label class="snap-vs-dim-toggle-label">
+            <span>包含主题</span>
+            <button type="button" class="snap-switch" role="switch" aria-checked="${themeOn}" data-vs-dim-toggle="theme" aria-label="包含主题"></button>
+          </label>
+        </div>
+        <div class="snap-vs-theme-preview">
+          <div class="snap-vs-theme-info">
+            <div class="snap-vs-theme-name" title="${escapeHtml(themeName || '未设置')}">${escapeHtml(themeName || '未设置')}</div>
+            <div class="snap-note">${themeOn ? '应用此方案时将自动切换至该酒馆主题' : '当前方案不控制主题，应用时保持酒馆现有主题不变'}</div>
+          </div>
+          <button type="button" class="snap-btn compact" data-vs-pick-theme="1">${themeName ? '更换主题' : '选择主题'}</button>
+        </div>
+        ${tmConflict ? `<div class="snap-vs-conflict-hint">美化管理器已对该${tmConflict.scope === 'chat' ? '聊天' : '角色'}绑定「${escapeHtml(tmConflict.boundTheme)}」，进卡时可能互相覆盖</div>` : ''}
+      </div>
+      <div class="snap-card ${bgOn ? '' : 'snap-vs-dim-off-card'}" id="snap-vs-bg-card">
+        <div class="snap-vs-dim-head">
+          <div class="snap-section-title">聊天背景</div>
+          <label class="snap-vs-dim-toggle-label">
+            <span>包含背景</span>
+            <button type="button" class="snap-switch" role="switch" aria-checked="${bgOn}" data-vs-dim-toggle="background" aria-label="包含背景"></button>
+          </label>
+        </div>
+        <div class="snap-vs-theme-preview">
+          ${bgSrc ? `<img class="snap-vs-bg-thumb" src="${escapeHtml(bgSrc)}" alt="" loading="eager" decoding="async" />` : ''}
+          <div class="snap-vs-theme-info">
+            <div class="snap-vs-theme-name" title="${escapeHtml(bgClean || '未设置')}">${escapeHtml(bgClean || '未设置')}</div>
+            <div class="snap-note">${bgOn ? '应用此方案时将自动切换至该聊天背景' : '当前方案不控制背景，应用时保持酒馆现有背景不变'}</div>
+          </div>
+          <button type="button" class="snap-btn compact" data-vs-pick-bg="1">${bgName ? '更换背景' : '选择背景'}</button>
+        </div>
       </div>
     `;
   } else if (curTab === 'scripts') {
@@ -868,6 +923,39 @@ export function renderViewSnapshotSubpage(shell, state, d) {
     <button type="button" class="snap-btn" id="snap-vs-save-btn" ${d.dirty ? '' : 'disabled'}>${ICONS.save}<span>保存到方案</span></button>
     <button type="button" class="snap-btn primary" id="snap-vs-apply-btn">${ICONS.play}<span>应用方案</span></button>
   `;
+
+  if (typeof requestAnimationFrame === 'function') {
+    const instant = !!d._instantTabCenter;
+    d._instantTabCenter = false;
+    const jumpManifestId = curTab === 'overview' ? String(d._jumpManifestId || '') : '';
+    if (jumpManifestId) d._jumpManifestId = '';
+    requestAnimationFrame(() => {
+      const tabBar = shell.elSubBody?.querySelector?.('.snap-sub-tabs');
+      if (tabBar) {
+        const activeTab = tabBar.querySelector('.snap-chip.active');
+        if (activeTab) centerActiveHorizontalTab(tabBar, activeTab, { instant });
+        const syncEnd = () => {
+          const maxSc = Math.max(0, (tabBar.scrollWidth || 0) - (tabBar.clientWidth || 0));
+          tabBar.classList.toggle('is-at-end', maxSc <= 2 || tabBar.scrollLeft >= maxSc - 2);
+        };
+        tabBar.addEventListener('scroll', syncEnd, { passive: true });
+        syncEnd();
+      }
+      if (jumpManifestId && shell.elSubBody) {
+        const targetRow = shell.elSubBody.querySelector(`[data-vs-manifest-id="${jumpManifestId}"]`);
+        if (targetRow) {
+          const nextTop = Math.max(0, (targetRow.offsetTop || 0) - 24);
+          if (typeof shell.elSubBody.scrollTo === 'function') {
+            shell.elSubBody.scrollTo({ top: nextTop, behavior: 'smooth' });
+          } else {
+            shell.elSubBody.scrollTop = nextTop;
+          }
+          targetRow.classList.add('is-jump-highlight');
+          setTimeout(() => targetRow.classList.remove('is-jump-highlight'), 1000);
+        }
+      }
+    });
+  }
 }
 
 export function renderCharDiffSubpage(shell, state, d) {

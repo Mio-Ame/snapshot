@@ -312,6 +312,7 @@ export function createDrawerShell({
 
   function applyPanelGeometry() {
     const m = getViewportMetrics();
+    root.style.setProperty('--vh-visual', `${m.height}px`);
     const mobile = isMobileViewport(m);
     elDrawer.classList.toggle('is-mobile-sheet', mobile);
     if (mobile !== mobileMode) {
@@ -321,10 +322,13 @@ export function createDrawerShell({
     const rect = panelRect
       ? clampPanelRect(panelRect, m)
       : computeDefaultPanelRect(m, handleCfg.handleSide);
+    const maxSafeHeight = Math.max(240, m.height - 16);
+    const clampedHeight = Math.min(rect.height, maxSafeHeight);
+    const clampedTop = Math.max(m.offsetTop || 0, Math.min(rect.y, (m.offsetTop || 0) + Math.max(0, m.height - clampedHeight - 8)));
     elDrawer.style.left = `${rect.x}px`;
-    elDrawer.style.top = `${rect.y}px`;
+    elDrawer.style.top = `${clampedTop}px`;
     elDrawer.style.width = `${rect.width}px`;
-    elDrawer.style.height = `${rect.height}px`;
+    elDrawer.style.height = `${clampedHeight}px`;
   }
 
   function resetPanelGeometry({ notify = true } = {}) {

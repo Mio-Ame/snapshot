@@ -1019,11 +1019,19 @@ export function createSnapshotDetailClickHandler(shell, state, {
       if (regexGroup) {
         const switches = Array.from(regexGroup.querySelectorAll('[data-vs-rg-toggle]'));
         const onCount = switches.filter(el => el.getAttribute('aria-checked') === 'true').length;
-        const allOn = onCount === switches.length;
+        const allOn = switches.length > 0 && onCount === switches.length;
+        const partialOn = !allOn && onCount > 0 && onCount < switches.length;
         const badge = regexGroup.querySelector('[data-vs-rg-group-count]');
-        badge.textContent = `${onCount}/${switches.length}`;
-        badge.classList.toggle('accent', allOn);
-        regexGroup.querySelector('[data-vs-rg-group-toggle]')?.setAttribute('aria-checked', String(allOn));
+        if (badge) {
+          badge.textContent = `${onCount}/${switches.length}`;
+          badge.classList.toggle('accent', allOn);
+          badge.classList.toggle('is-partial', partialOn);
+        }
+        const gSw = regexGroup.querySelector('[data-vs-rg-group-toggle]');
+        if (gSw) {
+          gSw.setAttribute('aria-checked', allOn ? 'true' : (partialOn ? 'mixed' : 'false'));
+          gSw.classList.toggle('is-partial', partialOn);
+        }
       }
       return;
     }

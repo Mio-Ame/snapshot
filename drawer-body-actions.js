@@ -403,7 +403,7 @@ export function bindDrawerBodyEvents(shell, state, {
       const viewBtn = t.closest('[data-snap-view]');
       if (viewBtn) {
         const snap = state.store.snapshots.find(s => s.id === viewBtn.dataset.snapView);
-        if (snap) await openViewSnapshotSubpage(snap, viewBtn.dataset.snapSubtab || 'overview');
+        if (snap) await openViewSnapshotSubpage(snap, viewBtn.dataset.snapSubtab || 'overview', { manifestId: viewBtn.dataset.snapManifest || '' });
         return;
       }
       const dupBtn = t.closest('[data-snap-dup]');
@@ -1085,13 +1085,18 @@ export function bindDrawerBodyEvents(shell, state, {
           const rows = Array.from(groupBox.querySelectorAll('[data-rg-toggle]'));
           const gOn = rows.filter(sw => sw.getAttribute('aria-checked') === 'true').length;
           const gAllOn = rows.length > 0 && gOn === rows.length;
+          const gPartial = !gAllOn && gOn > 0 && gOn < rows.length;
           const badge = groupBox.querySelector(`[data-rg-group-count="${escGid}"]`);
           if (badge) {
             badge.textContent = `${gOn}/${rows.length}`;
             badge.classList.toggle('accent', gAllOn);
+            badge.classList.toggle('is-partial', gPartial);
           }
           const gSw = groupBox.querySelector(`[data-rg-group-toggle="${escGid}"]`);
-          if (gSw) gSw.setAttribute('aria-checked', gAllOn ? 'true' : 'false');
+          if (gSw) {
+            gSw.setAttribute('aria-checked', gAllOn ? 'true' : (gPartial ? 'mixed' : 'false'));
+            gSw.classList.toggle('is-partial', gPartial);
+          }
         }
       };
       const rgOpen = t.closest('[data-rg-open]');

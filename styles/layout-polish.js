@@ -1203,4 +1203,201 @@ export const LAYOUT_POLISH_STYLE = `
     background-image: none !important;
   }
 }
+
+/* ── Narrow & Short Viewport Anti-Overflow Audit + Partial Switch + Theme Tab ── */
+.snap-drawer,
+.snap-subpage,
+.snap-body,
+.snap-sub-body {
+  overflow-x: hidden;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.snap-chip-strip,
+.snap-plan-manifest,
+.snap-bound-chips {
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.snap-vs-regex-card {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.snap-vs-rg-scope-strip {
+  flex-wrap: wrap !important;
+  overflow: visible !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  row-gap: 6px;
+}
+.snap-vs-rg-scope-strip > .snap-chip {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.snap-card-head,
+.snap-vs-dim-head,
+.snap-group-head,
+.snap-entry-row,
+.snap-vs-kv-row,
+.snap-vs-manifest-main {
+  min-width: 0;
+  max-width: 100%;
+}
+.snap-card-title,
+.snap-entry-text,
+.snap-entry-name,
+.snap-group-toggle,
+.snap-group-name,
+.snap-vs-card-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.snap-group-tools,
+.snap-vs-dim-toggle-label,
+.snap-switch,
+.snap-badge {
+  flex-shrink: 0;
+}
+
+/* Horizontal sub-tabs: smooth touch scroll + subtle right-edge fade cue */
+.snap-sub-tabs {
+  max-width: 100%;
+  min-width: 0;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  padding-right: 18px;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent 100%);
+}
+.snap-sub-tabs.is-at-end {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.snap-sub-tabs > .snap-chip,
+.snap-tabs > button,
+.snap-tb-row > button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Narrow footer 3-button balanced grid (eliminates lopsided 2+1 right-aligned wrap) */
+@container snap-panel (max-width: 340px) {
+  .snap-sub-foot:not(.is-pagination-bar) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .snap-sub-foot:not(.is-pagination-bar) > .snap-btn {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+    padding: 7px 8px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .snap-sub-foot:not(.is-pagination-bar) > #snap-vs-apply-btn {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 360px) {
+  .snap-sub-foot:not(.is-pagination-bar) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .snap-sub-foot:not(.is-pagination-bar) > .snap-btn {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+    padding: 7px 8px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .snap-sub-foot:not(.is-pagination-bar) > #snap-vs-apply-btn {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Short viewport & mobile soft keyboard height clamping via --vh-visual */
+.snap-drawer {
+  max-height: calc(var(--vh-visual, 100dvh) - 12px);
+  max-width: calc(100vw - 8px);
+}
+.snap-root .snap-local-schemes-sheet,
+.snap-root .snap-bg-picker-sheet,
+.snap-root .snap-vd-sheet,
+.snap-root .snap-greet-zoom-sheet,
+.snap-root .snap-tp-sheet,
+.snap-root .snap-selector-sheet,
+.snap-root .snap-temp-avatar-sheet,
+.snap-root .snap-vm-inspector-sheet,
+.snap-root .snap-ss-avatar-sheet,
+.snap-root .snap-cropper-sheet {
+  max-height: min(88vh, calc(var(--vh-visual, 100dvh) - 24px));
+  max-width: calc(100vw - 16px);
+}
+
+/* Partial-on group switch (0 < enabled < total) */
+.snap-switch.is-partial,
+.snap-switch[aria-checked="mixed"] {
+  background: rgba(37, 99, 235, 0.42);
+  background: color-mix(in srgb, var(--chrono-accent, #2563eb) 46%, var(--snap-switch-track, #cbd5e1));
+  border-color: color-mix(in srgb, var(--chrono-accent, #2563eb) 45%, transparent);
+}
+.snap-switch.is-partial::after,
+.snap-switch[aria-checked="mixed"]::after {
+  transform: translateX(8px);
+}
+.snap-badge.is-partial {
+  color: var(--chrono-accent, #2563eb);
+  border-color: color-mix(in srgb, var(--chrono-accent, #2563eb) 32%, transparent);
+  background: color-mix(in srgb, var(--chrono-accent, #2563eb) 10%, transparent);
+}
+
+/* Overview jump-to-row 1s highlight */
+.snap-vs-manifest-row.is-jump-highlight {
+  outline: 1.5px solid var(--chrono-accent, #2563eb);
+  outline-offset: -1px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--chrono-accent, #2563eb) 10%, transparent);
+  transition: background-color 0.35s ease, outline-color 0.35s ease;
+}
+
+/* Dedicated Theme & Background Tab in Scheme Detail */
+.snap-vs-theme-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.snap-vs-theme-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.snap-vs-theme-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--snap-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-vs-bg-thumb {
+  width: 56px;
+  height: 36px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid var(--snap-line);
+  flex-shrink: 0;
+  background: var(--snap-tile);
+}
 `;
