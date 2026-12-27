@@ -31,8 +31,7 @@ import {
 } from './api.js';
 import { preserveScrollPosition } from './scroll-preserve.js';
 import { renderSnapshotsTab } from './tabs.js';
-import { openBackgroundPickerModal } from './background-picker.js';
-import { openThemePickerModal } from './theme-picker.js';
+import { renderLiveThemeResults } from './subpages.js';
 import { openPresetSchemesModal } from './local-entry-schemes-modal.js';
 import { buildSnapshotRegexRows, getSnapshotRegexGroups, SNAPSHOT_REGEX_SCOPES } from './snapshot-regex.js';
 import {
@@ -396,13 +395,18 @@ export function createSnapshotDetailClickHandler(shell, state, {
         return;
       }
       if (isQuickAdd && dim === 'theme') {
-        openThemePickerModal(shell, {
+        shell.openSubpage({
+          type: 'liveTheme',
+          mode: 'pick-theme',
+          subSeg: 'theme',
+          title: '选择酒馆主题',
+          emptyLabel: '不收录主题',
           themes: listInstalledThemes(),
           selectedName: d.draft.theme || '',
-          currentHostTheme: getCurrentHostTheme(),
-          title: '选择酒馆主题',
-          emptyLabel: '不切换主题',
           themeAdapter: getEffectiveThemeAdapter(state.store?.settings?.ecosystem),
+          query: '',
+          category: '',
+          themePage: 1,
           onSelect: name => {
             if (!name) {
               d.draft.theme = '';
@@ -412,26 +416,29 @@ export function createSnapshotDetailClickHandler(shell, state, {
               d.draft.scope.theme = true;
             }
             d.dirty = true;
-            renderSubpage();
           },
           onSyncBackground: bg => {
             if (!bg) return;
             d.draft.background = bg;
             d.draft.scope.background = true;
             d.dirty = true;
-            renderSubpage();
             shell.toast(`已同步勾选背景「${bg.name}」`, 'success');
           },
         });
+        renderSubpage();
         return;
       }
       if (isQuickAdd && dim === 'background') {
-        const bgs = await listAvailableBackgrounds();
-        if (shell.getSubpage() !== d) return;
-        openBackgroundPickerModal(shell, {
-          backgrounds: bgs,
-          selectedName: d.draft.background?.name || '',
+        const bgPageDesc = {
+          type: 'liveTheme',
+          mode: 'pick-bg',
+          subSeg: 'background',
           title: '选择酒馆背景',
+          emptyLabel: '不收录背景',
+          backgrounds: null,
+          selectedName: d.draft.background?.name || '',
+          query: '',
+          bgPage: 1,
           onSelect: bg => {
             if (!bg) {
               d.draft.background = null;
@@ -441,9 +448,13 @@ export function createSnapshotDetailClickHandler(shell, state, {
               d.draft.scope.background = true;
             }
             d.dirty = true;
-            renderSubpage();
           },
-        });
+        };
+        shell.openSubpage(bgPageDesc);
+        renderSubpage();
+        const bgs = await listAvailableBackgrounds();
+        bgPageDesc.backgrounds = Array.isArray(bgs) ? bgs : [];
+        if (shell.getSubpage() === bgPageDesc) renderLiveThemeResults(shell, state, bgPageDesc);
         return;
       }
       if (dim === 'avatars') {
@@ -1075,14 +1086,18 @@ export function createSnapshotDetailClickHandler(shell, state, {
       return;
     }
     if (t.closest('[data-vs-pick-theme]')) {
-      const themes = listInstalledThemes();
-      openThemePickerModal(shell, {
-        themes,
-        selectedName: d.draft.theme || '',
-        currentHostTheme: getCurrentHostTheme(),
+      shell.openSubpage({
+        type: 'liveTheme',
+        mode: 'pick-theme',
+        subSeg: 'theme',
         title: '选择酒馆主题',
-        emptyLabel: '不切换主题',
+        emptyLabel: '不收录主题',
+        themes: listInstalledThemes(),
+        selectedName: d.draft.theme || '',
         themeAdapter: getEffectiveThemeAdapter(state.store?.settings?.ecosystem),
+        query: '',
+        category: '',
+        themePage: 1,
         onSelect: name => {
           if (!name) {
             d.draft.theme = '';
@@ -1092,25 +1107,29 @@ export function createSnapshotDetailClickHandler(shell, state, {
             d.draft.scope.theme = true;
           }
           d.dirty = true;
-          renderSubpage();
         },
         onSyncBackground: bg => {
           if (!bg) return;
           d.draft.background = bg;
           d.draft.scope.background = true;
           d.dirty = true;
-          renderSubpage();
           shell.toast(`已同步勾选背景「${bg.name}」`, 'success');
         },
       });
+      renderSubpage();
       return;
     }
     if (t.closest('[data-vs-pick-bg]')) {
-      const bgs = await listAvailableBackgrounds();
-      openBackgroundPickerModal(shell, {
-        backgrounds: bgs,
-        selectedName: d.draft.background?.name || '',
+      const bgPageDesc = {
+        type: 'liveTheme',
+        mode: 'pick-bg',
+        subSeg: 'background',
         title: '选择酒馆背景',
+        emptyLabel: '不收录背景',
+        backgrounds: null,
+        selectedName: d.draft.background?.name || '',
+        query: '',
+        bgPage: 1,
         onSelect: bg => {
           if (!bg) {
             d.draft.background = null;
@@ -1120,9 +1139,13 @@ export function createSnapshotDetailClickHandler(shell, state, {
             d.draft.scope.background = true;
           }
           d.dirty = true;
-          renderSubpage();
         },
-      });
+      };
+      shell.openSubpage(bgPageDesc);
+      renderSubpage();
+      const bgs = await listAvailableBackgrounds();
+      bgPageDesc.backgrounds = Array.isArray(bgs) ? bgs : [];
+      if (shell.getSubpage() === bgPageDesc) renderLiveThemeResults(shell, state, bgPageDesc);
       return;
     }
     const hsScopeBtn = t.closest('[data-vs-hs-scope]');

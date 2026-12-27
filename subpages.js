@@ -35,10 +35,10 @@ import {
   listInstalledThemes,
 } from './api.js';
 import { formatApiSourceDisplay, formatBackgroundDisplayName } from './dashboard.js';
-import { buildBackgroundThumbUrls, filterAndPaginateBackgrounds } from './background-picker.js';
+import { buildBackgroundThumbUrls, extractBackgroundFilename, filterAndPaginateBackgrounds } from './background-picker.js';
 import { ICONS } from './drawer.js';
 import { buildSnapshotRegexRows, getSnapshotRegexGroups, SNAPSHOT_REGEX_SCOPES } from './snapshot-regex.js';
-import { detectThemeMgrConflict, getCachedThemeMgrData, isThemeMgrInstalled } from './theme-mgr-bridge.js';
+import { detectThemeMgrConflict, filterAndPaginateThemes, getCachedThemeMgrData, isThemeMgrInstalled, loadThemeMgrData } from './theme-mgr-bridge.js';
 import {
   AMBIENT_SWATCHES,
   APPEARANCE_MODES,
@@ -773,32 +773,12 @@ export function renderViewSnapshotSubpage(shell, state, d) {
           </label>
         </div>
         ${apiOn ? `
-          <div class="snap-vs-kv-list">
-            <div class="snap-vs-kv-row">
-              <span class="snap-vs-kv-label">连接配置</span>
-              <button type="button" class="snap-vs-kv-picker" id="snap-vs-api-profile-btn" title="点击切换已保存的连接配置">
-                <span>${escapeHtml(snap.api.vaultProfileId ? `${snap.api.vaultProfileName || snap.api.vaultProfileId}（小钥匙）` : (snap.api.profileName || '自定义配置'))}</span>
-                <span aria-hidden="true">${ICONS.chevron}</span>
-              </button>
-            </div>
-            <div class="snap-vs-kv-row">
-              <span class="snap-vs-kv-label">来源</span>
-              <span class="snap-vs-kv-value">${escapeHtml(formatApiSourceLabel(snap.api.source))}</span>
-            </div>
-            <div class="snap-vs-kv-row">
-              <span class="snap-vs-kv-label">模型</span>
-              <span class="snap-vs-kv-value" title="${escapeHtml(snap.api.model || '')}">${escapeHtml(snap.api.model || '未指定')}</span>
-            </div>
-            ${snap.api.customUrl ? `
-              <div class="snap-vs-kv-row">
-                <span class="snap-vs-kv-label">端点</span>
-                <span class="snap-vs-url-wrap ${d.revealApiUrl ? 'is-revealed' : ''}">
-                  <span class="snap-vs-kv-value" title="${escapeHtml(d.revealApiUrl ? snap.api.customUrl : maskedUrl)}">${escapeHtml(displayUrl)}</span>
-                  <button type="button" class="snap-icon-btn compact" id="snap-vs-api-url-toggle" title="${d.revealApiUrl ? '隐藏完整地址' : '显示完整地址'}" aria-label="${d.revealApiUrl ? '隐藏完整地址' : '显示完整地址'}">${ICONS.eye}</button>
-                </span>
-              </div>
-            ` : ''}
-          </div>
+          ${renderApiKvListHtml(snap.api, {
+            revealApiUrl: !!d.revealApiUrl,
+            profileBtnId: 'snap-vs-api-profile-btn',
+            profileTitle: '点击切换已保存的连接配置',
+            urlToggleId: 'snap-vs-api-url-toggle',
+          })}
         ` : '<div class="snap-note">当前方案不控制 API，应用时将保持酒馆现有连接不变。</div>'}
       </div>
     `;
@@ -806,9 +786,10 @@ export function renderViewSnapshotSubpage(shell, state, d) {
     const themeOn = !!(snap.scope?.theme && snap.theme);
     const bgOn = !!(snap.scope?.background && snap.background);
     const themeName = String(snap.theme || '').trim();
-    const bgName = String(snap.background?.name || (typeof snap.background === 'string' ? snap.background : '') || '').trim();
-    const bgClean = bgName.replace(/\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i, '');
-    const bgSrc = bgName ? `/backgrounds/${encodeURIComponent(bgName)}` : '';
+    const bgName = extractBackgroundFilename(snap.background);
+    const bgClean = bgName ? formatBackgroundDisplayName(bgName) : '';
+    const bgUrls = bgName ? buildBackgroundThumbUrls(bgName) : { thumb: '', full: '' };
+    const bgSrc = bgUrls.thumb || bgUrls.full;
     const tmInstalled = isThemeMgrInstalled();
     const tmConflict = (tmInstalled && themeOn && themeName)
       ? detectThemeMgrConflict(getCachedThemeMgrData(), {
@@ -845,7 +826,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
           </label>
         </div>
         <div class="snap-vs-theme-preview">
-          ${bgSrc ? `<img class="snap-vs-bg-thumb" src="${escapeHtml(bgSrc)}" alt="" loading="eager" decoding="async" />` : ''}
+          ${bgSrc ? `<img class="snap-vs-bg-thumb" src="${escapeHtml(bgSrc)}" data-bg-fallback="${escapeHtml(bgUrls.full || '')}" alt="" loading="eager" decoding="async" />` : ''}
           <div class="snap-vs-theme-info">
             <div class="snap-vs-theme-name" title="${escapeHtml(bgClean || '未设置')}">${escapeHtml(bgClean || '未设置')}</div>
             <div class="snap-note">${bgOn ? '应用此方案时将自动切换至该聊天背景' : '当前方案不控制背景，应用时保持酒馆现有背景不变'}</div>
@@ -893,30 +874,17 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         </div>
         <div class="snap-card">
           <div class="snap-section-title"><span>${activeLabel}</span><span class="snap-badge" id="snap-vs-hs-total-badge">${onCnt}/${activeList.length}</span></div>
-          ${folders.length ? folders.map(folder => {
-            const fOn = folder.items.filter(x => x.enabled).length;
-            const fKey = `hs::${curHsScope}::${folder.id}`;
-            const folded = d.foldMap[fKey] === true;
-            return `
-              <div class="snap-group-box ${folded ? 'is-collapsed' : ''}" data-group-id="${escapeHtml(fKey)}" data-anchor-id="${escapeHtml(fKey)}">
-                <div class="snap-group-head">
-                  <button type="button" class="snap-group-toggle" data-vs-hsg-fold="${escapeHtml(fKey)}" aria-expanded="${!folded}">
-                    <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
-                    <span class="snap-group-name">${escapeHtml(folder.name)}</span>
-                    <span class="snap-badge" data-vs-hsg-count="${escapeHtml(fKey)}">${fOn}/${folder.items.length}</span>
-                  </button>
-                </div>
-                <div class="snap-group-items">
-                  ${folder.items.map(item => `
-                    <div class="snap-entry-row ${item.enabled ? 'is-on' : ''}" data-entry-id="vs-hs:${curHsScope}::${escapeHtml(item.id)}" data-anchor-id="vs-hs:${curHsScope}::${escapeHtml(item.id)}">
-                      <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(item.name)}${item.deleted ? ' <span class="snap-removed-mark">已删除</span>' : ''}</div></div>
-                      <button type="button" class="snap-switch" role="switch" aria-checked="${item.enabled}" data-vs-hs-toggle="${curHsScope}::${escapeHtml(item.id)}"></button>
-                    </div>
-                  `).join('')}
-                </div>
-              </div>
-            `;
-          }).join('') : '<div class="snap-vs-regex-empty">无记录</div>'}
+          ${renderHelperScriptsFolderListHtml(folders, {
+            scope: curHsScope,
+            foldMap: d.foldMap,
+            keyPrefix: 'hs',
+            entryPrefix: 'vs-hs',
+            foldAttr: 'data-vs-hsg-fold',
+            countAttr: 'data-vs-hsg-count',
+            toggleAttr: 'data-vs-hs-toggle',
+            showDeleted: true,
+            emptyText: '无记录',
+          })}
         </div>
       `;
     }
@@ -2377,95 +2345,369 @@ function renderLiveModuleHeader(title) {
 }
 
 export function renderLiveThemeSubpage(shell, state, d = {}) {
-  const curSeg = d.subSeg === 'background' ? 'background' : 'theme';
-  const themeName = String(getCurrentHostTheme?.() || state.liveThemeName || '').trim();
+  const mode = d.mode === 'pick-theme' || d.mode === 'pick-bg' ? d.mode : 'live';
+  const curSeg = mode === 'pick-bg'
+    ? 'background'
+    : (mode === 'pick-theme' ? 'theme' : (d.subSeg === 'background' ? 'background' : 'theme'));
+  d.subSeg = curSeg;
+  const hostTheme = String(getCurrentHostTheme?.() || state.liveThemeName || '').trim();
+  const activeTheme = mode === 'live' ? hostTheme : String(d.selectedName || '').trim();
   const bg = getCurrentHostBackground?.();
-  const bgRaw = String(bg?.name || (typeof bg === 'string' ? bg : '') || state.liveBackgroundName || '').trim();
+  const bgRaw = mode === 'live'
+    ? (extractBackgroundFilename(bg) || extractBackgroundFilename(state.liveBackgroundName))
+    : extractBackgroundFilename(d.selectedName);
   const bgDisplay = formatBackgroundDisplayName(bgRaw);
   const query = String(d.query || '').trim();
-  const qLow = query.toLowerCase();
   const tmInstalled = isThemeMgrInstalled();
-  const tmConflict = (tmInstalled && themeName)
+  const tmConflict = (mode === 'live' && tmInstalled && hostTheme)
     ? detectThemeMgrConflict(getCachedThemeMgrData(), {
-        snapTheme: themeName,
+        snapTheme: hostTheme,
         charId: state.charInfo?.id || '',
         charAvatar: state.charInfo?.avatar || '',
         chatId: state.chatId || '',
       })
     : null;
 
-  let contentHtml = '';
-  if (curSeg === 'theme') {
-    const allThemes = (listInstalledThemes?.() || []).map(t => String(typeof t === 'string' ? t : (t?.name || '')).trim()).filter(Boolean);
-    const filtered = qLow ? allThemes.filter(n => n.toLowerCase().includes(qLow)) : allThemes;
-    contentHtml = `
-      <div class="snap-input-wrap snap-live-picker-search">
-        ${ICONS.search}
-        <input type="text" id="snap-live-theme-search" spellcheck="false" placeholder="搜索已安装主题…" value="${escapeHtml(query)}" />
+  const title = mode === 'pick-theme'
+    ? (d.title || '选择酒馆主题')
+    : (mode === 'pick-bg' ? (d.title || '选择酒馆背景') : '美化主题');
+  const placeholder = curSeg === 'theme'
+    ? (tmInstalled ? '搜索主题名、标签或作者…' : '搜索已安装主题…')
+    : `搜索聊天背景${bgRaw ? `（当前：${bgDisplay}）` : ''}…`;
+  const clearBtnLabel = mode === 'pick-theme'
+    ? (d.emptyLabel || '不收录主题')
+    : (d.emptyLabel || '不收录背景');
+
+  shell.elSubHead.innerHTML = renderLiveModuleHeader(title);
+  shell.elSubBody.innerHTML = `
+    ${mode === 'live' ? `
+      <div class="snap-live-seg-wrap">
+        <div class="snap-seg snap-home-seg" role="tablist" aria-label="美化主题与背景">
+          <button type="button" role="tab" class="snap-seg-btn snap-home-seg-btn ${curSeg === 'theme' ? 'active' : ''}" data-live-theme-seg="theme" aria-selected="${curSeg === 'theme'}">主题</button>
+          <button type="button" role="tab" class="snap-seg-btn snap-home-seg-btn ${curSeg === 'background' ? 'active' : ''}" data-live-theme-seg="background" aria-selected="${curSeg === 'background'}">背景</button>
+        </div>
       </div>
-      ${tmConflict ? `<div class="snap-vs-conflict-hint">美化管理器已对该${tmConflict.scope === 'chat' ? '聊天' : '角色'}绑定「${escapeHtml(tmConflict.boundTheme)}」，进卡时可能互相覆盖</div>` : ''}
+    ` : `
+      <div class="snap-live-pick-bar">
+        <button type="button" class="snap-btn compact soft" data-live-pick-clear="1">${escapeHtml(clearBtnLabel)}</button>
+        ${mode === 'pick-theme' && tmInstalled ? '<button type="button" class="snap-btn compact" data-live-open-tm="1">美化管理</button>' : ''}
+      </div>
+    `}
+    <div class="snap-input-wrap snap-live-picker-search">
+      ${ICONS.search}
+      <input type="text" id="snap-live-theme-search" spellcheck="false" placeholder="${escapeHtml(placeholder)}" value="${escapeHtml(query)}" />
+    </div>
+    ${curSeg === 'theme' ? '<div class="snap-chip-strip" id="snap-live-theme-cats" hidden></div>' : ''}
+    ${curSeg === 'theme' && tmConflict ? `<div class="snap-vs-conflict-hint">美化管理器已对该${tmConflict.scope === 'chat' ? '聊天' : '角色'}绑定「${escapeHtml(tmConflict.boundTheme)}」，进卡时可能互相覆盖</div>` : ''}
+    ${mode === 'pick-theme' ? '<div class="snap-tp-bg-sync" id="snap-live-theme-bg-sync" hidden></div>' : ''}
+    <div id="snap-live-theme-results"></div>
+  `;
+  shell.elSubFoot.hidden = true;
+  shell.elSubFoot.innerHTML = '';
+  renderLiveThemeResults(shell, state, d);
+
+  if (curSeg === 'theme' && tmInstalled && !d._tmLoaded) {
+    d._tmLoaded = true;
+    void loadThemeMgrData().then(data => {
+      if (!data || shell.getSubpage() !== d) return;
+      d.tmData = data;
+      renderLiveThemeResults(shell, state, d);
+    });
+  }
+}
+
+export function renderLiveThemeResults(shell, state, d = {}) {
+  const host = shell?.shadow?.getElementById('snap-live-theme-results');
+  if (!host) return;
+  const mode = d.mode === 'pick-theme' || d.mode === 'pick-bg' ? d.mode : 'live';
+  const curSeg = mode === 'pick-bg'
+    ? 'background'
+    : (mode === 'pick-theme' ? 'theme' : (d.subSeg === 'background' ? 'background' : 'theme'));
+  const hostTheme = String(getCurrentHostTheme?.() || state.liveThemeName || '').trim();
+  const selectedTheme = mode === 'live' ? hostTheme : String(d.selectedName || '').trim();
+  const bg = getCurrentHostBackground?.();
+  const bgRaw = mode === 'live'
+    ? (extractBackgroundFilename(bg) || extractBackgroundFilename(state.liveBackgroundName))
+    : extractBackgroundFilename(d.selectedName);
+  const query = String(d.query || '').trim();
+
+  if (curSeg === 'theme') {
+    const adapterSource = d.themeAdapter?.source
+      ? d.themeAdapter.source
+      : (isThemeMgrInstalled() ? 'theme_mgr' : 'default');
+    const isThemeMgr = adapterSource === 'theme_mgr' && isThemeMgrInstalled();
+    const isStMate = adapterSource === 'st_mate' && !!d.themeAdapter?.data;
+    const hasCategories = isThemeMgr || isStMate;
+    const tmData = isThemeMgr ? (d.tmData || getCachedThemeMgrData()) : (isStMate ? d.themeAdapter.data : null);
+    const category = String(d.category || '');
+    const catStrip = shell?.shadow?.getElementById('snap-live-theme-cats');
+    if (catStrip) {
+      const cats = hasCategories && Array.isArray(tmData?.categories) ? tmData.categories : [];
+      const hasStarred = isThemeMgr && Object.values(tmData?.themeMeta || {}).some(m => m?.starred);
+      if (hasCategories && (cats.length || hasStarred)) {
+        catStrip.hidden = false;
+        catStrip.innerHTML = `
+          <button type="button" class="snap-chip ${category === '' ? 'active' : ''}" data-live-theme-cat="">全部</button>
+          ${hasStarred ? `<button type="button" class="snap-chip ${category === '__starred__' ? 'active' : ''}" data-live-theme-cat="__starred__">${ICONS.star} 收藏</button>` : ''}
+          ${cats.map(c => `<button type="button" class="snap-chip ${category === c ? 'active' : ''}" data-live-theme-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}
+        `;
+      } else {
+        catStrip.hidden = true;
+        catStrip.innerHTML = '';
+      }
+    }
+    const syncBar = shell?.shadow?.getElementById('snap-live-theme-bg-sync');
+    if (syncBar) {
+      const boundBg = mode === 'pick-theme' && isThemeMgr && selectedTheme && d.onSyncBackground
+        ? tmData?.themeMeta?.[selectedTheme]?.backgroundName
+        : '';
+      if (boundBg) {
+        syncBar.hidden = false;
+        syncBar.innerHTML = `
+          <button type="button" class="snap-btn compact soft snap-tp-sync-btn" data-live-sync-bg="${escapeHtml(boundBg)}">
+            同步使用该主题绑定的背景「${escapeHtml(formatBackgroundDisplayName(boundBg))}」
+          </button>
+        `;
+      } else {
+        syncBar.hidden = true;
+        syncBar.innerHTML = '';
+      }
+    }
+    const rawThemes = Array.isArray(d.themes) && d.themes.length ? d.themes : (listInstalledThemes?.() || []);
+    const allThemes = rawThemes.map(t => String(typeof t === 'string' ? t : (t?.name || '')).trim()).filter(Boolean);
+    const paged = filterAndPaginateThemes(allThemes, hasCategories ? (tmData?.themeMeta || {}) : {}, {
+      query,
+      category: hasCategories ? category : '',
+      page: d.themePage || 1,
+      pageSize: 24,
+    });
+    d.themePage = paged.page;
+    host.innerHTML = `
       <div class="snap-live-theme-grid" id="snap-live-theme-grid">
-        ${filtered.length ? filtered.map(name => {
-          const isCur = name === themeName;
+        ${paged.items.length ? paged.items.map(({ name, meta }) => {
+          const isSel = !!(selectedTheme && name === selectedTheme);
+          const isHostCur = !!(hostTheme && name === hostTheme);
+          const thumb = isThemeMgr && meta?.thumbData ? meta.thumbData : '';
+          const author = isThemeMgr && meta?.author ? meta.author : '';
+          const tags = hasCategories && Array.isArray(meta?.tags) ? meta.tags.slice(0, 2) : [];
+          const starred = isThemeMgr && !!meta?.starred;
           return `
-            <button type="button" class="snap-live-theme-card ${isCur ? 'active' : ''}" data-live-select-theme="${escapeHtml(name)}" aria-pressed="${isCur}">
-              <span class="snap-live-theme-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
-              ${isCur ? '<span class="snap-badge accent">当前</span>' : ''}
+            <button type="button" class="snap-live-theme-card ${thumb ? 'has-thumb' : ''} ${isSel ? 'active' : ''}" data-live-select-theme="${escapeHtml(name)}" aria-pressed="${isSel}">
+              ${thumb ? `<div class="snap-tp-thumb"><img src="${escapeHtml(thumb)}" alt="${escapeHtml(name)}" loading="lazy" decoding="async" /></div>` : ''}
+              <div class="snap-live-theme-row">
+                ${starred ? `<span class="snap-tp-star" aria-hidden="true">${ICONS.star}</span>` : ''}
+                <span class="snap-live-theme-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+                ${isSel ? `<span class="snap-badge accent">${mode === 'live' ? '当前' : '已选'}</span>` : (mode !== 'live' && isHostCur ? '<span class="snap-badge ok">当前</span>' : '')}
+              </div>
+              ${author || tags.length ? `<div class="snap-tp-meta">${escapeHtml([author, ...tags].filter(Boolean).join(' · '))}</div>` : ''}
             </button>
           `;
         }).join('') : '<div class="snap-empty" style="grid-column:1/-1;">没有匹配的酒馆主题</div>'}
       </div>
     `;
-  } else {
-    const rawBgs = Array.isArray(d.backgrounds) ? d.backgrounds : [];
-    const paged = filterAndPaginateBackgrounds(rawBgs, query, d.bgPage || 1, 24);
-    d.bgPage = paged.page;
-    const pagerHtml = paged.totalPages > 1 ? `
-      <div class="snap-live-pager">
-        <div class="snap-page-pill" role="navigation" aria-label="背景分页">
-          <button type="button" class="snap-page-btn is-round" data-live-bg-page="${paged.page - 1}" ${paged.page <= 1 ? 'disabled' : ''} aria-label="上一页"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button>
-          <span class="snap-page-info">${paged.page} / ${paged.totalPages}</span>
-          <button type="button" class="snap-page-btn is-round" data-live-bg-page="${paged.page + 1}" ${paged.page >= paged.totalPages ? 'disabled' : ''} aria-label="下一页"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></button>
-        </div>
-      </div>
-    ` : '';
-    contentHtml = `
-      <div class="snap-input-wrap snap-live-picker-search">
-        ${ICONS.search}
-        <input type="text" id="snap-live-theme-search" spellcheck="false" placeholder="搜索聊天背景（当前：${escapeHtml(bgDisplay)}）…" value="${escapeHtml(query)}" />
-      </div>
-      <div class="snap-live-bg-grid" id="snap-live-bg-grid">
-        ${d.backgrounds === null ? '<div class="snap-empty" style="grid-column:1/-1;">正在加载背景列表…</div>' : (
-          paged.items.length ? paged.items.map(file => {
-            const isCur = file === bgRaw;
-            const label = formatBackgroundDisplayName(file);
-            const urls = buildBackgroundThumbUrls(file);
-            return `
-              <button type="button" class="snap-live-bg-tile ${isCur ? 'active' : ''}" data-live-select-bg="${escapeHtml(file)}" aria-pressed="${isCur}" title="${escapeHtml(label)}">
-                <img class="snap-bg-tile-img" src="${escapeHtml(urls.primary)}" alt="" loading="lazy" decoding="async" />
-                <span class="snap-live-bg-name">${escapeHtml(label)}</span>
-                ${isCur ? '<span class="snap-live-bg-badge">当前</span>' : ''}
-              </button>
-            `;
-          }).join('') : '<div class="snap-empty" style="grid-column:1/-1;">没有匹配的背景</div>'
-        )}
-      </div>
-      ${pagerHtml}
-    `;
+    const foot = shell?.elSubFoot;
+    if (foot) {
+      if (paged.totalPages > 1) {
+        foot.classList.add('is-pagination-bar');
+        foot.hidden = false;
+        foot.innerHTML = renderPaginationBar({
+          key: 'live-theme',
+          page: paged.page,
+          totalPages: paged.totalPages,
+          totalItems: paged.totalItems,
+          pageSize: 24,
+        });
+      } else {
+        foot.classList.remove('is-pagination-bar');
+        foot.hidden = true;
+        foot.innerHTML = '';
+      }
+    }
+    return;
   }
 
-  shell.elSubHead.innerHTML = renderLiveModuleHeader('美化主题');
-  shell.elSubBody.innerHTML = `
-    <div class="snap-live-seg-wrap">
-      <div class="snap-seg snap-home-seg" role="tablist" aria-label="美化主题与背景">
-        <button type="button" role="tab" class="snap-seg-btn snap-home-seg-btn ${curSeg === 'theme' ? 'active' : ''}" data-live-theme-seg="theme" aria-selected="${curSeg === 'theme'}">主题</button>
-        <button type="button" role="tab" class="snap-seg-btn snap-home-seg-btn ${curSeg === 'background' ? 'active' : ''}" data-live-theme-seg="background" aria-selected="${curSeg === 'background'}">背景</button>
-      </div>
+  const rawBgs = Array.isArray(d.backgrounds) ? d.backgrounds : [];
+  const paged = filterAndPaginateBackgrounds(rawBgs, query, d.bgPage || 1, 24);
+  d.bgPage = paged.page;
+  host.innerHTML = `
+    <div class="snap-live-bg-grid" id="snap-live-bg-grid">
+      ${d.backgrounds === null ? '<div class="snap-empty" style="grid-column:1/-1;">正在加载背景列表…</div>' : (
+        paged.items.length ? paged.items.map(item => {
+          const file = extractBackgroundFilename(item);
+          if (!file) return '';
+          const isCur = !!(bgRaw && file === bgRaw);
+          const label = formatBackgroundDisplayName(file);
+          const urls = buildBackgroundThumbUrls(file);
+          return `
+            <button type="button" class="snap-live-bg-tile ${isCur ? 'active' : ''}" data-live-select-bg="${escapeHtml(file)}" aria-pressed="${isCur}" title="${escapeHtml(label)}">
+              <div class="snap-bg-tile-img">
+                <img src="${escapeHtml(urls.thumb)}" data-bg-fallback="${escapeHtml(urls.full)}" alt="${escapeHtml(label)}" loading="lazy" decoding="async" />
+              </div>
+              <span class="snap-live-bg-name">${escapeHtml(label)}</span>
+              ${isCur ? `<span class="snap-live-bg-badge">${mode === 'live' ? '当前' : '已选'}</span>` : ''}
+            </button>
+          `;
+        }).join('') : '<div class="snap-empty" style="grid-column:1/-1;">没有匹配的背景</div>'
+      )}
     </div>
-    ${contentHtml}
   `;
-  shell.elSubFoot.hidden = true;
-  shell.elSubFoot.innerHTML = '';
+  const foot = shell?.elSubFoot;
+  if (foot) {
+    if (paged.totalPages > 1) {
+      foot.classList.add('is-pagination-bar');
+      foot.hidden = false;
+      foot.innerHTML = renderPaginationBar({
+        key: 'live-bg',
+        page: paged.page,
+        totalPages: paged.totalPages,
+        totalItems: paged.totalItems,
+        pageSize: 24,
+      });
+    } else {
+      foot.classList.remove('is-pagination-bar');
+      foot.hidden = true;
+      foot.innerHTML = '';
+    }
+  }
+}
+
+function renderApiKvListHtml(api = {}, opts = {}) {
+  const maskedUrl = api.customUrl ? maskApiEndpoint(api.customUrl) : '';
+  const displayUrl = api.customUrl ? (opts.revealApiUrl ? api.customUrl : maskedUrl) : '';
+  const profileLabel = api.vaultProfileId
+    ? `${api.vaultProfileName || api.vaultProfileId}（小钥匙）`
+    : (api.profileName || '自定义配置');
+  const isView = opts.profileBtnId === 'snap-vs-api-profile-btn';
+  const profileAttr = isView ? 'id="snap-vs-api-profile-btn"' : 'id="snap-live-api-profile-btn"';
+  const urlAttr = isView ? 'id="snap-vs-api-url-toggle"' : 'id="snap-live-api-url-toggle"';
+  return `
+    <div class="snap-vs-kv-list">
+      <div class="snap-vs-kv-row">
+        <span class="snap-vs-kv-label">连接配置</span>
+        <button type="button" class="snap-vs-kv-picker" ${profileAttr} title="${escapeHtml(opts.profileTitle || '切换连接配置')}">
+          <span>${escapeHtml(profileLabel)}</span>
+          <span aria-hidden="true">${ICONS.chevron}</span>
+        </button>
+      </div>
+      <div class="snap-vs-kv-row">
+        <span class="snap-vs-kv-label">来源</span>
+        <span class="snap-vs-kv-value">${escapeHtml(formatApiSourceLabel(api.source))}</span>
+      </div>
+      <div class="snap-vs-kv-row">
+        <span class="snap-vs-kv-label">模型</span>
+        <span class="snap-vs-kv-value" title="${escapeHtml(api.model || '')}">${escapeHtml(api.model || '未指定')}</span>
+      </div>
+      ${api.customUrl ? `
+        <div class="snap-vs-kv-row">
+          <span class="snap-vs-kv-label">端点</span>
+          <span class="snap-vs-url-wrap ${opts.revealApiUrl ? 'is-revealed' : ''}">
+            <span class="snap-vs-kv-value" title="${escapeHtml(opts.revealApiUrl ? api.customUrl : maskedUrl)}">${escapeHtml(displayUrl)}</span>
+            <button type="button" class="snap-icon-btn compact" ${urlAttr} title="${opts.revealApiUrl ? '隐藏完整地址' : '显示完整地址'}" aria-label="${opts.revealApiUrl ? '隐藏完整地址' : '显示完整地址'}">${ICONS.eye}</button>
+          </span>
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
+function renderHelperScriptsFolderListHtml(folders, opts = {}) {
+  const {
+    scope = 'global',
+    foldMap = {},
+    keyPrefix = 'live-hs',
+    entryPrefix = 'live-hs',
+    foldAttr = 'data-live-hsg-fold',
+    countAttr = 'data-live-hsg-count',
+    toggleAttr = 'data-live-hs-toggle',
+    includeNameAttr = false,
+    showDeleted = false,
+    emptyText = '当前范围暂无脚本',
+  } = opts;
+  if (!folders.length) return `<div class="snap-vs-regex-empty">${escapeHtml(emptyText)}</div>`;
+  return folders.map(folder => {
+    const fOn = folder.items.filter(x => x.enabled).length;
+    const fKey = `${keyPrefix}::${scope}::${folder.id}`;
+    const folded = foldMap[fKey] === true;
+    return `
+      <div class="snap-group-box ${folded ? 'is-collapsed' : ''}" data-group-id="${escapeHtml(fKey)}" data-anchor-id="${escapeHtml(fKey)}">
+        <div class="snap-group-head">
+          <button type="button" class="snap-group-toggle" ${foldAttr}="${escapeHtml(fKey)}" aria-expanded="${!folded}">
+            <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
+            <span class="snap-group-name">${escapeHtml(folder.name)}</span>
+            <span class="snap-badge" ${countAttr}="${escapeHtml(fKey)}">${fOn}/${folder.items.length}</span>
+          </button>
+        </div>
+        <div class="snap-group-items">
+          ${folder.items.map(item => {
+            const label = item.name || item.id;
+            const nameAttr = includeNameAttr ? ` data-live-hs-name="${escapeHtml(label)}"` : '';
+            const delBadge = (showDeleted && item.deleted) ? ' <span class="snap-removed-mark">已删除</span>' : '';
+            return `
+              <div class="snap-entry-row ${item.enabled ? 'is-on' : ''}" data-entry-id="${entryPrefix}:${scope}::${escapeHtml(item.id)}" data-anchor-id="${entryPrefix}:${scope}::${escapeHtml(item.id)}">
+                <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(label)}${delBadge}</div></div>
+                <button type="button" class="snap-switch" role="switch" aria-checked="${!!item.enabled}" ${toggleAttr}="${scope}::${escapeHtml(item.id)}"${nameAttr}></button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+const LIVE_SCRIPTS_PAGE_SIZE = 30;
+
+export function renderLiveScriptsResults(shell, state, d = {}) {
+  const liveCat = Host.listTavernHelperScripts?.() || { global: [], local: [] };
+  const globalList = Array.isArray(liveCat.global) ? liveCat.global : [];
+  const localList = Array.isArray(liveCat.local) ? liveCat.local : [];
+  const curHsScope = d.scriptScope === 'local' ? 'local' : 'global';
+  const activeList = curHsScope === 'local' ? localList : globalList;
+  const q = String(d.query || '').trim().toLowerCase();
+  const filtered = q
+    ? activeList.filter(x => `${x.name || ''} ${x.id || ''} ${x.folder || ''}`.toLowerCase().includes(q))
+    : activeList;
+  const paged = paginateList(filtered, d.page || 1, LIVE_SCRIPTS_PAGE_SIZE);
+  d.page = paged.page;
+  const folders = groupHelperScriptsByFolder(paged.items);
+  const onCnt = activeList.filter(x => x.enabled).length;
+  if (!d.foldMap || typeof d.foldMap !== 'object') d.foldMap = {};
+
+  const badge = shell.elSubBody.querySelector('#snap-live-hs-total-badge');
+  if (badge) badge.textContent = `${onCnt}/${activeList.length}`;
+  const host = shell.elSubBody.querySelector('#snap-live-scripts-results');
+  if (host) {
+    host.innerHTML = renderHelperScriptsFolderListHtml(folders, {
+      scope: curHsScope,
+      foldMap: d.foldMap,
+      keyPrefix: 'live-hs',
+      entryPrefix: 'live-hs',
+      foldAttr: 'data-live-hsg-fold',
+      countAttr: 'data-live-hsg-count',
+      toggleAttr: 'data-live-hs-toggle',
+      includeNameAttr: true,
+      emptyText: q ? '未找到匹配脚本' : '当前范围暂无脚本',
+    });
+  }
+
+  const foot = shell?.elSubFoot;
+  if (foot) {
+    if (paged.totalPages > 1) {
+      foot.classList.add('is-pagination-bar');
+      foot.hidden = false;
+      foot.innerHTML = renderPaginationBar({
+        key: 'live-scripts',
+        page: paged.page,
+        totalPages: paged.totalPages,
+        totalItems: paged.totalItems,
+        pinned: true,
+      });
+    } else {
+      foot.classList.remove('is-pagination-bar');
+      foot.hidden = true;
+      foot.innerHTML = '';
+    }
+  }
 }
 
 export function renderLiveScriptsSubpage(shell, state, d = {}) {
@@ -2478,6 +2720,7 @@ export function renderLiveScriptsSubpage(shell, state, d = {}) {
         <div class="snap-note">当前酒馆未检测到已安装的酒馆助手（TavernHelper），该入口在主面板中会自动隐藏。</div>
       </div>
     `;
+    shell.elSubFoot.classList.remove('is-pagination-bar');
     shell.elSubFoot.hidden = true;
     shell.elSubFoot.innerHTML = '';
     return;
@@ -2493,7 +2736,6 @@ export function renderLiveScriptsSubpage(shell, state, d = {}) {
   const curHsScope = d.scriptScope === 'local' ? 'local' : 'global';
   const activeList = curHsScope === 'local' ? localList : globalList;
   const activeLabel = curHsScope === 'local' ? '角色 / 预设局部脚本' : '全局脚本';
-  const folders = groupHelperScriptsByFolder(activeList);
   const onCnt = activeList.filter(x => x.enabled).length;
   if (!d.foldMap || typeof d.foldMap !== 'object') d.foldMap = {};
   const chip = (sc, lbl) => {
@@ -2507,77 +2749,45 @@ export function renderLiveScriptsSubpage(shell, state, d = {}) {
       ${chip('global', '全局')}
       ${chip('local', '局部')}
     </div>
+    <div class="snap-search-box" style="margin-bottom:8px;">
+      <span class="snap-search-ico">${ICONS.search}</span>
+      <input type="text" id="snap-live-scripts-search" placeholder="搜索脚本名或文件夹…" value="${escapeHtml(d.query || '')}">
+    </div>
     <div class="snap-card">
       <div class="snap-section-title"><span>${activeLabel}</span><span class="snap-badge" id="snap-live-hs-total-badge">${onCnt}/${activeList.length}</span></div>
-      ${folders.length ? folders.map(folder => {
-        const fOn = folder.items.filter(x => x.enabled).length;
-        const fKey = `live-hs::${curHsScope}::${folder.id}`;
-        const folded = d.foldMap[fKey] === true;
-        return `
-          <div class="snap-group-box ${folded ? 'is-collapsed' : ''}" data-group-id="${escapeHtml(fKey)}" data-anchor-id="${escapeHtml(fKey)}">
-            <div class="snap-group-head">
-              <button type="button" class="snap-group-toggle" data-live-hsg-fold="${escapeHtml(fKey)}" aria-expanded="${!folded}">
-                <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
-                <span class="snap-group-name">${escapeHtml(folder.name)}</span>
-                <span class="snap-badge" data-live-hsg-count="${escapeHtml(fKey)}">${fOn}/${folder.items.length}</span>
-              </button>
-            </div>
-            <div class="snap-group-items">
-              ${folder.items.map(item => `
-                <div class="snap-entry-row ${item.enabled ? 'is-on' : ''}" data-entry-id="live-hs:${curHsScope}::${escapeHtml(item.id)}" data-anchor-id="live-hs:${curHsScope}::${escapeHtml(item.id)}">
-                  <div class="snap-entry-text"><div class="snap-entry-name">${escapeHtml(item.name || item.id)}</div></div>
-                  <button type="button" class="snap-switch" role="switch" aria-checked="${!!item.enabled}" data-live-hs-toggle="${curHsScope}::${escapeHtml(item.id)}" data-live-hs-name="${escapeHtml(item.name || item.id)}"></button>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        `;
-      }).join('') : '<div class="snap-vs-regex-empty">当前范围暂无脚本</div>'}
+      <div id="snap-live-scripts-results"></div>
     </div>
   `;
-  shell.elSubFoot.hidden = true;
-  shell.elSubFoot.innerHTML = '';
+  renderLiveScriptsResults(shell, state, d);
 }
 
 export function renderLiveApiSubpage(shell, state, d = {}) {
   const api = Host.getCurrentApiConfig?.() || {};
-  const maskedUrl = api.customUrl ? maskApiEndpoint(api.customUrl) : '';
-  const displayUrl = api.customUrl ? (d.revealApiUrl ? api.customUrl : maskedUrl) : '';
   shell.elSubHead.innerHTML = renderLiveModuleHeader('API');
   shell.elSubBody.innerHTML = `
     <div class="snap-card snap-vs-api-card">
-      <div class="snap-vs-kv-list">
-        <div class="snap-vs-kv-row">
-          <span class="snap-vs-kv-label">连接配置</span>
-          <button type="button" class="snap-vs-kv-picker" id="snap-live-api-profile-btn" title="切换连接配置">
-            <span>${escapeHtml(api.vaultProfileId ? `${api.vaultProfileName || api.vaultProfileId}（小钥匙）` : (api.profileName || '自定义配置'))}</span>
-            <span aria-hidden="true">${ICONS.chevron}</span>
-          </button>
-        </div>
-        <div class="snap-vs-kv-row">
-          <span class="snap-vs-kv-label">来源</span>
-          <span class="snap-vs-kv-value">${escapeHtml(formatApiSourceDisplay(api.source))}</span>
-        </div>
-        <div class="snap-vs-kv-row">
-          <span class="snap-vs-kv-label">模型</span>
-          <span class="snap-vs-kv-value" title="${escapeHtml(api.model || '')}">${escapeHtml(api.model || '未指定')}</span>
-        </div>
-        ${api.customUrl ? `
-          <div class="snap-vs-kv-row">
-            <span class="snap-vs-kv-label">端点</span>
-            <span class="snap-vs-url-wrap ${d.revealApiUrl ? 'is-revealed' : ''}">
-              <span class="snap-vs-kv-value" title="${escapeHtml(d.revealApiUrl ? api.customUrl : maskedUrl)}">${escapeHtml(displayUrl)}</span>
-              <button type="button" class="snap-icon-btn compact" id="snap-live-api-url-toggle" title="${d.revealApiUrl ? '隐藏完整地址' : '显示完整地址'}" aria-label="${d.revealApiUrl ? '隐藏完整地址' : '显示完整地址'}">${ICONS.eye}</button>
-            </span>
-          </div>
-        ` : ''}
-      </div>
+      ${renderApiKvListHtml(api, {
+        revealApiUrl: !!d.revealApiUrl,
+        profileBtnId: 'snap-live-api-profile-btn',
+        profileTitle: '切换连接配置',
+        urlToggleId: 'snap-live-api-url-toggle',
+      })}
     </div>
   `;
+  shell.elSubFoot.classList.remove('is-pagination-bar');
   shell.elSubFoot.hidden = true;
   shell.elSubFoot.innerHTML = '';
 }
 
+
+const HISTORY_KIND_LABELS = Object.freeze({
+  'live-theme': '主题切换',
+  'live-background': '背景切换',
+  'live-api': 'API 切换',
+  'live-scripts': '脚本调整',
+  'wb-scheme': '世界书条目方案',
+  'preset-scheme': '预设条目方案',
+});
 
 export function renderHistorySubpage(shell, state) {
   const history = state.store?.historyStack;
@@ -2588,7 +2798,10 @@ export function renderHistorySubpage(shell, state) {
     ${stack.length >= 2 ? `<div class="snap-card"><button class="snap-btn" data-history-restore="${escapeHtml(stack[0].id)}">撤销上一步</button><button class="snap-btn" data-history-restore="${escapeHtml(stack.at(-1).id)}">回到最早记录</button></div>` : ''}
     ${stack.map((e, i) => {
       const st = e.state || {};
-      const details = [[ICONS.layers, st.presetName], [ICONS.user, e.personaName || st.personaId], [ICONS.book, e.bookCount ? `${e.bookCount} 本` : st.bookName], [ICONS.palette, st.themeName], [ICONS.edit, st.kind !== 'quick-snapshot' ? st.kind : '']];
+      const personaLabel = e.personaName || (st.personaId && !/\.(?:png|jpe?g|webp|gif|avif)$/i.test(String(st.personaId)) ? st.personaId : '');
+      const kindLabel = st.kind && st.kind !== 'quick-snapshot' ? (HISTORY_KIND_LABELS[st.kind] || '') : '';
+      const bgLabel = st.background ? formatBackgroundDisplayName(st.background) : '';
+      const details = [[ICONS.layers, st.presetName], [ICONS.user, personaLabel], [ICONS.book, e.bookCount ? `${e.bookCount} 本` : st.bookName], [ICONS.palette, st.themeName || (bgLabel && bgLabel !== '无' ? bgLabel : '')], [ICONS.edit, kindLabel]];
       return `<article class="snap-card snap-history-card"><div class="snap-card-title">${escapeHtml(e.fromSnapshotName || st.presetName || st.bookName || '操作前状态')} ${i === stack.length - 1 ? '<small>最早</small>' : ''}</div><p>${escapeHtml(e.label)}</p><time>${escapeHtml(new Date(e.createdAt).toLocaleString())}</time><div class="snap-plan-manifest">${details.filter(([,v]) => v).map(([icon,v]) => `<span class="snap-manifest-pill">${icon || ''}<span>${escapeHtml(String(v))}</span></span>`).join('')}</div><div class="snap-history-actions"><button class="snap-btn" data-history-restore="${escapeHtml(e.id)}">回到此步</button><button class="snap-btn danger" data-history-delete="${escapeHtml(e.id)}">删除</button></div></article>`;
     }).join('') || '<div class="snap-empty">暂无操作历史</div>'}`;
 }

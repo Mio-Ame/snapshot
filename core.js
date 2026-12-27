@@ -3145,8 +3145,43 @@ const API_SOURCE_LABELS = Object.freeze({
   cohere: 'Cohere',
   minimax: 'MiniMax',
   fireworks: 'Fireworks',
+  perplexity: 'Perplexity',
   zai: '智谱 AI',
 });
+
+const INTERNAL_BG_LABELS = Object.freeze({
+  __transparent: '透明',
+  transparent: '透明',
+  __none: '无',
+  none: '无',
+  __default: '默认',
+  default: '默认',
+});
+
+export function formatBackgroundDisplayName(raw) {
+  let text = '';
+  if (typeof raw === 'string') {
+    text = raw;
+  } else if (raw && typeof raw === 'object') {
+    if (typeof raw.name === 'string' && raw.name.trim()) text = raw.name;
+    else if (typeof raw.file === 'string' && raw.file.trim()) text = raw.file;
+    else if (typeof raw.bgfile === 'string' && raw.bgfile.trim()) text = raw.bgfile;
+    else if (typeof raw.title === 'string' && raw.title.trim()) text = raw.title;
+    else if (typeof raw.label === 'string' && raw.label.trim()) text = raw.label;
+  }
+  const trimmed = String(text || '').trim();
+  if (!trimmed || /^\[object\s+[^\]]+\]$/i.test(trimmed)) return '无';
+  const low = trimmed.toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(INTERNAL_BG_LABELS, low)) {
+    return INTERNAL_BG_LABELS[low];
+  }
+  const stripped = trimmed.replace(/\.(?:png|jpe?g|gif|webp|avif|svg|bmp|mp4)$/i, '').trim();
+  const strippedLow = stripped.toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(INTERNAL_BG_LABELS, strippedLow)) {
+    return INTERNAL_BG_LABELS[strippedLow];
+  }
+  return stripped || '无';
+}
 
 export function formatApiSourceLabel(source) {
   const raw = String(source || '').trim();
@@ -3313,7 +3348,7 @@ export function buildSchemeManifestRows(snap) {
     {
       id: 'background',
       label: '酒馆背景',
-      value: sc.background && snap.background?.name ? String(snap.background.name) : '未包含',
+      value: sc.background && snap.background?.name ? formatBackgroundDisplayName(snap.background) : '未包含',
       included: !!(sc.background && snap.background?.name),
       tab: '',
     },
@@ -3439,7 +3474,7 @@ export function buildHomeSnapshotManifestItems(snap, bindings = null, {
   }
   if (sc.reasoning && snap.reasoning) items.push({ kind: 'reasoning', label: '推理', value: named(snap.reasoning) });
   if (sc.theme && (snap.theme || snap.themeName)) items.push({ kind: 'theme', label: '主题', value: named(snap.theme) || named(snap.themeName) });
-  if (sc.background && snap.background) items.push({ kind: 'background', label: '背景', value: named(snap.background).replace(/\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i, '') });
+  if (sc.background && snap.background) items.push({ kind: 'background', label: '背景', value: formatBackgroundDisplayName(snap.background) });
   if (sc.helperScripts && snap.helperScripts) items.push({ kind: 'scripts', label: '脚本', value: named(snap.helperScripts) });
 
   // Global binding badges (always shown even if no active character is open)

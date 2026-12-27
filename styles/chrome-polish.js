@@ -1,6 +1,6 @@
 export const CHROME_POLISH_STYLE = `
 .snap-card { border-radius: var(--snap-radius-card, 16px); }
-.snap-item-card, .snap-entry-wrap, .snap-input-wrap, .snap-input, .snap-select, .snap-textarea, .snap-gs-item { border-radius: var(--snap-radius-ctrl, 12px); }
+.snap-item-card, .snap-entry-wrap, .snap-input-wrap, .snap-input, .snap-select, .snap-textarea { border-radius: var(--snap-radius-ctrl, 12px); }
 .snap-btn, .snap-chip, .snap-icon-btn, .snap-micro-chip, .snap-seg, .snap-seg button { border-radius: 999px; }
 .snap-root .snap-item-name, .snap-root .snap-entry-name, .snap-card-title {
   font-size: 13.5px !important; font-weight: 600; letter-spacing: .01em;
@@ -77,9 +77,6 @@ export const CHROME_POLISH_STYLE = `
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.snap-plan-group-spacer {
-  flex: 1 1 auto;
-}
 .snap-plan-card .snap-card-actions,
 .snap-card-actions {
   display: flex;
@@ -150,7 +147,7 @@ export const CHROME_POLISH_STYLE = `
 }
 .snap-footer:not(.is-batch-bar) > .snap-btn { height: 36px; padding: 0 13px; font-size: 13px; font-weight: 500; }
 .snap-removed-mark { font-size: 11px; color: var(--snap-micro); white-space: nowrap; }
-.snap-thumb-img, .snap-dashboard-avatar img, .snap-gs-avatar img, .snap-avatar-preview img, .snap-pe-avatar-preview img { object-fit: cover !important; object-position: center center !important; }
+.snap-thumb-img, .snap-dashboard-avatar img { object-fit: cover !important; object-position: center center !important; }
 .snap-apply-advanced { font-size: 12px; color: var(--snap-muted); }
 .snap-apply-advanced summary { cursor: pointer; padding: 4px 0; }
 .snap-option-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; flex-wrap: nowrap; }

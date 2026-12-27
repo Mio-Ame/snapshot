@@ -44,7 +44,6 @@ export const DRAWER_BASE_STYLE = `:host {
 .snap-dashboard-stat-value strong,
 .snap-plan-time,
 .snap-badge,
-.snap-token-bar-value,
 .snap-slider-head strong,
 .snap-qs-tag {
   font-family: var(--snap-font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Roboto", "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif);
@@ -381,12 +380,6 @@ details > summary::marker {
   letter-spacing: 0.03em;
   color: var(--snap-ink);
   line-height: 1.2;
-}
-.snap-brand-sep {
-  font-size: 13px;
-  color: var(--snap-muted);
-  opacity: 0.45;
-  flex-shrink: 0;
 }
 .snap-brand-en {
   font-family: var(--snap-brand-font, "Georgia", "New York", serif);

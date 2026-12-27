@@ -1231,7 +1231,8 @@ export const MIGRATION_POLISH_STYLE = `
   }
   .snap-vd-sheet {
     width: 96vw;
-    height: 90dvh;
+    height: calc(var(--vh-visual, 100vh) - 16px);
+    max-height: calc(var(--vh-visual, 100vh) - 16px);
     border-radius: 16px;
   }
   .snap-vd-head {

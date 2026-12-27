@@ -4,25 +4,6 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   grid-template-columns: 1fr 1fr;
   gap: 5px;
 }
-.snap-status-pill {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  padding: 4px 7px;
-  border-radius: 8px;
-  background: var(--snap-inset);
-  border: 1px solid var(--snap-line);
-  font-size: 12px;
-  color: var(--snap-muted);
-}
-.snap-status-pill strong {
-  color: var(--snap-ink);
-  font-weight: 650;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .snap-series-head {
   display: flex;
   align-items: center;
@@ -154,23 +135,6 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   flex-direction: column;
   gap: 7px;
 }
-.snap-lock-indicator {
-  display: inline-flex;
-  width: 26px;
-  height: 26px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  background: var(--snap-inset);
-  color: var(--snap-muted);
-  flex-shrink: 0;
-}
-.snap-lock-indicator.is-locked {
-  color: var(--snap-warn);
-  background: var(--snap-warn-soft);
-  border-color: color-mix(in srgb, var(--snap-warn) 32%, transparent);
-}
 .snap-tag-row {
   display: flex;
   flex-wrap: wrap;
@@ -200,8 +164,7 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   max-width: 100%;
   box-sizing: border-box;
 }
-.snap-tb-row:has(.snap-more[open]),
-.snap-tb-row:has(.snap-tag-create-pop) {
+.snap-tb-row.has-open-pop {
   z-index: 50;
 }
 .snap-tag-create-wrap {
@@ -233,7 +196,7 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   min-width: 0;
 }
 @media (max-width: 639px) {
-  .snap-tb-row:has(.snap-tag-create-pop) {
+  .snap-tb-row {
     position: relative;
   }
   .snap-tag-create-wrap {
@@ -352,13 +315,6 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
 .snap-batch-tag-option {
   padding: 2px 4px;
 }
-.snap-foot-meta {
-  font-size: 12px;
-  color: var(--snap-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
 /* Secondary Slide-Over Subpage (shares outer drawer glass — no double-alpha stacking) */
 .snap-subpage {
@@ -441,29 +397,6 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   padding: 11px 14px calc(15px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--snap-line);
   flex-shrink: 0;
-}
-.snap-pe-avatar-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.snap-pe-avatar-preview {
-  position: relative;
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
-  overflow: hidden;
-  flex-shrink: 0;
-  border: 1px solid var(--snap-glass-border);
-  background: var(--snap-inset);
-  box-shadow: var(--snap-tile-shadow);
-}
-.snap-pe-avatar-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-  min-width: 0;
 }
 .snap-confirm-box {
   flex-direction: column;
@@ -634,27 +567,10 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   border-color: transparent;
   color: #ffffff;
 }
-.snap-ss-opt-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
 .snap-ss-wb-list {
   display: flex;
   flex-direction: column;
   gap: 7px;
-}
-.snap-ss-wb-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 9px;
-  cursor: pointer;
-  transition: background-color 0.13s ease;
-}
-.snap-ss-wb-item:hover {
-  background: var(--snap-inset);
 }
 .snap-ss-wb-copy {
   display: flex;
@@ -990,32 +906,6 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
 }
 .snap-chat-card.is-expanded .snap-entry-chev {
   transform: rotate(0deg);
-}
-.snap-chat-copy {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  flex-direction: column;
-  gap: 3px;
-}
-.snap-chat-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-}
-.snap-chat-title-row strong {
-  font-size: var(--chrono-fs-item, 13px);
-  font-weight: 500;
-  color: var(--snap-ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
-  min-width: 0;
 }
 .snap-chat-meta {
   font-size: var(--chrono-fs-meta, 11.5px);

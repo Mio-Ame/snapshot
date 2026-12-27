@@ -141,11 +141,11 @@ export function openThemePickerModal(shell, {
     <div class="snap-bg-picker-sheet snap-tp-sheet">
       <div class="snap-bg-picker-head">
         <strong>${escapeHtml(title)}</strong>
-        <div class="snap-row" style="gap:6px;flex-wrap:nowrap;">
-          ${isThemeMgr ? '<button type="button" class="snap-btn compact" data-tp-open-tm="1">美化管理</button>' : ''}
-          <button type="button" class="snap-btn compact" data-tp-follow-live="1">${escapeHtml(emptyLabel)}</button>
-          <button type="button" class="snap-btn compact" data-tp-close="1">关闭</button>
-        </div>
+        <button type="button" class="snap-icon-btn" data-tp-close="1" aria-label="关闭">${ICONS.close}</button>
+      </div>
+      <div class="snap-live-pick-bar">
+        <button type="button" class="snap-btn compact soft" data-tp-follow-live="1">${escapeHtml(emptyLabel)}</button>
+        ${isThemeMgr ? '<button type="button" class="snap-btn compact" data-tp-open-tm="1">美化管理</button>' : ''}
       </div>
       <div class="snap-input-wrap">
         <input type="text" id="snap-tp-search" spellcheck="false" placeholder="${hasCategories ? '搜索主题名、标签或作者…' : '搜索主题名称…'}" />

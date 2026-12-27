@@ -293,20 +293,6 @@ export const SNAPSHOT_POLISH_STYLE = `
   flex: 1 1 120px;
   min-width: 0;
 }
-.snap-tb-compact-actions {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 100%;
-}
-.snap-tb-compact-actions .snap-chip {
-  padding: 0 9px;
-  font-size: 12px;
-  white-space: nowrap;
-}
 .snap-char-head-tools {
   display: inline-flex;
   align-items: center;

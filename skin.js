@@ -618,7 +618,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
     isDark = useHost && typeof hostSample?.isDark === 'boolean' && !skin.panelColor
       ? hostSample.isDark
       : isDarkHex(panelHex);
-    solidHex = isDark ? '#1a1e22' : '#f7f8f6';
+    solidHex = isDark ? '#1a1e22' : '#f2f4f8';
     const aRgbTmp = hexToRgb(accentHex, isDark ? { r: 187, g: 205, b: 209 } : { r: 82, g: 109, b: 119 });
     const darkCtaRgb = isDarkHex(accentHex) ? aRgbTmp : { r: 92, g: 122, b: 134 };
     ctaRgb = isDark ? darkCtaRgb : aRgbTmp;

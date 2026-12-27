@@ -3,6 +3,7 @@ import { finishCleanup } from './cleanup.js';
 // Uses lazy-loaded thumbnails (24/page) so large background folders never choke iOS WebView.
 
 import { escapeHtml } from './core.js';
+import { ICONS } from './drawer.js';
 
 export const BG_PICKER_PAGE_SIZE = 24;
 
@@ -126,10 +127,10 @@ export function openBackgroundPickerModal(shell, {
     <div class="snap-bg-picker-sheet">
       <div class="snap-bg-picker-head">
         <strong>${escapeHtml(title)}</strong>
-        <div class="snap-row" style="gap:6px;flex-wrap:nowrap;">
-          <button type="button" class="snap-btn compact soft" data-bg-follow-live="1">不切换背景</button>
-          <button type="button" class="snap-btn compact" data-bg-close="1">关闭</button>
-        </div>
+        <button type="button" class="snap-icon-btn" data-bg-close="1" aria-label="关闭">${ICONS.close}</button>
+      </div>
+      <div class="snap-live-pick-bar">
+        <button type="button" class="snap-btn compact soft" data-bg-follow-live="1">不切换背景</button>
       </div>
       <div class="snap-input-wrap">
         <input type="text" id="snap-bg-search" spellcheck="false" placeholder="搜索背景文件名…" />

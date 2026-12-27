@@ -1,4 +1,5 @@
-import { escapeHtml, formatApiSourceLabel } from './core.js';
+import { escapeHtml, formatApiSourceLabel, formatBackgroundDisplayName } from './core.js';
+export { formatBackgroundDisplayName };
 import { ICONS } from './drawer.js';
 import { estimateTokensFallback, formatTokenCount, formatTokenPct } from './token-stats.js';
 
@@ -393,55 +394,10 @@ export function renderDashboard(state) {
   `;
 }
 
-const INTERNAL_BG_LABELS = {
-  __transparent: '透明',
-  transparent: '透明',
-  __none: '无',
-  none: '无',
-  __default: '默认',
-  default: '默认',
-};
-
-const EXTRA_API_SOURCE_LABELS = {
-  custom: '自定义反代',
-  openai: 'OpenAI',
-  claude: 'Claude',
-  makersuite: 'Google AI Studio',
-  vertexai: 'Vertex AI',
-  openrouter: 'OpenRouter',
-  deepseek: 'DeepSeek',
-  mistralai: 'Mistral',
-  cohere: 'Cohere',
-  perplexity: 'Perplexity',
-  groq: 'Groq',
-  xai: 'xAI',
-};
-
-export function formatBackgroundDisplayName(raw) {
-  const trimmed = String(raw || '').trim();
-  if (!trimmed) return '无';
-  const low = trimmed.toLowerCase();
-  if (Object.prototype.hasOwnProperty.call(INTERNAL_BG_LABELS, low)) {
-    return INTERNAL_BG_LABELS[low];
-  }
-  const stripped = trimmed.replace(/\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i, '').trim();
-  const strippedLow = stripped.toLowerCase();
-  if (Object.prototype.hasOwnProperty.call(INTERNAL_BG_LABELS, strippedLow)) {
-    return INTERNAL_BG_LABELS[strippedLow];
-  }
-  return stripped || '无';
-}
-
 export function formatApiSourceDisplay(raw) {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return '自定义配置';
-  const low = trimmed.toLowerCase();
-  if (Object.prototype.hasOwnProperty.call(EXTRA_API_SOURCE_LABELS, low)) {
-    return EXTRA_API_SOURCE_LABELS[low];
-  }
-  const coreLabel = formatApiSourceLabel(trimmed);
-  if (coreLabel && coreLabel.toLowerCase() !== low) return coreLabel;
-  return trimmed;
+  return formatApiSourceLabel(trimmed);
 }
 
 function formatHelperScriptsSub(hs) {

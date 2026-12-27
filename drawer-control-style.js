@@ -270,16 +270,6 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   gap: 4px;
   flex-shrink: 0;
 }
-.snap-link-btn {
-  appearance: none;
-  border: 0;
-  padding: 2px 3px;
-  background: transparent;
-  color: var(--snap-accent);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
 
 .snap-row {
   display: flex;
@@ -294,9 +284,6 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   gap: 5px;
   min-width: 0;
   flex-wrap: nowrap;
-}
-.snap-spacer {
-  flex: 1;
 }
 
 /* Badges */
@@ -423,12 +410,6 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   font-size: 12px;
   color: var(--snap-muted);
 }
-.snap-field-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
 
 /* Switch (refined 36x20 capsule) */
 .snap-switch {
@@ -468,7 +449,6 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
 }
 
 .snap-check-item,
-label:has(> input[type="checkbox"]),
 .snap-check-row {
   display: flex;
   align-items: center;
@@ -735,44 +715,6 @@ input[type="checkbox"] {
 .snap-diff-line.add { background: var(--snap-ok-soft); color: var(--snap-ok); }
 .snap-diff-line.del { background: var(--snap-danger-soft); color: var(--snap-danger); }
 
-/* Skin / DIY Controls */
-.snap-preset-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 7px;
-}
-.snap-preset-card {
-  appearance: none;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  padding: 9px;
-  border-radius: 12px;
-  border: 1px solid var(--snap-line);
-  background: var(--snap-card);
-  color: var(--snap-ink);
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.15s ease, transform 0.12s ease;
-}
-.snap-preset-card:hover {
-  transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--snap-accent) 45%, var(--snap-line));
-}
-.snap-preset-card.active {
-  border-color: var(--snap-accent);
-  background: var(--snap-accent-soft);
-  box-shadow: inset 0 0 0 1px var(--snap-accent);
-}
-.snap-preset-swatch {
-  width: 100%;
-  height: 18px;
-  border-radius: 6px;
-  border: 1px solid rgba(128, 128, 128, 0.25);
-  margin-bottom: 2px;
-}
 .snap-preset-name {
   font-size: 12.5px;
   font-weight: 600;
@@ -782,27 +724,6 @@ input[type="checkbox"] {
   color: var(--snap-muted);
 }
 
-.snap-color-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-}
-.snap-color-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--snap-muted);
-}
-.snap-color-item input[type="color"] {
-  width: 100%;
-  height: 30px;
-  padding: 2px;
-  border-radius: 8px;
-  border: 1px solid var(--snap-line);
-  background: var(--snap-inset);
-  cursor: pointer;
-}
 
 .snap-slider-row {
   display: flex;
@@ -1379,12 +1300,12 @@ input[type="checkbox"] {
   border-color: color-mix(in srgb, var(--snap-cta-bg) 75%, #fff);
   box-shadow: 0 3px 10px rgba(var(--chrono-accent-rgb),.24), inset 0 1px 0 rgba(255,255,255,.36);
 }
-.snap-root :is(.snap-btn,.snap-chip,.snap-qs-pill,.snap-seg button,.snap-qs-seg button) {
+.snap-root :is(.snap-btn, .snap-chip, .snap-seg button, .snap-qs-seg button) {
   transition: transform .22s cubic-bezier(.34,1.56,.64,1), background .18s ease, box-shadow .18s ease, color .18s ease;
 }
-.snap-root :is(.snap-btn,.snap-chip,.snap-qs-pill,.snap-seg button,.snap-qs-seg button):active:not(:disabled) { transform: scale(.96); }
+.snap-root :is(.snap-btn, .snap-chip, .snap-seg button, .snap-qs-seg button):active:not(:disabled) { transform: scale(.96); }
 @media (prefers-reduced-motion: reduce) {
-  .snap-root :is(.snap-btn,.snap-chip,.snap-qs-pill,.snap-seg button,.snap-qs-seg button) { transition: none !important; }
-  .snap-root :is(.snap-btn,.snap-chip,.snap-qs-pill,.snap-seg button,.snap-qs-seg button):active { transform: none !important; }
+  .snap-root :is(.snap-btn, .snap-chip, .snap-seg button, .snap-qs-seg button) { transition: none !important; }
+  .snap-root :is(.snap-btn, .snap-chip, .snap-seg button, .snap-qs-seg button):active { transform: none !important; }
 }
 `;

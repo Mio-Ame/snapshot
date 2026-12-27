@@ -259,7 +259,8 @@ test('UI & CSS guards: Liquid Glass popovers, no Home footer, picker 14px/11.5px
   assert.equal(lightVars['--snap-menu-bg'], 'rgba(255, 255, 255, 0.82)');
   assert.equal(darkVars['--snap-menu-bg'], 'rgba(24, 27, 34, 0.84)');
   assert.match(DRAWER_CONTROL_STYLE, /\.snap-more-menu \{[\s\S]*?blur\(28px\) saturate\(185%\)/);
-  assert.match(DRAWER_CARD_STYLE, /\.snap-tb-row:has\(\.snap-more\[open\]\)/);
+  assert.match(DRAWER_CARD_STYLE, /\.snap-tb-row\.has-open-pop/);
+  assert.doesNotMatch(DRAWER_CARD_STYLE, /:has\(/);
 
   const tabsSrc = readFileSync(new URL('../tabs.js', import.meta.url), 'utf8');
   const footerFn = tabsSrc.match(/export function renderFooter[\s\S]*?\n\}/)?.[0] || '';

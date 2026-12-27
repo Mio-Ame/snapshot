@@ -396,6 +396,7 @@ export function createDrawerShell({
     const active = subpageStack.length > 0;
     elSubpage.classList.toggle('is-open', active);
     elSubpage.setAttribute('aria-hidden', active ? 'false' : 'true');
+    elDrawer.classList.toggle('has-subpage', active);
     elDrawerMain.classList.toggle('is-covered', active);
     elDrawerMain.setAttribute('aria-hidden', active ? 'true' : 'false');
     if (typeof onSubpageChange === 'function') {

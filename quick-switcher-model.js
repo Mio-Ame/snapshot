@@ -1,7 +1,7 @@
 // Pure helpers for「迷你速切小面板（Quick Switcher）」.
 // Zero DOM / SillyTavern host dependencies — unit-testable in Node ESM.
 
-import { buildHomeSnapshotManifestItems, formatApiSourceLabel, formatSnapshotPersonaSummary, resolveWorldbookScopes } from './core.js';
+import { buildHomeSnapshotManifestItems, formatApiSourceLabel, formatBackgroundDisplayName, formatSnapshotPersonaSummary, resolveWorldbookScopes } from './core.js';
 import { BALL_DEFAULT_SIZE, LAUNCHER_MARGIN } from './floating-panel.js';
 
 export const DEFAULT_OPEN_MODES = Object.freeze(['remember', 'full', 'mini']);
@@ -290,7 +290,7 @@ function buildSchemePreviewLines(snap) {
   ].filter(Boolean);
   if (counts.length) lines.push(counts.join(' · '));
   if (inScope('theme')) add('主题', named(snap.theme) || text(snap.themeName));
-  if (inScope('background')) add('背景', named(snap.background));
+  if (inScope('background') && snap.background) add('背景', formatBackgroundDisplayName(snap.background));
 
   const extras = [];
   if (inScope('helperScripts') && snap.helperScripts) extras.push('助手脚本');

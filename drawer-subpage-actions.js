@@ -45,8 +45,7 @@ import {
 } from './skin.js';
 import { renderFooter, renderHeader, renderSnapshotsTab, renderWorldbookTab } from './tabs.js';
 import { ensureWbPickerSession, recordRecentWorldbook, renderWorldbookPickerList, syncWbPickerScroll } from './worldbook-picker.js';
-import { openBackgroundPickerModal } from './background-picker.js';
-import { openThemePickerModal } from './theme-picker.js';
+import { openThemeMgrPanel } from './theme-mgr-bridge.js';
 import {
   BRAND_ICONS,
   hasCustomBrandIcon,
@@ -59,6 +58,8 @@ import { countHelperScripts } from './tavern-helper-scripts.js';
 import {
   renderBindSnapshotCharList,
   renderBindSnapshotChatList,
+  renderLiveThemeResults,
+  renderLiveScriptsResults,
   renderSaveSnapshotBookList,
   renderSaveSnapshotHelperScriptsList,
   renderSaveSnapshotSceneTags,
@@ -178,8 +179,31 @@ export function bindDrawerSubpageEvents(shell, state, {
     if (ev.target) subpageComposing.add(ev.target);
   }, { signal });
 
+  shell.elSubBody.addEventListener('error', ev => {
+    const img = ev.target;
+    if (!img || img.tagName !== 'IMG') return;
+    const fallback = img.dataset?.bgFallback;
+    if (!fallback || img.dataset.bgFallbackDone === '1') return;
+    img.dataset.bgFallbackDone = '1';
+    img.src = fallback;
+  }, { capture: true, signal });
+
   shell.elSubpage.addEventListener('compositionend', ev => {
     if (ev.target) subpageComposing.delete(ev.target);
+    const d = shell.getSubpage();
+    if (d?.type === 'liveTheme' && ev.target?.id === 'snap-live-theme-search') {
+      d.query = ev.target.value || '';
+      d.themePage = 1;
+      d.bgPage = 1;
+      renderLiveThemeResults(shell, state, d);
+      return;
+    }
+    if (d?.type === 'liveScripts' && ev.target?.id === 'snap-live-scripts-search') {
+      d.query = ev.target.value || '';
+      d.page = 1;
+      renderLiveScriptsResults(shell, state, d);
+      return;
+    }
     syncSubpageDraftText(ev.target);
   }, { signal });
 
@@ -190,15 +214,15 @@ export function bindDrawerSubpageEvents(shell, state, {
     if (isEventComposing(ev, subpageComposing)) return;
     if (d.type === 'liveTheme' && el.id === 'snap-live-theme-search') {
       d.query = el.value || '';
+      d.themePage = 1;
       d.bgPage = 1;
-      const selStart = el.selectionStart;
-      const selEnd = el.selectionEnd;
-      renderSubpage();
-      const nextInput = shell.shadow.getElementById('snap-live-theme-search');
-      if (nextInput) {
-        nextInput.focus();
-        try { nextInput.setSelectionRange(selStart, selEnd); } catch {}
-      }
+      renderLiveThemeResults(shell, state, d);
+      return;
+    }
+    if (d.type === 'liveScripts' && el.id === 'snap-live-scripts-search') {
+      d.query = el.value || '';
+      d.page = 1;
+      renderLiveScriptsResults(shell, state, d);
       return;
     }
     if (d.type === 'settings' && el.id === 'snap-set-ball-size') {
@@ -746,42 +770,57 @@ export function bindDrawerSubpageEvents(shell, state, {
           return;
         }
         const openSaveThemePicker = () => {
-          const themes = listInstalledThemes();
-          openThemePickerModal(shell, {
-            themes,
-            selectedName: d.theme || getCurrentHostTheme(),
-            currentHostTheme: getCurrentHostTheme(),
+          shell.openSubpage({
+            type: 'liveTheme',
+            mode: 'pick-theme',
+            subSeg: 'theme',
             title: '选择酒馆主题',
+            emptyLabel: '不收录主题',
+            themes: listInstalledThemes(),
+            selectedName: d.theme || '',
             themeAdapter: getEffectiveThemeAdapter(state.store?.settings?.ecosystem),
+            query: '',
+            category: '',
+            themePage: 1,
             onSelect: name => {
               d.dirty = true;
               d.theme = name || '';
               if (name) d.scope.theme = true;
-              renderSubpage();
+              else d.scope.theme = false;
             },
             onSyncBackground: bg => {
               if (!bg) return;
               d.dirty = true;
               d.background = bg;
               d.scope.background = true;
-              renderSubpage();
               shell.toast(`已同步勾选背景「${bg.name}」`, 'success');
             },
           });
+          renderSubpage();
         };
         const openSaveBgPicker = async () => {
-          const bgs = await listAvailableBackgrounds();
-          openBackgroundPickerModal(shell, {
-            backgrounds: bgs,
-            selectedName: d.background?.name || '',
+          const bgPageDesc = {
+            type: 'liveTheme',
+            mode: 'pick-bg',
+            subSeg: 'background',
             title: '选择酒馆背景',
+            emptyLabel: '不收录背景',
+            backgrounds: null,
+            selectedName: d.background?.name || '',
+            query: '',
+            bgPage: 1,
             onSelect: bg => {
               d.dirty = true;
               d.background = bg || null;
               if (bg) d.scope.background = true;
-              renderSubpage();
+              else d.scope.background = false;
             },
-          });
+          };
+          shell.openSubpage(bgPageDesc);
+          renderSubpage();
+          const bgs = await listAvailableBackgrounds();
+          bgPageDesc.backgrounds = Array.isArray(bgs) ? bgs : [];
+          if (shell.getSubpage() === bgPageDesc) renderLiveThemeResults(shell, state, bgPageDesc);
         };
         const tileActionBtn = t.closest('[data-ss-tile-action]');
         if (tileActionBtn) {
@@ -1451,38 +1490,90 @@ export function bindDrawerSubpageEvents(shell, state, {
         }
       }
       if (d.type === 'liveTheme') {
+        const mode = d.mode === 'pick-theme' || d.mode === 'pick-bg' ? d.mode : 'live';
+        if (mode !== 'live' && t.closest('[data-live-pick-clear]')) {
+          d.onSelect?.(mode === 'pick-theme' ? '' : null);
+          shell.closeSubpage();
+          renderSubpage();
+          return;
+        }
+        if (t.closest('[data-live-open-tm]')) {
+          openThemeMgrPanel();
+          return;
+        }
+        const syncBgBtn = t.closest('[data-live-sync-bg]');
+        if (mode === 'pick-theme' && syncBgBtn) {
+          const bgName = syncBgBtn.dataset.liveSyncBg || '';
+          if (bgName) {
+            if (d.selectedName) d.onSelect?.(d.selectedName);
+            d.onSyncBackground?.({
+              kind: 'global',
+              name: bgName,
+              path: `/backgrounds/${encodeURIComponent(bgName)}`,
+            });
+          }
+          shell.closeSubpage();
+          renderSubpage();
+          return;
+        }
+        const catBtn = t.closest('[data-live-theme-cat]');
+        if (catBtn) {
+          d.category = catBtn.dataset.liveThemeCat || '';
+          d.themePage = 1;
+          renderLiveThemeResults(shell, state, d);
+          return;
+        }
         const segBtn = t.closest('[data-live-theme-seg]');
-        if (segBtn) {
+        if (mode === 'live' && segBtn) {
           const nextSeg = segBtn.dataset.liveThemeSeg === 'background' ? 'background' : 'theme';
           if (d.subSeg !== nextSeg) {
             d.subSeg = nextSeg;
             d.query = '';
+            d.themePage = 1;
             d.bgPage = 1;
             renderSubpage();
             if (nextSeg === 'background' && d.backgrounds === null) {
               const bgs = await listAvailableBackgrounds();
               d.backgrounds = Array.isArray(bgs) ? bgs : [];
-              if (shell.getSubpage() === d && d.subSeg === 'background') renderSubpage();
+              if (shell.getSubpage() === d && d.subSeg === 'background') renderLiveThemeResults(shell, state, d);
             }
           }
           return;
         }
-        const bgPageBtn = t.closest('[data-live-bg-page]');
-        if (bgPageBtn && !bgPageBtn.disabled) {
-          d.bgPage = Math.max(1, Number(bgPageBtn.dataset.liveBgPage) || 1);
-          renderSubpage();
-          return;
+        const pagerBtn = t.closest('[data-page-action]');
+        if (pagerBtn && !pagerBtn.disabled) {
+          const pKey = pagerBtn.dataset.pageKey || '';
+          const nextPage = Math.max(1, Number(pagerBtn.dataset.pageTarget) || 1);
+          if (pKey === 'live-theme') {
+            d.themePage = nextPage;
+            renderLiveThemeResults(shell, state, d);
+            shell.elSubBody.scrollTop = 0;
+            return;
+          }
+          if (pKey === 'live-bg') {
+            d.bgPage = nextPage;
+            renderLiveThemeResults(shell, state, d);
+            shell.elSubBody.scrollTop = 0;
+            return;
+          }
         }
         const themeBtn = t.closest('[data-live-select-theme]');
         if (themeBtn) {
           const name = themeBtn.dataset.liveSelectTheme || '';
+          if (mode === 'pick-theme') {
+            d.selectedName = name;
+            d.onSelect?.(name);
+            shell.closeSubpage();
+            renderSubpage();
+            return;
+          }
           const res = applyLiveThemeWithHistory(state.store, name);
           if (!res.ok) {
             shell.toast(res.message || '切换主题失败', 'error');
             return;
           }
           state.liveThemeName = res.themeName || getCurrentHostTheme();
-          renderSubpage();
+          renderLiveThemeResults(shell, state, d);
           if (state.tab === 'snapshots' && state.homeSegment === 'status') renderSnapshotsTab(shell, state);
           if (res.changed) shell.toast(`已切换主题「${res.themeName}」`, 'success');
           return;
@@ -1490,19 +1581,36 @@ export function bindDrawerSubpageEvents(shell, state, {
         const bgBtn = t.closest('[data-live-select-bg]');
         if (bgBtn) {
           const file = bgBtn.dataset.liveSelectBg || '';
-          const res = await applyLiveBackgroundWithHistory(state.store, { name: file });
+          if (!file) return;
+          const record = { kind: 'global', name: file, path: `/backgrounds/${encodeURIComponent(file)}` };
+          if (mode === 'pick-bg') {
+            d.selectedName = file;
+            d.onSelect?.(record);
+            shell.closeSubpage();
+            renderSubpage();
+            return;
+          }
+          const res = await applyLiveBackgroundWithHistory(state.store, record);
           state.liveBackgroundName = String(res.background?.name || file).trim();
-          renderSubpage();
+          renderLiveThemeResults(shell, state, d);
           if (state.tab === 'snapshots' && state.homeSegment === 'status') renderSnapshotsTab(shell, state);
           if (res.changed) shell.toast('已切换背景', 'success');
           return;
         }
       }
       if (d.type === 'liveScripts') {
+        const pagerBtn = t.closest('[data-page-target]');
+        if (pagerBtn && pagerBtn.dataset.pageKey === 'live-scripts') {
+          d.page = Math.max(1, Number(pagerBtn.dataset.pageTarget) || 1);
+          renderLiveScriptsResults(shell, state, d);
+          shell.elSubBody.scrollTop = 0;
+          return;
+        }
         const hsScopeBtn = t.closest('[data-live-hs-scope]');
         if (hsScopeBtn) {
           d.scriptScopeManual = true;
           d.scriptScope = hsScopeBtn.dataset.liveHsScope === 'local' ? 'local' : 'global';
+          d.page = 1;
           renderSubpage();
           return;
         }

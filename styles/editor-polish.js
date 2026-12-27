@@ -407,32 +407,6 @@ export const EDITOR_POLISH_STYLE = `
   color: var(--snap-muted);
   padding: 6px 2px;
 }
-.snap-token-row {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.snap-token-row-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-  font-size: 11.5px;
-  color: var(--snap-muted);
-  font-variant-numeric: tabular-nums;
-}
-.snap-token-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 3px;
-  border-top: 1px dashed var(--snap-line);
-  font-size: 11.5px;
-  color: var(--snap-muted);
-  font-variant-numeric: tabular-nums;
-}
 
 /* Persona editor iOS business-card style */
 .snap-pe-id-card {
@@ -803,26 +777,6 @@ export const EDITOR_POLISH_STYLE = `
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.snap-merge-rec-block {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.snap-merge-rec-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 8px;
-}
-.snap-merge-rec-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--snap-ink);
-}
-.snap-merge-rec-hint {
-  font-size: 11px;
-  color: var(--snap-meta-ink, #64748B);
-}
 .snap-merge-cand-row.is-rec-hit {
   border-color: color-mix(in srgb, var(--chrono-accent, var(--snap-accent)) 36%, transparent);
   background: color-mix(in srgb, var(--chrono-accent, var(--snap-accent)) 7%, var(--snap-tile));
@@ -902,42 +856,6 @@ export const EDITOR_POLISH_STYLE = `
   display: flex;
   align-items: center;
   gap: 6px;
-}
-.snap-page-size-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  margin-left: auto;
-}
-.snap-page-size-btn {
-  appearance: none;
-  height: 24px;
-  min-width: 28px;
-  padding: 0 7px;
-  border-radius: 999px;
-  border: 1px solid var(--snap-line);
-  background: transparent;
-  color: var(--snap-muted);
-  font: inherit;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-}
-.snap-page-size-btn:hover {
-  color: var(--snap-ink);
-  background: var(--snap-inset);
-}
-.snap-page-size-btn.active {
-  background: var(--snap-cta-bg);
-  border-color: transparent;
-  color: #ffffff;
-  font-weight: 600;
-}
-.snap-page-size-unit {
-  font-size: 11px;
-  color: var(--snap-muted);
-  margin-left: 2px;
-  white-space: nowrap;
 }
 .snap-selector-time {
   margin-left: auto;
