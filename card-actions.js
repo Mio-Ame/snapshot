@@ -33,6 +33,11 @@ import { togglePersonaCardSelection } from './persona-card-selection.js';
 import { bindImeSearchRoot } from './ime-search.js';
 import { preserveAboveViewportHeight, preserveScrollPosition } from './scroll-preserve.js';
 import { buildPersonaSelectorItems, buildSnapshotSelectorItems } from './selector-model.js';
+import {
+  detectCharacterSeriesCandidates,
+  findRelatedCandidatesForChar,
+  parseCharacterSeriesHint,
+} from './char-series-detect.js';
 
 export function createCardTabState() {
   return {
@@ -82,6 +87,7 @@ export function createCardTabState() {
     lastCharOverwriteUndo: null,
     charAutoExpandedOnce: false,
     userAutoExpandedOnce: false,
+    ignoredSeriesHints: {},
   };
 }
 
@@ -439,6 +445,268 @@ export function bindCardTabEvents(shell, state, services, signal) {
       });
   }
 
+  function applySeriesLinkToChars(charIds, seriesName) {
+    const cleanSeries = String(seriesName || '').trim().slice(0, 40);
+    if (!cleanSeries) return 0;
+    let updated = 0;
+    for (const id of charIds) {
+      const ch = (state.characters || []).find(c => c && c.id === id);
+      if (!ch) continue;
+      const old = state.store.charMeta[id] || {};
+      const existingVer = String(old.versionLabel || '').trim();
+      const detectedVer = existingVer || parseCharacterSeriesHint(ch.name).detectedLabel;
+      state.store.charMeta[id] = {
+        ...old,
+        series: cleanSeries,
+        ...(detectedVer ? { versionLabel: detectedVer.slice(0, 24) } : {}),
+      };
+      updated++;
+    }
+    if (updated > 0) {
+      persistStore(state.store);
+      syncNativePersonaBar?.();
+    }
+    return updated;
+  }
+
+  function openCharSeriesLinkModal(charId) {
+    const curChar = (state.characters || []).find(c => c && c.id === charId);
+    if (!curChar) return;
+    const curMeta = state.store.charMeta[charId] || {};
+    const curHint = parseCharacterSeriesHint(curChar.name);
+    const defaultSeries = String(curMeta.series || '').trim() || curHint.baseName || curChar.name;
+    const related = findRelatedCandidatesForChar(charId, state.characters || [], state.store.charMeta || {});
+    const relatedIds = new Set(related.map(r => r.id));
+    const selectedIds = new Set(related.map(r => r.id));
+
+    state.closeSeriesModal?.();
+    const overlay = document.createElement('div');
+    overlay.className = 'snap-greet-zoom-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-label', '关联同系列角色卡');
+
+    let unregister;
+    const dismiss = () => {
+      if (state.closeSeriesModal !== dismiss) return;
+      state.closeSeriesModal = undefined;
+      try { unregister?.(); } finally { overlay.remove(); }
+    };
+    state.closeSeriesModal = dismiss;
+    unregister = shell.registerOverlay?.(dismiss);
+
+    const others = (state.characters || [])
+      .filter(c => c && c.id && c.id !== charId)
+      .sort((a, b) => {
+        const ra = relatedIds.has(a.id) ? 0 : 1;
+        const rb = relatedIds.has(b.id) ? 0 : 1;
+        if (ra !== rb) return ra - rb;
+        return String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN');
+      });
+
+    overlay.innerHTML = `
+      <div class="snap-greet-zoom-sheet" style="max-height:82vh;display:flex;flex-direction:column;">
+        <div class="snap-greet-zoom-head">
+          <strong class="snap-greet-zoom-title">关联同系列角色卡</strong>
+          <button type="button" class="snap-icon-btn" data-sl-close="1" aria-label="关闭">${ICONS.close}</button>
+        </div>
+        <div style="padding:10px 14px;display:flex;flex-direction:column;gap:8px;overflow:hidden;flex:1;">
+          <label class="snap-field">
+            <span>系列名称</span>
+            <input type="text" class="snap-input" id="snap-sl-series-name" style="font-size:16px;" spellcheck="false" value="${escapeHtml(defaultSeries)}" placeholder="留空自动使用「${escapeHtml(defaultSeries)}」" />
+          </label>
+          <div class="snap-input-wrap">
+            ${ICONS.search}
+            <input type="text" id="snap-sl-search" style="font-size:16px;" spellcheck="false" placeholder="搜索角色名…" />
+          </div>
+          <div id="snap-sl-list" style="overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:6px;padding-right:2px;"></div>
+          <div class="snap-row" style="justify-content:flex-end;gap:8px;padding-top:6px;">
+            <button type="button" class="snap-btn compact" data-sl-close="1">取消</button>
+            <button type="button" class="snap-btn compact primary" id="snap-sl-confirm">确认关联</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const listEl = overlay.querySelector('#snap-sl-list');
+    let query = '';
+    const renderList = () => {
+      const q = query.trim().toLowerCase();
+      const filtered = q ? others.filter(c => String(c.name || '').toLowerCase().includes(q)) : others;
+      listEl.innerHTML = filtered.length ? filtered.map(c => {
+        const cidEsc = escapeHtml(c.id);
+        const hint = parseCharacterSeriesHint(c.name);
+        const curSer = String(state.store.charMeta?.[c.id]?.series || '').trim();
+        const isRel = relatedIds.has(c.id);
+        return `
+          <label class="snap-entry-row" style="cursor:pointer;gap:8px;">
+            <input type="checkbox" data-sl-check="${cidEsc}" ${selectedIds.has(c.id) ? 'checked' : ''} />
+            <div class="snap-entry-text" style="min-width:0;flex:1;">
+              <div class="snap-entry-name">
+                <span>${escapeHtml(c.name)}</span>
+                ${isRel ? '<span class="snap-badge accent">疑似同系列</span>' : ''}
+                ${hint.detectedLabel ? `<span class="snap-badge">${escapeHtml(hint.detectedLabel)}</span>` : ''}
+                ${curSer ? `<span class="snap-badge">${escapeHtml(curSer)}</span>` : ''}
+              </div>
+            </div>
+          </label>
+        `;
+      }).join('') : '<div class="snap-note" style="padding:8px 4px;">没有匹配的角色卡</div>';
+    };
+    renderList();
+
+    let composing = false;
+    const searchInp = overlay.querySelector('#snap-sl-search');
+    searchInp?.addEventListener('compositionstart', () => { composing = true; }, { signal });
+    searchInp?.addEventListener('compositionend', () => { composing = false; query = searchInp.value || ''; renderList(); }, { signal });
+    searchInp?.addEventListener('input', () => { if (!composing) { query = searchInp.value || ''; renderList(); } }, { signal });
+
+    overlay.addEventListener('change', ev => {
+      const cb = ev.target?.closest?.('[data-sl-check]');
+      if (!cb) return;
+      const id = cb.dataset.slCheck;
+      if (cb.checked) selectedIds.add(id);
+      else selectedIds.delete(id);
+    }, { signal });
+
+    overlay.addEventListener('click', ev => {
+      ev.stopPropagation();
+      const t = ev.target;
+      if (t === overlay || t.closest('[data-sl-close]')) {
+        dismiss();
+        return;
+      }
+      if (t.closest('#snap-sl-confirm')) {
+        const seriesVal = (overlay.querySelector('#snap-sl-series-name')?.value || '').trim() || defaultSeries;
+        const targets = [charId, ...Array.from(selectedIds)];
+        const cnt = applySeriesLinkToChars(targets, seriesVal);
+        dismiss();
+        renderCharTab(shell, state);
+        shell.toast(`已将 ${cnt} 张角色卡归入系列「${seriesVal}」`, 'success');
+      }
+    }, { signal });
+
+    shell.elDrawer?.appendChild?.(overlay);
+  }
+
+  function openBatchSeriesDetectModal(candidates) {
+    state.closeSeriesModal?.();
+    const overlay = document.createElement('div');
+    overlay.className = 'snap-greet-zoom-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-label', '批量识别同系列角色卡');
+
+    let unregister;
+    const dismiss = () => {
+      if (state.closeSeriesModal !== dismiss) return;
+      state.closeSeriesModal = undefined;
+      try { unregister?.(); } finally { overlay.remove(); }
+    };
+    state.closeSeriesModal = dismiss;
+    unregister = shell.registerOverlay?.(dismiss);
+
+    const groupState = candidates.map((g, idx) => ({
+      idx,
+      seriesName: g.seriesName,
+      enabled: true,
+      members: g.members.map(m => ({ ...m, checked: true })),
+    }));
+
+    overlay.innerHTML = `
+      <div class="snap-greet-zoom-sheet" style="max-height:82vh;display:flex;flex-direction:column;">
+        <div class="snap-greet-zoom-head">
+          <strong class="snap-greet-zoom-title">识别同系列角色卡（${groupState.length} 组）</strong>
+          <button type="button" class="snap-icon-btn" data-bsd-close="1" aria-label="关闭">${ICONS.close}</button>
+        </div>
+        <div style="padding:10px 14px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;flex:1;">
+          ${groupState.map(g => `
+            <div class="snap-card" data-bsd-group="${g.idx}" style="margin:0;display:flex;flex-direction:column;gap:6px;">
+              <div class="snap-row" style="gap:8px;align-items:center;">
+                <input type="checkbox" data-bsd-group-check="${g.idx}" checked aria-label="启用此系列分组" />
+                <input type="text" class="snap-input" data-bsd-group-name="${g.idx}" style="font-size:16px;flex:1;" spellcheck="false" value="${escapeHtml(g.seriesName)}" placeholder="系列名" />
+              </div>
+              <div class="snap-entry-list">
+                ${g.members.map(m => `
+                  <label class="snap-entry-row" style="cursor:pointer;gap:8px;">
+                    <input type="checkbox" data-bsd-member-check="${g.idx}::${escapeHtml(m.id)}" checked />
+                    <div class="snap-entry-text">
+                      <div class="snap-entry-name">
+                        <span>${escapeHtml(m.name)}</span>
+                        ${m.suggestedLabel ? `<span class="snap-badge accent">${escapeHtml(m.suggestedLabel)}</span>` : ''}
+                      </div>
+                    </div>
+                  </label>
+                `).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="snap-row" style="justify-content:flex-end;gap:8px;padding:10px 14px;">
+          <button type="button" class="snap-btn compact" data-bsd-close="1">取消</button>
+          <button type="button" class="snap-btn compact primary" id="snap-bsd-confirm">一键归组</button>
+        </div>
+      </div>
+    `;
+
+    overlay.addEventListener('change', ev => {
+      const grpChk = ev.target?.closest?.('[data-bsd-group-check]');
+      if (grpChk) {
+        const gIdx = Number(grpChk.dataset.bsdGroupCheck);
+        const g = groupState[gIdx];
+        if (g) {
+          g.enabled = !!grpChk.checked;
+          g.members.forEach(m => { m.checked = g.enabled; });
+          overlay.querySelectorAll(`[data-bsd-member-check^="${gIdx}::"]`).forEach(cb => { cb.checked = g.enabled; });
+        }
+        return;
+      }
+      const memChk = ev.target?.closest?.('[data-bsd-member-check]');
+      if (memChk) {
+        const [gIdxStr, ...idParts] = memChk.dataset.bsdMemberCheck.split('::');
+        const g = groupState[Number(gIdxStr)];
+        const m = g?.members.find(x => x.id === idParts.join('::'));
+        if (m) m.checked = !!memChk.checked;
+      }
+    }, { signal });
+
+    overlay.addEventListener('input', ev => {
+      const inp = ev.target?.closest?.('[data-bsd-group-name]');
+      if (!inp) return;
+      const g = groupState[Number(inp.dataset.bsdGroupName)];
+      if (g) g.seriesName = inp.value;
+    }, { signal });
+
+    overlay.addEventListener('click', ev => {
+      ev.stopPropagation();
+      const t = ev.target;
+      if (t === overlay || t.closest('[data-bsd-close]')) {
+        dismiss();
+        return;
+      }
+      if (t.closest('#snap-bsd-confirm')) {
+        let totalCards = 0;
+        let totalGroups = 0;
+        for (const g of groupState) {
+          const pickedIds = g.members.filter(m => m.checked).map(m => m.id);
+          const sName = String(g.seriesName || '').trim();
+          if (pickedIds.length >= 2 && sName) {
+            totalCards += applySeriesLinkToChars(pickedIds, sName);
+            totalGroups++;
+          }
+        }
+        dismiss();
+        if (totalGroups > 0) {
+          renderCharTab(shell, state);
+          shell.toast(`已归组 ${totalGroups} 个系列（共 ${totalCards} 张角色卡）`, 'success');
+        } else {
+          shell.toast('未勾选任何有效的同系列分组', 'info');
+        }
+      }
+    }, { signal });
+
+    shell.elDrawer?.appendChild?.(overlay);
+  }
+
+
   shell.elBody.addEventListener('focusout', event => {
     const el = event.target;
     if (!el || el.tagName !== 'INPUT') return;
@@ -594,6 +862,16 @@ export function bindCardTabEvents(shell, state, services, signal) {
 
   async function handleToolbarClick(event) {
     const target = event.target;
+    if (target.closest('#snap-char-detect-series-btn')) {
+      target.closest('details')?.removeAttribute?.('open');
+      const candidates = detectCharacterSeriesCandidates(state.characters || [], state.store?.charMeta || {});
+      if (!candidates.length) {
+        shell.toast('暂未发现待归组的疑似同系列角色卡', 'info');
+        return;
+      }
+      openBatchSeriesDetectModal(candidates);
+      return;
+    }
     if (target.closest('#snap-char-batch-btn, [data-tag-batch="char"]') || (state.charBatchMode && target.closest('#snap-char-new-tag-btn'))) {
       state.charBatchMode = !state.charBatchMode;
       state.charSelectedIds.clear();
@@ -942,6 +1220,69 @@ export function bindCardTabEvents(shell, state, services, signal) {
       }
       if (target.closest('.snap-char-fold-body') && (target.closest('button') || target.closest('input') || target.closest('textarea'))) {
         event.stopPropagation();
+      }
+      const jumpSeriesBtn = target.closest('[data-char-jump-series]');
+      if (jumpSeriesBtn) {
+        const targetId = jumpSeriesBtn.dataset.charJumpSeries;
+        if (targetId) {
+          state.selectedCharId = targetId;
+          if (state.charTagFilter) state.charTagFilter = '';
+          renderCharTab(shell, state);
+          maybeFetchCharDetails(targetId);
+          requestAnimationFrame(() => {
+            const card = shell.elBody.querySelector(`[data-entry-id="char:${CSS.escape ? CSS.escape(targetId) : targetId}"]`);
+            card?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+          });
+        }
+        return;
+      }
+      const unlinkSeriesBtn = target.closest('[data-char-unlink-series]');
+      if (unlinkSeriesBtn) {
+        const targetId = unlinkSeriesBtn.dataset.charUnlinkSeries;
+        if (targetId && state.store.charMeta[targetId]) {
+          state.store.charMeta[targetId] = { ...state.store.charMeta[targetId], series: '' };
+          persistStore(state.store);
+          syncNativePersonaBar?.();
+          renderCharTab(shell, state);
+          shell.toast('已移出同系列分组', 'info');
+        }
+        return;
+      }
+      const quickLinkBtn = target.closest('[data-char-quick-link]');
+      if (quickLinkBtn) {
+        const cid = quickLinkBtn.dataset.charQuickLink;
+        const curChar = (state.characters || []).find(c => c && c.id === cid);
+        if (curChar) {
+          const ignored = state.ignoredSeriesHints?.[cid] instanceof Set ? state.ignoredSeriesHints[cid] : new Set();
+          const cands = findRelatedCandidatesForChar(cid, state.characters || [], state.store.charMeta || [])
+            .filter(item => !ignored.has(item.id));
+          if (cands.length) {
+            const seriesName = String(state.store.charMeta?.[cid]?.series || '').trim()
+              || parseCharacterSeriesHint(curChar.name).baseName
+              || curChar.name;
+            const cnt = applySeriesLinkToChars([cid, ...cands.map(x => x.id)], seriesName);
+            renderCharTab(shell, state);
+            shell.toast(`已一键关联 ${cnt} 张卡到系列「${seriesName}」`, 'success');
+          }
+        }
+        return;
+      }
+      const ignoreLinkBtn = target.closest('[data-char-ignore-link]');
+      if (ignoreLinkBtn) {
+        const cid = ignoreLinkBtn.dataset.charIgnoreLink;
+        if (cid) {
+          const cands = findRelatedCandidatesForChar(cid, state.characters || [], state.store.charMeta || []);
+          if (!state.ignoredSeriesHints || typeof state.ignoredSeriesHints !== 'object') state.ignoredSeriesHints = {};
+          if (!(state.ignoredSeriesHints[cid] instanceof Set)) state.ignoredSeriesHints[cid] = new Set();
+          cands.forEach(item => state.ignoredSeriesHints[cid].add(item.id));
+          renderCharBodyPreservingScroll(ignoreLinkBtn);
+        }
+        return;
+      }
+      const openSeriesLinkBtn = target.closest('[data-char-open-series-link]');
+      if (openSeriesLinkBtn) {
+        openCharSeriesLinkModal(openSeriesLinkBtn.dataset.charOpenSeriesLink);
+        return;
       }
       const pickSeriesBtn = target.closest('[data-char-pick-series]');
       if (pickSeriesBtn) {

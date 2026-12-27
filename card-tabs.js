@@ -18,6 +18,7 @@ import { withPreservedHorizontalScroll, withPreservedScroll } from './scroll-pre
 import { DEFAULT_PAGE_SIZE, normalizePageSize, paginateList, renderPaginationBar } from './pagination.js';
 import { formatGreetingPreviewSync, buildGreetingCacheKey } from './greeting-preview.js';
 import { parseGreetingLoreTags } from './greeting-lore-scheme.js';
+import { findRelatedCandidatesForChar } from './char-series-detect.js';
 
 function avatarInitial(name) {
   const s = String(name || '?').trim();
@@ -232,6 +233,7 @@ function renderTagTools(state, scope) {
 function renderTagToolMenu(state, scope) {
   return `<div class="snap-card-narrow-tools">
     ${scope === 'user' ? `<button type="button" data-user-create="1"><span class="snap-menu-ico">${ICONS.plus}</span><span>新建 User</span></button>` : ''}
+    ${scope === 'char' ? `<button type="button" id="snap-char-detect-series-btn"><span class="snap-menu-ico">${ICONS.layers}</span><span>识别同系列卡</span></button>` : ''}
     <button type="button" data-tag-tools="${scope}"><span class="snap-menu-ico">${ICONS.tag}</span><span>新建标签</span></button>
     <button type="button" id="snap-${scope}-batch-btn"><span class="snap-menu-ico">${ICONS.tag}</span><span>${state[`${scope}BatchMode`] ? '退出批量打标' : '批量打标'}</span></button>
   </div>`;
@@ -501,13 +503,67 @@ function renderCharDetailSectionsHtml(shell, state, c) {
       </div>
     </div>
 
+    ${(() => {
+      const charMeta = state.store?.charMeta || {};
+      const curSeries = String(c.series || '').trim();
+      const linkedPeers = curSeries
+        ? (state.characters || []).filter(other => other && other.id !== c.id && String(charMeta[other.id]?.series || '').trim() === curSeries)
+        : [];
+      const ignoredSet = state.ignoredSeriesHints?.[c.id] instanceof Set ? state.ignoredSeriesHints[c.id] : new Set();
+      const autoCandidates = findRelatedCandidatesForChar(c.id, state.characters || [], charMeta)
+        .filter(cand => !ignoredSet.has(cand.id));
+      const seriesOpen = isCharSectionOpen(state, c.id, 'series_links') || linkedPeers.length > 0 || autoCandidates.length > 0;
+      const firstCand = autoCandidates[0] || null;
+      return `
+        <div class="snap-char-section snap-char-fold ${seriesOpen ? 'is-open' : ''}" data-char-fold="${cid}::series_links" data-anchor-id="char-fold:${cid}::series_links">
+          <button type="button" class="snap-char-fold-head" data-char-fold-toggle="${cid}::series_links" aria-expanded="${seriesOpen}">
+            <span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span>
+            <span>同系列角色卡${linkedPeers.length ? ` (${linkedPeers.length})` : ''}</span>
+          </button>
+          <div class="snap-char-fold-body">
+            ${autoCandidates.length ? `
+              <div class="snap-strip" style="justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;" data-char-series-hint="${cid}">
+                <span class="snap-note" style="flex:1;min-width:0;">发现 ${autoCandidates.length} 张疑似同系列卡（如：${escapeHtml(firstCand.name)}${firstCand.suggestedLabel ? ` [${escapeHtml(firstCand.suggestedLabel)}]` : ''}）</span>
+                <div class="snap-row" style="gap:5px;flex-shrink:0;">
+                  <button type="button" class="snap-btn compact soft" data-char-quick-link="${cid}">一键关联</button>
+                  <button type="button" class="snap-btn compact" data-char-ignore-link="${cid}">忽略</button>
+                </div>
+              </div>
+            ` : ''}
+            ${linkedPeers.length ? `
+              <div class="snap-entry-list" style="margin-bottom:6px;">
+                ${linkedPeers.map(peer => {
+                  const pid = escapeHtml(peer.id);
+                  const pThumb = peer.avatar ? `/thumbnail?type=avatar&file=${encodeURIComponent(peer.avatar)}` : '';
+                  const pVer = String(charMeta[peer.id]?.versionLabel || '').trim();
+                  return `
+                    <div class="snap-entry-row" data-char-series-peer="${pid}">
+                      <button type="button" class="snap-entry-main" data-char-jump-series="${pid}" style="gap:8px;align-items:center;">
+                        <span style="width:24px;height:24px;flex-shrink:0;overflow:hidden;border-radius:6px;display:inline-flex;">${renderThumbHtml(pThumb, peer.name)}</span>
+                        <span class="snap-entry-name">${escapeHtml(peer.name)}</span>
+                        ${pVer ? `<span class="snap-badge accent">${escapeHtml(pVer)}</span>` : ''}
+                      </button>
+                      <button type="button" class="snap-btn compact" data-char-unlink-series="${pid}" title="将此卡移出当前系列">移出系列</button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
+            <div class="snap-row">
+              <button type="button" class="snap-btn compact soft" data-char-open-series-link="${cid}">${ICONS.plus}<span>关联其他角色卡</span></button>
+            </div>
+          </div>
+        </div>
+      `;
+    })()}
+
     <div class="snap-char-section snap-char-fold ${tagsNotesOpen ? 'is-open' : ''}" data-char-fold="${cid}::tags_notes" data-anchor-id="char-fold:${cid}::tags_notes">
       <button type="button" class="snap-char-fold-head" data-char-fold-toggle="${cid}::tags_notes" aria-expanded="${tagsNotesOpen}">
         <span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span>
         <span>标签与备注</span>
       </button>
       <div class="snap-char-fold-body">
-        <input type="text" class="snap-input" spellcheck="false" data-char-series="${cid}" value="${escapeHtml(c.series)}" placeholder="系列分组（可选）" />
+        <input type="text" class="snap-input" spellcheck="false" data-char-series="${cid}" value="${escapeHtml(c.series)}" placeholder="同系列归组（填相同名会把多张卡相邻显示，如：方祁洛）" />
         ${(() => {
           const seriesList = Array.from(new Set(
             Object.values(state.store?.charMeta || {})
@@ -677,6 +733,7 @@ function renderCharBodyInner(shell, state) {
           <div class="snap-item-info">
             <div class="snap-item-title-row">
               <span class="snap-item-name">${escapeHtml(selectedChar.name)}</span>
+              ${selectedChar.versionLabel ? `<span class="snap-badge accent">${escapeHtml(selectedChar.versionLabel)}</span>` : ''}
               ${selectedChar.isActive ? '<span class="snap-badge ok">当前对话</span>' : ''}
             </div>
             ${selectedChar.series ? `<div class="snap-note">${escapeHtml(selectedChar.series)}</div>` : ''}
