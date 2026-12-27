@@ -229,39 +229,77 @@ export function createDrawerShell({
     return text;
   }
 
-  function toast(msg, type = 'info', duration = 2600) {
+  let activeToastEl = null;
+  let activeToastTimer = 0;
+  let activeToastKey = '';
+
+  function clearActiveToast() {
+    if (activeToastTimer) {
+      window.clearTimeout(activeToastTimer);
+      activeToastTimer = 0;
+    }
+    if (activeToastEl) {
+      try { activeToastEl.remove(); } catch (_) {}
+      activeToastEl = null;
+    }
+    activeToastKey = '';
+  }
+
+  function populateToastContent(el, text, lines, isMulti) {
+    el.textContent = '';
+    if (isMulti) {
+      const titleEl = document.createElement('div');
+      titleEl.className = 'snap-toast-title';
+      titleEl.textContent = lines[0];
+      el.appendChild(titleEl);
+      for (let i = 1; i < lines.length; i += 1) {
+        const subEl = document.createElement('div');
+        subEl.className = 'snap-toast-sub';
+        subEl.textContent = lines[i];
+        el.appendChild(subEl);
+      }
+    } else {
+      el.textContent = text;
+    }
+  }
+
+  function toast(msg, type = 'info', duration) {
     if (!elToastStack || !msg) return;
     const text = formatToastMessage(msg, type);
     if (!text) return;
     const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
     const isMulti = lines.length > 1;
-    const autoMs = isMulti || text.length > 36
-      ? Math.max(duration, 5600)
-      : (text.length > 22 ? Math.max(duration, 3600) : duration);
-    const item = document.createElement('div');
-    item.className = `snap-toast ${type}${isMulti ? ' is-multiline' : ''}`;
-    if (isMulti) {
-      const titleEl = document.createElement('div');
-      titleEl.className = 'snap-toast-title';
-      titleEl.textContent = lines[0];
-      item.appendChild(titleEl);
-      for (let i = 1; i < lines.length; i += 1) {
-        const subEl = document.createElement('div');
-        subEl.className = 'snap-toast-sub';
-        subEl.textContent = lines[i];
-        item.appendChild(subEl);
+    const isAlert = type === 'error' || type === 'warning';
+    const defaultMs = isAlert ? 3000 : 1800;
+    const autoMs = (typeof duration === 'number' && Number.isFinite(duration) && duration > 0)
+      ? Math.min(duration, isAlert ? 4000 : 2400)
+      : defaultMs;
+    const key = `${type}::${text}`;
+
+    if (activeToastTimer) {
+      window.clearTimeout(activeToastTimer);
+      activeToastTimer = 0;
+    }
+
+    if (activeToastEl && activeToastEl.isConnected && activeToastEl.parentNode === elToastStack) {
+      if (activeToastKey !== key) {
+        activeToastEl.className = `snap-toast ${type}${isMulti ? ' is-multiline' : ''}`;
+        populateToastContent(activeToastEl, text, lines, isMulti);
+        activeToastKey = key;
       }
     } else {
-      item.textContent = text;
+      elToastStack.innerHTML = '';
+      const item = document.createElement('div');
+      item.className = `snap-toast ${type}${isMulti ? ' is-multiline' : ''}`;
+      populateToastContent(item, text, lines, isMulti);
+      elToastStack.appendChild(item);
+      activeToastEl = item;
+      activeToastKey = key;
     }
-    const timer = window.setTimeout(() => {
-      item.remove();
+
+    activeToastTimer = window.setTimeout(() => {
+      clearActiveToast();
     }, autoMs);
-    item.addEventListener('click', () => {
-      window.clearTimeout(timer);
-      item.remove();
-    });
-    elToastStack.appendChild(item);
   }
 
   // Two-click confirmation controller (zero native confirm())

@@ -1780,4 +1780,46 @@ export const LAYOUT_POLISH_STYLE = `
   width: 0 !important;
   height: 0 !important;
 }
+
+/* ── Compact Singleton Toast Capsule (bottom-center, non-blocking, iOS solid) ── */
+.snap-root .snap-toast-stack {
+  top: auto !important;
+  bottom: max(62px, calc(env(safe-area-inset-bottom, 0px) + 56px)) !important;
+  left: 50%;
+  transform: translateX(-50%);
+  width: auto !important;
+  max-width: calc(100% - 40px) !important;
+  pointer-events: none !important;
+  z-index: 120;
+}
+.snap-root .snap-toast {
+  width: fit-content !important;
+  min-width: 0 !important;
+  max-width: calc(100vw - 40px) !important;
+  min-height: 32px;
+  padding: 6px 14px !important;
+  border-radius: 999px !important;
+  font-size: 12.5px !important;
+  line-height: 1.4 !important;
+  pointer-events: none !important;
+  cursor: default !important;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14);
+}
+.snap-root .snap-toast.is-multiline {
+  border-radius: 14px !important;
+  padding: 8px 14px !important;
+  width: fit-content !important;
+  max-width: min(340px, calc(100vw - 40px)) !important;
+}
+@supports (-webkit-touch-callout: none) {
+  .snap-root .snap-toast {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-color: var(--snap-solid, #f2f4f8) !important;
+    background-image: none !important;
+  }
+  .snap-root.is-dark .snap-toast {
+    background-color: #1c202a !important;
+  }
+}
 `;
