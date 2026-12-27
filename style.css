@@ -573,8 +573,20 @@
     -webkit-backdrop-filter: none !important;
     background: rgba(248, 250, 253, 0.96);
   }
-  body.dark-mode .chrono-native-popover,
+  body.dark-mode .chrono-native-popover:not(.is-light),
   .chrono-native-popover.is-dark {
     background: rgba(22, 25, 34, 0.96);
   }
 }
+
+/* Shared User and Char version menus. */
+.chrono-native-popover { border-radius:14px; border-color:var(--chrono-pop-border); gap:6px; padding:8px; }
+.chrono-native-pop-title { padding:6px 10px 8px; font-size:12.5px; font-weight:600; color:var(--chrono-pop-muted); border-bottom:1px solid var(--chrono-pop-sep); opacity:1; }
+.chrono-native-pop-item { padding:8px 10px; border-radius:9px; font-size:13px; white-space:normal; overflow-wrap:anywhere; flex-shrink:0; }
+.chrono-native-pop-item:active { background:var(--chrono-pop-surface-hover); }
+.chrono-native-pop-item:focus-visible { outline:2px solid var(--chrono-pop-accent); outline-offset:-2px; }
+.chrono-native-pop-item.is-active::after { content:'✓'; flex-shrink:0; margin-left:auto; }
+.chrono-native-pop-empty { padding:14px 10px; font-size:12.5px; color:var(--chrono-pop-muted); text-align:center; background:var(--chrono-pop-surface); border-radius:10px; margin:6px 0; }
+.chrono-native-pop-sep { flex-shrink:0; height:1px; margin:6px 2px; }
+.chrono-native-pop-item.is-action { background:var(--chrono-pop-surface); border:1px solid var(--chrono-pop-border); color:var(--chrono-pop-accent); opacity:1; }
+.chrono-native-pop-item.is-action::after { content:'›'; margin-left:auto; }

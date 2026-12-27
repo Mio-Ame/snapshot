@@ -39,7 +39,7 @@ export const CHROME_POLISH_STYLE = `
 .snap-plan-card { padding: 13px 15px; gap: 6px; }
 .snap-plan-card .snap-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .snap-plan-card .snap-card-head > .snap-row { min-width: 0; flex: 1; flex-wrap: nowrap; }
-.snap-plan-card .snap-card-title { font-size: 13.5px !important; font-weight: 550 !important; color: var(--snap-ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; overflow-wrap: anywhere; line-height: 1.38; }
+.snap-plan-card .snap-card-title { font-size: 13.5px !important; font-weight: 600 !important; color: var(--snap-ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; overflow-wrap: anywhere; line-height: 1.38; }
 .snap-plan-card .snap-star-btn { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .snap-plan-meta { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 110px; overflow: hidden; }
 .snap-plan-time { font-size: 11.5px; color: var(--snap-muted); font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; }

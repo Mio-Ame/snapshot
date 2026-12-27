@@ -3265,7 +3265,13 @@ export function buildHomeSnapshotManifestItems(snap, bindings = null, {
 
   // Keep labels stable for consumers; names are separate display values.
   const named = v => String(typeof v === 'string' ? v : (v?.name || v?.label || v?.title || '')).trim();
-  if (sc.charVersion && snap.charVersion) items.push({ kind: 'charVersion', label: '角色设定', value: named(snap.charVersion) });
+  if (sc.charVersion && snap.charVersion) {
+    const GENERIC_CHAR_VER_NAMES = new Set(['', '当前设定', '默认', '默认版本', '原版', 'default', 'current']);
+    const name = named(snap.charVersion);
+    const generic = GENERIC_CHAR_VER_NAMES.has(name.toLowerCase());
+    items.push({ kind: 'charVersion', label: '角色设定', value: generic ? '' : name,
+      displayText: generic ? '角色设定' : `角色 · ${name}`, title: `角色设定：${generic ? '当前设定' : name}` });
+  }
   if (sc.reasoning && snap.reasoning) items.push({ kind: 'reasoning', label: '推理', value: named(snap.reasoning) });
   if (sc.theme && (snap.theme || snap.themeName)) items.push({ kind: 'theme', label: '主题', value: named(snap.theme) || named(snap.themeName) });
   if (sc.background && snap.background) items.push({ kind: 'background', label: '背景', value: named(snap.background).replace(/\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i, '') });

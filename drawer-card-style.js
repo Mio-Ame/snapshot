@@ -716,7 +716,7 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
 }
 .snap-card-title {
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--snap-ink);
   word-break: break-word;
 }

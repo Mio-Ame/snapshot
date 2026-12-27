@@ -113,7 +113,7 @@ details > summary::marker {
   --snap-row-bg: rgba(255, 255, 255, 0.44);
   --snap-card-strong: rgba(255, 255, 255, 0.72);
   --snap-inset: rgba(34, 49, 59, 0.045);
-  --snap-line: rgba(34, 49, 59, 0.085);
+  --snap-line: rgba(15, 23, 42, 0.09);
   --snap-specular: rgba(255, 255, 255, 0.86);
   --snap-glass-border: rgba(255, 255, 255, 0.78);
   --snap-glass-filter: blur(var(--snap-blur, 28px)) saturate(185%);

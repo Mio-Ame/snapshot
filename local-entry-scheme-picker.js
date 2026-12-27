@@ -186,17 +186,16 @@ export function renderPartialPickerHtml({
   const badgeHtml = isFullEdit
     ? `<span class="snap-badge accent">已开 ${onCount}/${entries.length}</span>`
     : `<span class="snap-badge accent">已选 ${selectedMap.size} 条${groupSelectedMap?.size ? ` · ${groupSelectedMap.size} 组` : ''}</span>`;
-  const noteText = isFullEdit
-    ? `正在编辑全量方案「${escapeHtml(editingName || '未命名')}」${hasGroups ? '（支持柏宝箱分组）' : ''}，直接点击开关微调，可更新原方案或另存为新方案。`
-    : `${editingName ? `正在编辑「${escapeHtml(editingName)}」。` : ''}勾选要控制的条目，再设定目标开关${hasGroups ? '（已按柏宝箱分组整理）' : ''}。`;
   return `
     <div class="snap-ls-partial-builder">
       <div class="snap-ls-partial-head">
         <input type="text" class="snap-input" id="snap-ls-partial-search" spellcheck="false" placeholder="${isFullEdit ? '搜索条目或分组…' : '搜索要纳入的条目…'}" value="${escapeHtml(query)}" />
         ${badgeHtml}
-        ${!isFullEdit && (selectedMap.size || groupSelectedMap?.size) ? '<button type="button" class="snap-btn compact" id="snap-ls-partial-clear">清空</button>' : ''}
+        ${isFullEdit ? '<button type="button" class="snap-btn compact" id="snap-ls-full-all-on">全开</button><button type="button" class="snap-btn compact" id="snap-ls-full-all-off">全关</button>' : '<button type="button" class="snap-btn compact" id="snap-ls-partial-pick-results">选当前结果</button>'}
+        ${!isFullEdit && (selectedMap.size || groupSelectedMap?.size) ? '<button type="button" class="snap-btn compact" id="snap-ls-selected-on">已选全开</button><button type="button" class="snap-btn compact" id="snap-ls-selected-off">已选全关</button>' : ''}
+        ${!isFullEdit && (selectedMap.size || groupSelectedMap?.size) ? '<button type="button" class="snap-btn compact" id="snap-ls-partial-clear">全不选</button>' : ''}
       </div>
-      <div class="snap-note">${noteText}</div>
+
       <div class="snap-ls-partial-list">
         ${renderPartialPickerRows(entries, selectedMap, query, { mode, presetNorm, groupFoldMap, groupSelectedMap })}
       </div>

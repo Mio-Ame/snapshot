@@ -246,8 +246,8 @@ function renderSnapshotsBodyInner(shell, state) {
     const manifestHtml = (manifestItems.length || bindingItems.length) ? `
       <div class="snap-plan-manifest">
         ${manifestItems.map(it => {
-          const text = it.value || (it.kind === 'worldbook' ? it.label.replace('本书', '本') : it.kind === 'regex' ? it.label.replace('正则', '条') : it.label);
-          const title = it.value ? `${it.label}：${it.value}` : it.label;
+          const text = it.displayText || it.value || (it.kind === 'worldbook' ? it.label.replace('本书', '本') : it.kind === 'regex' ? it.label.replace('正则', '条') : it.label);
+          const title = it.title || (it.value ? `${it.label}：${it.value}` : it.label);
           const warnHtml = it.warn ? `<span class="snap-manifest-pill is-warn" title="${escapeHtml(it.warn)}">${escapeHtml(it.warn)}</span>` : '';
           return `<span class="snap-manifest-pill" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}"><span class="snap-manifest-ico" aria-hidden="true">${ICONS[MANIFEST_KIND_ICON[it.kind]] || ''}</span><span class="snap-manifest-val">${escapeHtml(text)}</span></span>${warnHtml}`;
         }).join('')}
@@ -409,6 +409,7 @@ export function renderSnapshotsTab(shell, state) {
     </div>
     ${buildEntryGuideBarHtml(state.store?.settings)}
     <div class="snap-home-sticky-tools">
+      <div class="snap-home-section-head"><strong>我的方案</strong><span>${snaps.length}</span></div>
       <div class="snap-tb-row snap-home-search-row snap-tb-search-row">
         <div class="snap-input-wrap">
           ${ICONS.search}

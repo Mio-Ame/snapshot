@@ -275,8 +275,9 @@ test('UI wiring for non-sticky home toolbar, header tap-to-top, WB sort, 条目�
   assert.match(modalSrc, /applyScheme/);
   assert.match(modalSrc, /onSchemesChange/);
   assert.match(modalSrc, /data-ls-mode="combo"/);
-  assert.match(modalSrc, /data-ls-expand=/);
-  assert.match(modalSrc, /id="snap-ls-save-full-btn"/);
+  assert.doesNotMatch(modalSrc, /data-ls-expand=/);
+  assert.match(modalSrc, /function schemeActions/);
+  assert.doesNotMatch(modalSrc, /id="snap-ls-save-full-btn"/);
   assert.match(modalSrc, /暂无方案，输入名称后点击「保存当前开关」即可记录当前预设开关。/);
 
   const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');

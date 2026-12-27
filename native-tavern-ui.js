@@ -1882,7 +1882,7 @@ export function createNativeTavernUiController({
           ${latestVers.length ? latestVers.map(v => {
             const label = normalizePersonaVersionName(v.name);
             const active = matched && matched.id === v.id;
-            return `<button type="button" class="chrono-native-pop-item ${active ? 'is-active' : ''}" data-chrono-ver-id="${escapeHtml(v.id)}">${escapeHtml(label)}${v.displayName ? ` · ${escapeHtml(v.displayName)}` : ''}</button>`;
+            return `<button type="button" class="chrono-native-pop-item ${active ? 'is-active' : ''}" aria-pressed="${active}" data-chrono-ver-id="${escapeHtml(v.id)}">${escapeHtml(label)}${v.displayName ? ` · ${escapeHtml(v.displayName)}` : ''}</button>`;
           }).join('') : '<div class="chrono-native-pop-empty">当前人设还没有保存的版本</div>'}
           <div class="chrono-native-pop-sep" role="separator"></div>
           <button type="button" class="chrono-native-pop-item is-action" data-chrono-open-user="1">版本管理</button>
@@ -2016,7 +2016,7 @@ export function createNativeTavernUiController({
           ${latestVers.length ? latestVers.map(v => {
             const label = String(v.name || '未命名版本');
             const active = !!activeVid && activeVid === v.id;
-            return `<button type="button" class="chrono-native-pop-item ${active ? 'is-active' : ''}" data-chrono-char-ver-id="${escapeHtml(v.id)}">${escapeHtml(label)}</button>`;
+            return `<button type="button" class="chrono-native-pop-item ${active ? 'is-active' : ''}" aria-pressed="${active}" data-chrono-char-ver-id="${escapeHtml(v.id)}">${escapeHtml(label)}</button>`;
           }).join('') : '<div class="chrono-native-pop-empty">当前角色还没有保存的版本</div>'}
           <div class="chrono-native-pop-sep" role="separator"></div>
           <button type="button" class="chrono-native-pop-item is-action" data-chrono-open-char="1">版本管理</button>

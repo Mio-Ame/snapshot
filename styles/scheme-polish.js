@@ -1258,4 +1258,17 @@ export const SCHEME_POLISH_STYLE = `
 .snap-char-books { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .snap-char-book-row { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .snap-char-book-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+
+.snap-ls-partial-head { flex-wrap:wrap; gap:6px; }
+.snap-ls-partial-head .snap-input { flex:1 1 100%; min-width:0; }
+.snap-ls-item { overflow:visible; }
+.snap-ls-item-actions { flex-wrap:wrap; gap:6px; }
+.snap-ls-item-actions .snap-more-menu { min-width:180px; right:0; }
+.snap-ls-item:has(.snap-more[open]) { position:relative; z-index:5; }
+.snap-ls-item-actions .danger { color:var(--snap-danger); }
+.snap-ls-scroll .snap-more[open] .snap-more-menu { position:static; margin-top:6px; width:100%; max-width:100%; }
+.snap-ls-item-actions:has(.snap-more[open]) .snap-more { flex-basis:100%; }
+.snap-ls-group-box .snap-ls-partial-row > span { min-width:0; overflow-wrap:anywhere; }
+.snap-ls-group-box .snap-switch { flex-shrink:0; }
+.snap-bg-picker-head strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 `;
