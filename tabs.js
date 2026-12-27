@@ -751,7 +751,7 @@ export function renderWorldbookTab(shell, state, entries = []) {
   const pickerOpen = !!state.wbPickerOpen;
   withPreservedHorizontalScroll(shell.elToolbar, () => {
     shell.elToolbar.innerHTML = `
-    <div class="snap-wb-picker-anchor">
+    <div class="snap-wb-picker-anchor ${pickerOpen ? 'is-picker-open' : ''}">
     <div class="snap-tb-row snap-wb-head-row">
       <button type="button" class="snap-btn snap-wb-selector-btn ${pickerOpen ? 'is-open' : ''}" id="snap-book-picker-btn" aria-expanded="${pickerOpen ? 'true' : 'false'}" style="flex:1;justify-content:space-between;min-width:0;">
         <span class="snap-wb-active-label"><strong>${escapeHtml(label)}</strong>${fmt?.subtitle ? `<small>${escapeHtml(fmt.subtitle)}</small>` : ''}</span>
@@ -891,6 +891,60 @@ function renderPresetBodyInner(shell, state) {
   }).join('') + `</div>`;
 }
 
+
+export function buildInlinePresetPickerListHtml(state) {
+  const presets = Array.isArray(state.presets) ? state.presets : [];
+  const loaded = String(state.loadedPresetName || '');
+  const viewing = viewingPresetName(state);
+  const query = String(state.presetPickerQuery || '').trim().toLowerCase();
+  const filtered = presets.filter(name => !query || String(name || '').toLowerCase().includes(query));
+  const ordered = [...filtered].sort((a, b) => {
+    if (a === loaded && b !== loaded) return -1;
+    if (b === loaded && a !== loaded) return 1;
+    return 0;
+  });
+  if (!ordered.length) {
+    return `<div class="snap-note" style="padding:12px 6px;text-align:center;">${query ? '未找到匹配的预设' : '暂无可用预设'}</div>`;
+  }
+  return ordered.map(name => {
+    const isLive = !!loaded && name === loaded;
+    const isSelected = name === viewing;
+    return `
+      <button type="button" class="snap-pr-picker-item ${isSelected ? 'is-selected' : ''}" data-pr-pick="${escapeHtml(name)}" aria-pressed="${isSelected ? 'true' : 'false'}">
+        <span class="snap-pr-picker-name">${escapeHtml(name)}</span>
+        <span class="snap-pr-picker-badges">
+          ${isLive ? '<span class="snap-preset-live-badge">当前使用</span>' : ''}
+        </span>
+      </button>
+    `;
+  }).join('');
+}
+
+export function buildInlinePresetPickerHtml(state) {
+  const query = String(state.presetPickerQuery || '');
+  return `
+    <div class="snap-wb-picker-backdrop" data-action="close-pr-picker" aria-hidden="true"></div>
+    <div class="snap-wb-picker-dropdown snap-pr-picker-dropdown" id="snap-pr-picker-dropdown" role="dialog" aria-label="选择预设">
+      <div class="snap-wb-picker-fixed">
+        <div class="snap-input-wrap">
+          ${ICONS.search}
+          <input type="text" id="snap-pr-inline-search" spellcheck="false" placeholder="搜索预设名称…" value="${escapeHtml(query)}" />
+        </div>
+      </div>
+      <div class="snap-wb-picker-list snap-pr-picker-list" id="snap-pr-picker-list">
+        ${buildInlinePresetPickerListHtml(state)}
+      </div>
+    </div>
+  `;
+}
+
+export function renderInlinePresetPickerList(shell, state, { resetScroll = false } = {}) {
+  const listEl = shell.elToolbar?.querySelector?.('#snap-pr-picker-list');
+  if (!listEl) return;
+  listEl.innerHTML = buildInlinePresetPickerListHtml(state);
+  if (resetScroll) listEl.scrollTop = 0;
+}
+
 export function renderPresetTab(shell, state) {
   const viewName = viewingPresetName(state);
   const foreign = isViewingForeignPreset(state);
@@ -904,19 +958,20 @@ export function renderPresetTab(shell, state) {
     : 0;
   const saveArmed = shell.isConfirmArmed('preset-save-disk');
   const switchArmed = shell.isConfirmArmed('preset-switch');
+  const presetPickerOpen = !!state.presetPickerOpen;
+  const prBadgeHtml = foreign
+    ? '<span class="snap-preset-live-badge is-preview">预览中</span>'
+    : (viewName ? '<span class="snap-preset-live-badge">当前使用</span>' : '');
 
   withPreservedHorizontalScroll(shell.elToolbar, () => {
     shell.elToolbar.innerHTML = `
       <div class="snap-pr-controls">
+      <div class="snap-wb-picker-anchor snap-pr-picker-anchor ${presetPickerOpen ? 'is-picker-open' : ''}">
       <div class="snap-tb-row snap-pr-head-row">
-        ${renderGlassSelectTrigger({
-          id: 'snap-preset-picker-btn',
-          valueLabel: viewName,
-          placeholder: '无可用预设',
-          badge: foreign ? '预览中' : (viewName ? '当前' : ''),
-          disabled: !state.presets.length,
-          className: 'is-toolbar-picker',
-        })}
+        <button type="button" class="snap-btn snap-wb-selector-btn snap-pr-selector-btn is-toolbar-picker ${presetPickerOpen ? 'is-open' : ''}" id="snap-preset-picker-btn" aria-expanded="${presetPickerOpen ? 'true' : 'false'}" ${state.presets.length ? '' : 'disabled'} style="flex:1;justify-content:space-between;min-width:0;">
+          <span class="snap-wb-active-label"><strong>${escapeHtml(viewName || '无可用预设')}</strong></span>
+          <span class="snap-pr-trigger-meta">${prBadgeHtml}<span class="snap-wb-selector-chev" aria-hidden="true">${ICONS.chevron}</span></span>
+        </button>
         <details class="snap-more">
           <summary aria-label="预设更多操作">${ICONS.more}</summary>
           <div class="snap-more-menu">
@@ -928,6 +983,8 @@ export function renderPresetTab(shell, state) {
             ${foreign ? `<button type="button" id="snap-pr-back-cur-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.undo}</span><span>看回当前预设</span></button>` : ''}
           </div>
         </details>
+      </div>
+      ${presetPickerOpen ? buildInlinePresetPickerHtml(state) : ''}
       </div>
       <div class="snap-tb-row snap-pr-action-row">
         <button type="button" class="snap-btn snap-tb-action-btn" id="snap-pr-schemes-btn" data-action="open-preset-schemes" ${viewName ? '' : 'disabled'} title="当前预设的条目开关方案">条目方案${prSchemeCount ? ` ${prSchemeCount}` : ''}</button>

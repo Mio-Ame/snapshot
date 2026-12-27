@@ -77,7 +77,7 @@ test('worldbook-picker filters hidden __*__ system books, uses per-group indepen
 });
 
 test('worldbook tab uses WBO-style inline expandable picker dropdown with unified glass cards', () => {
-  assert.match(tabsSrc, /class="snap-wb-picker-anchor"/);
+  assert.match(tabsSrc, /class="snap-wb-picker-anchor\b/);
   assert.match(tabsSrc, /buildInlineWorldbookPickerHtml\(state\)/);
   assert.match(toolbarSrc, /setWorldbookPickerOpen\(!state\.wbPickerOpen\)/);
   assert.match(toolbarSrc, /t\.closest\('#snap-wb-picker-dropdown'\)/);
@@ -154,4 +154,82 @@ test('Task 3 & 4: pinned Flex bottom pagination bars, iOS WKWebView solid surfac
   // Task 4: chat-preview.js bounded single-line tag regex & timelines.js history cap
   assert.match(chatPreviewSrc, /\[\^<>\\n\]\{0,80\}/);
   assert.match(timelinesSrc, /const MAX_HISTORY_ENTRIES = 20;/);
+});
+
+test('Task 1 & Toggle timing: popover-manager whitelists worldbook & preset triggers, panels, backdrops, and search inputs', async () => {
+  const { createPopoverManager } = await import('../popover-manager.js');
+  const listeners = new Map();
+  const root = {
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    querySelector: () => null,
+  };
+  const shadow = { querySelectorAll: () => [] };
+  let dismissCalls = 0;
+  let customOpen = true;
+  createPopoverManager({
+    root,
+    shadow,
+    doc: null,
+    hasCustomOpen: () => customOpen,
+    onDismissCustom: () => { dismissCalls += 1; customOpen = false; return true; },
+  });
+
+  const makeNode = (selectorSet) => ({
+    matches(sel) {
+      return sel.split(',').some(part => selectorSet.has(part.trim()));
+    },
+  });
+
+  const fire = (type, path, target) => {
+    for (const fn of (listeners.get(type) || [])) {
+      fn({ target: target || path[0], composedPath: () => path });
+    }
+  };
+
+  // 1. pointerdown on worldbook dropdown option or trigger must NOT dismiss early (prevents click-through & toggle re-open)
+  fire('pointerdown', [makeNode(new Set(['[data-bp-pick]'])), makeNode(new Set(['#snap-wb-picker-dropdown'])), root]);
+  fire('pointerdown', [makeNode(new Set(['#snap-book-picker-btn'])), makeNode(new Set(['.snap-wb-picker-anchor'])), root]);
+  // 2. pointerdown on preset dropdown option or trigger must NOT dismiss early
+  fire('pointerdown', [makeNode(new Set(['[data-pr-pick]'])), makeNode(new Set(['#snap-pr-picker-dropdown'])), root]);
+  fire('pointerdown', [makeNode(new Set(['#snap-preset-picker-btn'])), makeNode(new Set(['.snap-wb-picker-anchor'])), root]);
+  // 3. focusin on search inputs inside dropdown must NOT dismiss
+  const searchInput = makeNode(new Set(['input', '#snap-bp-inline-search']));
+  fire('focusin', [searchInput, makeNode(new Set(['#snap-wb-picker-dropdown'])), root], searchInput);
+  const prSearchInput = makeNode(new Set(['input', '#snap-pr-inline-search']));
+  fire('focusin', [prSearchInput, makeNode(new Set(['#snap-pr-picker-dropdown'])), root], prSearchInput);
+  assert.equal(dismissCalls, 0);
+
+  // 4. pointerdown on unrelated element outside dropdown/trigger DOES dismiss
+  fire('pointerdown', [makeNode(new Set(['.snap-entry-row'])), root]);
+  assert.equal(dismissCalls, 1);
+});
+
+test('Task 2 & Audit: inline preset dropdown with 当前使用 badge, iOS WKWebView solid surface, 16px input, and tab/page cleanup', () => {
+  // Preset tab uses inline dropdown (no glassSelector.open jump) + 当前使用 badge + scrollTop reset
+  assert.match(tabsSrc, /export function buildInlinePresetPickerListHtml\(state\)/);
+  assert.match(tabsSrc, /export function buildInlinePresetPickerHtml\(state\)/);
+  assert.match(tabsSrc, /export function renderInlinePresetPickerList\(shell, state/);
+  assert.match(tabsSrc, /class="snap-preset-live-badge">当前使用<\/span>/);
+  assert.match(toolbarSrc, /setPresetPickerOpen\(!state\.presetPickerOpen\)/);
+  assert.match(toolbarSrc, /t\.closest\('#snap-pr-picker-dropdown'\)/);
+  assert.match(toolbarSrc, /if \(shell\.elBody\) shell\.elBody\.scrollTop = 0;/);
+  assert.doesNotMatch(toolbarSrc, /t\.closest\('#snap-preset-picker-btn'\)\) \{\s*glassSelector\.open/);
+
+  // Non-destructive search input binding + tab/pagination popover cleanup + mutual exclusion
+  assert.match(indexSrc, /el\?\.id === 'snap-pr-inline-search'/);
+  assert.match(indexSrc, /function setPresetPickerOpen\(open\)/);
+  assert.match(indexSrc, /function beginTabSwitch\(tab\) \{\s*popoverManager\.closeAll\(\);/);
+  assert.match(indexSrc, /onPageChange: \(nextPage, key\) => \{\s*popoverManager\.closeAll\(\);/);
+
+  // Stacking context without :has(), pointer-events: auto, 16px input, iOS WKWebView solid surface
+  const migSrc = readFileSync(new URL('../styles/migration-polish.js', import.meta.url), 'utf8');
+  assert.match(migSrc, /\.snap-toolbar\.is-picker-open\s*\{\s*z-index:\s*var\(--z-popover,\s*60\);/);
+  assert.match(migSrc, /\.snap-wb-picker-anchor\.is-picker-open\s*\{\s*z-index:\s*var\(--z-popover,\s*60\);/);
+  assert.match(migSrc, /pointer-events:\s*auto;/);
+  assert.match(migSrc, /\.snap-wb-picker-dropdown input\[type="text"\]\s*\{\s*font-size:\s*16px;/);
+  assert.match(migSrc, /@supports \(-webkit-touch-callout: none\)[\s\S]*?\.snap-wb-picker-dropdown,[\s\S]*?backdrop-filter:\s*none !important;[\s\S]*?0\.99/);
+  assert.doesNotMatch(migSrc, /:has\(/);
 });

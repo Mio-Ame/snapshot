@@ -52,6 +52,7 @@ export function bindDrawerToolbarEvents(shell, state, {
   setActiveBook,
   setHomeGroupPopoverOpen,
   setWorldbookPickerOpen,
+  setPresetPickerOpen,
   signal,
   snapSearchCtrl,
   syncHomeStickyStuck,
@@ -103,6 +104,13 @@ export function bindDrawerToolbarEvents(shell, state, {
       shell.toast('切换条目开关失败：' + formatUserError(err), 'error');
     } finally {
       inp.disabled = false;
+    }
+  }, { signal });
+
+  shell.elToolbar.addEventListener('pointerdown', ev => {
+    const t = ev.target;
+    if (t?.closest?.('#snap-wb-picker-dropdown, #snap-pr-picker-dropdown, [data-action="close-wb-picker"], [data-action="close-pr-picker"]')) {
+      ev.stopPropagation();
     }
   }, { signal });
 
@@ -249,26 +257,36 @@ export function bindDrawerToolbarEvents(shell, state, {
       }
 
       if (t.closest('#snap-preset-picker-btn')) {
-        glassSelector.open({
-          title: '浏览预设',
-          items: buildPresetSelectorItems(state.presets, { loadedPresetName: state.loadedPresetName }),
-          selectedId: state.viewPresetName || state.loadedPresetName,
-          showAvatar: false,
-          alwaysSearch: state.presets.length > 6,
-          allowEmpty: false,
-          placeholder: '搜索预设名称…',
-          onSelect: item => {
-            if (!item) return;
-            state.viewPresetName = item.id === state.loadedPresetName ? '' : item.id;
+        ev.stopPropagation();
+        if (typeof setPresetPickerOpen === 'function') {
+          setPresetPickerOpen(!state.presetPickerOpen);
+        }
+        return;
+      }
+      if (t.closest('[data-action="close-pr-picker"]')) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        setPresetPickerOpen?.(false);
+        return;
+      }
+      if (t.closest('#snap-pr-picker-dropdown')) {
+        ev.stopPropagation();
+        const prPick = t.closest('[data-pr-pick]');
+        if (prPick) {
+          const picked = prPick.dataset.prPick || '';
+          if (picked) {
+            state.viewPresetName = picked === state.loadedPresetName ? '' : picked;
             state.expandedPresetIds.clear();
             state.presetEntryDrafts.clear();
             state.presetEntryBaselines.clear();
             shell.clearConfirm('preset-switch');
+            setPresetPickerOpen?.(false);
             syncPresetViewData();
             renderPresetTab(shell, state);
             renderFooter(shell, state);
-          },
-        });
+            if (shell.elBody) shell.elBody.scrollTop = 0;
+          }
+        }
         return;
       }
 
@@ -413,11 +431,13 @@ export function bindDrawerToolbarEvents(shell, state, {
         return;
       }
       if (t.closest('[data-action="close-wb-picker"]')) {
+        ev.preventDefault();
         ev.stopPropagation();
         setWorldbookPickerOpen?.(false);
         return;
       }
       if (t.closest('#snap-wb-picker-dropdown')) {
+        ev.stopPropagation();
         const favorite = t.closest('[data-bp-favorite]');
         if (favorite) {
           ev.stopPropagation();

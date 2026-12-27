@@ -78,6 +78,8 @@ import {
   renderHomeGroupPopoverGrid,
   renderPresetBody,
   renderPresetTab,
+  buildInlinePresetPickerHtml,
+  renderInlinePresetPickerList,
   renderRegexBody,
   renderRegexTab,
   renderSnapshotsBody,
@@ -182,6 +184,8 @@ function initExtension() {
     wbEntrySearch: '',
     wbOnlyOn: false,
     wbPickerOpen: false,
+    presetPickerOpen: false,
+    presetPickerQuery: '',
     wbPickerSession: {
       filter: '',
       query: '',
@@ -820,7 +824,7 @@ function initExtension() {
     root: shell.root,
     shadow: shell.shadow,
     signal: ac.signal,
-    hasCustomOpen: () => !!(state.charCreatingTag || state.userCreatingTag || state.charBatchPopover || state.userBatchPopover || state.groupPopoverOpen || state.wbPickerOpen),
+    hasCustomOpen: () => !!(state.charCreatingTag || state.userCreatingTag || state.charBatchPopover || state.userBatchPopover || state.groupPopoverOpen || state.wbPickerOpen || state.presetPickerOpen),
     onDismissCustom: () => {
       let closed = dismissTagPopoversInPlace(shell, state);
       if (state.groupPopoverOpen) {
@@ -831,6 +835,10 @@ function initExtension() {
         setWorldbookPickerOpen(false);
         closed = true;
       }
+      if (state.presetPickerOpen) {
+        setPresetPickerOpen(false);
+        closed = true;
+      }
       return closed;
     },
   });
@@ -839,7 +847,7 @@ function initExtension() {
   const snapSearchCtrl = bindImeSearchRoot(shell.elToolbar, {
     debounceMs: 120,
     signal: ac.signal,
-    matchInput: el => el?.id === 'snap-search-input' || el?.id === 'snap-group-pop-search' || el?.id === 'snap-bp-inline-search',
+    matchInput: el => el?.id === 'snap-search-input' || el?.id === 'snap-group-pop-search' || el?.id === 'snap-bp-inline-search' || el?.id === 'snap-pr-inline-search',
     onFilter: (el, val) => {
       if (el?.id === 'snap-group-pop-search') {
         state.groupPopoverQuery = val;
@@ -854,6 +862,11 @@ function initExtension() {
         renderInlineWorldbookPickerList(shell, state, { resetScroll: true });
         return;
       }
+      if (el?.id === 'snap-pr-inline-search') {
+        state.presetPickerQuery = val;
+        renderInlinePresetPickerList(shell, state, { resetScroll: true });
+        return;
+      }
       state.snapSearch = val;
       state.snapPage = 1;
       renderSnapshotsBody(shell, state);
@@ -863,6 +876,7 @@ function initExtension() {
   bindPaginationEvents(shell.elToolbar, {
     signal: ac.signal,
     onPageChange: (nextPage, key) => {
+      popoverManager.closeAll();
       if (!key.startsWith('bp-grp::')) return;
       const gid = key.slice('bp-grp::'.length);
       const session = ensureWbPickerSession(state);
@@ -969,6 +983,7 @@ function initExtension() {
       }
     },
     onPageSizeChange: (nextSize, key) => {
+      popoverManager.closeAll();
       if (key !== 'char' && key !== 'user') return;
       if (key === 'user') {
         state.store.settings.userPageSize = nextSize;
@@ -1007,6 +1022,11 @@ function initExtension() {
   function setWorldbookPickerOpen(open) {
     try {
       const next = !!open;
+      if (next) {
+        if (state.presetPickerOpen) setPresetPickerOpen(false);
+        if (state.groupPopoverOpen) setHomeGroupPopoverOpen(false);
+        popoverManager.closeAll({ preserveCustom: true });
+      }
       const existingList = shell.elToolbar?.querySelector?.('#snap-wb-picker-list');
       if (existingList) syncWbPickerScroll(state, existingList.scrollTop);
       state.wbPickerOpen = next;
@@ -1015,11 +1035,13 @@ function initExtension() {
         btn.classList.toggle('is-open', next);
         btn.setAttribute('aria-expanded', String(next));
       }
-      shell.elToolbar?.querySelector?.('.snap-wb-picker-backdrop')?.remove();
+      const anchor = shell.elToolbar?.querySelector?.('.snap-wb-picker-anchor');
+      anchor?.classList?.toggle?.('is-picker-open', next);
+      shell.elToolbar?.classList?.toggle?.('is-picker-open', next || !!state.presetPickerOpen);
+      shell.elToolbar?.querySelector?.('[data-action="close-wb-picker"]')?.remove();
       shell.elToolbar?.querySelector?.('#snap-wb-picker-dropdown')?.remove();
       if (next) {
-        const anchor = shell.elToolbar?.querySelector?.('.snap-wb-picker-anchor') || shell.elToolbar;
-        anchor?.insertAdjacentHTML?.('beforeend', buildInlineWorldbookPickerHtml(state));
+        (anchor || shell.elToolbar)?.insertAdjacentHTML?.('beforeend', buildInlineWorldbookPickerHtml(state));
         const listEl = shell.elToolbar?.querySelector?.('#snap-wb-picker-list');
         if (listEl) {
           listEl.addEventListener('scroll', () => syncWbPickerScroll(state, listEl.scrollTop), { passive: true, signal: ac.signal });
@@ -1028,6 +1050,34 @@ function initExtension() {
       }
     } catch (err) {
       console.warn('[Chrono] toggle worldbook picker failed:', err);
+    }
+  }
+
+  function setPresetPickerOpen(open) {
+    try {
+      const next = !!open;
+      if (next) {
+        if (state.wbPickerOpen) setWorldbookPickerOpen(false);
+        if (state.groupPopoverOpen) setHomeGroupPopoverOpen(false);
+        popoverManager.closeAll({ preserveCustom: true });
+      }
+      state.presetPickerOpen = next;
+      if (!next) state.presetPickerQuery = '';
+      const btn = shell.elToolbar?.querySelector?.('#snap-preset-picker-btn');
+      if (btn) {
+        btn.classList.toggle('is-open', next);
+        btn.setAttribute('aria-expanded', String(next));
+      }
+      const anchor = shell.elToolbar?.querySelector?.('.snap-pr-picker-anchor');
+      anchor?.classList?.toggle?.('is-picker-open', next);
+      shell.elToolbar?.classList?.toggle?.('is-picker-open', next || !!state.wbPickerOpen);
+      shell.elToolbar?.querySelector?.('[data-action="close-pr-picker"]')?.remove();
+      shell.elToolbar?.querySelector?.('#snap-pr-picker-dropdown')?.remove();
+      if (next) {
+        (anchor || shell.elToolbar)?.insertAdjacentHTML?.('beforeend', buildInlinePresetPickerHtml(state));
+      }
+    } catch (err) {
+      console.warn('[Chrono] toggle preset picker failed:', err);
     }
   }
 
@@ -1608,7 +1658,9 @@ function initExtension() {
   }
 
   function beginTabSwitch(tab) {
+    popoverManager.closeAll();
     if (state.wbPickerOpen) setWorldbookPickerOpen(false);
+    if (state.presetPickerOpen) setPresetPickerOpen(false);
     const seq = ++tabSwitchSeq;
     return () => seq === tabSwitchSeq && state.tab === tab && state.open;
   }
@@ -1814,6 +1866,7 @@ function initExtension() {
     setActiveBook,
     setHomeGroupPopoverOpen,
     setWorldbookPickerOpen,
+    setPresetPickerOpen,
     signal: ac.signal,
     snapSearchCtrl,
     syncHomeStickyStuck,
