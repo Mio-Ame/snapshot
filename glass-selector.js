@@ -1,3 +1,4 @@
+import { getEffectivePageSize } from './core.js';
 import { finishCleanup } from './cleanup.js';
 // Reusable Shadow DOM frosted-glass selector overlay for all long-list pickers
 // (Characters, Personas, Worldbooks, Presets, Snapshots).
@@ -47,7 +48,7 @@ export function renderGlassSelectTrigger({
   `;
 }
 
-export function createGlassSelector(shell, { signal } = {}) {
+export function createGlassSelector(shell, { signal, getPageSize } = {}) {
   let overlay = null;
   let active = null;
   let searchCtrl = null;
@@ -130,7 +131,7 @@ export function createGlassSelector(shell, { signal } = {}) {
     });
     if (countEl) countEl.textContent = `${filtered.length}/${active.items.length}`;
 
-    const paged = paginateList(filtered, active.page || 1, active.pageSize || DEFAULT_PAGE_SIZE);
+    const paged = paginateList(filtered, active.page || 1, getPageSize?.() || active.pageSize || DEFAULT_PAGE_SIZE);
     active.page = paged.page;
 
     const emptyRow = active.allowEmpty && !active.query && !active.tag && paged.page === 1 ? `
@@ -213,7 +214,7 @@ export function createGlassSelector(shell, { signal } = {}) {
       query: '',
       tag: '',
       page: 1,
-      pageSize: DEFAULT_PAGE_SIZE,
+      pageSize: getPageSize?.() || getEffectivePageSize(config.state),
     };
 
     el.innerHTML = `

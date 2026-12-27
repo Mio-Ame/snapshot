@@ -1,3 +1,5 @@
+import { applyFrozenSnapshotOrder } from './core.js';
+import { getEffectivePageSize } from './core.js';
 // Main header, 6 tab renderers (Snapshots, Char, User, Worldbook, Preset, Regex), and footer
 // adapted for the 420px-class single-layer liquid-glass drawer in 快照管家.
 
@@ -21,6 +23,7 @@ import {
   isRegexModuleEnabled,
 } from './api.js';
 import { ICONS } from './drawer.js';
+const MANIFEST_KIND_SUBTAB = {preset:'preset',worldbook:'worldbooks',regex:'regex',scripts:'scripts',api:'api',reasoning:'api',persona:'persona',charVersion:'charver',theme:'overview',background:'overview'};
 const MANIFEST_KIND_ICON = { preset: 'layers', persona: 'user', worldbook: 'book', regex: 'code', api: 'cpu', charVersion: 'edit', reasoning: 'spark', theme: 'palette', background: 'image', scripts: 'shield' };
 import { renderDashboard } from './dashboard.js';
 import { getRegexGroupDefinition } from './regex-groups.js';
@@ -181,10 +184,14 @@ function renderSnapshotsBodyInner(shell, state) {
     if (q && !normalizeText(`${s.name} ${s.group} ${s.note}`).includes(q)) return false;
     return true;
   });
-  const filtered = sortSnapshots(filteredRaw, {
-    sortBy: state.store.settings?.snapshotSort || 'lastUsed',
+  const frozenContext = JSON.stringify([state.snapSearch, state.snapGroup, state.snapFilterDim, state.store.settings.snapshotSort, state.store.settings.snapshotPinnedFirst, snaps.map(s => [s.id, s.starred, s.updatedAt])]);
+  if (state.snapFrozenContext !== frozenContext) state.snapFrozenOrderIds = null;
+  state.snapFrozenContext = frozenContext;
+  const filtered = applyFrozenSnapshotOrder(sortSnapshots(filteredRaw, {
+    sortBy: state.store.settings?.snapshotSort || 'updatedAt',
     pinnedFirst: state.store.settings?.snapshotPinnedFirst !== false,
-  });
+  }), state.snapFrozenOrderIds);
+  state.snapRenderedOrderIds = filtered.map(s => s.id);
 
   let html = firstBroken ? `
     <button type="button" class="snap-strip is-warn snap-migration-notice" ${migrationLink(firstBroken)}>
@@ -229,7 +236,7 @@ function renderSnapshotsBodyInner(shell, state) {
     return;
   }
 
-  const paged = paginateList(filtered, state.snapPage || 1, DEFAULT_PAGE_SIZE);
+  const paged = paginateList(filtered, state.snapPage || 1, getEffectivePageSize(state));
   state.snapPage = paged.page;
 
   const charNameMap = new Map((state.characters || []).map(c => [c.id, c.name || c.id]));
@@ -249,9 +256,11 @@ function renderSnapshotsBodyInner(shell, state) {
           const text = it.displayText || it.value || (it.kind === 'worldbook' ? it.label.replace('本书', '本') : it.kind === 'regex' ? it.label.replace('正则', '条') : it.label);
           const title = it.title || (it.value ? `${it.label}：${it.value}` : it.label);
           const warnHtml = it.warn ? `<span class="snap-manifest-pill is-warn" title="${escapeHtml(it.warn)}">${escapeHtml(it.warn)}</span>` : '';
-          return `<span class="snap-manifest-pill" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}"><span class="snap-manifest-ico" aria-hidden="true">${ICONS[MANIFEST_KIND_ICON[it.kind]] || ''}</span><span class="snap-manifest-val">${escapeHtml(text)}</span></span>${warnHtml}`;
+          const tag = state.snapBatchMode ? 'span' : 'button';
+          const action = state.snapBatchMode ? '' : `type="button" data-snap-view="${sid}" data-snap-subtab="${MANIFEST_KIND_SUBTAB[it.kind] || 'overview'}"`;
+          return `<${tag} class="snap-manifest-pill ${state.snapBatchMode ? '' : 'is-clickable'} is-kind-${it.kind}" ${action} title="${escapeHtml(title)}${state.snapBatchMode ? '' : ' · 点击直达'}" aria-label="${escapeHtml(title)}"><span class="snap-manifest-ico" aria-hidden="true">${ICONS[MANIFEST_KIND_ICON[it.kind]] || ''}</span><span class="snap-manifest-val">${escapeHtml(text)}</span></${tag}>${warnHtml}`;
         }).join('')}
-        ${bindingItems.map(b => `<span class="snap-manifest-pill is-bind ${b.isCurrent ? 'is-current' : ''}" title="${escapeHtml(b.label)}">${ICONS.link}<span>${escapeHtml(b.label)}</span></span>`).join('')}
+        ${bindingItems.map(b => `<${state.snapBatchMode ? 'span' : 'button type="button"'} ${state.snapBatchMode ? '' : `data-snap-bind="${sid}"`} class="snap-manifest-pill is-bind ${b.isCurrent ? 'is-current' : ''}" title="${escapeHtml(b.label)}">${ICONS.link}<span>${escapeHtml(b.label)}</span></${state.snapBatchMode ? 'span' : 'button'}>`).join('')}
       </div>
     ` : '';
 
@@ -397,7 +406,7 @@ export function renderSnapshotsTab(shell, state) {
   if (state.snapGroup === '__starred__' && !starredCount) state.snapGroup = '';
   else if (state.snapGroup && state.snapGroup !== '__starred__' && !groups.includes(state.snapGroup)) state.snapGroup = '';
   const autoOn = !!state.store.settings.autoApplyBindings;
-  const curSort = state.store.settings.snapshotSort || 'lastUsed';
+  const curSort = state.store.settings.snapshotSort || 'updatedAt';
   const pinnedFirst = state.store.settings.snapshotPinnedFirst !== false;
   const showFilterBtn = shouldRenderHomeFilterBtn(snaps.length, groups.length);
   const popOpen = !!state.groupPopoverOpen && showFilterBtn;

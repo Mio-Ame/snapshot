@@ -307,6 +307,8 @@ export function bindDrawerToolbarEvents(shell, state, {
       if (sortBtn) {
         const mode = sortBtn.dataset.snapSort || 'lastUsed';
         state.store.settings.snapshotSort = mode;
+        state.store.settings.snapSortBy = mode;
+        state.snapFrozenOrderIds = null;
         persistStore(state.store);
         state.snapPage = 1;
         shell.elToolbar.querySelectorAll('[data-snap-sort]').forEach(el => {

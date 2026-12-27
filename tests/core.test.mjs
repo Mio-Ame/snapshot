@@ -1537,3 +1537,12 @@ test('cross-entry wrappers pair only in order, retain multiplicity and preserve 
   const disabled=inspectTagHygiene([{uid:1,enabled:true,content:'<小剧场>'},{uid:2,enabled:false,content:'</小剧场>'}]);
   assert.equal(disabled.unclosedCount,1);
 });
+
+test('Batch 2 defaults, page sizes and frozen snapshot order preserve explicit choices',async()=>{
+  const {getEffectivePageSize,applyFrozenSnapshotOrder,sortSnapshots}=await import('../core.js');
+  assert.equal(sanitizeStore({}).settings.snapshotSort,'updatedAt');
+  for(const size of [10,15,25,50]) assert.equal(getEffectivePageSize({store:{settings:{pageSize:size}}}),size);
+  assert.equal(getEffectivePageSize({store:{settings:{pageSize:3}}}),25);
+  assert.deepEqual(applyFrozenSnapshotOrder([{id:'b'},{id:'new'},{id:'a'}],['a','b']).map(x=>x.id),['new','a','b']);
+  assert.deepEqual(sortSnapshots([{id:'a',updatedAt:1,lastUsedAt:9},{id:'b',updatedAt:2,lastUsedAt:1}]).map(x=>x.id),['b','a']);
+});

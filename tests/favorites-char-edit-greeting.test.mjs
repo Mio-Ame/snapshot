@@ -16,7 +16,7 @@ import {
 
 test('scheme favorites and multi-dimension sorting respect pinnedFirst and all 5 modes', () => {
   assert.deepEqual(SNAPSHOT_SORT_MODES.map(m => m.id), [
-    'lastUsed', 'updatedAt', 'createdAt', 'name', 'tokens',
+    'updatedAt', 'lastUsed', 'createdAt', 'name', 'tokens',
   ]);
 
   const clean = sanitizeStore({

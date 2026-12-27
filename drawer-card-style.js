@@ -1160,4 +1160,8 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   padding: 0 10px 10px;
 }
 
+
+button.snap-manifest-pill.is-clickable { appearance:none; cursor:pointer; font-family:inherit; }
+button.snap-manifest-pill.is-clickable:hover { filter:brightness(1.06); }
+button.snap-manifest-pill.is-clickable:active { transform:scale(.96); }
 `;

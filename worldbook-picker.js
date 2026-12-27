@@ -1,3 +1,4 @@
+import { getEffectivePageSize } from './core.js';
 import { escapeHtml, groupWorldbooksByOrganizer } from './core.js';
 import { buildCombinedCharNameMap, buildLiveCharBookMap, getEffectiveOrganizerSettings } from './api.js';
 import { ICONS } from './drawer.js';
@@ -152,7 +153,7 @@ function buildPickerListHtml(state, d, shownSections, org, charNameMap, favorite
   }
   if (!flatRows.length) return '<div class="snap-empty">没有匹配的世界书</div>';
 
-  const paged = paginateList(flatRows, d.page || 1, DEFAULT_PAGE_SIZE);
+  const paged = paginateList(flatRows, d.page || 1, getEffectivePageSize(state));
   d.page = paged.page;
 
   const groupedPage = [];

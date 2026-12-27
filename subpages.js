@@ -1,3 +1,4 @@
+import { getEffectivePageSize } from './core.js';
 // Secondary slide-over subpage renderers (Snapshot detail, Remote bind, Preset migration diff,
 // Save snapshot, Meta edit, Missing audit, Book picker, Confirmations, Entry editor,
 // Appearance / DIY glass skin, and Settings / Backup) for 快照管家.
@@ -893,7 +894,7 @@ function buildSaveSnapshotBookListHtml(state, d) {
     const isExpanded = hasExplicit ? !!openMap[sec.id] : (autoExpandAll || sec.id === '__mounted__');
     let itemsHtml = '';
     if (isExpanded) {
-      const paged = paginateList(sec.items, groupPages[sec.id] || 1, DEFAULT_PAGE_SIZE);
+      const paged = paginateList(sec.items, groupPages[sec.id] || 1, getEffectivePageSize(state));
       groupPages[sec.id] = paged.page;
       itemsHtml = `
       <div class="snap-group-items">
@@ -1308,7 +1309,7 @@ function buildBindSnapshotCharListHtml(state, d) {
     tag: d.charTag || '',
   });
   if (!filtered.length) return '<div class="snap-note" style="padding:8px 4px;">未找到匹配的角色</div>';
-  const paged = paginateList(filtered, d.charPage || 1, DEFAULT_PAGE_SIZE);
+  const paged = paginateList(filtered, d.charPage || 1, getEffectivePageSize(state));
   d.charPage = paged.page;
   return paged.items.map(c => {
     const isMine = state.store.bindings.characters[c.id] === snap.id;

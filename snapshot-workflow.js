@@ -247,14 +247,14 @@ export function createSnapshotWorkflow(shell, state, {
     });
   }
 
-  async function openViewSnapshotSubpage(snap) {
+  async function openViewSnapshotSubpage(snap, subTab = 'overview') {
     const draft = structuredClone(snap);
     const d = {
       type: 'viewSnapshot',
       snapshot: snap,
       draft,
       dirty: false,
-      subTab: 'overview',
+      subTab: ['overview','preset','worldbooks','regex','scripts','api','persona','charver'].includes(subTab) ? subTab : 'overview',
       foldMap: {},
       wbDetails: {},
       expandedPrIds: new Set(),

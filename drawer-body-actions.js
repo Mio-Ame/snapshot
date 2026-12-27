@@ -393,13 +393,14 @@ export function bindDrawerBodyEvents(shell, state, {
       const applyBtn = t.closest('[data-snap-apply]');
       if (applyBtn) {
         const snap = state.store.snapshots.find(s => s.id === applyBtn.dataset.snapApply);
+        if (state.store.settings.snapshotSort === 'lastUsed' && !state.snapFrozenOrderIds) state.snapFrozenOrderIds = [...(state.snapRenderedOrderIds || [])];
         await requestApplySnapshot(snap);
         return;
       }
       const viewBtn = t.closest('[data-snap-view]');
       if (viewBtn) {
         const snap = state.store.snapshots.find(s => s.id === viewBtn.dataset.snapView);
-        if (snap) await openViewSnapshotSubpage(snap);
+        if (snap) await openViewSnapshotSubpage(snap, viewBtn.dataset.snapSubtab || 'overview');
         return;
       }
       const dupBtn = t.closest('[data-snap-dup]');

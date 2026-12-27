@@ -179,6 +179,7 @@ export function extractLightSettings(store) {
       pinnedWorldbooks: Array.isArray(st.pinnedWorldbooks) ? st.pinnedWorldbooks : [],
       pageSize: [10, 15, 25, 50].includes(Number(st.pageSize)) ? Number(st.pageSize) : (Number(st.pageSize) === 12 ? 15 : 25),
       snapshotSort: ['lastUsed', 'updatedAt', 'createdAt', 'name', 'tokens'].includes(st.snapshotSort) ? st.snapshotSort : 'updatedAt',
+      snapSortBy: ['lastUsed', 'updatedAt', 'createdAt', 'name', 'tokens'].includes(st.snapSortBy) ? st.snapSortBy : (st.snapshotSort || 'updatedAt'),
       snapshotPinnedFirst: st.snapshotPinnedFirst !== false,
       customSceneTags: Array.isArray(st.customSceneTags) ? st.customSceneTags : [],
       ecosystem: {

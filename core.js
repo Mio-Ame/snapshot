@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE } from './pagination.js';
 // Pure core logic for 快照管家 (Native SillyTavern Extension v1.0.0)
 // Zero DOM / host dependencies — 100% unit-testable in Node ESM.
 
@@ -227,7 +228,9 @@ export function sanitizeStore(raw) {
   }
   base.settings.snapshotSort = ['lastUsed', 'updatedAt', 'createdAt', 'name', 'tokens'].includes(st.snapshotSort)
     ? st.snapshotSort
-    : 'lastUsed';
+    : 'updatedAt';
+  if (['lastUsed', 'updatedAt', 'createdAt', 'name', 'tokens'].includes(st.snapSortBy)) base.settings.snapshotSort = st.snapSortBy;
+  base.settings.snapSortBy = base.settings.snapshotSort;
   base.settings.snapshotPinnedFirst = st.snapshotPinnedFirst !== false;
   const cleanTempSlotMap = rawMap => {
     const out = {};
@@ -3409,8 +3412,8 @@ export function toggleDraftDimensionOff(draft, dim) {
 }
 
 export const SNAPSHOT_SORT_MODES = [
-  { id: 'lastUsed', label: '最近使用' },
   { id: 'updatedAt', label: '最近更新' },
+  { id: 'lastUsed', label: '最近使用' },
   { id: 'createdAt', label: '创建时间' },
   { id: 'name', label: '名称排序' },
   { id: 'tokens', label: 'Token 占用' },
@@ -3440,9 +3443,9 @@ export function estimateSnapshotQuickTokens(snap) {
   return score;
 }
 
-export function sortSnapshots(list, { sortBy = 'lastUsed', pinnedFirst = true, tokenScore = estimateSnapshotQuickTokens } = {}) {
+export function sortSnapshots(list, { sortBy = 'updatedAt', pinnedFirst = true, tokenScore = estimateSnapshotQuickTokens } = {}) {
   if (!Array.isArray(list)) return [];
-  const mode = SNAPSHOT_SORT_MODES.some(m => m.id === sortBy) ? sortBy : 'lastUsed';
+  const mode = SNAPSHOT_SORT_MODES.some(m => m.id === sortBy) ? sortBy : 'updatedAt';
   const copy = [...list];
   copy.sort((a, b) => {
     if (pinnedFirst) {
@@ -3503,4 +3506,14 @@ export function findCharacterByAvatarOrId(chars, target) {
     || chars.find(c => c?.avatar && norm(String(c.avatar).replace(/\.[^/.]+$/, '')) === keyNorm)
     || chars.find(c => c && !c.avatar && String(c.name || '') === key)
     || null;
+}
+
+export function getEffectivePageSize(state) {
+  const size = Number(state?.store?.settings?.pageSize);
+  return [10, 15, 25, 50].includes(size) ? size : DEFAULT_PAGE_SIZE;
+}
+export function applyFrozenSnapshotOrder(list, ids) {
+  if (!Array.isArray(ids)) return list;
+  const order = new Map(ids.map((id, i) => [id, i]));
+  return [...list].sort((a, b) => (order.get(a.id) ?? -1) - (order.get(b.id) ?? -1));
 }

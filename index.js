@@ -1,3 +1,4 @@
+import { getEffectivePageSize } from './core.js';
 import { finishCleanup } from './cleanup.js';
 // 时匣 · Curio SillyTavern / TauriTavern 扩展入口
 
@@ -386,7 +387,7 @@ function initExtension() {
     }),
   });
 
-  const glassSelector = createGlassSelector(shell, { signal: ac.signal });
+  const glassSelector = createGlassSelector(shell, { signal: ac.signal, getPageSize: () => getEffectivePageSize(state) });
   const navStack = createNavStack();
   const {
     scheduleLiveTokenStats, refreshSnapshotTokenStats, patchLiveTokenBarInPlace,
@@ -1445,6 +1446,7 @@ function initExtension() {
   function closeDrawer({ recordMode = true } = {}) {
     tabSwitchSeq++;
     if (recordMode) recordLastPanelMode('full');
+    state.snapFrozenOrderIds = null;
     state.open = false;
     state.charSwitchApplySnap = false;
     state.userConfirmDeleteId = '';
@@ -1964,6 +1966,7 @@ function initExtension() {
     themeObserver.disconnect();
     cancelLauncherTap();
     liveSync.close();
+    state.snapFrozenOrderIds = null;
     state.open = false;
     if (autoTimer) { window.clearTimeout(autoTimer); autoTimer = null; }
     if (themeTimer) { window.clearTimeout(themeTimer); themeTimer = null; }

@@ -481,4 +481,6 @@ details > summary::marker {
   }
 }
 
+
+.snap-body, .snap-sub-body { scrollbar-gutter: stable; }
 `;
