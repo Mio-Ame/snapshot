@@ -28,10 +28,14 @@ import {
 import {
   Host,
   buildCombinedCharNameMap,
+  getCurrentHostBackground,
   getCurrentHostTheme,
   getEcosystemDetection,
   getEffectiveOrganizerSettings,
+  listInstalledThemes,
 } from './api.js';
+import { formatApiSourceDisplay, formatBackgroundDisplayName } from './dashboard.js';
+import { buildBackgroundThumbUrls, filterAndPaginateBackgrounds } from './background-picker.js';
 import { ICONS } from './drawer.js';
 import { buildSnapshotRegexRows, getSnapshotRegexGroups, SNAPSHOT_REGEX_SCOPES } from './snapshot-regex.js';
 import { detectThemeMgrConflict, getCachedThemeMgrData, isThemeMgrInstalled } from './theme-mgr-bridge.js';
@@ -2367,19 +2371,19 @@ export function renderImportBackupPreviewSubpage(shell, state, d) {
 function renderLiveModuleHeader(title) {
   return `
     <button type="button" class="snap-icon-btn" id="snap-sub-back-btn" title="返回主面板" aria-label="返回主面板">${ICONS.back}</button>
-    <div class="snap-sub-title-stack">
-      <div class="snap-sub-title">${escapeHtml(title)}</div>
-      <div class="snap-sub-subtitle">当前状态 · 实时生效</div>
-    </div>
+    <div class="snap-sub-title">${escapeHtml(title)}</div>
     <button type="button" class="snap-icon-btn" id="snap-sub-close-btn" title="关闭窗口" aria-label="关闭窗口">${ICONS.close}</button>
   `;
 }
 
 export function renderLiveThemeSubpage(shell, state, d = {}) {
+  const curSeg = d.subSeg === 'background' ? 'background' : 'theme';
   const themeName = String(getCurrentHostTheme?.() || state.liveThemeName || '').trim();
-  const bgName = String(state.liveBackgroundName || '').trim();
-  const bgClean = bgName.replace(/\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i, '');
-  const bgSrc = bgName ? `/backgrounds/${encodeURIComponent(bgName)}` : '';
+  const bg = getCurrentHostBackground?.();
+  const bgRaw = String(bg?.name || (typeof bg === 'string' ? bg : '') || state.liveBackgroundName || '').trim();
+  const bgDisplay = formatBackgroundDisplayName(bgRaw);
+  const query = String(d.query || '').trim();
+  const qLow = query.toLowerCase();
   const tmInstalled = isThemeMgrInstalled();
   const tmConflict = (tmInstalled && themeName)
     ? detectThemeMgrConflict(getCachedThemeMgrData(), {
@@ -2390,36 +2394,75 @@ export function renderLiveThemeSubpage(shell, state, d = {}) {
       })
     : null;
 
-  shell.elSubHead.innerHTML = renderLiveModuleHeader('美化主题');
-  shell.elSubBody.innerHTML = `
-    <div class="snap-card" id="snap-live-theme-card">
-      <div class="snap-vs-dim-head">
-        <div class="snap-section-title">酒馆美化主题</div>
-        <span class="snap-badge accent">实时生效</span>
-      </div>
-      <div class="snap-vs-theme-preview">
-        <div class="snap-vs-theme-info">
-          <div class="snap-vs-theme-name" title="${escapeHtml(themeName || '默认主题')}">${escapeHtml(themeName || '默认主题')}</div>
-          <div class="snap-note">切换后立即生效于当前酒馆，并记入操作历史支持撤回</div>
-        </div>
-        <button type="button" class="snap-btn compact" id="snap-live-pick-theme">${themeName ? '更换主题' : '选择主题'}</button>
+  let contentHtml = '';
+  if (curSeg === 'theme') {
+    const allThemes = (listInstalledThemes?.() || []).map(t => String(typeof t === 'string' ? t : (t?.name || '')).trim()).filter(Boolean);
+    const filtered = qLow ? allThemes.filter(n => n.toLowerCase().includes(qLow)) : allThemes;
+    contentHtml = `
+      <div class="snap-input-wrap snap-live-picker-search">
+        ${ICONS.search}
+        <input type="text" id="snap-live-theme-search" spellcheck="false" placeholder="搜索已安装主题…" value="${escapeHtml(query)}" />
       </div>
       ${tmConflict ? `<div class="snap-vs-conflict-hint">美化管理器已对该${tmConflict.scope === 'chat' ? '聊天' : '角色'}绑定「${escapeHtml(tmConflict.boundTheme)}」，进卡时可能互相覆盖</div>` : ''}
-    </div>
-    <div class="snap-card" id="snap-live-bg-card">
-      <div class="snap-vs-dim-head">
-        <div class="snap-section-title">聊天背景</div>
-        <span class="snap-badge">当前对话</span>
+      <div class="snap-live-theme-grid" id="snap-live-theme-grid">
+        ${filtered.length ? filtered.map(name => {
+          const isCur = name === themeName;
+          return `
+            <button type="button" class="snap-live-theme-card ${isCur ? 'active' : ''}" data-live-select-theme="${escapeHtml(name)}" aria-pressed="${isCur}">
+              <span class="snap-live-theme-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+              ${isCur ? '<span class="snap-badge accent">当前</span>' : ''}
+            </button>
+          `;
+        }).join('') : '<div class="snap-empty" style="grid-column:1/-1;">没有匹配的酒馆主题</div>'}
       </div>
-      <div class="snap-vs-theme-preview">
-        ${bgSrc ? `<img class="snap-vs-bg-thumb" src="${escapeHtml(bgSrc)}" alt="" loading="eager" decoding="async" />` : ''}
-        <div class="snap-vs-theme-info">
-          <div class="snap-vs-theme-name" title="${escapeHtml(bgClean || '未设置')}">${escapeHtml(bgClean || '未设置')}</div>
-          <div class="snap-note">原地切换当前聊天背景，变更自动计入操作历史</div>
+    `;
+  } else {
+    const rawBgs = Array.isArray(d.backgrounds) ? d.backgrounds : [];
+    const paged = filterAndPaginateBackgrounds(rawBgs, query, d.bgPage || 1, 24);
+    d.bgPage = paged.page;
+    const pagerHtml = paged.totalPages > 1 ? `
+      <div class="snap-live-pager">
+        <div class="snap-page-pill" role="navigation" aria-label="背景分页">
+          <button type="button" class="snap-page-btn is-round" data-live-bg-page="${paged.page - 1}" ${paged.page <= 1 ? 'disabled' : ''} aria-label="上一页"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button>
+          <span class="snap-page-info">${paged.page} / ${paged.totalPages}</span>
+          <button type="button" class="snap-page-btn is-round" data-live-bg-page="${paged.page + 1}" ${paged.page >= paged.totalPages ? 'disabled' : ''} aria-label="下一页"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></button>
         </div>
-        <button type="button" class="snap-btn compact" id="snap-live-pick-bg">${bgName ? '更换背景' : '选择背景'}</button>
+      </div>
+    ` : '';
+    contentHtml = `
+      <div class="snap-input-wrap snap-live-picker-search">
+        ${ICONS.search}
+        <input type="text" id="snap-live-theme-search" spellcheck="false" placeholder="搜索聊天背景（当前：${escapeHtml(bgDisplay)}）…" value="${escapeHtml(query)}" />
+      </div>
+      <div class="snap-live-bg-grid" id="snap-live-bg-grid">
+        ${d.backgrounds === null ? '<div class="snap-empty" style="grid-column:1/-1;">正在加载背景列表…</div>' : (
+          paged.items.length ? paged.items.map(file => {
+            const isCur = file === bgRaw;
+            const label = formatBackgroundDisplayName(file);
+            const urls = buildBackgroundThumbUrls(file);
+            return `
+              <button type="button" class="snap-live-bg-tile ${isCur ? 'active' : ''}" data-live-select-bg="${escapeHtml(file)}" aria-pressed="${isCur}" title="${escapeHtml(label)}">
+                <img class="snap-bg-tile-img" src="${escapeHtml(urls.primary)}" alt="" loading="lazy" decoding="async" />
+                <span class="snap-live-bg-name">${escapeHtml(label)}</span>
+                ${isCur ? '<span class="snap-live-bg-badge">当前</span>' : ''}
+              </button>
+            `;
+          }).join('') : '<div class="snap-empty" style="grid-column:1/-1;">没有匹配的背景</div>'
+        )}
+      </div>
+      ${pagerHtml}
+    `;
+  }
+
+  shell.elSubHead.innerHTML = renderLiveModuleHeader('美化主题');
+  shell.elSubBody.innerHTML = `
+    <div class="snap-live-seg-wrap">
+      <div class="snap-seg snap-home-seg" role="tablist" aria-label="美化主题与背景">
+        <button type="button" role="tab" class="snap-seg-btn snap-home-seg-btn ${curSeg === 'theme' ? 'active' : ''}" data-live-theme-seg="theme" aria-selected="${curSeg === 'theme'}">主题</button>
+        <button type="button" role="tab" class="snap-seg-btn snap-home-seg-btn ${curSeg === 'background' ? 'active' : ''}" data-live-theme-seg="background" aria-selected="${curSeg === 'background'}">背景</button>
       </div>
     </div>
+    ${contentHtml}
   `;
   shell.elSubFoot.hidden = true;
   shell.elSubFoot.innerHTML = '';
@@ -2500,24 +2543,20 @@ export function renderLiveApiSubpage(shell, state, d = {}) {
   const api = Host.getCurrentApiConfig?.() || {};
   const maskedUrl = api.customUrl ? maskApiEndpoint(api.customUrl) : '';
   const displayUrl = api.customUrl ? (d.revealApiUrl ? api.customUrl : maskedUrl) : '';
-  shell.elSubHead.innerHTML = renderLiveModuleHeader('API 连接配置');
+  shell.elSubHead.innerHTML = renderLiveModuleHeader('API');
   shell.elSubBody.innerHTML = `
     <div class="snap-card snap-vs-api-card">
-      <div class="snap-vs-dim-head">
-        <div class="snap-section-title">当前 API 连接</div>
-        <span class="snap-badge accent">实时生效</span>
-      </div>
       <div class="snap-vs-kv-list">
         <div class="snap-vs-kv-row">
           <span class="snap-vs-kv-label">连接配置</span>
-          <button type="button" class="snap-vs-kv-picker" id="snap-live-api-profile-btn" title="点击切换已保存的连接配置">
+          <button type="button" class="snap-vs-kv-picker" id="snap-live-api-profile-btn" title="切换连接配置">
             <span>${escapeHtml(api.vaultProfileId ? `${api.vaultProfileName || api.vaultProfileId}（小钥匙）` : (api.profileName || '自定义配置'))}</span>
             <span aria-hidden="true">${ICONS.chevron}</span>
           </button>
         </div>
         <div class="snap-vs-kv-row">
           <span class="snap-vs-kv-label">来源</span>
-          <span class="snap-vs-kv-value">${escapeHtml(formatApiSourceLabel(api.source))}</span>
+          <span class="snap-vs-kv-value">${escapeHtml(formatApiSourceDisplay(api.source))}</span>
         </div>
         <div class="snap-vs-kv-row">
           <span class="snap-vs-kv-label">模型</span>
@@ -2533,7 +2572,6 @@ export function renderLiveApiSubpage(shell, state, d = {}) {
           </div>
         ` : ''}
       </div>
-      <div class="snap-note" style="margin-top:8px;">切换连接配置后将直接生效于当前酒馆，并支持全局撤回。</div>
     </div>
   `;
   shell.elSubFoot.hidden = true;

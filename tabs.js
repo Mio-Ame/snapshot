@@ -171,25 +171,54 @@ function renderPinnedPaginationFooter(shell, pageMeta) {
   shell.elFooter.innerHTML = pagerHtml;
 }
 
+export function renderStatusPinnedFooter(shell, state) {
+  if (!shell?.elFooter) return;
+  const activeSnap = state?.store?.activeSnapshotId
+    ? (state.store?.snapshots || []).find(s => s?.id === state.store.activeSnapshotId)
+    : null;
+  const eyebrow = activeSnap?.name ? '当前匹配方案' : '当前状态';
+  const title = activeSnap?.name || '未关联方案';
+  shell.elFooter.hidden = false;
+  shell.elFooter.classList?.remove('is-batch-bar', 'is-pagination-bar');
+  shell.elFooter.classList?.add('is-status-bar');
+  shell.elFooter.innerHTML = `
+    <div class="snap-status-foot-inner">
+      <div class="snap-status-foot-meta">
+        <span class="snap-status-foot-eyebrow">${eyebrow}</span>
+        <strong class="snap-status-foot-name" title="${escapeHtml(title)}">${escapeHtml(title)}</strong>
+      </div>
+      <button type="button" class="snap-btn compact primary snap-home-save-btn" id="snap-save-new-btn" title="保存当前配置为方案">${ICONS.plus}<span>存为方案</span></button>
+    </div>
+  `;
+}
+
 export function renderFooter(shell, state) {
   if (state.tab === 'char') {
+    shell.elFooter.classList?.remove('is-status-bar');
     renderCardFooter(shell, state, 'char');
     return;
   }
   if (state.tab === 'user' && state.userView === 'main') {
+    shell.elFooter.classList?.remove('is-status-bar');
     renderCardFooter(shell, state, 'user');
     return;
   }
+  if (state.tab === 'snapshots' && state.homeSegment === 'status') {
+    renderStatusPinnedFooter(shell, state);
+    return;
+  }
   if (state.tab === 'snapshots' && state._snapsPageMeta) {
+    shell.elFooter.classList?.remove('is-status-bar');
     renderPinnedPaginationFooter(shell, state._snapsPageMeta);
     return;
   }
   if (state.tab === 'worldbook' && state._wbEntriesPageMeta) {
+    shell.elFooter.classList?.remove('is-status-bar');
     renderPinnedPaginationFooter(shell, state._wbEntriesPageMeta);
     return;
   }
   shell.elFooter.hidden = true;
-  shell.elFooter.classList?.remove('is-batch-bar', 'is-pagination-bar');
+  shell.elFooter.classList?.remove('is-batch-bar', 'is-pagination-bar', 'is-status-bar');
   shell.elFooter.innerHTML = '';
 }
 
@@ -455,7 +484,7 @@ export function renderSnapshotsTab(shell, state) {
     shell.elToolbar.innerHTML = segHtml;
     state._snapsPageMeta = null;
     shell.elBody.innerHTML = renderCurrentStatusDashboard(state);
-    if (state.tab === 'snapshots') renderPinnedPaginationFooter(shell, null);
+    if (state.tab === 'snapshots') renderStatusPinnedFooter(shell, state);
     return;
   }
 

@@ -1,4 +1,4 @@
-import { escapeHtml } from './core.js';
+import { escapeHtml, formatApiSourceLabel } from './core.js';
 import { ICONS } from './drawer.js';
 import { estimateTokensFallback, formatTokenCount, formatTokenPct } from './token-stats.js';
 
@@ -393,13 +393,80 @@ export function renderDashboard(state) {
   `;
 }
 
+const INTERNAL_BG_LABELS = {
+  __transparent: '透明',
+  transparent: '透明',
+  __none: '无',
+  none: '无',
+  __default: '默认',
+  default: '默认',
+};
+
+const EXTRA_API_SOURCE_LABELS = {
+  custom: '自定义反代',
+  openai: 'OpenAI',
+  claude: 'Claude',
+  makersuite: 'Google AI Studio',
+  vertexai: 'Vertex AI',
+  openrouter: 'OpenRouter',
+  deepseek: 'DeepSeek',
+  mistralai: 'Mistral',
+  cohere: 'Cohere',
+  perplexity: 'Perplexity',
+  groq: 'Groq',
+  xai: 'xAI',
+};
+
+export function formatBackgroundDisplayName(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '无';
+  const low = trimmed.toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(INTERNAL_BG_LABELS, low)) {
+    return INTERNAL_BG_LABELS[low];
+  }
+  const stripped = trimmed.replace(/\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i, '').trim();
+  const strippedLow = stripped.toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(INTERNAL_BG_LABELS, strippedLow)) {
+    return INTERNAL_BG_LABELS[strippedLow];
+  }
+  return stripped || '无';
+}
+
+export function formatApiSourceDisplay(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '自定义配置';
+  const low = trimmed.toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(EXTRA_API_SOURCE_LABELS, low)) {
+    return EXTRA_API_SOURCE_LABELS[low];
+  }
+  const coreLabel = formatApiSourceLabel(trimmed);
+  if (coreLabel && coreLabel.toLowerCase() !== low) return coreLabel;
+  return trimmed;
+}
+
+function formatHelperScriptsSub(hs) {
+  const on = Math.max(0, Number(hs?.on) || 0);
+  const total = Math.max(0, Number(hs?.total) || 0);
+  if (total <= 0) return '暂无脚本';
+  const gOn = Number(hs?.globalOn);
+  const lOn = Number(hs?.localOn);
+  if (Number.isFinite(gOn) && Number.isFinite(lOn)) {
+    const parts = [];
+    if (gOn > 0) parts.push(`全局 ${gOn}`);
+    if (lOn > 0) parts.push(`角色 ${lOn}`);
+    if (parts.length) return parts.join(' · ');
+  }
+  if (Array.isArray(hs?.enabledNames) && hs.enabledNames.length) {
+    return hs.enabledNames.slice(0, 2).join('、');
+  }
+  return on > 0 ? '全局 / 局部' : '全部关闭';
+}
+
 export function getDashboardExtensionItems(state) {
   const apiName = String(state?.liveApiSummary || '').trim() || '未配置';
-  const apiSub = String(state?.liveApiSource || '').trim() || '点击切换连接';
+  const apiSub = formatApiSourceDisplay(state?.liveApiSource);
   const themeName = String(state?.liveThemeName || '').trim() || '默认主题';
-  const bgClean = String(state?.liveBackgroundName || '')
-    .trim()
-    .replace(/\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i, '');
+  const bgDisplay = formatBackgroundDisplayName(state?.liveBackgroundName);
   const items = [
     {
       id: 'api',
@@ -412,7 +479,7 @@ export function getDashboardExtensionItems(state) {
       id: 'theme',
       label: '美化主题',
       value: themeName,
-      sub: bgClean ? `背景 · ${bgClean}` : '酒馆主题与背景',
+      sub: `背景 · ${bgDisplay}`,
       icon: 'palette',
     },
   ];
@@ -424,23 +491,17 @@ export function getDashboardExtensionItems(state) {
       id: 'scripts',
       label: '酒馆脚本助手',
       value: `${on}/${total}`,
-      sub: total > 0 ? `已启用 ${on} 条` : '暂无脚本',
+      sub: formatHelperScriptsSub(hs),
       icon: 'shield',
     });
   }
   return items;
 }
 
-function cleanHeroExcerpt(raw, maxLen = 96) {
-  const txt = String(raw || '').replace(/\s+/g, ' ').trim();
-  if (!txt) return '';
-  return txt.length > maxLen ? `${txt.slice(0, maxLen)}…` : txt;
-}
-
 export function renderStatusHeroSection(state, { heroTheme = 'minimal' } = {}) {
   const rows = getDashboardRows(state || {});
-  const char = rows.find(r => r.id === 'char') || { value: '未选择角色', detail: '点击查看角色卡' };
-  const user = rows.find(r => r.id === 'user') || { value: '未选择 User', detail: '点击查看人设' };
+  const char = rows.find(r => r.id === 'char') || { value: '未选择角色', detail: '轻点选择角色卡' };
+  const user = rows.find(r => r.id === 'user') || { value: '未选择 User', detail: '轻点选择人设' };
   const hasChar = !!(state?.charInfo?.name && state?.chatId);
   const charAvatar = hasChar && state?.charInfo?.avatar
     ? `/thumbnail?type=avatar&file=${encodeURIComponent(state.charInfo.avatar)}`
@@ -454,15 +515,11 @@ export function renderStatusHeroSection(state, { heroTheme = 'minimal' } = {}) {
   const activeSnap = state?.store?.activeSnapshotId
     ? (state.store?.snapshots || []).find(s => s?.id === state.store.activeSnapshotId)
     : null;
-  const charVersionHint = hasChar
-    ? (activeSnap?.charVersionName || activeSnap?.name || '当前对话生效中')
-    : '点击查看或切换角色卡';
-  const userVersionHint = curPersona
-    ? (String(curPersona.title || curPersona.versionName || '').trim() || '当前人设生效中')
-    : '点击选择或编辑人设';
-  const userExcerpt = cleanHeroExcerpt(curPersona?.description || curPersona?.desc || '');
-  const charExcerpt = hasChar
-    ? cleanHeroExcerpt(state?.charInfo?.tagline || state?.charInfo?.creator_notes || '')
+  const charSub = hasChar
+    ? (String(activeSnap?.charVersionName || '').trim() || '当前对话')
+    : '轻点选择角色卡';
+  const userVersion = curPersona
+    ? (String(curPersona.title || curPersona.versionName || '').trim() || '默认原版')
     : '';
 
   return `
@@ -474,8 +531,7 @@ export function renderStatusHeroSection(state, { heroTheme = 'minimal' } = {}) {
         <span class="snap-bento-hero-body">
           <span class="snap-bento-hero-eyebrow">角色</span>
           <strong class="snap-bento-hero-name" title="${escapeHtml(char.value)}">${escapeHtml(char.value)}</strong>
-          <span class="snap-bento-hero-meta" title="${escapeHtml(charVersionHint)}">${hasChar ? '<i class="snap-bento-live-dot" aria-hidden="true"></i>' : ''}<span>${escapeHtml(charVersionHint)}</span></span>
-          ${charExcerpt ? `<span class="snap-bento-hero-desc" title="${escapeHtml(charExcerpt)}">${escapeHtml(charExcerpt)}</span>` : ''}
+          <span class="snap-bento-hero-meta" title="${escapeHtml(charSub)}">${hasChar ? '<i class="snap-bento-live-dot" aria-hidden="true"></i>' : ''}<span>${escapeHtml(charSub)}</span></span>
         </span>
       </button>
       <button type="button" class="snap-bento-hero-card snap-dashboard-tile" data-dashboard-tab="user" aria-label="查看 User：${escapeHtml(user.value)}">
@@ -485,8 +541,9 @@ export function renderStatusHeroSection(state, { heroTheme = 'minimal' } = {}) {
         <span class="snap-bento-hero-body">
           <span class="snap-bento-hero-eyebrow">User 人设</span>
           <strong class="snap-bento-hero-name" title="${escapeHtml(user.value)}">${escapeHtml(user.value)}</strong>
-          <span class="snap-bento-hero-meta" title="${escapeHtml(userVersionHint)}"><span>${escapeHtml(userVersionHint)}</span></span>
-          ${userExcerpt ? `<span class="snap-bento-hero-desc" title="${escapeHtml(userExcerpt)}">${escapeHtml(userExcerpt)}</span>` : ''}
+          ${userVersion
+            ? `<span class="snap-bento-ver-pill" title="${escapeHtml(userVersion)}">${escapeHtml(userVersion)}</span>`
+            : '<span class="snap-bento-hero-meta"><span>轻点选择人设</span></span>'}
         </span>
       </button>
     </section>
@@ -572,13 +629,6 @@ export function renderCurrentStatusDashboard(state) {
       })
     : '';
 
-  const activeSnap = state?.store?.activeSnapshotId
-    ? (state.store?.snapshots || []).find(s => s?.id === state.store.activeSnapshotId)
-    : null;
-  const activeSchemeHint = activeSnap?.name
-    ? `<span class="snap-bento-active-scheme" title="${escapeHtml(activeSnap.name)}">当前方案：${escapeHtml(activeSnap.name)}</span>`
-    : '<span class="snap-bento-active-scheme is-muted">未关联方案</span>';
-
   return `
     <div class="snap-status-view" id="snap-status-view">
       ${renderStatusHeroSection(state)}
@@ -588,10 +638,6 @@ export function renderCurrentStatusDashboard(state) {
         </div>
       </section>
       ${tokenBarHtml ? `<section class="snap-bento-token-wrap" aria-label="当前上下文 Token 分布">${tokenBarHtml}</section>` : ''}
-      <div class="snap-bento-action-bar">
-        ${activeSchemeHint}
-        <button type="button" class="snap-btn compact primary snap-home-save-btn" id="snap-save-new-btn" title="保存当前配置为方案">${ICONS.plus}<span>存为方案</span></button>
-      </div>
     </div>
   `;
 }

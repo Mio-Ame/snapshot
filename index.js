@@ -49,6 +49,7 @@ import {
   isNativeUserTagBarEnabled,
   getCurrentHostBackground,
   getCurrentHostTheme,
+  listAvailableBackgrounds,
   loadStore,
   persistStore,
   readCurrentCharInfo,
@@ -1449,13 +1450,19 @@ function initExtension() {
       state.tavernHelperAvailable = thAvail;
       if (thAvail) {
         const liveCat = Host.listTavernHelperScripts?.() || { global: [], local: [] };
-        const allScripts = [...(liveCat.global || []), ...(liveCat.local || [])];
+        const gList = Array.isArray(liveCat.global) ? liveCat.global : [];
+        const lList = Array.isArray(liveCat.local) ? liveCat.local : [];
+        const allScripts = [...gList, ...lList];
+        const enabledScripts = allScripts.filter(x => x.enabled);
         state.liveHelperScriptStats = {
-          on: allScripts.filter(x => x.enabled).length,
+          on: enabledScripts.length,
           total: allScripts.length,
+          globalOn: gList.filter(x => x.enabled).length,
+          localOn: lList.filter(x => x.enabled).length,
+          enabledNames: enabledScripts.slice(0, 3).map(x => String(x.name || x.id || '').trim()).filter(Boolean),
         };
       } else {
-        state.liveHelperScriptStats = { on: 0, total: 0 };
+        state.liveHelperScriptStats = { on: 0, total: 0, globalOn: 0, localOn: 0, enabledNames: [] };
       }
     } catch {
       state.tavernHelperAvailable = false;
@@ -1884,8 +1891,13 @@ function initExtension() {
 
   function openLiveModuleSubpage(mod) {
     if (mod === 'theme') {
-      shell.openSubpage({ type: 'liveTheme', mode: 'live' });
+      const d = { type: 'liveTheme', mode: 'live', subSeg: 'theme', query: '', bgPage: 1, backgrounds: null };
+      shell.openSubpage(d);
       renderSubpage();
+      Promise.resolve(listAvailableBackgrounds?.()).then(bgs => {
+        d.backgrounds = Array.isArray(bgs) ? bgs : [];
+        if (shell.getSubpage() === d && d.subSeg === 'background') renderSubpage();
+      }).catch(() => { d.backgrounds = []; });
     } else if (mod === 'scripts') {
       if (!Host.isTavernHelperAvailable?.()) return;
       shell.openSubpage({ type: 'liveScripts', mode: 'live', scriptScope: 'global', scriptScopeManual: false, foldMap: {} });

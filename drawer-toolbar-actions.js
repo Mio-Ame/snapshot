@@ -224,6 +224,13 @@ export function bindDrawerToolbarEvents(shell, state, {
     return false;
   }
 
+  shell.elFooter?.addEventListener?.('click', ev => {
+    if (state.tab === 'snapshots' && state.homeSegment === 'status' && ev.target?.closest?.('#snap-save-new-btn')) {
+      ev.preventDefault();
+      openSaveSnapshotSubpage();
+    }
+  }, { signal });
+
   shell.elBody.addEventListener('click', async ev => {
     try {
       if (state.tab !== 'snapshots' || state.homeSegment !== 'status') return;

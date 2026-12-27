@@ -1178,7 +1178,7 @@ export const LAYOUT_POLISH_STYLE = `
   .snap-root .snap-vd-dir-pop {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    background-color: rgba(248, 249, 252, 0.99) !important;
+    background-color: var(--snap-solid, #edf0f5) !important;
     background-image: none !important;
   }
   .snap-root.is-dark .snap-local-schemes-sheet,
@@ -1404,7 +1404,7 @@ export const LAYOUT_POLISH_STYLE = `
 /* ── Home 2-Segment Apple Switcher (方案 | 当前状态) ── */
 .snap-home-seg-bar {
   background: transparent;
-  padding: 6px 14px 4px;
+  padding: 4px 14px 4px;
   flex-shrink: 0;
   min-width: 0;
   max-width: 100%;
@@ -1434,30 +1434,15 @@ export const LAYOUT_POLISH_STYLE = `
   color: var(--chrono-accent, #2563eb);
   opacity: 1;
 }
-.snap-sub-title-stack {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.snap-sub-subtitle {
-  font-size: 11px;
-  color: var(--snap-muted);
-  line-height: 1.2;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
-/* ── Apple Bento Current-Status Layout (Hero + 6-Module Grid + Token Card) ── */
+/* ── Apple Bento Current-Status Layout (Hero + 6-Module Grid + Token Card + Pinned Footer) ── */
 .snap-status-view {
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-width: 0;
   max-width: 100%;
-  padding: 4px 0 6px;
+  padding: 2px 0 8px;
   box-sizing: border-box;
 }
 .snap-bento-hero {
@@ -1471,9 +1456,10 @@ export const LAYOUT_POLISH_STYLE = `
 .snap-bento-hero-card {
   position: relative;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
-  padding: 12px;
+  padding: 11px 12px;
+  min-height: 78px;
   border-radius: 14px;
   background: var(--snap-card);
   border: 1px solid var(--snap-tile-border);
@@ -1520,8 +1506,8 @@ export const LAYOUT_POLISH_STYLE = `
   display: block;
 }
 .snap-bento-avatar.is-placeholder svg {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   opacity: 0.65;
 }
 .snap-bento-hero-body {
@@ -1529,7 +1515,8 @@ export const LAYOUT_POLISH_STYLE = `
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  justify-content: center;
+  gap: 3px;
 }
 .snap-bento-hero-eyebrow {
   font-size: 10.5px;
@@ -1561,25 +1548,29 @@ export const LAYOUT_POLISH_STYLE = `
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.snap-bento-ver-pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  width: fit-content;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--snap-ink);
+  background: var(--snap-inset, rgba(15, 23, 42, 0.06));
+  border: 1px solid var(--snap-line, rgba(0, 0, 0, 0.06));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .snap-bento-live-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: #22c55e;
   flex-shrink: 0;
-}
-.snap-bento-hero-desc {
-  margin-top: 2px;
-  font-size: 11px;
-  line-height: 1.38;
-  color: var(--snap-muted);
-  opacity: 0.88;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  word-break: break-word;
 }
 .snap-bento-section {
   min-width: 0;
@@ -1599,7 +1590,7 @@ export const LAYOUT_POLISH_STYLE = `
   flex-direction: column;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 5px;
+  gap: 6px;
   padding: 12px;
   border-radius: 14px;
   background: var(--snap-card);
@@ -1608,7 +1599,7 @@ export const LAYOUT_POLISH_STYLE = `
   text-align: left;
   min-width: 0;
   max-width: 100%;
-  min-height: 82px;
+  min-height: 90px;
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -1647,13 +1638,14 @@ export const LAYOUT_POLISH_STYLE = `
   gap: 3px;
   width: 100%;
   min-width: 0;
+  min-height: 22px;
   color: var(--snap-ink);
   font-variant-numeric: tabular-nums;
 }
 .snap-bento-card-metric.is-num strong {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 1.2;
 }
 .snap-bento-card-metric.is-num em {
   font-style: normal;
@@ -1662,9 +1654,9 @@ export const LAYOUT_POLISH_STYLE = `
   color: var(--snap-muted);
 }
 .snap-bento-card-metric.is-text strong {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1672,15 +1664,12 @@ export const LAYOUT_POLISH_STYLE = `
 }
 .snap-bento-card-sub {
   font-size: 11.5px;
-  line-height: 1.35;
+  line-height: 1.3;
   color: var(--snap-muted);
   width: 100%;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  word-break: break-word;
 }
 .snap-bento-token-wrap {
   min-width: 0;
@@ -1689,43 +1678,197 @@ export const LAYOUT_POLISH_STYLE = `
 .snap-status-view .snap-token-bar {
   border-radius: 14px;
 }
-.snap-bento-action-bar {
+
+/* ── Pinned Status Flex Footer (transparent, hairline divider, zero white bar) ── */
+.snap-footer.is-status-bar {
+  flex-shrink: 0;
+  background: transparent !important;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  padding: 8px 14px;
+  box-shadow: none !important;
+}
+.snap-root.is-dark .snap-footer.is-status-bar {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+.snap-status-foot-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 2px 2px 0;
-  background: transparent;
+  gap: 10px;
+  width: 100%;
   min-width: 0;
 }
-.snap-bento-active-scheme {
-  font-size: 12px;
-  color: var(--snap-ink);
-  opacity: 0.82;
+.snap-status-foot-meta {
+  flex: 1 1 auto;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.snap-status-foot-eyebrow {
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--snap-muted);
+}
+.snap-status-foot-name {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--snap-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.snap-bento-active-scheme.is-muted {
-  color: var(--snap-muted);
+
+/* ── Inline Live Theme & Background Subpage (no nested modal) ── */
+.snap-live-seg-wrap {
+  background: transparent;
+  margin-bottom: 8px;
 }
-@media (max-width: 290px) {
+.snap-live-picker-search {
+  margin-bottom: 10px;
+}
+.snap-live-picker-search input {
+  font-size: 16px;
+}
+.snap-live-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+.snap-live-theme-card {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--snap-card);
+  border: 1px solid var(--snap-tile-border);
+  box-shadow: var(--snap-tile-shadow);
+  color: var(--snap-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  overflow: hidden;
+}
+.snap-live-theme-card.active {
+  border-color: var(--chrono-accent, #2563eb);
+  box-shadow: inset 0 0 0 1px var(--chrono-accent, #2563eb);
+}
+.snap-live-theme-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.snap-live-bg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+.snap-live-bg-tile {
+  position: relative;
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--snap-card);
+  border: 1px solid var(--snap-tile-border);
+  box-shadow: var(--snap-tile-shadow);
+  color: var(--snap-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  overflow: hidden;
+}
+.snap-live-bg-tile.active {
+  border-color: var(--chrono-accent, #2563eb);
+  box-shadow: inset 0 0 0 1px var(--chrono-accent, #2563eb);
+}
+.snap-live-bg-name {
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: var(--snap-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-live-bg-badge {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--chrono-accent, #2563eb);
+  color: #ffffff;
+}
+.snap-live-pager,
+.snap-bg-picker-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent !important;
+  padding: 8px 0 2px;
+}
+
+/* ── Narrow Drawer (240-320px): Hero 1-col, protect Curio wordmark from truncation ── */
+@media (max-width: 320px) {
   .snap-bento-hero {
     grid-template-columns: minmax(0, 1fr);
   }
+  .snap-head {
+    padding-inline: 10px;
+    gap: 4px;
+  }
+  .snap-head-actions {
+    gap: 2px;
+  }
+  .snap-head-actions .snap-icon-btn {
+    width: 26px;
+    height: 26px;
+    min-width: 26px;
+    min-height: 26px;
+    padding: 0;
+  }
+  .snap-brand-en {
+    flex-shrink: 0;
+    font-size: 16.5px;
+  }
 }
 @media (max-width: 255px) {
-  .snap-bento-grid {
+  .snap-bento-grid,
+  .snap-live-theme-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 @supports (-webkit-touch-callout: none) {
+  .snap-root .snap-subpage .snap-card,
+  .snap-root .snap-subpage .snap-live-theme-card,
+  .snap-root .snap-subpage .snap-live-bg-tile,
   .snap-bento-hero-card,
   .snap-bento-card {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    background: var(--snap-card);
+    background: var(--snap-card-solid, rgba(255, 255, 255, 0.94));
+  }
+  .snap-root.is-dark .snap-subpage .snap-card,
+  .snap-root.is-dark .snap-subpage .snap-live-theme-card,
+  .snap-root.is-dark .snap-subpage .snap-live-bg-tile,
+  .snap-root.is-dark .snap-bento-hero-card,
+  .snap-root.is-dark .snap-bento-card {
+    background: var(--snap-card-solid-dark, rgba(34, 38, 48, 0.94));
   }
 }
 `;

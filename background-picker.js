@@ -113,9 +113,11 @@ export function openBackgroundPickerModal(shell, {
     }
     if (pager) {
       pager.innerHTML = paged.totalPages > 1 ? `
-        <button type="button" class="snap-btn compact" data-bg-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>上一页</button>
-        <span class="snap-note" style="font-variant-numeric:tabular-nums;">${page} / ${paged.totalPages}</span>
-        <button type="button" class="snap-btn compact" data-bg-page="${page + 1}" ${page >= paged.totalPages ? 'disabled' : ''}>下一页</button>
+        <div class="snap-page-pill" role="navigation" aria-label="背景分页">
+          <button type="button" class="snap-page-btn is-round" data-bg-page="${page - 1}" ${page <= 1 ? 'disabled' : ''} aria-label="上一页"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button>
+          <span class="snap-page-info">${page} / ${paged.totalPages}</span>
+          <button type="button" class="snap-page-btn is-round" data-bg-page="${page + 1}" ${page >= paged.totalPages ? 'disabled' : ''} aria-label="下一页"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></button>
+        </div>
       ` : '';
     }
   };

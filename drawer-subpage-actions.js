@@ -188,6 +188,19 @@ export function bindDrawerSubpageEvents(shell, state, {
     const d = shell.getSubpage();
     if (!d) return;
     if (isEventComposing(ev, subpageComposing)) return;
+    if (d.type === 'liveTheme' && el.id === 'snap-live-theme-search') {
+      d.query = el.value || '';
+      d.bgPage = 1;
+      const selStart = el.selectionStart;
+      const selEnd = el.selectionEnd;
+      renderSubpage();
+      const nextInput = shell.shadow.getElementById('snap-live-theme-search');
+      if (nextInput) {
+        nextInput.focus();
+        try { nextInput.setSelectionRange(selStart, selEnd); } catch {}
+      }
+      return;
+    }
     if (d.type === 'settings' && el.id === 'snap-set-ball-size') {
       el.previousElementSibling.querySelector('output').value = `${el.value}px`;
       el.style.setProperty('--range-pct', `${(el.valueAsNumber - Number(el.min)) / (Number(el.max) - Number(el.min)) * 100}%`);
@@ -1438,53 +1451,50 @@ export function bindDrawerSubpageEvents(shell, state, {
         }
       }
       if (d.type === 'liveTheme') {
-        if (t.closest('#snap-live-pick-theme')) {
-          const themes = listInstalledThemes();
-          openThemePickerModal(shell, {
-            themes,
-            selectedName: getCurrentHostTheme(),
-            currentHostTheme: getCurrentHostTheme(),
-            title: '切换酒馆主题',
-            themeAdapter: getEffectiveThemeAdapter(state.store?.settings?.ecosystem),
-            onSelect: async name => {
-              const res = applyLiveThemeWithHistory(state.store, name);
-              if (!res.ok) {
-                shell.toast(res.message || '切换主题失败', 'error');
-                return;
-              }
-              state.liveThemeName = res.themeName || getCurrentHostTheme();
-              renderSubpage();
-              if (state.tab === 'snapshots' && state.homeSegment === 'status') renderSnapshotsTab(shell, state);
-              shell.toast(res.changed ? `已切换主题「${res.themeName}」（可撤回）` : '当前已是该主题', res.changed ? 'success' : 'info');
-            },
-            onSyncBackground: async bg => {
-              if (!bg) return;
-              const res = await applyLiveBackgroundWithHistory(state.store, bg);
-              if (!res.ok) { shell.toast(res.message || '切换背景失败', 'error'); return; }
-              state.liveBackgroundName = String(res.background?.name || '').trim();
-              renderSubpage();
-              if (state.tab === 'snapshots' && state.homeSegment === 'status') renderSnapshotsTab(shell, state);
-              if (res.changed) shell.toast(`已同步切换背景「${bg.name}」（可撤回）`, 'success');
-            },
-          });
+        const segBtn = t.closest('[data-live-theme-seg]');
+        if (segBtn) {
+          const nextSeg = segBtn.dataset.liveThemeSeg === 'background' ? 'background' : 'theme';
+          if (d.subSeg !== nextSeg) {
+            d.subSeg = nextSeg;
+            d.query = '';
+            d.bgPage = 1;
+            renderSubpage();
+            if (nextSeg === 'background' && d.backgrounds === null) {
+              const bgs = await listAvailableBackgrounds();
+              d.backgrounds = Array.isArray(bgs) ? bgs : [];
+              if (shell.getSubpage() === d && d.subSeg === 'background') renderSubpage();
+            }
+          }
           return;
         }
-        if (t.closest('#snap-live-pick-bg')) {
-          const bgs = await listAvailableBackgrounds();
-          const curBg = await getCurrentHostBackground();
-          openBackgroundPickerModal(shell, {
-            backgrounds: bgs,
-            selectedName: String(curBg?.name || '').trim(),
-            title: '切换酒馆背景',
-            onSelect: async bg => {
-              const res = await applyLiveBackgroundWithHistory(state.store, bg);
-              if (!res.ok) { shell.toast(res.message || '切换背景失败', 'error'); return; }
-              state.liveBackgroundName = String(res.background?.name || '').trim();
-              renderSubpage();
-              if (state.tab === 'snapshots' && state.homeSegment === 'status') renderSnapshotsTab(shell, state);
-              shell.toast(res.changed ? `已切换背景「${state.liveBackgroundName || '默认'}」（可撤回）` : '背景未变化', res.changed ? 'success' : 'info');
-            },
-          });
+        const bgPageBtn = t.closest('[data-live-bg-page]');
+        if (bgPageBtn && !bgPageBtn.disabled) {
+          d.bgPage = Math.max(1, Number(bgPageBtn.dataset.liveBgPage) || 1);
+          renderSubpage();
+          return;
+        }
+        const themeBtn = t.closest('[data-live-select-theme]');
+        if (themeBtn) {
+          const name = themeBtn.dataset.liveSelectTheme || '';
+          const res = applyLiveThemeWithHistory(state.store, name);
+          if (!res.ok) {
+            shell.toast(res.message || '切换主题失败', 'error');
+            return;
+          }
+          state.liveThemeName = res.themeName || getCurrentHostTheme();
+          renderSubpage();
+          if (state.tab === 'snapshots' && state.homeSegment === 'status') renderSnapshotsTab(shell, state);
+          if (res.changed) shell.toast(`已切换主题「${res.themeName}」`, 'success');
+          return;
+        }
+        const bgBtn = t.closest('[data-live-select-bg]');
+        if (bgBtn) {
+          const file = bgBtn.dataset.liveSelectBg || '';
+          const res = await applyLiveBackgroundWithHistory(state.store, { name: file });
+          state.liveBackgroundName = String(res.background?.name || file).trim();
+          renderSubpage();
+          if (state.tab === 'snapshots' && state.homeSegment === 'status') renderSnapshotsTab(shell, state);
+          if (res.changed) shell.toast('已切换背景', 'success');
           return;
         }
       }
@@ -1519,8 +1529,17 @@ export function bindDrawerSubpageEvents(shell, state, {
               return;
             }
             const liveCat = Host.listTavernHelperScripts?.() || { global: [], local: [] };
-            const all = [...(liveCat.global || []), ...(liveCat.local || [])];
-            state.liveHelperScriptStats = { on: all.filter(x => x.enabled).length, total: all.length };
+            const gList = Array.isArray(liveCat.global) ? liveCat.global : [];
+            const lList = Array.isArray(liveCat.local) ? liveCat.local : [];
+            const all = [...gList, ...lList];
+            const enabled = all.filter(x => x.enabled);
+            state.liveHelperScriptStats = {
+              on: enabled.length,
+              total: all.length,
+              globalOn: gList.filter(x => x.enabled).length,
+              localOn: lList.filter(x => x.enabled).length,
+              enabledNames: enabled.slice(0, 3).map(x => String(x.name || x.id || '').trim()).filter(Boolean),
+            };
             renderSubpage();
             if (state.tab === 'snapshots' && state.homeSegment === 'status') renderSnapshotsTab(shell, state);
             if (res.changed) shell.toast(`已${!cur ? '开启' : '关闭'}「${nm}」（可撤回）`, 'success');
