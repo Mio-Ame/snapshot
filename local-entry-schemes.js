@@ -105,6 +105,8 @@ export function sanitizeWorldbookSchemesMap(raw) {
           entries: sanitizeWbEntriesMap(it.entries),
         };
         if (Object.keys(entryNames).length) rec.entryNames = entryNames;
+        const grp = typeof it.group === 'string' ? it.group.trim().slice(0, 30) : '';
+        if (grp) rec.group = grp;
         return rec;
       });
     if (cleanList.length) out[bookName] = cleanList;
@@ -145,6 +147,8 @@ export function sanitizePresetSchemesMap(raw) {
         };
         if (Object.keys(promptNames).length) rec.promptNames = promptNames;
         if (Object.keys(groups).length) rec.groups = groups;
+        const grp = typeof it.group === 'string' ? it.group.trim().slice(0, 30) : '';
+        if (grp) rec.group = grp;
         return rec;
       });
     if (cleanList.length) out[presetName] = cleanList;
@@ -184,6 +188,7 @@ export function sanitizeWorldbookCombosList(raw) {
         charPrimary,
         charAdditional,
         books,
+        ...(typeof it.group === 'string' && it.group.trim() ? { group: it.group.trim().slice(0, 30) } : {}),
       };
     });
 }

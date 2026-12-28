@@ -8,6 +8,7 @@ import {
   computeMergeHitsForKeeper,
   detectProliferatedPersonas,
   duplicateSnapshot,
+  buildPresetRenderNodes,
   escapeHtml,
   formatUserError,
   isPersonaPayloadEqualToLive,
@@ -93,7 +94,6 @@ export function bindDrawerBodyEvents(shell, state, {
     if (discardBtn) discardBtn.hidden = !dirty;
     if (saveBtn) saveBtn.hidden = !dirty;
   };
-
   const syncWorldbookEntryDirtyUi = uidKey => {
     if (!uidKey) return;
     const esc = escAttr(uidKey);
@@ -124,7 +124,6 @@ export function bindDrawerBodyEvents(shell, state, {
     if (discardBtn) discardBtn.hidden = !dirty;
     if (saveBtn) saveBtn.hidden = !dirty;
   };
-
   shell.elBody.addEventListener('input', ev => {
     const el = ev.target;
     if (!el?.dataset) return;
@@ -254,7 +253,6 @@ export function bindDrawerBodyEvents(shell, state, {
       shell.toast(`同步世界书开关失败：${formatUserError(err, '请稍后重试')}`, 'error');
     }
   }
-
   const clickGate = createActionGate();
   shell.elBody.addEventListener('click', async ev => {
     try {
@@ -992,6 +990,8 @@ export function bindDrawerBodyEvents(shell, state, {
         }
         return;
       }
+      const prBatch = t.closest('[data-pr-batch-filtered]');
+      if (prBatch) { await runPresetFilteredBatchToggle(prBatch, shell, state, { buildPresetRenderNodes, editActivePreset, Host, renderPresetBody }); return; }
       const prToggle = t.closest('[data-pr-toggle]');
       if (prToggle) {
         const presetName = state.loadedPresetName;

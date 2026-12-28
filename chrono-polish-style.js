@@ -7,6 +7,7 @@ import { SCHEME_POLISH_STYLE } from './styles/scheme-polish.js';
 import { QUICK_SWITCHER_POLISH_STYLE } from './styles/quick-switcher-polish.js';
 import { APPEARANCE_POLISH_STYLE } from './styles/appearance-polish.js';
 import { DESIGN_FOUNDATION_STYLE } from './styles/design-foundation.js';
+import { PRESET_SCHEMES_POLISH_CSS } from './styles/preset-schemes-polish.js';
 
 // Keep the original cascade order across the Shadow DOM styles.
 export const CHRONO_POLISH_STYLE = [
@@ -19,4 +20,5 @@ export const CHRONO_POLISH_STYLE = [
   APPEARANCE_POLISH_STYLE,
   LAYOUT_POLISH_STYLE,
   DESIGN_FOUNDATION_STYLE,
+  PRESET_SCHEMES_POLISH_CSS,
 ].join('');

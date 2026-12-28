@@ -208,11 +208,13 @@ test('Task 1 & Toggle timing: popover-manager whitelists worldbook & preset trig
 });
 
 test('Task 2 & Audit: inline preset dropdown with 当前使用 badge, iOS WKWebView solid surface, 16px input, and tab/page cleanup', () => {
-  // Preset tab uses inline dropdown (no glassSelector.open jump) + 当前使用 badge + scrollTop reset
-  assert.match(tabsSrc, /export function buildInlinePresetPickerListHtml\(state\)/);
-  assert.match(tabsSrc, /export function buildInlinePresetPickerHtml\(state\)/);
-  assert.match(tabsSrc, /export function renderInlinePresetPickerList\(shell, state/);
-  assert.match(tabsSrc, /class="snap-preset-live-badge">当前使用<\/span>/);
+  // Preset tab uses inline dropdown (modularized in preset-picker.js & re-exported from tabs.js) + 当前使用 badge + scrollTop reset
+  const presetPickerSrc = readFileSync(new URL('../preset-picker.js', import.meta.url), 'utf8');
+  assert.match(tabsSrc, /export \{[\s\S]*?buildInlinePresetPickerListHtml[\s\S]*?\} from '\.\/preset-picker\.js';/);
+  assert.match(presetPickerSrc, /export function buildInlinePresetPickerListHtml\(state\)/);
+  assert.match(presetPickerSrc, /export function buildInlinePresetPickerHtml\(state\)/);
+  assert.match(presetPickerSrc, /export function renderInlinePresetPickerList\(shell, state/);
+  assert.match(presetPickerSrc, /class="snap-preset-live-badge">当前使用<\/span>/);
   assert.match(toolbarSrc, /setPresetPickerOpen\(!state\.presetPickerOpen\)/);
   assert.match(toolbarSrc, /t\.closest\('#snap-pr-picker-dropdown'\)/);
   assert.match(toolbarSrc, /if \(shell\.elBody\) shell\.elBody\.scrollTop = 0;/);

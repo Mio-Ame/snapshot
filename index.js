@@ -81,8 +81,6 @@ import {
   renderHomeGroupPopoverGrid,
   renderPresetBody,
   renderPresetTab,
-  buildInlinePresetPickerHtml,
-  renderInlinePresetPickerList,
   renderRegexBody,
   renderRegexTab,
   renderSnapshotsBody,
@@ -1081,10 +1079,10 @@ function initExtension() {
       const anchor = shell.elToolbar?.querySelector?.('.snap-pr-picker-anchor');
       anchor?.classList?.toggle?.('is-picker-open', next);
       shell.elToolbar?.classList?.toggle?.('is-picker-open', next || !!state.wbPickerOpen);
-      shell.elToolbar?.querySelector?.('[data-action="close-pr-picker"]')?.remove();
-      shell.elToolbar?.querySelector?.('#snap-pr-picker-dropdown')?.remove();
+      [shell.elOverlayRoot, shell.elToolbar].forEach(h => { h?.querySelector?.('[data-action="close-pr-picker"]')?.remove(); h?.querySelector?.('#snap-pr-picker-dropdown')?.remove(); });
       if (next) {
-        (anchor || shell.elToolbar)?.insertAdjacentHTML?.('beforeend', buildInlinePresetPickerHtml(state));
+        (shell.elOverlayRoot || anchor || shell.elToolbar)?.insertAdjacentHTML?.('beforeend', buildInlinePresetPickerHtml(state));
+        positionPresetPickerOverlay(shell);
       }
     } catch (err) {
       console.warn('[Chrono] toggle preset picker failed:', err);
@@ -1103,6 +1101,8 @@ function initExtension() {
   if (shell.elOverlayRoot) {
     shell.elOverlayRoot.addEventListener('click', ev => {
       const t = ev.target;
+      if (t.closest('[data-action="close-pr-picker"]')) { ev.preventDefault(); ev.stopPropagation(); setPresetPickerOpen(false); return; }
+      if (t.closest('#snap-pr-picker-dropdown')) { ev.stopPropagation(); handlePresetPickerDropdownClick(t, shell, state, { setPresetPickerOpen, syncPresetViewData, renderPresetTab, renderFooter }); return; }
       if (t.closest('[data-action="close-wb-picker"]')) { ev.preventDefault(); ev.stopPropagation(); setWorldbookPickerOpen(false); return; }
       if (t.closest('#snap-wb-picker-dropdown')) {
         ev.stopPropagation();
@@ -1138,8 +1138,9 @@ function initExtension() {
     }, { signal: ac.signal });
     bindImeSearchRoot(shell.elOverlayRoot, {
       debounceMs: 120, signal: ac.signal,
-      matchInput: el => el?.id === 'snap-group-pop-search' || el?.id === 'snap-bp-inline-search',
+      matchInput: el => el?.id === 'snap-group-pop-search' || el?.id === 'snap-bp-inline-search' || el?.id === 'snap-pr-inline-search',
       onFilter: (el, val) => {
+        if (el?.id === 'snap-pr-inline-search') { state.presetPickerQuery = val; renderInlinePresetPickerList(shell, state, { resetScroll: true }); return; }
         if (el?.id === 'snap-bp-inline-search') { const session = ensureWbPickerSession(state); session.query = val; session.groupPages = {}; session.scrollTop = 0; renderInlineWorldbookPickerList(shell, state, { resetScroll: true }); return; }
         state.groupPopoverQuery = val; renderHomeGroupPopoverGrid(shell, state);
       },

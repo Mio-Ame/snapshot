@@ -420,22 +420,8 @@ export function bindDrawerToolbarEvents(shell, state, {
       }
       if (t.closest('#snap-pr-picker-dropdown')) {
         ev.stopPropagation();
-        const prPick = t.closest('[data-pr-pick]');
-        if (prPick) {
-          const picked = prPick.dataset.prPick || '';
-          if (picked) {
-            state.viewPresetName = picked === state.loadedPresetName ? '' : picked;
-            state.expandedPresetIds.clear();
-            state.presetEntryDrafts.clear();
-            state.presetEntryBaselines.clear();
-            shell.clearConfirm('preset-switch');
-            setPresetPickerOpen?.(false);
-            syncPresetViewData();
-            renderPresetTab(shell, state);
-            renderFooter(shell, state);
-            if (shell.elBody) shell.elBody.scrollTop = 0;
-          }
-        }
+        handlePresetPickerDropdownClick(t, shell, state, { setPresetPickerOpen, syncPresetViewData, renderPresetTab, renderFooter });
+        if (shell.elBody) shell.elBody.scrollTop = 0;
         return;
       }
 
