@@ -1,3 +1,4 @@
+import { normalizeHistoryLabel, resolveHistoryTitle } from '../home-batch2-helpers.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -48,7 +49,7 @@ test('selector closes even when overlay unregister fails',()=>{
 
 test('history renders literal names and empty-state controls after last deletion',()=>{
   const src=readFileSync(new URL('../subpages.js',import.meta.url),'utf8');
-  const render=new Function('escapeHtml','ICONS','subHeadHtml','paginateList','renderPaginationBar','formatBackgroundDisplayName',src.slice(src.indexOf('const HISTORY_PAGE_SIZE')).replace('export ','')+';return renderHistorySubpage;')(escapeHtml,{},String,paginateList,renderPaginationBar,String);
+  const render=new Function('escapeHtml','ICONS','subHeadHtml','paginateList','renderPaginationBar','formatBackgroundDisplayName','normalizeHistoryLabel','resolveHistoryTitle',src.slice(src.indexOf('const HISTORY_PAGE_SIZE')).replace('export ','')+';return renderHistorySubpage;')(escapeHtml,{},String,paginateList,renderPaginationBar,String,normalizeHistoryLabel,resolveHistoryTitle);
   const shell={elSubHead:{},elSubBody:{},elSubFoot:{classList:{add(){},remove(){}}}};
   render(shell,{store:{historyStack:[{id:'a',createdAt:1,label:'A & B',fromSnapshotName:'<旧版>',state:{}}]}});
   assert.match(shell.elSubBody.innerHTML,/&lt;旧版&gt;/);

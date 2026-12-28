@@ -576,9 +576,10 @@ export function createQuickSwitcherController(shell, state, {
       headEl.innerHTML = `
         <span class="snap-qs-title ${charName ? '' : 'is-brand'}" title="${escapeHtml(title)}">${titleHtml}</span>
         <div class="snap-qs-head-actions">
-          ${hasHistory ? `<button type="button" class="snap-qs-undo-pill" data-qs-action="history" title="操作历史" aria-label="操作历史">${ICONS.undo}<span>撤销</span></button>` : ''}
+          ${hasHistory ? `<button type="button" class="snap-qs-undo-pill" data-qs-action="undo-latest" title="直接撤回上一步" aria-label="撤回上一步">${ICONS.undo}<span>撤回</span></button><button type="button" class="snap-qs-history-icon-btn" data-qs-action="history" title="操作历史" aria-label="查看操作历史">${ICONS.history || '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'}</button>` : ''}
           <button type="button" class="snap-qs-save-btn" data-qs-action="save" title="保存当前配置为新方案" aria-label="保存新方案">${ICONS.plus}<span>保存</span></button>
           <button type="button" class="snap-qs-full-btn" data-qs-action="full" title="展开完整时匣面板" aria-label="展开完整时匣面板"><span>完整面板</span><svg class="snap-qs-full-chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button type="button" class="snap-qs-close-btn" data-qs-action="close" title="关闭速切面板" aria-label="关闭速切面板">${ICONS.close}</button>
         </div>
       `;
       if (showCat) {
@@ -776,11 +777,7 @@ export function createQuickSwitcherController(shell, state, {
     const actionBtn = t.closest('[data-qs-action]');
     if (actionBtn) {
       const act = actionBtn.dataset.qsAction;
-      if (act === 'dismiss-undo') {
-        clearUndoBanner();
-        if (isOpen) { render(); applyPosition(); }
-        return;
-      }
+      if (act === 'dismiss-undo') { clearUndoBanner(); if (isOpen) { render(); applyPosition(); } return; }
       if (act === 'full') {
         close({ recordMode: false });
         await onOpenFull?.();
@@ -791,13 +788,14 @@ export function createQuickSwitcherController(shell, state, {
         await onOpenSave?.();
         return;
       }
-      if (act === 'history' || act === 'history-back') { previewPinnedPos = null; historyView = act === 'history'; render(); applyPosition(); return; }
-      if (act === 'undo') {
+      if (act === 'close') return close({ recordMode: false });
+      if (act === 'history' || act === 'history-back') { previewPinnedPos = null; historyView = act === 'history'; render(); return applyPosition(); }
+      if (act === 'undo-latest' || act === 'undo') {
         if (busy) return;
         busy = true;
         panelEl?.classList.add('is-busy');
         try {
-          if (!undoBanner || undoBanner.headKey !== historyHeadKey(state.store)) {
+          if (act === 'undo' && (!undoBanner || undoBanner.headKey !== historyHeadKey(state.store))) {
             shell.toast('历史已变化，请重新选择记录', 'warning');
             return;
           }

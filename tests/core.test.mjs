@@ -1540,7 +1540,7 @@ test('cross-entry wrappers pair only in order, retain multiplicity and preserve 
 
 test('Batch 2 defaults, page sizes and frozen snapshot order preserve explicit choices',async()=>{
   const {getEffectivePageSize,applyFrozenSnapshotOrder,sortSnapshots}=await import('../core.js');
-  assert.equal(sanitizeStore({}).settings.snapshotSort,'updatedAt');
+  assert.equal(sanitizeStore({}).settings.snapshotSort,'createdAt');
   for(const size of [10,15,25,50]) assert.equal(getEffectivePageSize({store:{settings:{pageSize:size}}}),size);
   assert.equal(getEffectivePageSize({store:{settings:{pageSize:3}}}),25);
   assert.deepEqual(applyFrozenSnapshotOrder([{id:'b'},{id:'new'},{id:'a'}],['a','b']).map(x=>x.id),['new','a','b']);

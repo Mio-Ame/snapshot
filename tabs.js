@@ -172,25 +172,11 @@ function renderPinnedPaginationFooter(shell, pageMeta) {
   shell.elFooter.innerHTML = pagerHtml;
 }
 
-export function renderStatusPinnedFooter(shell, state) {
+export function renderStatusPinnedFooter(shell) {
   if (!shell?.elFooter) return;
-  const activeSnap = state?.store?.activeSnapshotId
-    ? (state.store?.snapshots || []).find(s => s?.id === state.store.activeSnapshotId)
-    : null;
-  const eyebrow = activeSnap?.name ? '当前匹配方案' : '当前状态';
-  const title = activeSnap?.name || '未关联方案';
-  shell.elFooter.hidden = false;
-  shell.elFooter.classList?.remove('is-batch-bar', 'is-pagination-bar');
-  shell.elFooter.classList?.add('is-status-bar');
-  shell.elFooter.innerHTML = `
-    <div class="snap-status-foot-inner">
-      <div class="snap-status-foot-meta">
-        <span class="snap-status-foot-eyebrow">${eyebrow}</span>
-        <strong class="snap-status-foot-name" title="${escapeHtml(title)}">${escapeHtml(title)}</strong>
-      </div>
-      <button type="button" class="snap-btn compact primary snap-home-save-btn" id="snap-save-new-btn" title="保存当前配置为方案">${ICONS.plus}<span>存为方案</span></button>
-    </div>
-  `;
+  shell.elFooter.hidden = true;
+  shell.elFooter.classList?.remove('is-batch-bar', 'is-pagination-bar', 'is-status-bar');
+  shell.elFooter.innerHTML = '';
 }
 
 export function renderFooter(shell, state) {
@@ -252,7 +238,7 @@ function renderSnapshotsBodyInner(shell, state) {
   if (state.snapFrozenContext !== frozenContext) state.snapFrozenOrderIds = null;
   state.snapFrozenContext = frozenContext;
   const filtered = applyFrozenSnapshotOrder(sortSnapshots(filteredRaw, {
-    sortBy: state.store.settings?.snapshotSort || 'updatedAt',
+    sortBy: state.store.settings?.snapshotSort || 'createdAt',
     pinnedFirst: state.store.settings?.snapshotPinnedFirst !== false,
   }), state.snapFrozenOrderIds);
   state.snapRenderedOrderIds = filtered.map(s => s.id);
@@ -311,6 +297,7 @@ function renderSnapshotsBodyInner(shell, state) {
     const delArmed = shell.isConfirmArmed(`snap-del:${s.id}`);
     const ovArmed = shell.isConfirmArmed(`snap-ov:${s.id}`);
     const sid = escapeHtml(s.id);
+    const diffKinds = computeSnapshotLiveDiffKinds(s, state);
     const { items: manifestItems, bindings: bindingItems } = buildHomeSnapshotManifestItems(s, state.store.bindings, {
       activeCharId: state.charInfo?.id || '',
       activeChatId: state.chatId || '',
@@ -320,13 +307,14 @@ function renderSnapshotsBodyInner(shell, state) {
       <div class="snap-plan-manifest">
         ${manifestItems.map(it => {
           const text = it.displayText || it.value || (it.kind === 'worldbook' ? it.label.replace('本书', '本') : it.kind === 'regex' ? it.label.replace('正则', '条') : it.label);
-          const title = it.title || (it.value ? `${it.label}：${it.value}` : it.label);
+          const isDiff = diffKinds.has(it.kind);
+          const title = `${it.title || (it.value ? `${it.label}：${it.value}` : it.label)}${isDiff ? '（与当前不同）' : ''}`;
           const warnHtml = it.warn ? `<span class="snap-manifest-pill is-warn" title="${escapeHtml(it.warn)}">${escapeHtml(it.warn)}</span>` : '';
           const tag = state.snapBatchMode ? 'span' : 'button';
           const targetTab = MANIFEST_KIND_SUBTAB[it.kind] || 'overview';
           const manifestJumpAttr = targetTab === 'overview' ? ` data-snap-manifest="${escapeHtml(it.kind)}"` : '';
           const action = state.snapBatchMode ? '' : `type="button" data-snap-view="${sid}" data-snap-subtab="${targetTab}"${manifestJumpAttr}`;
-          return `<${tag} class="snap-manifest-pill ${state.snapBatchMode ? '' : 'is-clickable'} is-kind-${it.kind}" ${action} title="${escapeHtml(title)}${state.snapBatchMode ? '' : ' · 点击直达'}" aria-label="${escapeHtml(title)}"><span class="snap-manifest-ico" aria-hidden="true">${ICONS[MANIFEST_KIND_ICON[it.kind]] || ''}</span><span class="snap-manifest-val">${escapeHtml(text)}</span></${tag}>${warnHtml}`;
+          return `<${tag} class="snap-manifest-pill ${state.snapBatchMode ? '' : 'is-clickable'} ${isDiff ? 'is-diff' : ''} is-kind-${it.kind}" ${action} title="${escapeHtml(title)}${state.snapBatchMode ? '' : ' · 点击直达'}" aria-label="${escapeHtml(title)}"><span class="snap-manifest-ico" aria-hidden="true">${ICONS[MANIFEST_KIND_ICON[it.kind]] || ''}</span><span class="snap-manifest-val">${escapeHtml(text)}</span></${tag}>${warnHtml}`;
         }).join('')}
         ${bindingItems.map(b => `<${state.snapBatchMode ? 'span' : 'button type="button"'} ${state.snapBatchMode ? '' : `data-snap-bind="${sid}"`} class="snap-manifest-pill is-bind ${b.isCurrent ? 'is-current' : ''}" title="${escapeHtml(b.label)}">${ICONS.link}<span>${escapeHtml(b.label)}</span></${state.snapBatchMode ? 'span' : 'button'}>`).join('')}
       </div>
@@ -354,7 +342,7 @@ function renderSnapshotsBodyInner(shell, state) {
           ${state.snapBatchMode ? '' : `
             <div class="snap-card-actions snap-plan-actions">
               <button type="button" class="snap-btn compact" data-snap-view="${sid}">详情</button>
-              <button type="button" class="snap-btn compact ${isActiveSnap ? '' : 'primary'}" data-snap-apply="${sid}">${isActiveSnap ? '重新应用' : '应用'}</button>
+              <button type="button" class="snap-btn compact ${isActiveSnap ? '' : 'soft'}" data-snap-apply="${sid}">${isActiveSnap ? '重新应用' : '应用'}</button>
               <details class="snap-more">
                 <summary aria-label="${escapeHtml(s.name)} 更多操作">${ICONS.more}</summary>
                 <div class="snap-more-menu">
@@ -482,7 +470,15 @@ export function renderSnapshotsTab(shell, state) {
   `;
 
   if (homeSeg === 'status') {
-    shell.elToolbar.innerHTML = segHtml;
+    shell.elToolbar.innerHTML = `
+      <div class="snap-home-seg-bar is-with-save">
+        <div class="snap-seg snap-home-seg" role="tablist" aria-label="主面板视图切换">
+          <button type="button" role="tab" class="snap-seg-btn snap-home-seg-btn" data-home-seg="schemes" aria-selected="false">方案 <span class="snap-home-seg-count">${snaps.length}</span></button>
+          <button type="button" role="tab" class="snap-seg-btn snap-home-seg-btn active" data-home-seg="status" aria-selected="true">当前状态</button>
+        </div>
+        <button type="button" class="snap-btn compact primary snap-home-save-btn" id="snap-save-new-btn" title="保存当前配置为方案">${ICONS.plus}<span>存为方案</span></button>
+      </div>
+    `;
     state._snapsPageMeta = null;
     shell.elBody.innerHTML = renderCurrentStatusDashboard(state);
     if (state.tab === 'snapshots') renderStatusPinnedFooter(shell, state);
@@ -494,7 +490,7 @@ export function renderSnapshotsTab(shell, state) {
   if (state.snapGroup === '__starred__' && !starredCount) state.snapGroup = '';
   else if (state.snapGroup && state.snapGroup !== '__starred__' && !groups.includes(state.snapGroup)) state.snapGroup = '';
   const autoOn = !!state.store.settings.autoApplyBindings;
-  const curSort = state.store.settings.snapshotSort || 'updatedAt';
+  const curSort = state.store.settings.snapshotSort || 'createdAt';
   const pinnedFirst = state.store.settings.snapshotPinnedFirst !== false;
   const showFilterBtn = shouldRenderHomeFilterBtn(snaps.length, groups.length);
   const popOpen = !!state.groupPopoverOpen && showFilterBtn;

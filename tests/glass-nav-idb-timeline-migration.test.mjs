@@ -232,7 +232,7 @@ test('buildHomeSnapshotManifestItems keeps preset/persona even when in title and
 
 test('Batch 1 light defaults preserve explicit choices and keep large CSS bodies out of settings',()=>{
   assert.equal(extractLightSettings({}).settings.showNativePersonaBar,true);
-  assert.equal(extractLightSettings({}).settings.snapshotSort,'updatedAt');
+  assert.equal(extractLightSettings({}).settings.snapshotSort,'createdAt');
   const explicit=extractLightSettings({settings:{showNativePersonaBar:false,snapshotSort:'lastUsed'}});
   assert.equal(explicit.settings.showNativePersonaBar,false);
   assert.equal(explicit.settings.snapshotSort,'lastUsed');

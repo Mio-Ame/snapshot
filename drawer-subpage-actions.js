@@ -1,3 +1,4 @@
+import { armHistoryButtonAction } from './home-batch2-helpers.js';
 import { generateAutoSchemeName } from './local-entry-schemes.js';
 import { createActionGate } from './action-gate.js';
 import {
@@ -427,11 +428,7 @@ export function bindDrawerSubpageEvents(shell, state, {
     const historyBtn = ev.target.closest('[data-history-restore], [data-history-delete], [data-history-clear]');
     if (historyBtn) {
       if (historyBusy) return;
-      if (historyBtn.hasAttribute('data-history-clear') && !shell.isConfirmArmed('history-clear')) {
-        shell.armConfirm('history-clear');
-        historyBtn.textContent = '确认清空历史';
-        return;
-      }
+      if (!armHistoryButtonAction(shell, historyBtn)) return;
       historyBusy = true;
       historyBtn.disabled = true;
       try {

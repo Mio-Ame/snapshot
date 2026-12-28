@@ -1,3 +1,4 @@
+import { collectReasoningPickerItems } from './home-batch2-helpers.js';
 import { generateAutoSchemeName } from './local-entry-schemes.js';
 import {
   buildSnapshotPresetInspectModel,
@@ -212,20 +213,16 @@ export function createSnapshotDetailClickHandler(shell, state, {
 
     const openDraftReasoningPicker = () => {
       if (!glassSelector) return;
-      const templates = Host.listReasoningTemplatesWithMeta();
+      const selectEl = typeof document !== 'undefined' ? document.getElementById('reasoning_select') : null;
+      const picked = collectReasoningPickerItems(Host.listReasoningTemplatesWithMeta?.() || [], { currentReasoning: d.draft.reasoning, powerUserReasoning: Host.getLiveReasoningMeta?.() || globalThis?.power_user?.reasoning || null, selectEl });
+      if (picked.isEmpty) shell.toast('未读取到酒馆推理格式模板，请先在酒馆高级格式化中启用或新建模板', 'warning');
+      else if (picked.usedFallback) shell.toast('未检测到酒馆推理模板，已展示当前方案已保存项', 'warning');
       glassSelector.open({
         title: '选择推理格式模板',
-        items: templates.map(template => ({
-          id: template.name,
-          name: template.name,
-          subtitle: template.affixText || '未设置前后缀',
-          badges: template.isLive ? [{ label: '当前', tone: 'ok' }] : [],
-          initial: 'R',
-          searchText: `${template.name} ${template.prefix} ${template.suffix}`.toLowerCase(),
-        })),
+        items: picked.items,
         selectedId: (typeof d.draft.reasoning === 'string' ? d.draft.reasoning : d.draft.reasoning?.name) || '',
         showAvatar: false,
-        alwaysSearch: templates.length > 6,
+        alwaysSearch: picked.items.length > 6,
         allowEmpty: true,
         emptyLabel: '关闭推理 / 不指定模板',
         placeholder: '搜索推理格式模板…',

@@ -2428,6 +2428,7 @@ export const Host = {
     const selectEl = typeof document !== 'undefined' ? document.getElementById('reasoning_select') : null;
     const names = listAvailableReasoningTemplates(selectEl);
     const activeName = String(selectEl?.value || power_user?.reasoning?.name || '').trim();
+    if (activeName && !names.includes(activeName)) names.unshift(activeName);
 
     // Collect template definitions from SillyTavern's preset manager / context / power_user
     const byName = new Map();
@@ -4002,7 +4003,7 @@ async function restoreHistoryEntryUnlocked(store, entryId, keepHistory) {
   }
   if (keepHistory) {
     const affected = st.bookName ? [st.bookName] : Object.keys(st.worldbooks || {});
-    if (!(await pushSnapshotHistoryBackup(store, '历史跳转前', affected))) {
+    if (!(await pushSnapshotHistoryBackup(store, '回退前的自动备份', affected))) {
       return { ok: false, label: top.label, message: '当前配置备份失败，已取消恢复' };
     }
     // Pin the oldest target before host writes, even if a later write fails.

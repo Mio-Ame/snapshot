@@ -24,7 +24,7 @@ export function sanitizeHistoryStack(raw) {
     .slice(0, MAX_HISTORY_ENTRIES)
     .map(item => ({
       id: String(item.id).slice(0, 64),
-      label: String(item.label || '操作前状态').slice(0, 80),
+      label: String(item.label || '回退前的自动备份').slice(0, 80),
       createdAt: Number(item.createdAt) || Date.now(),
       state: item.state,
       fromSnapshotId: String(item.fromSnapshotId || ''),
@@ -43,7 +43,7 @@ export function pushHistoryEntry(stack, entry, opts = {}) {
   }
   const node = {
     id: String(entry.id || `his_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`).slice(0, 64),
-    label: String(entry.label || '操作前状态').slice(0, 80),
+    label: String(entry.label || '回退前的自动备份').slice(0, 80),
     createdAt: Number(entry.createdAt) || Date.now(),
     state: entry.state,
     fromSnapshotId: String(entry.fromSnapshotId || ''),

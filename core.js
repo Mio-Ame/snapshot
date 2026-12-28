@@ -1,3 +1,4 @@
+import { resolveSnapshotSortDefault } from './home-batch2-helpers.js';
 import { DEFAULT_PAGE_SIZE } from './pagination.js';
 // Pure core logic for 快照管家 (Native SillyTavern Extension v1.0.0)
 // Zero DOM / host dependencies — 100% unit-testable in Node ESM.
@@ -226,10 +227,7 @@ export function sanitizeStore(raw) {
   if ([5, 10, 15, 25, 50].includes(rawUserPageSize)) {
     base.settings.userPageSize = rawUserPageSize;
   }
-  base.settings.snapshotSort = ['lastUsed', 'updatedAt', 'createdAt', 'name', 'tokens'].includes(st.snapshotSort)
-    ? st.snapshotSort
-    : 'updatedAt';
-  if (['lastUsed', 'updatedAt', 'createdAt', 'name', 'tokens'].includes(st.snapSortBy)) base.settings.snapshotSort = st.snapSortBy;
+  base.settings.snapshotSort = resolveSnapshotSortDefault(raw);
   base.settings.snapSortBy = base.settings.snapshotSort;
   base.settings.snapshotPinnedFirst = st.snapshotPinnedFirst !== false;
   const cleanTempSlotMap = rawMap => {

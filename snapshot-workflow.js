@@ -10,7 +10,7 @@ import {
   suggestSnapshotNames,
   uid,
 } from './core.js';
-import { Host, applySnapshotLive, captureLiveSnapshot, persistStore, runWithConcurrency } from './api.js';
+import { Host, applySnapshotLive, captureLiveSnapshot, persistStore, restoreHistoryEntryById, runWithConcurrency } from './api.js';
 import { openAvatarCropper } from './avatar-cropper.js';
 import { ICONS } from './drawer.js';
 import { preserveScrollPosition } from './scroll-preserve.js';
@@ -357,6 +357,7 @@ export function createSnapshotWorkflow(shell, state, {
       });
       return;
     }
+    const prevHeadId = state.store?.historyStack?.[0]?.id || '';
     const result = await applySnapshotLive(snap, state.store, '已应用方案', { interactive: true, switchCharacterId: effectiveSwitchCharId });
     if (!result.ok) { await refreshAll(true); return; }
     const storedSnap = state.store.snapshots.find(s => s.id === snap.id);
@@ -365,6 +366,21 @@ export function createSnapshotWorkflow(shell, state, {
       persistStore(state.store);
     }
     await refreshAll(true);
+    const nextHeadId = state.store?.historyStack?.[0]?.id || '';
+    const canUndo = !!nextHeadId && nextHeadId !== prevHeadId;
+    shell.toast(`已应用方案「${snap.name || '未命名方案'}」`, 'success', canUndo ? {
+      duration: 5000,
+      undoLabel: '撤销',
+      onUndo: async () => {
+        const undoRes = await restoreHistoryEntryById(state.store, nextHeadId);
+        if (undoRes?.ok) {
+          await refreshAll(true);
+          shell.toast('已撤销方案应用', 'success');
+        } else {
+          shell.toast(undoRes?.message || '撤销未完成，请在操作历史中查看', 'warning');
+        }
+      },
+    } : 2200);
   }
 
   async function overwriteSnapshotById(sid) {

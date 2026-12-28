@@ -105,7 +105,7 @@ test('computeSuggestedBindMode derives smart default across chat/non-chat scenar
 
 test('scheme detail polish wiring: 编辑清单, 原版设定/人设, jump scroll, preserveScroll, split scopes & auto-bind UI', () => {
   const subSrc = readFileSync(new URL('../subpages.js', import.meta.url), 'utf8');
-  assert.match(subSrc, /编辑清单/);
+  assert.match(subSrc, /增减项目/);
   assert.match(subSrc, /更多角色设定/);
   assert.match(subSrc, /data-vs-tab="charver"/);
   assert.match(subSrc, /data-vs-tab="persona"/);

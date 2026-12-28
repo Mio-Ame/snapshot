@@ -1,3 +1,4 @@
+import { computeSnapshotLiveDiffKinds, normalizeHistoryLabel, resolveHistoryTitle } from './home-batch2-helpers.js';
 import { getEffectivePageSize } from './core.js';
 // Secondary slide-over subpage renderers (Snapshot detail, Remote bind, Preset migration diff,
 // Save snapshot, Meta edit, Missing audit, Book picker, Confirmations, Entry editor,
@@ -319,6 +320,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         })
       : null;
 
+    const snapDiffKinds = computeSnapshotLiveDiffKinds(snap, state);
     const renderManifestRow = row => {
       const isAvatarRow = row.id === 'avatars';
       const isThemeRow = row.id === 'theme';
@@ -345,10 +347,11 @@ export function renderViewSnapshotSubpage(shell, state, d) {
       const actionCue = isAvatarRow || isThemeRow || isBgRow || isReasoningRow
         ? '选择'
         : '编辑';
+      const isDiffRow = row.included && snapDiffKinds.has(row.id === 'worldbooks' ? 'worldbook' : row.id);
       return `
-        <div class="snap-vs-manifest-row ${row.included ? '' : 'is-off'} ${managingDims ? 'is-managing' : ''}" data-vs-manifest-id="${escapeHtml(row.id)}">
+        <div class="snap-vs-manifest-row ${row.included ? '' : 'is-off'} ${isDiffRow ? 'is-diff' : ''} ${managingDims ? 'is-managing' : ''}" data-vs-manifest-id="${escapeHtml(row.id)}">
           <button type="button" class="snap-vs-manifest-main" ${canJump ? jumpAttr : 'disabled'}>
-            <span class="snap-vs-manifest-label">${escapeHtml(row.label)}</span>
+            <span class="snap-vs-manifest-label">${escapeHtml(row.label)}${isDiffRow ? ' <span class="snap-vs-diff-cue">将变动</span>' : ''}</span>
             <span class="snap-vs-manifest-val" title="${escapeHtml(row.value)}">
               <span>${escapeHtml(row.value)}</span>
               ${!managingDims && canJump ? `<span class="snap-vs-manifest-cue">${actionCue}</span><span class="snap-vs-manifest-chev-slot" aria-hidden="true"><span class="snap-vs-manifest-chev">${ICONS.chevron}</span></span>` : ''}
@@ -388,12 +391,12 @@ export function renderViewSnapshotSubpage(shell, state, d) {
       <div class="snap-card snap-vs-manifest-card">
         <div class="snap-section-title">
           <span>方案清单总览</span>
-          <button type="button" class="snap-btn compact ${managingDims ? 'soft' : ''}" data-vs-manage-dims="1">${managingDims ? '完成' : '编辑清单'}</button>
+          <button type="button" class="snap-btn compact ${managingDims ? 'soft' : ''}" data-vs-manage-dims="1">${managingDims ? '完成' : '增减项目'}</button>
         </div>
         <div class="snap-vs-manifest-list">
           ${shownRows.length
             ? shownRows.map(renderManifestRow).join('')
-            : '<div class="snap-note" style="padding:6px 0;">暂未包含任何模块，点下方胶囊或右上角「编辑清单」添加。</div>'}
+            : '<div class="snap-note" style="padding:6px 0;">暂未包含任何模块，点下方胶囊或右上角「增减项目」添加。</div>'}
         </div>
         ${!managingDims && excludedRows.length ? `
           <div class="snap-vs-quick-add">
@@ -2817,16 +2820,14 @@ const HISTORY_PAGE_SIZE = 8;
 export function renderHistorySubpage(shell, state, d = {}) {
   const history = state.store?.historyStack;
   const stack = Array.isArray(history) ? history.filter(e => e?.id) : [];
-  const paged = paginateList(stack, d.page || 1, HISTORY_PAGE_SIZE);
+  const paged = paginateList(stack, d.page || 1, HISTORY_PAGE_SIZE), oldestId = stack.length ? stack.at(-1).id : '', clearArmed = !!shell.isConfirmArmed?.('history-clear');
   d.page = paged.page;
-  const oldestId = stack.length ? stack.at(-1).id : '';
-
   shell.elSubHead.innerHTML = subHeadHtml('操作历史');
   shell.elSubBody.innerHTML = `
     <div class="snap-card snap-history-toolbar">
       ${stack.length >= 1 ? `<button type="button" class="snap-btn" data-history-restore="${escapeHtml(stack[0].id)}">撤销上一步</button>` : ''}
       ${stack.length >= 2 ? `<button type="button" class="snap-btn" data-history-restore="${escapeHtml(oldestId)}">回到最早记录</button>` : ''}
-      <button type="button" class="snap-btn danger" data-history-clear ${stack.length ? '' : 'disabled'}>清空历史</button>
+      <button type="button" class="snap-btn danger ${clearArmed ? 'is-armed armed' : ''}" data-history-clear ${stack.length ? '' : 'disabled'}>${clearArmed ? '确认清空历史' : '清空历史'}</button>
     </div>
     ${paged.items.map(e => {
       const st = e.state || {};
@@ -2840,18 +2841,18 @@ export function renderHistorySubpage(shell, state, d = {}) {
         [ICONS.palette, st.themeName || (bgLabel && bgLabel !== '无' ? bgLabel : '')],
         [ICONS.edit, kindLabel],
       ].filter(([, v]) => v);
-      const isOldest = e.id === oldestId;
+      const isOldest = e.id === oldestId, delArmed = !!shell.isConfirmArmed?.(`history-del:${e.id}`);
       return `
         <article class="snap-card snap-history-card">
           <div class="snap-history-head">
-            <div class="snap-card-title">${escapeHtml(e.fromSnapshotName || st.presetName || st.bookName || '操作前状态')}${isOldest ? ' <small>最早</small>' : ''}</div>
+            <div class="snap-card-title">${escapeHtml(resolveHistoryTitle(e))}${isOldest ? ' <small>最早</small>' : ''}</div>
             <time class="snap-history-time">${escapeHtml(new Date(e.createdAt).toLocaleString())}</time>
           </div>
-          <p class="snap-history-label">${escapeHtml(e.label)}</p>
+          <p class="snap-history-label">${escapeHtml(normalizeHistoryLabel(e.label))}</p>
           ${details.length ? `<div class="snap-plan-manifest">${details.map(([icon, v]) => `<span class="snap-manifest-pill">${icon || ''}<span>${escapeHtml(String(v))}</span></span>`).join('')}</div>` : ''}
           <div class="snap-history-actions">
             <button type="button" class="snap-btn compact" data-history-restore="${escapeHtml(e.id)}">回到此步</button>
-            <button type="button" class="snap-btn compact danger" data-history-delete="${escapeHtml(e.id)}">删除</button>
+            <button type="button" class="snap-btn compact danger ${delArmed ? 'is-armed armed' : ''}" data-history-delete="${escapeHtml(e.id)}">${delArmed ? '再点确认删除' : '删除'}</button>
           </div>
         </article>
       `;
