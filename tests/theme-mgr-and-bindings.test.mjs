@@ -147,7 +147,8 @@ test('multi-character and multi-chat bindings preserve reverse uniqueness and ch
 
 test('theme picker hides all theme-mgr UI when uninstalled and uses lazy paginated thumbnails when installed', () => {
   const tpSrc = readFileSync(new URL('../theme-picker.js', import.meta.url), 'utf8');
-  assert.match(tpSrc, /loading="lazy"/);
+  const b6Src = readFileSync(new URL('../batch6-picker-helpers.js', import.meta.url), 'utf8');
+  assert.match(tpSrc + b6Src, /loading="lazy"/);
   assert.match(tpSrc, /THEME_PICKER_PAGE_SIZE = 24/);
   assert.match(tpSrc, /isThemeMgr \? '<button[^>]*>美化管理<\/button>' : ''/);
   assert.match(tpSrc, /同步使用该主题绑定的背景「/);

@@ -1,4 +1,5 @@
 import { armHistoryButtonAction } from './home-batch2-helpers.js';
+import { handleLiveScriptsGroupBatchClick, recordEntityRecent, refreshLiveHelperScriptStats, toggleEntityFavorite } from './batch6-picker-helpers.js';
 import { generateAutoSchemeName } from './local-entry-schemes.js';
 import { createActionGate } from './action-gate.js';
 import {
@@ -23,6 +24,7 @@ import {
   Host,
   applyLiveApiConfigWithHistory,
   applyLiveBackgroundWithHistory,
+  applyLiveHelperScriptsBatchWithHistory,
   applyLiveHelperScriptsWithHistory,
   applyLiveThemeWithHistory,
   applySnapshotLive,
@@ -1493,13 +1495,14 @@ export function bindDrawerSubpageEvents(shell, state, {
           renderSubpage();
           return;
         }
+        const starThemeBtn = t.closest('[data-live-theme-star]');
+        if (starThemeBtn) { toggleEntityFavorite('theme', starThemeBtn.dataset.liveThemeStar || ''); renderLiveThemeResults(shell, state, d); return; }
+        const starBgBtn = t.closest('[data-live-bg-star]');
+        if (starBgBtn) { toggleEntityFavorite('background', starBgBtn.dataset.liveBgStar || ''); renderLiveThemeResults(shell, state, d); return; }
+        const bgCatBtn = t.closest('[data-live-bg-cat]');
+        if (bgCatBtn) { d.bgCategory = bgCatBtn.dataset.liveBgCat || ''; d.bgPage = 1; renderLiveThemeResults(shell, state, d); return; }
         const catBtn = t.closest('[data-live-theme-cat]');
-        if (catBtn) {
-          d.category = catBtn.dataset.liveThemeCat || '';
-          d.themePage = 1;
-          renderLiveThemeResults(shell, state, d);
-          return;
-        }
+        if (catBtn) { d.category = catBtn.dataset.liveThemeCat || ''; d.themePage = 1; renderLiveThemeResults(shell, state, d); return; }
         const segBtn = t.closest('[data-live-theme-seg]');
         if (mode === 'live' && segBtn) {
           const nextSeg = segBtn.dataset.liveThemeSeg === 'background' ? 'background' : 'theme';
@@ -1520,6 +1523,7 @@ export function bindDrawerSubpageEvents(shell, state, {
         const themeBtn = t.closest('[data-live-select-theme]');
         if (themeBtn) {
           const name = themeBtn.dataset.liveSelectTheme || '';
+          recordEntityRecent('theme', name);
           if (mode === 'pick-theme') {
             d.selectedName = name;
             d.onSelect?.(name);
@@ -1541,6 +1545,7 @@ export function bindDrawerSubpageEvents(shell, state, {
         if (bgBtn) {
           const file = bgBtn.dataset.liveSelectBg || '';
           if (!file) return;
+          recordEntityRecent('background', file);
           const record = { kind: 'global', name: file, path: `/backgrounds/${encodeURIComponent(file)}` };
           if (mode === 'pick-bg') {
             d.selectedName = file;
@@ -1565,6 +1570,11 @@ export function bindDrawerSubpageEvents(shell, state, {
           renderSubpage();
           return;
         }
+        const hsBatchBtn = t.closest('[data-live-hsg-batch]');
+        if (hsBatchBtn) {
+          await handleLiveScriptsGroupBatchClick(hsBatchBtn, { shell, state, d, Host, applyBatch: applyLiveHelperScriptsBatchWithHistory, renderResults: renderLiveScriptsResults, renderSnapshotsTab });
+          return;
+        }
         const hsFoldBtn = t.closest('[data-live-hsg-fold]');
         if (hsFoldBtn) {
           const fk = hsFoldBtn.dataset.liveHsgFold;
@@ -1587,18 +1597,7 @@ export function bindDrawerSubpageEvents(shell, state, {
               shell.toast(res.message || '切换脚本状态失败', 'error');
               return;
             }
-            const liveCat = Host.listTavernHelperScripts?.() || { global: [], local: [] };
-            const gList = Array.isArray(liveCat.global) ? liveCat.global : [];
-            const lList = Array.isArray(liveCat.local) ? liveCat.local : [];
-            const all = [...gList, ...lList];
-            const enabled = all.filter(x => x.enabled);
-            state.liveHelperScriptStats = {
-              on: enabled.length,
-              total: all.length,
-              globalOn: gList.filter(x => x.enabled).length,
-              localOn: lList.filter(x => x.enabled).length,
-              enabledNames: enabled.slice(0, 3).map(x => String(x.name || x.id || '').trim()).filter(Boolean),
-            };
+            refreshLiveHelperScriptStats(Host, state);
             renderLiveScriptsResults(shell, state, d);
             if (state.tab === 'snapshots' && state.homeSegment === 'status') renderSnapshotsTab(shell, state);
           }

@@ -4,6 +4,15 @@ import { finishCleanup } from './cleanup.js';
 
 import { escapeHtml } from './core.js';
 import { ICONS } from './drawer.js';
+import {
+  applyFrozenOrder,
+  buildFrozenSessionOrder,
+  getEntityFavorites,
+  getEntityRecents,
+  recordEntityRecent,
+  renderLiveBgTileHtml,
+  toggleEntityFavorite,
+} from './batch6-picker-helpers.js';
 
 export const BG_PICKER_PAGE_SIZE = 24;
 
@@ -85,7 +94,15 @@ export function openBackgroundPickerModal(shell, {
 
   const items = parseBackgroundListPayload(backgrounds);
   let query = '';
+  let category = '';
   let page = 1;
+  const frozenOrder = buildFrozenSessionOrder(items, {
+    currentKey: selectedName,
+    favoriteSet: new Set(getEntityFavorites('background')),
+    recentList: getEntityRecents('background'),
+    getKey: it => it.name,
+  });
+  const orderedItems = applyFrozenOrder(items, frozenOrder, it => it.name);
 
   const overlay = document.createElement('div');
   overlay.className = 'snap-bg-picker-overlay';
@@ -95,22 +112,34 @@ export function openBackgroundPickerModal(shell, {
   const renderGrid = () => {
     const grid = overlay.querySelector('#snap-bg-grid');
     const pager = overlay.querySelector('#snap-bg-pager');
-    const paged = filterAndPaginateBackgrounds(items, query, page, BG_PICKER_PAGE_SIZE);
+    const cats = overlay.querySelector('#snap-bg-cats');
+    const favSet = new Set(getEntityFavorites('background'));
+    const starredCount = orderedItems.filter(it => favSet.has(it.name)).length;
+    if (cats) {
+      if (starredCount > 0 || category === '__starred__') {
+        cats.hidden = false;
+        cats.innerHTML = `
+          <button type="button" class="snap-chip ${category === '' ? 'active' : ''}" data-bg-cat="">全部</button>
+          <button type="button" class="snap-chip ${category === '__starred__' ? 'active' : ''}" data-bg-cat="__starred__">${ICONS.star} 已收藏${starredCount ? ` ${starredCount}` : ''}</button>
+        `;
+      } else {
+        cats.hidden = true;
+        cats.innerHTML = '';
+      }
+    }
+    const baseList = category === '__starred__' ? orderedItems.filter(it => favSet.has(it.name)) : orderedItems;
+    const paged = filterAndPaginateBackgrounds(baseList, query, page, BG_PICKER_PAGE_SIZE);
     page = paged.page;
     if (grid) {
-      grid.innerHTML = paged.items.length ? paged.items.map(bg => {
-        const nameEsc = escapeHtml(bg.name);
-        const { thumb, full } = buildBackgroundThumbUrls(bg.name);
-        const isSel = selectedName && bg.name === selectedName;
-        return `
-          <button type="button" class="snap-bg-tile ${isSel ? 'active' : ''}" data-bg-pick-name="${nameEsc}" title="${nameEsc}">
-            <div class="snap-bg-tile-img">
-              <img src="${escapeHtml(thumb)}" data-bg-fallback="${escapeHtml(full)}" alt="${nameEsc}" loading="lazy" decoding="async" />
-            </div>
-            <span class="snap-bg-tile-name">${nameEsc}</span>
-          </button>
-        `;
-      }).join('') : '<div class="snap-empty" style="grid-column:1/-1;">没有匹配的背景图</div>';
+      grid.innerHTML = paged.items.length ? paged.items.map(bg => renderLiveBgTileHtml({
+        item: bg,
+        isCur: !!(selectedName && bg.name === selectedName),
+        starred: favSet.has(bg.name),
+        label: bg.name,
+        starAttr: 'data-bg-star',
+        pickAttr: 'data-bg-pick-name',
+        tileClass: 'snap-bg-tile',
+      })).join('') : '<div class="snap-empty" style="grid-column:1/-1;">没有匹配的背景图</div>';
     }
     if (pager) {
       pager.innerHTML = paged.totalPages > 1 ? `
@@ -135,6 +164,7 @@ export function openBackgroundPickerModal(shell, {
       <div class="snap-input-wrap">
         <input type="text" id="snap-bg-search" spellcheck="false" placeholder="搜索背景文件名…" />
       </div>
+      <div class="snap-chip-strip" id="snap-bg-cats" hidden></div>
       <div class="snap-bg-grid" id="snap-bg-grid"></div>
       <div class="snap-bg-pager" id="snap-bg-pager"></div>
     </div>
@@ -190,11 +220,27 @@ export function openBackgroundPickerModal(shell, {
       overlay.querySelector('#snap-bg-grid')?.scrollTo?.({ top: 0 });
       return;
     }
+    const catBtn = t.closest('[data-bg-cat]');
+    if (catBtn) {
+      category = catBtn.dataset.bgCat || '';
+      page = 1;
+      renderGrid();
+      return;
+    }
+    const starBtn = t.closest('[data-bg-star]');
+    if (starBtn) {
+      toggleEntityFavorite('background', starBtn.dataset.bgStar || '');
+      renderGrid();
+      return;
+    }
     const pick = t.closest('[data-bg-pick-name]');
     if (pick) {
       const name = pick.dataset.bgPickName;
       const found = items.find(b => b.name === name);
-      if (found) onSelect?.({ kind: 'global', name: found.name, path: found.path });
+      if (found) {
+        recordEntityRecent('background', found.name);
+        onSelect?.({ kind: 'global', name: found.name, path: found.path });
+      }
       closeOverlay();
     }
   });

@@ -9,6 +9,7 @@ import { APPEARANCE_POLISH_STYLE } from './styles/appearance-polish.js';
 import { DESIGN_FOUNDATION_STYLE } from './styles/design-foundation.js';
 import { PRESET_SCHEMES_POLISH_CSS } from './styles/preset-schemes-polish.js';
 import { BATCH5_EDITOR_CARD_POLISH_CSS } from './styles/batch5-editor-card-polish.js';
+import { BATCH6_PICKER_SCRIPTS_POLISH_CSS } from './styles/batch6-picker-scripts-polish.js';
 
 // Keep the original cascade order across the Shadow DOM styles.
 export const CHRONO_POLISH_STYLE = [
@@ -23,4 +24,5 @@ export const CHRONO_POLISH_STYLE = [
   DESIGN_FOUNDATION_STYLE,
   PRESET_SCHEMES_POLISH_CSS,
   BATCH5_EDITOR_CARD_POLISH_CSS,
+  BATCH6_PICKER_SCRIPTS_POLISH_CSS,
 ].join('');

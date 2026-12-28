@@ -1,4 +1,5 @@
 import { computeSnapshotLiveDiffKinds, normalizeHistoryLabel, resolveHistoryTitle } from './home-batch2-helpers.js';
+import { applyFrozenOrder, buildFrozenSessionOrder, getEntityFavorites, getEntityRecents, renderLiveBgTileHtml, renderLiveThemeCardHtml, renderScriptGroupBatchControlsHtml } from './batch6-picker-helpers.js';
 import { getEffectivePageSize } from './core.js';
 // Secondary slide-over subpage renderers (Snapshot detail, Remote bind, Preset migration diff,
 // Save snapshot, Meta edit, Missing audit, Book picker, Confirmations, Entry editor,
@@ -2399,7 +2400,7 @@ export function renderLiveThemeSubpage(shell, state, d = {}) {
       ${ICONS.search}
       <input type="text" id="snap-live-theme-search" spellcheck="false" placeholder="${escapeHtml(placeholder)}" value="${escapeHtml(query)}" />
     </div>
-    ${curSeg === 'theme' ? '<div class="snap-chip-strip" id="snap-live-theme-cats" hidden></div>' : ''}
+    <div class="snap-chip-strip" id="snap-live-theme-cats" hidden></div>
     ${curSeg === 'theme' && tmConflict ? `<div class="snap-vs-conflict-hint">美化管理器已对该${tmConflict.scope === 'chat' ? '聊天' : '角色'}绑定「${escapeHtml(tmConflict.boundTheme)}」，进卡时可能互相覆盖</div>` : ''}
     ${mode === 'pick-theme' ? '<div class="snap-tp-bg-sync" id="snap-live-theme-bg-sync" hidden></div>' : ''}
     <div id="snap-live-theme-results"></div>
@@ -2462,17 +2463,19 @@ export function renderLiveThemeResults(shell, state, d = {}, opts = {}) {
     const hasCategories = isThemeMgr || isStMate;
     const tmData = isThemeMgr ? (d.tmData || getCachedThemeMgrData()) : (isStMate ? d.themeAdapter.data : null);
     const category = String(d.category || '');
+    const rawThemes = Array.isArray(d.themes) && d.themes.length ? d.themes : (listInstalledThemes?.() || []);
+    const allThemes = rawThemes.map(t => String(typeof t === 'string' ? t : (t?.name || '')).trim()).filter(Boolean);
+    const starredSet = new Set(getEntityFavorites('theme', allThemes));
+    if (isThemeMgr && tmData?.themeMeta) {
+      for (const [k, m] of Object.entries(tmData.themeMeta)) if (m?.starred) starredSet.add(k);
+    }
     const catStrip = shell?.shadow?.getElementById('snap-live-theme-cats');
     if (catStrip) {
       const cats = hasCategories && Array.isArray(tmData?.categories) ? tmData.categories : [];
-      const hasStarred = isThemeMgr && Object.values(tmData?.themeMeta || {}).some(m => m?.starred);
-      if (hasCategories && (cats.length || hasStarred)) {
+      const starredCount = starredSet.size;
+      if (cats.length || starredCount > 0 || category === '__starred__') {
         catStrip.hidden = false;
-        catStrip.innerHTML = `
-          <button type="button" class="snap-chip ${category === '' ? 'active' : ''}" data-live-theme-cat="">全部</button>
-          ${hasStarred ? `<button type="button" class="snap-chip ${category === '__starred__' ? 'active' : ''}" data-live-theme-cat="__starred__">${ICONS.star} 收藏</button>` : ''}
-          ${cats.map(c => `<button type="button" class="snap-chip ${category === c ? 'active' : ''}" data-live-theme-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}
-        `;
+        catStrip.innerHTML = `<button type="button" class="snap-chip ${category === '' ? 'active' : ''}" data-live-theme-cat="">全部</button>${(starredCount > 0 || category === '__starred__') ? `<button type="button" class="snap-chip ${category === '__starred__' ? 'active' : ''}" data-live-theme-cat="__starred__">${ICONS.star} 已收藏${starredCount ? ` ${starredCount}` : ''}</button>` : ''}${cats.map(c => `<button type="button" class="snap-chip ${category === c ? 'active' : ''}" data-live-theme-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}`;
       } else {
         catStrip.hidden = true;
         catStrip.innerHTML = '';
@@ -2495,38 +2498,19 @@ export function renderLiveThemeResults(shell, state, d = {}, opts = {}) {
         syncBar.innerHTML = '';
       }
     }
-    const rawThemes = Array.isArray(d.themes) && d.themes.length ? d.themes : (listInstalledThemes?.() || []);
-    const allThemes = rawThemes.map(t => String(typeof t === 'string' ? t : (t?.name || '')).trim()).filter(Boolean);
-    const paged = filterAndPaginateThemes(allThemes, hasCategories ? (tmData?.themeMeta || {}) : {}, {
+    if (!Array.isArray(d._frozenThemeOrder) || !d._frozenThemeOrder.length) {
+      d._frozenThemeOrder = buildFrozenSessionOrder(allThemes, { currentKey: selectedTheme || hostTheme, favoriteSet: starredSet, recentList: getEntityRecents('theme', allThemes) });
+    }
+    const orderedThemes = applyFrozenOrder(allThemes, d._frozenThemeOrder);
+    const filteredBase = category === '__starred__' ? orderedThemes.filter(n => starredSet.has(n)) : orderedThemes;
+    const paged = filterAndPaginateThemes(filteredBase, hasCategories ? (tmData?.themeMeta || {}) : {}, {
       query,
-      category: hasCategories ? category : '',
+      category: hasCategories && category !== '__starred__' ? category : '',
       page: d.themePage || 1,
       pageSize: 24,
     });
     d.themePage = paged.page;
-    host.innerHTML = `
-      <div class="snap-live-theme-grid" id="snap-live-theme-grid">
-        ${paged.items.length ? paged.items.map(({ name, meta }) => {
-          const isSel = !!(selectedTheme && name === selectedTheme);
-          const isHostCur = !!(hostTheme && name === hostTheme);
-          const thumb = isThemeMgr && meta?.thumbData ? meta.thumbData : '';
-          const author = isThemeMgr && meta?.author ? meta.author : '';
-          const tags = hasCategories && Array.isArray(meta?.tags) ? meta.tags.slice(0, 2) : [];
-          const starred = isThemeMgr && !!meta?.starred;
-          return `
-            <button type="button" class="snap-live-theme-card ${thumb ? 'has-thumb' : ''} ${isSel ? 'active' : ''}" data-live-select-theme="${escapeHtml(name)}" aria-pressed="${isSel}">
-              ${thumb ? `<div class="snap-tp-thumb"><img src="${escapeHtml(thumb)}" alt="${escapeHtml(name)}" loading="lazy" decoding="async" /></div>` : ''}
-              <div class="snap-live-theme-row">
-                ${starred ? `<span class="snap-tp-star" aria-hidden="true">${ICONS.star}</span>` : ''}
-                <span class="snap-live-theme-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
-                ${isSel ? `<span class="snap-badge accent">${mode === 'live' ? '当前' : '已选'}</span>` : (mode !== 'live' && isHostCur ? '<span class="snap-badge ok">当前</span>' : '')}
-              </div>
-              ${author || tags.length ? `<div class="snap-tp-meta">${escapeHtml([author, ...tags].filter(Boolean).join(' · '))}</div>` : ''}
-            </button>
-          `;
-        }).join('') : '<div class="snap-empty" style="grid-column:1/-1;">没有匹配的酒馆主题</div>'}
-      </div>
-    `;
+    host.innerHTML = `<div class="snap-live-theme-grid" id="snap-live-theme-grid">${paged.items.length ? paged.items.map(({ name, meta }) => renderLiveThemeCardHtml({ name, meta, isSel: !!(selectedTheme && name === selectedTheme), isHostCur: !!(hostTheme && name === hostTheme), mode, isThemeMgr, hasCategories, starred: starredSet.has(name) })).join('') : '<div class="snap-empty" style="grid-column:1/-1;">没有匹配的酒馆主题</div>'}</div>`;
     const foot = shell?.elSubFoot;
     if (foot) {
       if (paged.totalPages > 1) {
@@ -2550,30 +2534,24 @@ export function renderLiveThemeResults(shell, state, d = {}, opts = {}) {
   }
 
   const rawBgs = Array.isArray(d.backgrounds) ? d.backgrounds : [];
-  const paged = filterAndPaginateBackgrounds(rawBgs, query, d.bgPage || 1, 24);
+  const bgFavSet = new Set(getEntityFavorites('background'));
+  const bgCat = String(d.bgCategory || '');
+  const bgCatStrip = shell?.shadow?.getElementById('snap-live-theme-cats');
+  if (bgCatStrip) {
+    const bgStarCnt = rawBgs.filter(it => bgFavSet.has(extractBackgroundFilename(it))).length;
+    if (bgStarCnt > 0 || bgCat === '__starred__') {
+      bgCatStrip.hidden = false;
+      bgCatStrip.innerHTML = `<button type="button" class="snap-chip ${bgCat === '' ? 'active' : ''}" data-live-bg-cat="">全部</button><button type="button" class="snap-chip ${bgCat === '__starred__' ? 'active' : ''}" data-live-bg-cat="__starred__">${ICONS.star} 已收藏${bgStarCnt ? ` ${bgStarCnt}` : ''}</button>`;
+    } else { bgCatStrip.hidden = true; bgCatStrip.innerHTML = ''; }
+  }
+  if (rawBgs.length && (!Array.isArray(d._frozenBgOrder) || !d._frozenBgOrder.length)) {
+    d._frozenBgOrder = buildFrozenSessionOrder(rawBgs, { currentKey: bgRaw, favoriteSet: bgFavSet, recentList: getEntityRecents('background'), getKey: extractBackgroundFilename });
+  }
+  const orderedBgs = applyFrozenOrder(rawBgs, d._frozenBgOrder, extractBackgroundFilename);
+  const bgBase = bgCat === '__starred__' ? orderedBgs.filter(it => bgFavSet.has(extractBackgroundFilename(it))) : orderedBgs;
+  const paged = filterAndPaginateBackgrounds(bgBase, query, d.bgPage || 1, 24);
   d.bgPage = paged.page;
-  host.innerHTML = `
-    <div class="snap-live-bg-grid" id="snap-live-bg-grid">
-      ${d.backgrounds === null ? '<div class="snap-empty" style="grid-column:1/-1;">正在加载背景列表…</div>' : (
-        paged.items.length ? paged.items.map(item => {
-          const file = extractBackgroundFilename(item);
-          if (!file) return '';
-          const isCur = !!(bgRaw && file === bgRaw);
-          const label = formatBackgroundDisplayName(file);
-          const urls = buildBackgroundThumbUrls(file);
-          return `
-            <button type="button" class="snap-live-bg-tile ${isCur ? 'active' : ''}" data-live-select-bg="${escapeHtml(file)}" aria-pressed="${isCur}" title="${escapeHtml(label)}">
-              <div class="snap-bg-tile-img">
-                <img src="${escapeHtml(urls.thumb)}" data-bg-fallback="${escapeHtml(urls.full)}" alt="${escapeHtml(label)}" loading="lazy" decoding="async" />
-              </div>
-              <span class="snap-live-bg-name">${escapeHtml(label)}</span>
-              ${isCur ? `<span class="snap-live-bg-badge">${mode === 'live' ? '当前' : '已选'}</span>` : ''}
-            </button>
-          `;
-        }).join('') : '<div class="snap-empty" style="grid-column:1/-1;">没有匹配的背景</div>'
-      )}
-    </div>
-  `;
+  host.innerHTML = `<div class="snap-live-bg-grid" id="snap-live-bg-grid">${d.backgrounds === null ? '<div class="snap-empty" style="grid-column:1/-1;">正在加载背景列表…</div>' : (paged.items.length ? paged.items.map(item => { const file = extractBackgroundFilename(item); return renderLiveBgTileHtml({ item, isCur: !!(bgRaw && file === bgRaw), starred: bgFavSet.has(file), label: formatBackgroundDisplayName(file) }); }).join('') : '<div class="snap-empty" style="grid-column:1/-1;">没有匹配的背景</div>')}</div>`;
   const foot = shell?.elSubFoot;
   if (foot) {
     if (paged.totalPages > 1) {
@@ -2659,7 +2637,7 @@ function renderHelperScriptsFolderListHtml(folders, opts = {}) {
             <span class="snap-group-chev" aria-hidden="true">${ICONS.chevron}</span>
             <span class="snap-group-name">${escapeHtml(folder.name)}</span>
             <span class="snap-badge" ${countAttr}="${escapeHtml(fKey)}">${fOn}/${folder.items.length}</span>
-          </button>
+          </button>${opts.showBatchControls ? renderScriptGroupBatchControlsHtml(folder, { scope, fKey, armedKey: opts.armedKey || '' }) : ''}
         </div>
         <div class="snap-group-items">
           ${folder.items.map(item => {
@@ -2690,7 +2668,7 @@ export function renderLiveScriptsResults(shell, state, d = {}, opts = {}) {
   const activeList = curHsScope === 'local' ? localList : globalList;
   const q = String(d.query || '').trim().toLowerCase();
   const filtered = q
-    ? activeList.filter(x => `${x.name || ''} ${x.id || ''} ${x.folder || ''}`.toLowerCase().includes(q))
+    ? activeList.filter(x => `${x.name || ''} ${x.id || ''} ${x.folderName || x.folder || ''}`.toLowerCase().includes(q))
     : activeList;
   const paged = paginateList(filtered, d.page || 1, LIVE_SCRIPTS_PAGE_SIZE);
   d.page = paged.page;
@@ -2711,6 +2689,8 @@ export function renderLiveScriptsResults(shell, state, d = {}, opts = {}) {
       countAttr: 'data-live-hsg-count',
       toggleAttr: 'data-live-hs-toggle',
       includeNameAttr: true,
+      showBatchControls: true,
+      armedKey: d._armedGroupOff || '',
       emptyText: q ? '未找到匹配脚本' : '当前范围暂无脚本',
     });
   }

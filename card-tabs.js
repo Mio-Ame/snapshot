@@ -20,6 +20,7 @@ import { DEFAULT_PAGE_SIZE, normalizePageSize, paginateList, renderPaginationBar
 import { formatGreetingPreviewSync, buildGreetingCacheKey } from './greeting-preview.js';
 import { parseGreetingLoreTags } from './greeting-lore-scheme.js';
 import { findRelatedCandidatesForChar } from './char-series-detect.js';
+import { getEntityFavorites, getEntityRecents, isEntityFavorite } from './batch6-picker-helpers.js';
 
 function avatarInitial(name) {
   const s = String(name || '?').trim();
@@ -558,6 +559,7 @@ export function renderCharCardHtml(shell, state, c, { inlineExpand = true } = {}
         </button>
         ${!batchMode ? `
           <div class="snap-item-tools snap-char-head-tools">
+            <button type="button" class="snap-tile-star-btn ${isEntityFavorite('char', c.id) ? 'is-starred' : ''}" data-char-star="${cid}" aria-pressed="${isEntityFavorite('char', c.id)}" title="${isEntityFavorite('char', c.id) ? '取消收藏' : '收藏角色卡'}" aria-label="${isEntityFavorite('char', c.id) ? '取消收藏' : '收藏角色卡'}">${isEntityFavorite('char', c.id) ? ICONS.starFill : ICONS.star}</button>
             ${selected && inlineExpand && !c.isActive ? `<button type="button" class="snap-btn compact primary" data-char-enter="${cid}">${ICONS.enterChat}<span>进入聊天</span></button>` : ''}
             ${inlineExpand ? `<span class="snap-char-card-chev ${selected ? 'is-open' : ''}" aria-hidden="true">${ICONS.chevron}</span>` : ''}
           </div>
@@ -579,14 +581,16 @@ export function renderCharBody(shell, state) {
 
 function renderCharBodyInner(shell, state) {
   const activeCharId = state.charInfo?.id || '';
+  const charFavSet = new Set(getEntityFavorites('char'));
+  const isStarFilter = state.charTagFilter === '__starred__';
   const view = groupCharactersForView(
-    state.characters,
+    isStarFilter ? state.characters.filter(c => charFavSet.has(c.id)) : state.characters,
     state.store.charMeta,
     state.store.bindings,
     state.store.snapshots,
     {
       activeCharId,
-      filterTag: state.charTagFilter,
+      filterTag: isStarFilter ? '' : state.charTagFilter,
       search: state.charSearch,
       charTags: state.store.charTags,
     },
@@ -611,9 +615,18 @@ function renderCharBodyInner(shell, state) {
     return;
   }
 
+  const charRecRank = new Map(getEntityRecents('char').map((id, i) => [id, i]));
   const flatRows = [];
   for (const sec of listSections) {
-    for (const item of sec.items) flatRows.push({ sec, item });
+    const sortedItems = sec.type === 'current' ? sec.items : [...sec.items].sort((a, b) => {
+      const af = charFavSet.has(a.id) ? 0 : 1;
+      const bf = charFavSet.has(b.id) ? 0 : 1;
+      if (af !== bf) return af - bf;
+      const ar = charRecRank.has(a.id) ? charRecRank.get(a.id) : 9999;
+      const br = charRecRank.has(b.id) ? charRecRank.get(b.id) : 9999;
+      return ar - br;
+    });
+    for (const item of sortedItems) flatRows.push({ sec, item });
   }
   const pageSize = normalizePageSize(state.store?.settings?.pageSize);
   const paged = paginateList(flatRows, state.charPage || 1, pageSize);
@@ -708,6 +721,7 @@ export function renderCharTab(shell, state) {
     </div>
     <div class="snap-chip-strip">
       <button type="button" class="snap-chip ${state.charTagFilter === '' ? 'active' : ''}" data-char-filter="">全部 ${view.totalCount}</button>
+      ${(() => { const fc = state.characters.filter(c => isEntityFavorite('char', c.id)).length; return (fc > 0 || state.charTagFilter === '__starred__') ? `<button type="button" class="snap-chip ${state.charTagFilter === '__starred__' ? 'active' : ''}" data-char-filter="__starred__">${ICONS.star} 已收藏${fc ? ` ${fc}` : ''}</button>` : ''; })()}
       <button type="button" class="snap-chip ${state.charTagFilter === '__ungrouped__' ? 'active' : ''}" data-char-filter="__ungrouped__">未分组 ${view.ungroupedCount}</button>
       ${view.allFilterTags.map(tg => `<button type="button" class="snap-chip ${state.charTagFilter === tg ? 'active' : ''}" data-char-filter="${escapeHtml(tg)}">${escapeHtml(tg)}</button>`).join('')}
     </div>
@@ -811,6 +825,7 @@ export function renderPersonaCardHtml(shell, state, p) {
           </div>
         </button>
         ${batchMode ? '' : `<div class="snap-item-tools">
+          <button type="button" class="snap-tile-star-btn ${isEntityFavorite('persona', p.avatar_id) ? 'is-starred' : ''}" data-p-star="${aid}" aria-pressed="${isEntityFavorite('persona', p.avatar_id)}" title="${isEntityFavorite('persona', p.avatar_id) ? '取消收藏' : '收藏 User 人设'}" aria-label="${isEntityFavorite('persona', p.avatar_id) ? '取消收藏' : '收藏 User 人设'}">${isEntityFavorite('persona', p.avatar_id) ? ICONS.starFill : ICONS.star}</button>
           ${selected && !p.isActive ? `<button type="button" class="snap-btn compact primary" data-p-activate="${aid}">${ICONS.check}<span>设为当前</span></button>` : ''}
           <button type="button" class="snap-lock-button ${p.isBoundToCurrentChat ? 'is-locked' : ''}" data-p-lock="${aid}" title="${p.isBoundToCurrentChat ? '取消聊天锁定' : '锁定到当前聊天'}" aria-label="${p.isBoundToCurrentChat ? '取消聊天锁定' : '锁定到当前聊天'}">
             ${p.isBoundToCurrentChat ? ICONS.lock : ICONS.unlock}
@@ -956,11 +971,22 @@ function renderUserBodyInner(shell, state) {
   const pMeta = state.store.personaMeta || {};
   const trash = Array.isArray(state.store.personaTrash) ? state.store.personaTrash : [];
   const dupGroups = getPersonaDuplicateGroups(state.personas);
-  const items = filterAndSortPersonas(state.personas, pMeta, {
+  const pFavSet = new Set(getEntityFavorites('persona'));
+  const pRecRank = new Map(getEntityRecents('persona').map((id, i) => [id, i]));
+  const isPStar = state.userTagFilter === '__starred__';
+  const items = filterAndSortPersonas(isPStar ? state.personas.filter(p => pFavSet.has(p.avatar_id)) : state.personas, pMeta, {
     activeAvatarId: activeId,
-    tag: state.userTagFilter,
+    tag: isPStar ? '' : state.userTagFilter,
     search: state.userSearch,
     personaVersions: state.store.personaVersions,
+  }).sort((a, b) => {
+    if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+    const af = pFavSet.has(a.avatar_id) ? 0 : 1;
+    const bf = pFavSet.has(b.avatar_id) ? 0 : 1;
+    if (af !== bf) return af - bf;
+    const ar = pRecRank.has(a.avatar_id) ? pRecRank.get(a.avatar_id) : 9999;
+    const br = pRecRank.has(b.avatar_id) ? pRecRank.get(b.avatar_id) : 9999;
+    return ar - br;
   });
 
   let html = '';
@@ -1134,6 +1160,7 @@ export function renderUserTab(shell, state) {
     </div>
     <div class="snap-chip-strip">
       <button type="button" class="snap-chip ${state.userView === 'main' && state.userTagFilter === '' ? 'active' : ''}" data-user-tag="">全部 ${state.personas.length}</button>
+      ${(() => { const fc = state.personas.filter(p => isEntityFavorite('persona', p.avatar_id)).length; return (fc > 0 || state.userTagFilter === '__starred__') ? `<button type="button" class="snap-chip ${state.userView === 'main' && state.userTagFilter === '__starred__' ? 'active' : ''}" data-user-tag="__starred__">${ICONS.star} 已收藏${fc ? ` ${fc}` : ''}</button>` : ''; })()}
       <button type="button" class="snap-chip ${state.userView === 'main' && state.userTagFilter === '__uncategorized__' ? 'active' : ''}" data-user-tag="__uncategorized__">未分类 ${uncatCount}</button>
       ${allTags.map(tg => {
         const cnt = state.personas.filter(p => Array.isArray(pMeta[p.avatar_id]?.tags) && pMeta[p.avatar_id].tags.includes(tg)).length;

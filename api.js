@@ -68,7 +68,9 @@ import {
   detectTavernHelperRuntime,
   extractHelperScriptsFromSettings,
   flattenScriptNodes,
+  mergeHelperScriptLists,
 } from './tavern-helper-scripts.js';
+import { buildScriptGroupBatchPayload } from './batch6-picker-helpers.js';
 import {
   extractLightSettings,
   hasHeavyDataInLegacyObject,
@@ -1364,22 +1366,13 @@ export const Host = {
     }
     const extracted = extractHelperScriptsFromSettings(ext, curChar, presetRaw);
     if (typeof window !== 'undefined' && window.TavernHelper) {
-      if (extracted.global.length === 0) {
-        try {
-          const runtimeTrees =
-            window.TavernHelper.getScriptTrees?.({ type: 'global' })
-            || window.TavernHelper.getScriptTrees?.()
-            || window.TavernHelper.getScripts?.({ type: 'global' })
-            || window.TavernHelper.getScripts?.();
-          if (Array.isArray(runtimeTrees) && runtimeTrees.length) {
-            extracted.global = flattenScriptNodes(runtimeTrees, []);
-          }
-        } catch (_) {}
-      }
-      if (extracted.local.length === 0) {
-        const runtimeLocal = collectRuntimeLocalHelperScripts(window.TavernHelper);
-        if (runtimeLocal.length) extracted.local = runtimeLocal;
-      }
+      try {
+        const th = window.TavernHelper, rtGlobal = [];
+        for (const src of [th.getScriptTrees?.({ type: 'global' }), th.getScriptTrees?.(), th.getScripts?.({ type: 'global' }), th.getScripts?.()]) if (Array.isArray(src) && src.length) flattenScriptNodes(src, rtGlobal);
+        if (rtGlobal.length) extracted.global = mergeHelperScriptLists(extracted.global, rtGlobal);
+      } catch (_) {}
+      const runtimeLocal = collectRuntimeLocalHelperScripts(window.TavernHelper);
+      if (runtimeLocal.length) extracted.local = mergeHelperScriptLists(extracted.local, runtimeLocal);
     }
     return extracted;
   },
@@ -3968,6 +3961,18 @@ export async function applyLiveHelperScriptsWithHistory(store, scope, scriptId, 
   return { ok: true, changed: true };
 }
 
+export async function applyLiveHelperScriptsBatchWithHistory(store, scope, scriptIds = [], nextEnabled = true, groupLabel = '') {
+  if (!Host.isTavernHelperAvailable?.()) return { ok: false, unavailable: true, changed: false, message: '未检测到酒馆脚本助手' };
+  const { before, after, changedCount } = buildScriptGroupBatchPayload(Host.listTavernHelperScripts?.() || { global: [], local: [] }, scope === 'local' ? 'local' : 'global', scriptIds, nextEnabled);
+  if (!changedCount) return { ok: true, changed: false, changedCount: 0 };
+  const result = await Host.applyTavernHelperScripts(after);
+  if (!result?.changed) return { ok: false, changed: false, message: '未能批量修改脚本开关' };
+  if (store && typeof store === 'object') {
+    store.historyStack = pushHistoryEntry(store.historyStack, { label: `${nextEnabled ? '全开' : '全关'}脚本分组：${String(groupLabel || '未分组').trim()}（${changedCount}）`, fromSnapshotId: store.activeSnapshotId || '', state: { kind: 'live-helper-scripts', scripts: before } }, { afterState: { kind: 'live-helper-scripts', scripts: after } });
+    persistStore(store);
+  }
+  return { ok: true, changed: true, changedCount };
+}
 export async function applyLiveApiConfigWithHistory(store, nextApi, displayLabel = '') {
   if (!nextApi || typeof nextApi !== 'object') {
     return { ok: false, changed: false, message: '无效的 API 配置' };

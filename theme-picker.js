@@ -11,6 +11,15 @@ import {
   loadThemeMgrData,
   openThemeMgrPanel,
 } from './theme-mgr-bridge.js';
+import {
+  applyFrozenOrder,
+  buildFrozenSessionOrder,
+  getEntityFavorites,
+  getEntityRecents,
+  recordEntityRecent,
+  renderLiveThemeCardHtml,
+  toggleEntityFavorite,
+} from './batch6-picker-helpers.js';
 
 export const THEME_PICKER_PAGE_SIZE = 24;
 
@@ -40,23 +49,27 @@ export function openThemePickerModal(shell, {
   let category = '';
   let page = 1;
   let pickedName = String(selectedName || '');
+  let frozenOrder = null;
 
   const overlay = document.createElement('div');
   overlay.className = 'snap-theme-picker-overlay snap-bg-picker-overlay';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-label', title);
 
+  const getStarredSet = () => {
+    const set = new Set(getEntityFavorites('theme', themes));
+    if (isThemeMgr && tmData?.themeMeta) {
+      for (const [k, m] of Object.entries(tmData.themeMeta)) if (m?.starred) set.add(k);
+    }
+    return set;
+  };
+
   const renderCategories = () => {
     const strip = overlay.querySelector('#snap-tp-cats');
     if (!strip) return;
-    if (!hasCategories) {
-      strip.hidden = true;
-      strip.innerHTML = '';
-      return;
-    }
-    const cats = Array.isArray(tmData?.categories) ? tmData.categories : [];
-    const hasStarred = isThemeMgr && Object.values(tmData?.themeMeta || {}).some(m => m?.starred);
-    if (!cats.length && !hasStarred) {
+    const cats = hasCategories && Array.isArray(tmData?.categories) ? tmData.categories : [];
+    const starredCount = getStarredSet().size;
+    if (!cats.length && !starredCount && category !== '__starred__') {
       strip.hidden = true;
       strip.innerHTML = '';
       return;
@@ -64,7 +77,7 @@ export function openThemePickerModal(shell, {
     strip.hidden = false;
     strip.innerHTML = `
       <button type="button" class="snap-chip ${category === '' ? 'active' : ''}" data-tp-cat="">全部</button>
-      ${hasStarred ? `<button type="button" class="snap-chip ${category === '__starred__' ? 'active' : ''}" data-tp-cat="__starred__">${ICONS.star} 收藏</button>` : ''}
+      ${(starredCount > 0 || category === '__starred__') ? `<button type="button" class="snap-chip ${category === '__starred__' ? 'active' : ''}" data-tp-cat="__starred__">${ICONS.star} 已收藏${starredCount ? ` ${starredCount}` : ''}</button>` : ''}
       ${cats.map(c => `<button type="button" class="snap-chip ${category === c ? 'active' : ''}" data-tp-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}
     `;
   };
@@ -89,41 +102,37 @@ export function openThemePickerModal(shell, {
   const renderGrid = () => {
     const grid = overlay.querySelector('#snap-tp-grid');
     const pager = overlay.querySelector('#snap-tp-pager');
-    const paged = filterAndPaginateThemes(themes, hasCategories ? (tmData?.themeMeta || {}) : {}, {
+    const starredSet = getStarredSet();
+    if (!frozenOrder) {
+      frozenOrder = buildFrozenSessionOrder(themes, {
+        currentKey: pickedName || currentHostTheme,
+        favoriteSet: starredSet,
+        recentList: getEntityRecents('theme', themes),
+      });
+    }
+    const orderedThemes = applyFrozenOrder(themes, frozenOrder);
+    const baseList = category === '__starred__' ? orderedThemes.filter(n => starredSet.has(n)) : orderedThemes;
+    const paged = filterAndPaginateThemes(baseList, hasCategories ? (tmData?.themeMeta || {}) : {}, {
       query,
-      category: hasCategories ? category : '',
+      category: hasCategories && category !== '__starred__' ? category : '',
       page,
       pageSize: THEME_PICKER_PAGE_SIZE,
     });
     page = paged.page;
     if (grid) {
-      grid.innerHTML = paged.items.length ? paged.items.map(({ name, meta }) => {
-        const nameEsc = escapeHtml(name);
-        const isSel = pickedName && name === pickedName;
-        const isCur = currentHostTheme && name === currentHostTheme;
-        const thumb = isThemeMgr && meta?.thumbData ? meta.thumbData : '';
-        const author = isThemeMgr && meta?.author ? meta.author : '';
-        const tags = hasCategories && Array.isArray(meta?.tags) ? meta.tags.slice(0, 2) : [];
-        const starred = isThemeMgr && !!meta?.starred;
-        return `
-          <button type="button" class="snap-tp-card ${thumb ? 'has-thumb' : 'is-text-only'} ${isSel ? 'active' : ''}" data-tp-pick="${nameEsc}" title="${nameEsc}">
-            ${isSel ? `<span class="snap-tp-check" aria-hidden="true">${ICONS.check}</span>` : ''}
-            ${thumb ? `
-              <div class="snap-tp-thumb">
-                <img src="${escapeHtml(thumb)}" alt="${nameEsc}" loading="lazy" decoding="async" />
-              </div>
-            ` : ''}
-            <div class="snap-tp-copy">
-              <div class="snap-tp-name-row">
-                ${starred ? `<span class="snap-tp-star" aria-hidden="true">${ICONS.star}</span>` : ''}
-                <span class="snap-tp-name">${nameEsc}</span>
-                ${isCur ? '<span class="snap-badge ok">当前</span>' : ''}
-              </div>
-              ${author || tags.length ? `<div class="snap-tp-meta">${escapeHtml([author, ...tags].filter(Boolean).join(' · '))}</div>` : ''}
-            </div>
-          </button>
-        `;
-      }).join('') : '<div class="snap-empty" style="grid-column:1/-1;">没有匹配的酒馆主题</div>';
+      grid.innerHTML = paged.items.length ? paged.items.map(({ name, meta }) => renderLiveThemeCardHtml({
+        name,
+        meta,
+        isSel: !!(pickedName && name === pickedName),
+        isHostCur: !!(currentHostTheme && name === currentHostTheme),
+        mode: 'pick-theme',
+        isThemeMgr,
+        hasCategories,
+        starred: starredSet.has(name),
+        starAttr: 'data-tp-star',
+        pickAttr: 'data-tp-pick',
+        cardClass: 'snap-tp-card',
+      })).join('') : '<div class="snap-empty" style="grid-column:1/-1;">没有匹配的酒馆主题</div>';
     }
     if (pager) {
       pager.innerHTML = paged.totalPages > 1 ? `
@@ -224,10 +233,18 @@ export function openThemePickerModal(shell, {
       closeOverlay();
       return;
     }
+    const starBtn = t.closest('[data-tp-star]');
+    if (starBtn) {
+      toggleEntityFavorite('theme', starBtn.dataset.tpStar || '');
+      renderCategories();
+      renderGrid();
+      return;
+    }
     const pickBtn = t.closest('[data-tp-pick]');
     if (pickBtn) {
       const name = pickBtn.dataset.tpPick || '';
       pickedName = name;
+      recordEntityRecent('theme', name);
       onSelect?.(name);
       const hasBoundBg = isThemeMgr && !!tmData?.themeMeta?.[name]?.backgroundName;
       if (hasBoundBg) {

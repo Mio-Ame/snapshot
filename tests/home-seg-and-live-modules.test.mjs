@@ -140,8 +140,9 @@ describe('Source & CSS red-line compliance for 2-segment Home & live subpages', 
     assert.ok(subSrc.includes('export function renderLiveApiSubpage'));
     assert.ok(subSrc.includes('data-live-theme-seg="theme"'));
     assert.ok(subSrc.includes('data-live-theme-seg="background"'));
-    assert.ok(subSrc.includes('data-live-select-theme='));
-    assert.ok(subSrc.includes('data-live-select-bg='));
+    const b6Src = fs.readFileSync(new URL('../batch6-picker-helpers.js', import.meta.url), 'utf8');
+    assert.ok((subSrc + b6Src).includes('data-live-select-theme'));
+    assert.ok((subSrc + b6Src).includes('data-live-select-bg'));
     // No filler subtitles or redundant explanation sentences in live subpages
     assert.equal(subSrc.includes('当前状态 · 实时生效'), false);
     assert.equal(subSrc.includes('切换后立即生效于当前酒馆'), false);

@@ -18,40 +18,63 @@ export function detectTavernHelperRuntime(win = null, extSettings = null) {
   }
 }
 
+function normalizeFolderName(raw) {
+  const clean = String(raw || '').trim().slice(0, 64);
+  if (!clean || clean === '未分组' || clean.toLowerCase() === 'ungrouped') return '';
+  return clean;
+}
+
 export function flattenScriptNodes(nodes, out = [], folderCtx = null) {
-  if (!Array.isArray(nodes)) return out;
-  for (const node of nodes) {
-    if (!node || typeof node !== 'object') continue;
-    const folderChildren = node.type === 'folder'
-      ? (Array.isArray(node.scripts) ? node.scripts : (Array.isArray(node.value) ? node.value : (Array.isArray(node.items) ? node.items : null)))
+  const list = Array.isArray(nodes)
+    ? nodes
+    : (nodes && typeof nodes === 'object'
+      ? Object.entries(nodes).map(([k, v]) => (v && typeof v === 'object' ? { id: v.id || v.uid || v.script_id || k, ...v } : null)).filter(Boolean)
+      : null);
+  if (!list) return out;
+  for (const rawNode of list) {
+    if (!rawNode || typeof rawNode !== 'object') continue;
+    const folderChildren = rawNode.type === 'folder'
+      ? (Array.isArray(rawNode.scripts) ? rawNode.scripts : (Array.isArray(rawNode.value) ? rawNode.value : (Array.isArray(rawNode.items) ? rawNode.items : (Array.isArray(rawNode.children) ? rawNode.children : null))))
       : null;
     if (folderChildren) {
-      const fId = String(node.id || node.uid || node.name || '').trim();
-      const fName = String(node.name || node.title || '未命名文件夹').trim().slice(0, 64);
-      const fEnabled = node.enabled !== undefined ? !!node.enabled : true;
+      const fId = String(rawNode.id || rawNode.uid || rawNode.name || '').trim();
+      const fName = normalizeFolderName(rawNode.name || rawNode.title || '未命名文件夹') || '未命名文件夹';
+      const fEnabled = rawNode.enabled !== undefined ? !!rawNode.enabled : true;
       flattenScriptNodes(folderChildren, out, { folderId: fId, folderName: fName, folderEnabled: fEnabled });
       continue;
     }
-    if (Array.isArray(node.children)) {
-      const fId = String(node.id || node.uid || node.name || '').trim();
-      const fName = String(node.name || node.title || '').trim().slice(0, 64);
-      const fEnabled = node.enabled !== undefined ? !!node.enabled : true;
-      flattenScriptNodes(node.children, out, fName ? { folderId: fId, folderName: fName, folderEnabled: fEnabled } : folderCtx);
+    if (Array.isArray(rawNode.children)) {
+      const fId = String(rawNode.id || rawNode.uid || rawNode.name || '').trim();
+      const fName = normalizeFolderName(rawNode.name || rawNode.title || '');
+      const fEnabled = rawNode.enabled !== undefined ? !!rawNode.enabled : true;
+      flattenScriptNodes(rawNode.children, out, fName ? { folderId: fId, folderName: fName, folderEnabled: fEnabled } : folderCtx);
     }
-    const id = String(node.id || node.uid || '').trim();
+    const node = rawNode.type === 'script' && rawNode.value && typeof rawNode.value === 'object' && !Array.isArray(rawNode.value)
+      ? { ...rawNode, ...rawNode.value }
+      : rawNode;
+    if (node.type === 'folder') continue;
+    const id = String(node.id || node.uid || node.script_id || '').trim();
     if (!id || UNSAFE_KEYS.has(id)) continue;
     const name = String(node.name || node.title || id).trim().slice(0, 120);
     const enabled = node.enabled !== undefined ? !!node.enabled : (node.disabled !== undefined ? !node.disabled : true);
+    const fName = normalizeFolderName(folderCtx?.folderName || node.folderName || node.folder || '');
     out.push({
       id,
       name,
       enabled,
-      folderId: folderCtx?.folderId || String(node.folderId || node.folder_id || '').trim(),
-      folderName: folderCtx?.folderName || String(node.folderName || node.folder || '').trim().slice(0, 64),
+      folderId: fName ? (folderCtx?.folderId || String(node.folderId || node.folder_id || '').trim()) : '',
+      folderName: fName,
       folderEnabled: folderCtx ? folderCtx.folderEnabled : true,
     });
   }
   return out;
+}
+
+export function mergeHelperScriptLists(primary = [], secondary = []) {
+  return dedupeScripts([
+    ...(Array.isArray(primary) ? primary : []),
+    ...(Array.isArray(secondary) ? secondary : []),
+  ]);
 }
 
 function dedupeScripts(list) {
@@ -102,7 +125,10 @@ export function extractHelperScriptsFromSettings(extSettings = null, charRaw = n
   const collectFromContainer = (container, target) => {
     if (!container || typeof container !== 'object') return;
     flattenScriptNodes(container.script?.scripts, target);
+    flattenScriptNodes(container.script?.script_trees, target);
     flattenScriptNodes(container.scripts, target);
+    flattenScriptNodes(container.script_trees, target);
+    flattenScriptNodes(container.scriptTrees, target);
   };
 
   if (extSettings && typeof extSettings === 'object') {
@@ -213,20 +239,26 @@ export function resolveHelperScriptDisplayList(savedScopeMap = {}, savedNameMap 
 }
 
 export function applyHelperScriptStatesToList(scriptList, stateMap) {
-  if (!Array.isArray(scriptList) || !stateMap || typeof stateMap !== 'object') return 0;
+  if (!scriptList || typeof scriptList !== 'object' || !stateMap || typeof stateMap !== 'object') return 0;
+  const entries = Array.isArray(scriptList)
+    ? scriptList.map(n => [null, n])
+    : Object.entries(scriptList);
   let changed = 0;
-  for (const node of scriptList) {
-    if (!node || typeof node !== 'object') continue;
-    const folderChildren = node.type === 'folder'
-      ? [node.scripts, node.value, node.items].find(Array.isArray) : null;
+  for (const [mapKey, rawNode] of entries) {
+    if (!rawNode || typeof rawNode !== 'object') continue;
+    const folderChildren = rawNode.type === 'folder'
+      ? [rawNode.scripts, rawNode.value, rawNode.items, rawNode.children].find(Array.isArray) : null;
     if (folderChildren) {
       changed += applyHelperScriptStatesToList(folderChildren, stateMap);
       continue;
     }
-    if (Array.isArray(node.children)) {
-      changed += applyHelperScriptStatesToList(node.children, stateMap);
+    if (Array.isArray(rawNode.children)) {
+      changed += applyHelperScriptStatesToList(rawNode.children, stateMap);
     }
-    const id = String(node.id || node.uid || '').trim();
+    const node = rawNode.type === 'script' && rawNode.value && typeof rawNode.value === 'object' && !Array.isArray(rawNode.value)
+      ? rawNode.value
+      : rawNode;
+    const id = String(node.id || node.uid || node.script_id || rawNode.id || rawNode.uid || mapKey || '').trim();
     if (!id || !Object.prototype.hasOwnProperty.call(stateMap, id)) continue;
     const nextEnabled = !!stateMap[id];
     const current = node.enabled !== undefined ? !!node.enabled

@@ -86,14 +86,15 @@ test('UI wiring exposes smart scope counts, manual selection lock, theme selecto
   assert.match(subSrc, /data-vs-pick-bg="1"/);
 
   const bgSrc = readFileSync(new URL('../background-picker.js', import.meta.url), 'utf8');
-  assert.match(bgSrc, /loading="lazy"/);
-  assert.match(bgSrc, /data-bg-fallback=/);
+  const b6Src = readFileSync(new URL('../batch6-picker-helpers.js', import.meta.url), 'utf8');
+  assert.match(bgSrc + b6Src, /loading="lazy"/);
+  assert.match(bgSrc + b6Src, /data-bg-fallback=/);
   assert.match(bgSrc, /addEventListener\('error'/);
   assert.match(bgSrc, /不切换背景/);
 
   const tpSrc = readFileSync(new URL('../theme-picker.js', import.meta.url), 'utf8');
   assert.match(tpSrc, /emptyLabel = '不收录主题（应用时不改当前主题）'/);
-  assert.match(tpSrc, /snap-tp-check/);
+  assert.match(tpSrc + readFileSync(new URL('../batch6-picker-helpers.js', import.meta.url), 'utf8'), /snap-theme-active-dot|snap-tp-check/);
 
   const apiSrc = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
   assert.match(apiSrc, /export function listInstalledThemes/);

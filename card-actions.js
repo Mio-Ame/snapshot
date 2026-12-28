@@ -1,4 +1,5 @@
 import { generateAutoSchemeName } from './local-entry-schemes.js';
+import { recordEntityRecent, toggleEntityFavorite } from './batch6-picker-helpers.js';
 import { createActionGate } from './action-gate.js';
 import { applyGreetingLoreSchemeLive, formatGreetingForPreview } from './api.js';
 import { buildGreetingLoreIndex, computeGreetingLorePatch } from './greeting-lore-scheme.js';
@@ -1822,9 +1823,24 @@ export function bindCardTabEvents(shell, state, services, signal) {
         });
         return;
       }
+      const charStar = target.closest('[data-char-star]');
+      if (charStar) {
+        event.stopPropagation();
+        toggleEntityFavorite('char', charStar.dataset.charStar || '');
+        renderCharTab(shell, state);
+        return;
+      }
+      const pStar = target.closest('[data-p-star]');
+      if (pStar) {
+        event.stopPropagation();
+        toggleEntityFavorite('persona', pStar.dataset.pStar || '');
+        renderUserTab(shell, state);
+        return;
+      }
       const charEnter = target.closest('[data-char-enter]');
       if (charEnter) {
         const charId = charEnter.dataset.charEnter;
+        recordEntityRecent('char', charId);
         const selected = state.characters.find(character => character.id === charId);
         const snapshot = selected?.defaultSnapshotId
           ? state.store.snapshots.find(item => item.id === selected.defaultSnapshotId)
@@ -1914,6 +1930,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
       const activate = target.closest('[data-p-activate]');
       if (activate) {
         const avatarId = activate.dataset.pActivate;
+        recordEntityRecent('persona', avatarId);
         if (!state.personas.some(persona => persona.avatar_id === avatarId)) return;
         const switched = await Host.switchPersona(avatarId);
         if (!switched) throw new Error('User 切换未完成');
