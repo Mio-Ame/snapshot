@@ -97,6 +97,7 @@ export function bindPaginationEvents(container, { key, onPageChange, onPageSizeC
     const sel = ev.target?.closest?.('[data-page-size-select]');
     if (sel && matchKey(sel.dataset.pageSizeSelect)) {
       const nextSize = normalizePageSize(sel.value);
+      savePageSize(sel.dataset.pageSizeSelect, nextSize);
       onPageSizeChange?.(nextSize, sel.dataset.pageSizeSelect);
     }
   }, signal ? { signal } : undefined);
@@ -106,6 +107,7 @@ export function bindPaginationEvents(container, { key, onPageChange, onPageSizeC
     const sizeBtn = t?.closest?.('[data-page-size-val]');
     if (sizeBtn && matchKey(sizeBtn.dataset.pageSizeKey)) {
       const nextSize = normalizePageSize(sizeBtn.dataset.pageSizeVal);
+      savePageSize(sizeBtn.dataset.pageSizeKey, nextSize);
       onPageSizeChange?.(nextSize, sizeBtn.dataset.pageSizeKey);
       return;
     }

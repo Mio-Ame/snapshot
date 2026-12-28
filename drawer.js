@@ -127,6 +127,7 @@ export function createDrawerShell({
       <div class="snap-resize-handle is-right" data-resize-edge="right" aria-hidden="true"></div>
       <div class="snap-resize-handle is-bottom" data-resize-edge="bottom" aria-hidden="true"></div>
       <div class="snap-resize-handle is-bl" data-resize-edge="bottom-left" aria-hidden="true"></div>
+      <button type="button" class="snap-scroll-top-btn" id="snap-scroll-top-btn" aria-label="回到顶部" title="回到顶部">↑ 回顶</button>
       <div class="snap-resize-handle is-br" data-resize-edge="bottom-right" aria-hidden="true"></div>
     </aside>
     <div class="chrono-overlay-root" id="chrono-overlay-root" inert></div>

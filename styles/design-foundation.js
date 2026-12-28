@@ -208,6 +208,24 @@ export const DESIGN_FOUNDATION_STYLE = `
   background: #ffffff;
 }
 
+.snap-setting-row.is-ios-blur-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--snap-line);
+}
+.snap-setting-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.snap-setting-title {
+  font-size: var(--fs-base);
+  font-weight: 500;
+  color: var(--snap-ink);
+}
 .snap-card .snap-setting-row + .snap-setting-row,
 .snap-card .snap-toggle-row + .snap-toggle-row {
   border-top: 1px solid var(--snap-line);

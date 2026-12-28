@@ -2015,7 +2015,13 @@ export function renderAppearanceSubpage(shell, state) {
           </button>
         `).join('')}
       </div>
-      <div class="snap-setting-row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--snap-line);"><div><div style="font-size:var(--fs-base);font-weight:500;">iOS 实时液态玻璃模糊（实验）</div><div class="snap-setting-desc">iOS 默认关闭防发热、耗电与白屏；开启仅放行主壳/顶栏/浮层，列表卡片始终零模糊。</div></div><button type="button" role="switch" class="snap-switch" id="snap-skin-ios-live-blur" data-skin-ios-blur="1" aria-checked="${skin.iosLiveBlur ? 'true' : 'false'}" aria-label="iOS 实时液态玻璃模糊（实验）"></button></div>
+      <div class="snap-setting-row is-ios-blur-row">
+        <div class="snap-setting-main">
+          <div class="snap-setting-title">iOS 实时液态玻璃模糊（实验）</div>
+          <div class="snap-setting-desc">iOS 默认关闭防发热、耗电与白屏；开启仅放行主壳/顶栏/浮层，列表卡片始终零模糊。</div>
+        </div>
+        <button type="button" role="switch" class="snap-switch" id="snap-skin-ios-live-blur" data-skin-ios-blur="1" aria-checked="${skin.iosLiveBlur ? 'true' : 'false'}" aria-label="iOS 实时液态玻璃模糊（实验）"></button>
+      </div>
     </div>
 
     <div class="snap-card">
@@ -2025,7 +2031,7 @@ export function renderAppearanceSubpage(shell, state) {
       </div>
       <div class="snap-swatch-row" role="radiogroup" aria-label="氛围色调">
         ${AMBIENT_SWATCHES.map(sw => `
-          <button type="button" class="snap-swatch-dot ${String(skin.ambientColor || '').toLowerCase() === sw.hex ? 'active' : ''}" data-skin-ambient="${sw.hex}" style="--swatch:${sw.hex};--swatch-glow:${sw.glow || sw.hex};" title="${escapeHtml(sw.label)}" aria-label="${escapeHtml(sw.label)}" aria-pressed="${String(skin.ambientColor || '').toLowerCase() === sw.hex}"></button>
+          <button type="button" class="snap-swatch-dot ${!skin.followHostAccent && String(skin.ambientColor || '').toLowerCase() === sw.hex ? 'active' : ''}" data-skin-ambient="${sw.hex}" style="--swatch:${sw.hex};--swatch-glow:${sw.glow || sw.hex};" title="${escapeHtml(sw.label)}" aria-label="${escapeHtml(sw.label)}" aria-pressed="${!skin.followHostAccent && String(skin.ambientColor || '').toLowerCase() === sw.hex}"></button>
         `).join('')}
         <label class="snap-swatch-dot snap-swatch-custom ${!skin.followHostAccent && !activeSwatchMatch ? 'active' : ''}" style="--swatch:${escapeHtml(skin.ambientColor || '#4e6e81')};" title="自定义颜色" aria-label="自定义颜色"><input type="color" id="snap-skin-ambient-custom" value="${escapeHtml(skin.ambientColor || '#4e6e81')}" /></label>
         <button type="button" class="snap-chip ${skin.followHostAccent ? 'active' : ''}" data-skin-follow-host-accent="1" aria-pressed="${skin.followHostAccent ? 'true' : 'false'}">跟随酒馆强调色</button>
