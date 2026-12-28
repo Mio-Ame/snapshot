@@ -200,7 +200,7 @@ export function bindDrawerToolbarEvents(shell, state, {
         }
       }
       if (nextTab === 'worldbook') {
-        if (!state.wbManualSelectedBook) setActiveBook(resolveDefaultActiveWorldbook());
+        if (!state.wbManualSelectedBook && (!state.activeBook || !state.worldbooks.includes(state.activeBook))) setActiveBook(resolveDefaultActiveWorldbook());
         if (state.activeBook) await ensureBookEntries(state.activeBook, false);
         if (!isCurrent()) return true;
       }
@@ -383,7 +383,7 @@ export function bindDrawerToolbarEvents(shell, state, {
           }
         }
         if (nextTab === 'worldbook') {
-          if (!state.wbManualSelectedBook) setActiveBook(resolveDefaultActiveWorldbook());
+          if (!state.wbManualSelectedBook && (!state.activeBook || !state.worldbooks.includes(state.activeBook))) setActiveBook(resolveDefaultActiveWorldbook());
           if (state.activeBook) await ensureBookEntries(state.activeBook, false);
           if (!isCurrent()) return;
         }
@@ -613,6 +613,7 @@ export function bindDrawerToolbarEvents(shell, state, {
           ev.stopPropagation();
           const session = ensureWbPickerSession(state);
           session.filter = bpGrp.dataset.bpGrp || '';
+          if (session.filter) { session.collapsedSections = { ...(session.collapsedSections || {}), [session.filter]: false }; }
           session.scrollTop = 0;
           renderInlineWorldbookPickerList(shell, state, { resetScroll: true });
           return;
@@ -673,10 +674,9 @@ export function bindDrawerToolbarEvents(shell, state, {
         return;
       }
       if (t.closest('#snap-wb-global-btn') && state.activeBook) {
+        state.wbManualSelectedBook = state.activeBook;
         const cur = Host.getGlobalWorldbooks();
-        const next = cur.includes(state.activeBook)
-          ? cur.filter(x => x !== state.activeBook)
-          : [...cur, state.activeBook];
+        const next = cur.includes(state.activeBook) ? cur.filter(x => x !== state.activeBook) : [...cur, state.activeBook];
         await Host.setGlobalWorldbooks(next);
         state.globalWorldbooks = Host.getGlobalWorldbooks();
         renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
@@ -687,11 +687,10 @@ export function bindDrawerToolbarEvents(shell, state, {
         return;
       }
       if (t.closest('#snap-wb-new-btn') && state.activeBook) {
-        const newUid = await Host.createWorldbookEntry(state.activeBook, { name: '新条目', content: '', strategyType: 'constant' });
-        state.expandedWbUids.add(String(newUid));
-        await ensureBookEntries(state.activeBook, true);
-        renderWorldbookTab(shell, state, getCachedBookEntries(state.activeBook) || []);
-        locateWorldbookRow(String(newUid));
+        state.wbNewEntryDraft = { book: state.activeBook, name: '', content: '', strategyType: 'constant' };
+        renderWorldbookBody(shell, state, getCachedBookEntries(state.activeBook) || []);
+        shell.elBody.scrollTo?.({ top: 0, behavior: 'smooth' });
+        shell.elBody.querySelector?.('[data-wb-new-name]')?.focus?.();
         return;
       }
       if (t.closest('#snap-wb-copy-btn') && state.activeBook) {

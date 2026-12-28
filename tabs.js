@@ -29,7 +29,7 @@ const MANIFEST_KIND_ICON = { preset: 'layers', persona: 'user', worldbook: 'book
 import { renderCurrentStatusDashboard, renderDashboard } from './dashboard.js';
 import { getRegexGroupDefinition } from './regex-groups.js';
 import { groupRegexScripts } from './regex-group-model.js';
-import { resolveWorldbookDisplayLabel } from './worldbook-display.js';
+import { buildNewWorldbookDraftHtml, filterWorldbookEntries, resolveWorldbookDisplayLabel } from './worldbook-display.js';
 import { buildMountedWorldbookChips } from './worldbook-groups.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
 import { renderCardFooter } from './card-tabs.js';
@@ -583,7 +583,7 @@ export function isPresetPromptDirty(cur, base) {
     || String(cur.content ?? '') !== String(base.content ?? '');
 }
 
-export function buildWorldbookInlinePanelHtml(e, warnList, uidKey, { draft = null, dirty = false } = {}) {
+export function buildWorldbookInlinePanelHtml(e, warnList, uidKey, { draft = null, dirty = false, delArmed = false } = {}) {
   const cur = draft || makeWorldbookEntrySnapshot(e);
   const tokens = Math.ceil(String(cur.content || '').replace(/[\x00-\x7f]+/g, t => 'x'.repeat(Math.ceil(t.length / 4))).length);
   const k = escapeHtml(uidKey);
@@ -618,8 +618,9 @@ export function buildWorldbookInlinePanelHtml(e, warnList, uidKey, { draft = nul
       </details>
       <div class="snap-inline-foot">
         <button type="button" class="snap-btn compact" data-wb-tall="${k}" aria-pressed="false">加高</button>
-        <button type="button" class="snap-btn compact" data-wb-copy="${k}">${ICONS.copy}</button>
-        <button type="button" class="snap-btn compact" data-wb-close="${k}">收起</button>
+        <button type="button" class="snap-btn compact" data-wb-copy="${k}">${ICONS.copy} 复制正文</button>
+        <button type="button" class="snap-btn compact" data-wb-dup="${k}">${ICONS.plus} 创建副本</button>
+        <button type="button" class="snap-btn compact is-wb-del${delArmed ? ' is-armed' : ''}" data-wb-del="${k}">${ICONS.trash} ${delArmed ? '确认删除' : '删除条目'}</button>
         <button type="button" class="snap-btn compact" data-wb-discard="${k}" ${dirty ? '' : 'hidden'}>放弃修改</button>
         <button type="button" class="snap-btn compact soft" data-wb-save="${k}" ${dirty ? '' : 'hidden'}>保存</button>
       </div>
@@ -694,13 +695,13 @@ function renderWorldbookBodyInner(shell, state, entries = []) {
 
   const hygiene = inspectTagHygiene(entries);
   const q = normalizeText(state.wbEntrySearch);
-  const filtered = sortWorldbookEntries(entries.filter(e => {
-    if (state.wbOnlyOn && !e.enabled) return false;
-    if (q && !normalizeText(`${e.name} ${e.content}`).includes(q)) return false;
-    return true;
-  }), state.store?.settings?.wbSort || 'custom');
-
+  const filtered = sortWorldbookEntries(filterWorldbookEntries(entries, { query: state.wbEntrySearch, onlyOn: state.wbOnlyOn, sort: 'custom' }), state.store?.settings?.wbSort || 'custom');
   let html = renderWorldbookContext(state, entries);
+  if (state.wbNewEntryDraft && state.wbNewEntryDraft.book === activeBook) html += buildNewWorldbookDraftHtml(state.wbNewEntryDraft);
+  if (q && filtered.length) {
+    const offArmed = shell.isConfirmArmed?.('wb-filtered-off');
+    html += `<div class="snap-wb-search-batch"><span class="snap-wb-search-batch-count">匹配 ${filtered.length} 条</span><div class="snap-wb-search-batch-acts"><button type="button" class="snap-btn compact" data-wb-batch-filtered="on">全开筛选结果</button><button type="button" class="snap-btn compact is-wb-del${offArmed ? ' is-armed' : ''}" data-wb-batch-filtered="off">${offArmed ? '确认全关' : '全关筛选结果'}</button></div></div>`;
+  }
 
   if (hygiene.unclosedCount > 0 || hygiene.duplicateTags.length > 0) {
     const notes = [];
@@ -756,7 +757,7 @@ function renderWorldbookBodyInner(shell, state, entries = []) {
           const base = state.wbEntryBaselines?.get?.(uidKey) || makeWorldbookEntrySnapshot(e);
           const draft = state.wbEntryDrafts?.get?.(uidKey) || null;
           const dirty = !!draft && isWorldbookEntryDirty(draft, base);
-          return buildWorldbookInlinePanelHtml(e, warnList, uidKey, { draft, dirty });
+          return buildWorldbookInlinePanelHtml(e, warnList, uidKey, { draft, dirty, delArmed: shell.isConfirmArmed?.(`wb-del:${uidKey}`) });
         })() : ''}
       </div>
     `;
@@ -812,7 +813,7 @@ export function renderWorldbookTab(shell, state, entries = []) {
           <button type="button" id="snap-pin-book-btn" ${activeBook ? '' : 'disabled'}><span class="snap-menu-ico" aria-hidden="true">${isPinned ? ICONS.starFill : ICONS.star}</span><span>${isPinned ? '取消置顶' : '置顶常用'}</span></button>
           ${hasOrg ? `<button type="button" id="snap-open-wbo-btn"><span class="snap-menu-ico" aria-hidden="true">${ICONS.layers}</span><span>整理分组</span></button>` : ''}
           <button type="button" id="snap-wb-new-btn" ${activeBook ? '' : 'disabled'}><span class="snap-menu-ico" aria-hidden="true">${ICONS.plus}</span><span>新建条目</span></button>
-          <button type="button" id="snap-wb-copy-btn" ${activeBook ? '' : 'disabled'}><span class="snap-menu-ico" aria-hidden="true">${ICONS.copy}</span><span>复制已开条目</span></button>
+          <button type="button" id="snap-wb-copy-btn" ${activeBook ? '' : 'disabled'}><span class="snap-menu-ico" aria-hidden="true">${ICONS.copy}</span><span>复制已开条目内容</span></button>
           <button type="button" data-open-save-snap="1"><span class="snap-menu-ico" aria-hidden="true">${ICONS.save}</span><span>存为整套方案</span></button>
           <div class="snap-more-sep" role="separator"></div>
           <button type="button" class="danger ${allOffArmed ? 'armed' : ''}" id="snap-wb-alloff-btn" ${activeBook ? '' : 'disabled'}><span class="snap-menu-ico" aria-hidden="true">${ICONS.close}</span><span>${allOffArmed ? '确认全部关闭' : '全部关闭'}</span></button>
@@ -871,7 +872,6 @@ export function buildPresetInlinePanelHtml(state, p) {
       <textarea class="snap-textarea" spellcheck="false" data-pr-content="${pid}" ${foreign ? 'readonly' : ''}>${escapeHtml(cur.content || '')}</textarea>
       <div class="snap-inline-foot">
         <button type="button" class="snap-btn compact" data-pr-copy="${pid}">${ICONS.copy}</button>
-        <button type="button" class="snap-btn compact" data-pr-close="${pid}">收起</button>
         ${foreign ? '' : `<button type="button" class="snap-btn compact" data-pr-discard="${pid}" ${dirty ? '' : 'hidden'}>放弃修改</button>`}
         ${foreign ? '' : `<button type="button" class="snap-btn compact soft" data-pr-save="${pid}" ${dirty ? '' : 'hidden'}>保存</button>`}
       </div>

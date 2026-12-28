@@ -2,15 +2,17 @@ import { getEffectivePageSize } from './core.js';
 import { escapeHtml, groupWorldbooksByOrganizer, MAX_RECENT_WORLDBOOKS } from './core.js';
 import { buildCombinedCharNameMap, buildLiveCharBookMap, getEffectiveOrganizerSettings } from './api.js';
 import { ICONS } from './drawer.js';
-import { resolveWorldbookDisplayLabel } from './worldbook-display.js';
+import { isInternalWorldbookName, resolveWorldbookDisplayLabel } from './worldbook-display.js';
 import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
 
 const RECENTS_KEY = 'snapshot.worldbook-picker.recents.v1';
 const RECENT_WRITE_THROTTLE_MS = 5000;
 let _lastRecentWrite = { name: '', ts: 0 };
 
+const _pickerBaseCache = new WeakMap();
+
 export function isSystemHiddenWorldbook(name) {
-  return /^__.+__$/.test(String(name || '').trim());
+  return /^__.+__$/.test(String(name || '').trim()) || isInternalWorldbookName(name);
 }
 
 export function ensureWbPickerSession(state) {
@@ -192,16 +194,27 @@ export function computePickerModel(state, d = {}) {
     .filter(name => !isSystemHiddenWorldbook(name));
   const localPinned = new Set((state.store?.settings?.pinnedWorldbooks || []).filter(name => !isSystemHiddenWorldbook(name)));
   const organizerPinned = new Set((Array.isArray(org?.pinnedBooks) ? org.pinnedBooks : []).filter(name => !isSystemHiddenWorldbook(name)));
-  const visibleWorldbooks = (state.worldbooks || []).filter(name => !isSystemHiddenWorldbook(name));
+  const rawBooks = Array.isArray(state.worldbooks) ? state.worldbooks : [];
+  let cached = _pickerBaseCache.get(rawBooks);
+  if (!cached || cached.org !== org) {
+    const visibleWorldbooks = (state.worldbooks || []).filter(name => !isSystemHiddenWorldbook(name));
+    cached = {
+      org,
+      visibleWorldbooks,
+      charNameMap: buildCombinedCharNameMap(org),
+      liveCharBookMap: buildLiveCharBookMap(),
+    };
+    _pickerBaseCache.set(rawBooks, cached);
+  }
+  const { visibleWorldbooks, charNameMap, liveCharBookMap } = cached;
   const recent = getRecentWorldbooks(visibleWorldbooks);
-  const charNameMap = buildCombinedCharNameMap(org);
   const grouped = groupWorldbooksByOrganizer(visibleWorldbooks, org, {
     pinned,
     globalBooks: (state.globalWorldbooks || []).filter(name => !isSystemHiddenWorldbook(name)),
     charBooks: [state.charWorldbooks?.primary, ...(state.charWorldbooks?.additional || [])].filter(name => name && !isSystemHiddenWorldbook(name)),
     chatBook: isSystemHiddenWorldbook(state.chatWorldbook) ? '' : state.chatWorldbook,
     charNameMap,
-    liveCharBookMap: buildLiveCharBookMap(),
+    liveCharBookMap,
     search: d.query || '',
   });
   const sections = (grouped.sections || []).filter(section => section.id !== '__pinned__').map(section => ({ ...section, items: [...(section.items || [])] }));
@@ -294,6 +307,9 @@ export function buildPickerListHtml(state, d, shownSections, org, charNameMap, f
   if (!d.groupPages || typeof d.groupPages !== 'object') d.groupPages = {};
 
   const collapsedMap = d.collapsedSections;
+  if (d.groupFilter && nonEmptySections.length === 1 && collapsedMap[nonEmptySections[0].id] === undefined) {
+    collapsedMap[nonEmptySections[0].id] = false;
+  }
   const pageSize = getEffectivePageSize(state) || DEFAULT_PAGE_SIZE;
 
   const sectionsHtml = nonEmptySections.map(section => {
@@ -361,8 +377,27 @@ export function buildInlineWorldbookPickerHtml(state) {
   `;
 }
 
+export function positionWorldbookPickerOverlay(shell) {
+  const dropdown = shell.elOverlayRoot?.querySelector?.('#snap-wb-picker-dropdown');
+  const btn = shell.elToolbar?.querySelector?.('#snap-book-picker-btn');
+  if (!dropdown || !btn || typeof btn.getBoundingClientRect !== 'function') return;
+  const r = btn.getBoundingClientRect();
+  const dr = shell.elDrawer?.getBoundingClientRect?.();
+  if (!r.width && !r.height) return;
+  const vw = window.visualViewport?.width || window.innerWidth || 1024;
+  const vh = window.visualViewport?.height || window.innerHeight || 768;
+  const left = Math.max(8, Math.min(dr ? dr.left + 12 : r.left, vw - 296));
+  const width = Math.min(Math.max(280, (dr ? dr.width - 24 : r.width)), vw - left - 8);
+  const top = Math.min(r.bottom + 6, Math.max(12, vh - 220));
+  dropdown.classList.add('is-portal');
+  dropdown.style.setProperty('--wb-drop-top', `${Math.round(top)}px`);
+  dropdown.style.setProperty('--wb-drop-left', `${Math.round(left)}px`);
+  dropdown.style.setProperty('--wb-drop-width', `${Math.round(width)}px`);
+}
+
 export function renderInlineWorldbookPickerList(shell, state, { resetScroll = false } = {}) {
-  const dropdown = shell.elToolbar?.querySelector?.('#snap-wb-picker-dropdown');
+  const dropdown = shell.elOverlayRoot?.querySelector?.('#snap-wb-picker-dropdown')
+    || shell.elToolbar?.querySelector?.('#snap-wb-picker-dropdown');
   if (!dropdown) return;
   const session = ensureWbPickerSession(state);
   const d = {

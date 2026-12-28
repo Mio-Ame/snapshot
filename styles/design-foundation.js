@@ -483,4 +483,80 @@ export const DESIGN_FOUNDATION_STYLE = `
     font-size: 16px !important;
   }
 }
+
+/* ── 8. Batch 3: Worldbook Picker L3 Portal, Opaque Sticky Group Headers & Entry Controls ── */
+.snap-wb-picker-dropdown.is-portal {
+  position: fixed;
+  top: var(--wb-drop-top, 110px);
+  left: var(--wb-drop-left, 16px);
+  width: var(--wb-drop-width, min(460px, calc(100vw - 32px)));
+  right: auto;
+  z-index: var(--z-popover);
+  background: var(--snap-l3-glass);
+}
+.snap-root .snap-bp-list .snap-bp-section-title,
+.snap-root .snap-ss-wb-list .snap-group-head,
+.snap-root.is-dark .snap-bp-list .snap-bp-section-title,
+.snap-root.is-dark .snap-ss-wb-list .snap-group-head,
+.snap-root.is-no-blur .snap-bp-list .snap-bp-section-title,
+.snap-root.is-no-blur .snap-ss-wb-list .snap-group-head {
+  background: var(--snap-sticky-solid) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+@media (pointer: coarse) {
+  .snap-root .snap-bp-list .snap-bp-section-title,
+  .snap-root .snap-ss-wb-list .snap-group-head,
+  .snap-root.is-dark .snap-bp-list .snap-bp-section-title,
+  .snap-root.is-dark .snap-ss-wb-list .snap-group-head {
+    background: var(--snap-sticky-solid) !important;
+  }
+}
+@supports (-webkit-touch-callout: none) {
+  .snap-root .snap-bp-list .snap-bp-section-title,
+  .snap-root .snap-ss-wb-list .snap-group-head,
+  .snap-root.is-dark .snap-bp-list .snap-bp-section-title,
+  .snap-root.is-dark .snap-ss-wb-list .snap-group-head {
+    background: var(--snap-sticky-solid) !important;
+  }
+}
+.snap-inline-panel.is-new-draft {
+  margin-bottom: 10px;
+}
+.snap-wb-draft-name {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.snap-wb-search-batch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--snap-l2-surface);
+  border: 1px solid var(--snap-line);
+}
+.snap-wb-search-batch-count {
+  font-size: var(--fs-sm);
+  color: var(--snap-muted);
+  font-variant-numeric: tabular-nums;
+}
+.snap-wb-search-batch-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.snap-btn.is-wb-del {
+  color: var(--snap-ink);
+  border-color: var(--snap-line);
+}
+.snap-btn.is-wb-del:hover,
+.snap-btn.is-wb-del.is-armed {
+  color: var(--snap-danger, #b83b3b);
+  border-color: color-mix(in srgb, var(--snap-danger, #b83b3b) 42%, transparent);
+  background: color-mix(in srgb, var(--snap-danger, #b83b3b) 10%, transparent);
+}
 `;

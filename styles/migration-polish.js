@@ -14,7 +14,7 @@ export const MIGRATION_POLISH_STYLE = `
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .snap-ss-wb-list .snap-group-head,
   .snap-bp-list .snap-bp-section-title {
-    background: color-mix(in srgb, var(--snap-card) 82%, var(--snap-inset));
+    background: var(--snap-sticky-solid, #f4f6f9);
     backdrop-filter: blur(14px) saturate(145%);
     -webkit-backdrop-filter: blur(14px) saturate(145%);
   }

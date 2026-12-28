@@ -52,7 +52,7 @@ import {
   updatePersonaConnections,
 } from './core.js';
 import { sanitizeSkinSettings, saveMediaBlob } from './skin.js';
-import { cleanCharacterWorldbooks, readCharacterWorldbooks } from './char-worldbooks.js';
+import { cleanCharacterWorldbooks, readCharacterWorldbooks } from './char-worldbooks.js'; import { filterVisibleWorldbooks, isInternalWorldbookName } from './worldbook-display.js';
 import { formatReasoningAffixes, getActiveReasoningTemplate, listAvailableReasoningTemplates, restoreReasoningTemplate } from './reasoning-format.js';
 import { getGreetingSwipe, hasGreetingIndex, readGreetingIndex, restoreHostTheme } from './host-snapshot-options.js';
 import { applyEntryState, captureEntryState, countMissingEnabledEntryStates } from './worldbook-snapshot-state.js';
@@ -1513,7 +1513,7 @@ export const Host = {
 
   // --- Worldbooks ---
   listWorldbooks() {
-    return Array.isArray(world_names) ? [...world_names] : [];
+    return filterVisibleWorldbooks(world_names);
   },
   getGlobalWorldbooks() {
     try {
@@ -1521,7 +1521,7 @@ export const Host = {
       if ($) {
         const raw = $('#world_info').val();
         const indices = Array.isArray(raw) ? raw : (raw == null ? [] : [raw]);
-        return indices.map(Number).map(i => world_names[i]).filter(Boolean);
+        return filterVisibleWorldbooks(indices.map(Number).map(i => world_names[i]));
       }
     } catch (_) {}
     return [];
@@ -1543,7 +1543,7 @@ export const Host = {
     const source = card.data?.extensions?.world === undefined && cached
       ? { ...card, data: { ...card.data, extensions: { ...card.data?.extensions, world: cached.primaryWorldbook || '' } } }
       : card;
-    return readCharacterWorldbooks(source, getWorldInfoSettings()?.world_info?.charLore);
+    const r = readCharacterWorldbooks(source, getWorldInfoSettings()?.world_info?.charLore); const hide = b => !b || /^__.+__$/.test(String(b).trim()) || String(b).trim().toLowerCase() === 'wbo_favorites_store'; return { primary: hide(r.primary) ? null : r.primary, additional: (r.additional || []).filter(b => !hide(b)) };
   },
   async setCharPrimaryWorldbookById(charId, bookName) {
     const target = String(charId || '').trim();
@@ -1594,7 +1594,7 @@ export const Host = {
     return true;
   },
   getChatWorldbook() {
-    return chat_metadata?.world_info ? String(chat_metadata.world_info) : null;
+    const w = chat_metadata?.world_info ? String(chat_metadata.world_info) : null; return (w && !isInternalWorldbookName(w)) ? w : null;
   },
   async setCharPrimaryWorldbook(name) {
     if (typeof charUpdatePrimaryWorld !== 'function') return false;
@@ -1718,47 +1718,33 @@ export const Host = {
     if (Number.isInteger(metadata.depth) && metadata.depth >= 0) entry.depth = metadata.depth;
     await saveWorldInfo(bookName, data, true);
   },
-  async createWorldbookEntry(bookName, { name, content, strategyType }) {
+  async createWorldbookEntry(bookName, { name, content, strategyType, keys, position, depth, order } = {}) {
     const data = await loadWorldInfo(bookName);
     if (!data) throw new Error('世界书读取失败');
     if (!data.entries) data.entries = {};
-    const maxUid = Object.values(data.entries).reduce((m, e) => Math.max(m, Number(e.uid) || 0), -1);
-    const nextUid = maxUid + 1;
+    const nextUid = Object.values(data.entries).reduce((m, e) => Math.max(m, Number(e.uid) || 0), -1) + 1;
     data.entries[String(nextUid)] = {
-      uid: nextUid,
-      key: [],
-      keysecondary: [],
-      comment: name || '新条目',
-      content: content || '',
-      constant: strategyType !== 'selective',
-      vectorized: false,
-      selective: true,
-      selectiveLogic: 0,
-      addMemo: true,
-      order: 100,
-      position: 1,
-      disable: false,
-      excludeRecursion: false,
-      preventRecursion: false,
-      delayUntilRecursion: false,
-      probability: 100,
-      useProbability: true,
-      depth: 4,
-      group: '',
-      groupOverride: false,
-      groupWeight: 100,
-      scanDepth: null,
-      caseSensitive: null,
-      matchWholeWords: null,
-      useGroupScoring: null,
-      automationId: '',
-      role: 0,
-      sticky: 0,
-      cooldown: 0,
-      delay: 0,
+      uid: nextUid, key: Array.isArray(keys) ? [...keys] : [], keysecondary: [], comment: name || '新条目', content: content || '',
+      constant: strategyType === 'constant' || (!strategyType), vectorized: strategyType === 'vectorized', selective: true,
+      selectiveLogic: 0, addMemo: true, order: Number.isFinite(Number(order)) ? Number(order) : 100,
+      position: Number.isInteger(position) && position >= 0 ? position : 1, disable: false, excludeRecursion: false,
+      preventRecursion: false, delayUntilRecursion: false, probability: 100, useProbability: true,
+      depth: Number.isInteger(depth) && depth >= 0 ? depth : 4, group: '', groupOverride: false, groupWeight: 100,
+      scanDepth: null, caseSensitive: null, matchWholeWords: null, useGroupScoring: null, automationId: '', role: 0, sticky: 0, cooldown: 0, delay: 0,
     };
     await saveWorldInfo(bookName, data, true);
     return String(nextUid);
+  },
+  async deleteWorldbookEntry(bookName, uidNum) {
+    const data = await loadWorldInfo(bookName);
+    if (!data?.entries) throw new Error('世界书读取失败');
+    const key = String(uidNum);
+    const entryKey = Object.prototype.hasOwnProperty.call(data.entries, key)
+      ? key : Object.keys(data.entries).find(k => String(data.entries[k]?.uid) === key);
+    if (!entryKey) throw new Error('条目不存在');
+    delete data.entries[entryKey];
+    await saveWorldInfo(bookName, data, true);
+    return true;
   },
 
   // --- Presets ---

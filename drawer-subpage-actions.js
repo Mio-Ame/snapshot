@@ -1205,10 +1205,8 @@ export function bindDrawerSubpageEvents(shell, state, {
           const session = ensureWbPickerSession(state);
           d.groupFilter = grp.dataset.bpGrp || '';
           session.filter = d.groupFilter;
-          session.scrollTop = 0;
-          d._scrollPickerTop = true;
-          renderWorldbookPickerList(shell, state, d);
-          return;
+          if (d.groupFilter) { d.collapsedSections = { ...(d.collapsedSections || {}), [d.groupFilter]: false }; session.collapsedSections = { ...d.collapsedSections }; }
+          session.scrollTop = 0; d._scrollPickerTop = true; renderWorldbookPickerList(shell, state, d); return;
         }
         const pick = t.closest('[data-bp-pick]');
         if (pick) {

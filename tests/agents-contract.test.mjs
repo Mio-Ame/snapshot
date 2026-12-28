@@ -206,5 +206,24 @@ test('Batch 1 contract guards: zero JS inline font-size:16px, zero non-solid --s
   assert.deepEqual(paginationViolations, [], `renderPaginationBar missing showPageSize: true in: ${paginationViolations.join(', ')}`);
 });
 
-// Reserved Batch 2+ contract guard:
-// - `wbo_favorites_store` internal book filtering (to be enabled in Batch 2)
+test('Batch 3 contract guards: wbo_favorites_store filtered globally, deleteWorldbookEntry present, and redundant 收起 removed', async () => {
+  const { isInternalWorldbookName, filterVisibleWorldbooks } = await import('../worldbook-display.js');
+  assert.equal(isInternalWorldbookName('wbo_favorites_store'), true);
+  assert.equal(isInternalWorldbookName('__wbo_favorites_store__'), true);
+  assert.equal(isInternalWorldbookName('普通世界书'), false);
+  assert.deepEqual(
+    filterVisibleWorldbooks(['A', 'wbo_favorites_store', '__wbo_favorites_store__', 'B']),
+    ['A', 'B'],
+  );
+
+  const apiSrc = readFileSync(path.join(ROOT, 'api.js'), 'utf8');
+  assert.match(apiSrc, /filterVisibleWorldbooks\(world_names\)/, 'api.js listWorldbooks must filter internal books');
+  assert.match(apiSrc, /async deleteWorldbookEntry\(/, 'api.js must implement deleteWorldbookEntry');
+
+  const tabsSrc = readFileSync(path.join(ROOT, 'tabs.js'), 'utf8');
+  assert.ok(!tabsSrc.includes('data-wb-close='), 'tabs.js must remove redundant worldbook 收起 button');
+  assert.ok(!tabsSrc.includes('data-pr-close='), 'tabs.js must remove redundant preset 收起 button');
+  assert.ok(tabsSrc.includes('复制已开条目内容'), 'tabs.js toolbar menu must use 复制已开条目内容');
+  assert.ok(tabsSrc.includes('复制正文') && tabsSrc.includes('创建副本') && tabsSrc.includes('删除条目'), 'tabs.js single-entry actions must distinguish 复制正文 / 创建副本 / 删除条目');
+  assert.ok(tabsSrc.includes('全开筛选结果') && tabsSrc.includes('全关筛选结果'), 'tabs.js must offer filtered batch toggle buttons');
+});

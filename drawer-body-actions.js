@@ -43,7 +43,7 @@ import {
   presetFoldKey,
 } from './tabs.js';
 import { renderUserTab } from './card-tabs.js';
-import { recordRecentWorldbook } from './worldbook-picker.js';
+import { recordRecentWorldbook } from './worldbook-picker.js'; import { filterWorldbookEntries, findWorldbookEntryPage } from './worldbook-display.js';
 import { getRegexGroupDefinition } from './regex-groups.js';
 import { isRegexScriptInGroup } from './regex-group-model.js';
 import { computeGreetingLorePatch } from './greeting-lore-scheme.js';
@@ -793,37 +793,51 @@ export function bindDrawerBodyEvents(shell, state, {
       }
       const wbTall = t.closest('[data-wb-tall]');
       if (wbTall) {
-        const k = wbTall.dataset.wbTall;
-        const ta = shell.shadow.querySelector(`[data-wb-content="${escAttr(k)}"]`);
-        if (ta) {
-          const isTall = ta.classList.toggle('is-tall');
-          wbTall.setAttribute('aria-pressed', isTall ? 'true' : 'false');
-          wbTall.textContent = isTall ? '还原' : '加高';
-        }
+        const ta = shell.shadow.querySelector(`[data-wb-content="${escAttr(wbTall.dataset.wbTall)}"]`);
+        if (ta) { const isTall = ta.classList.toggle('is-tall'); wbTall.setAttribute('aria-pressed', isTall ? 'true' : 'false'); wbTall.textContent = isTall ? '还原' : '加高'; }
         return;
+      }
+      if (t.closest('[data-wb-new-cancel]')) { state.wbNewEntryDraft = null; renderWorldbookBody(shell, state, getCachedBookEntries(state.activeBook) || []); return; }
+      const jumpToNewWbEntry = async (newUid, msg) => {
+        state.expandedWbUids.add(newUid);
+        const fresh = await ensureBookEntries(state.activeBook, true);
+        state.wbEntryPage = findWorldbookEntryPage(fresh, newUid, { query: state.wbEntrySearch, onlyOn: state.wbOnlyOn, sort: state.store?.settings?.wbSort || 'custom' });
+        renderWorldbookTab(shell, state, fresh); locateWorldbookRow(newUid); shell.toast(msg, 'success');
+      };
+      if (t.closest('[data-wb-new-confirm]') && state.activeBook) {
+        const name = (shell.shadow.querySelector('[data-wb-new-name]')?.value || '').trim() || '新条目';
+        const strategyType = shell.shadow.querySelector('[data-wb-new-strategy]')?.value || 'constant';
+        const content = shell.shadow.querySelector('[data-wb-new-content]')?.value ?? '';
+        const newUid = String(await Host.createWorldbookEntry(state.activeBook, { name, content, strategyType }));
+        state.wbNewEntryDraft = null; await jumpToNewWbEntry(newUid, `已新建条目「${name}」`); return;
+      }
+      const wbBatchBtn = t.closest('[data-wb-batch-filtered]');
+      if (wbBatchBtn && state.activeBook) {
+        const turnOn = wbBatchBtn.dataset.wbBatchFiltered === 'on';
+        if (!turnOn && !shell.isConfirmArmed('wb-filtered-off')) { shell.armConfirm('wb-filtered-off'); renderWorldbookBody(shell, state, getCachedBookEntries(state.activeBook) || []); return; }
+        shell.clearConfirm('wb-filtered-off');
+        const matched = filterWorldbookEntries(getCachedBookEntries(state.activeBook) || [], { query: state.wbEntrySearch, onlyOn: state.wbOnlyOn, sort: state.store?.settings?.wbSort || 'custom' });
+        const map = {}; matched.forEach(e => { map[String(e.uid)] = turnOn; });
+        await Host.batchToggleWorldbookEntries(state.activeBook, map);
+        renderWorldbookTab(shell, state, await ensureBookEntries(state.activeBook, true)); shell.toast(`已${turnOn ? '开启' : '关闭'} ${matched.length} 条筛选结果`, 'success'); return;
       }
       const wbCopy = t.closest('[data-wb-copy]');
-      if (wbCopy) {
-        const k = wbCopy.dataset.wbCopy;
-        const val = shell.shadow.querySelector(`[data-wb-content="${escAttr(k)}"]`)?.value ?? '';
-        await copyTextSafe(val, shell.toast);
-        return;
+      if (wbCopy) { await copyTextSafe(shell.shadow.querySelector(`[data-wb-content="${escAttr(wbCopy.dataset.wbCopy)}"]`)?.value ?? '', shell.toast, '已复制条目正文'); return; }
+      const wbDup = t.closest('[data-wb-dup]');
+      if (wbDup && state.activeBook) {
+        const orig = (getCachedBookEntries(state.activeBook) || []).find(e => String(e.uid) === String(wbDup.dataset.wbDup));
+        if (!orig) return;
+        const copyName = `${orig.name || '未命名'}（副本）`;
+        const newUid = String(await Host.createWorldbookEntry(state.activeBook, { name: copyName, content: orig.content || '', strategyType: orig.strategyType || 'constant', keys: orig.keys || orig.key || [], position: orig.position, depth: orig.depth, order: orig.order }));
+        await jumpToNewWbEntry(newUid, `已创建副本「${copyName}」`); return;
       }
-      const wbClose = t.closest('[data-wb-close]');
-      if (wbClose) {
-        const k = wbClose.dataset.wbClose;
-        state.expandedWbUids.delete(k);
-        state.wbEntryBaselines.delete(k);
-        state.wbEntryDrafts.delete(k);
-        const wrap = wbClose.closest('.snap-entry-wrap');
-        if (wrap) {
-          wrap.classList.remove('is-expanded');
-          wrap.querySelector('[data-wb-open]')?.setAttribute('aria-expanded', 'false');
-          wrap.querySelector('.snap-inline-panel')?.remove();
-        } else {
-          preserveScrollPosition(wbClose, () => renderWorldbookBody(shell, state, getCachedBookEntries(state.activeBook) || []), { root: shell.shadow || shell.elBody });
-        }
-        return;
+      const wbDel = t.closest('[data-wb-del]');
+      if (wbDel && state.activeBook) {
+        const k = wbDel.dataset.wbDel; const cKey = `wb-del:${k}`;
+        if (!shell.isConfirmArmed(cKey)) { shell.armConfirm(cKey); wbDel.classList.add('is-armed'); wbDel.innerHTML = `${ICONS.trash} 确认删除`; return; }
+        shell.clearConfirm(cKey); await Host.deleteWorldbookEntry(state.activeBook, k);
+        state.expandedWbUids.delete(k); state.wbEntryBaselines.delete(k); state.wbEntryDrafts.delete(k);
+        renderWorldbookTab(shell, state, await ensureBookEntries(state.activeBook, true)); shell.toast('已删除世界书条目', 'success'); return;
       }
       const wbDiscard = t.closest('[data-wb-discard]');
       if (wbDiscard) {
@@ -1011,22 +1025,7 @@ export function bindDrawerBodyEvents(shell, state, {
         await copyTextSafe(val, shell.toast);
         return;
       }
-      const prClose = t.closest('[data-pr-close]');
-      if (prClose) {
-        const pid = prClose.dataset.prClose;
-        state.expandedPresetIds.delete(pid);
-        state.presetEntryBaselines.delete(pid);
-        state.presetEntryDrafts.delete(pid);
-        const wrap = prClose.closest('.snap-entry-wrap');
-        if (wrap) {
-          wrap.classList.remove('is-expanded');
-          wrap.querySelector('[data-pr-open]')?.setAttribute('aria-expanded', 'false');
-          wrap.querySelector('.snap-inline-panel')?.remove();
-        } else {
-          preserveScrollPosition(prClose, () => renderPresetBody(shell, state), { root: shell.shadow || shell.elBody });
-        }
-        return;
-      }
+
       const prDiscard = t.closest('[data-pr-discard]');
       if (prDiscard) {
         const pid = prDiscard.dataset.prDiscard;
