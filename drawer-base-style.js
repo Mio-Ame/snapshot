@@ -185,7 +185,7 @@ details > summary::marker {
   display: flex;
   flex-direction: column;
   container-type: inline-size;
-  container-name: snap-panel;
+  container-name: panel snap-panel;
   opacity: 0;
   transform: translate3d(0, 8px, 0) scale(0.975);
   transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
@@ -375,7 +375,7 @@ details > summary::marker {
 }
 .snap-brand-name {
   font-family: var(--snap-font-sans);
-  font-size: 16px;
+  font-size: var(--fs-lg, 16px);
   font-weight: 600;
   letter-spacing: 0.03em;
   color: var(--snap-ink);

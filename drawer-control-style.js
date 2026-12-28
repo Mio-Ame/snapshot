@@ -411,26 +411,25 @@ export const DRAWER_CONTROL_STYLE = `/* Buttons & Chips */
   color: var(--snap-muted);
 }
 
-/* Switch (refined 36x20 capsule) */
+/* Switch (sculpted 38x22 capsule) */
 .snap-switch {
   position: relative;
-  width: 36px;
-  height: 20px;
+  width: 38px;
+  height: 22px;
   padding: 0;
   border-radius: 999px;
-  border: 1px solid var(--snap-line);
-  background: var(--snap-switch-track);
+  border: none; background: var(--snap-switch-track); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 0.16s ease, border-color 0.16s ease;
+  transition: background-color 0.16s ease;
 }
 .snap-switch::after {
   content: "";
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: #ffffff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);

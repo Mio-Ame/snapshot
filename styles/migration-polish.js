@@ -125,7 +125,7 @@ export const MIGRATION_POLISH_STYLE = `
   padding-right: 1px;
 }
 .snap-wb-picker-dropdown input[type="text"] {
-  font-size: 16px;
+  font-size: var(--fs-base, 13.5px);
 }
 @supports (-webkit-touch-callout: none) {
   .snap-wb-picker-dropdown,

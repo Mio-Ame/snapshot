@@ -84,7 +84,7 @@ export const DRAWER_CARD_STYLE = `/* Single-layer Glass Item Cards (User / Char)
   justify-content: center;
   background: var(--snap-accent-soft);
   color: var(--snap-accent);
-  font-size: 16px;
+  font-size: var(--fs-base, 13.5px);
   font-weight: 600;
   border: 1px solid var(--snap-line);
   user-select: none;

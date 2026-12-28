@@ -26,7 +26,7 @@ test('Task 1: bottom pagination outer bar is transparent with 1px divider, compa
   // iOS WKWebView: outer bar stays transparent while pill gets solid surface without blur
   const iosBlock = LAYOUT_POLISH_STYLE.match(/@supports \(-webkit-touch-callout: none\) \{[\s\S]*?\n\}/)?.[0] || '';
   assert.match(iosBlock, /\.snap-footer\.is-pagination-bar,[\s\S]*?\.snap-selector-foot\s*\{[\s\S]*?background:\s*transparent\s*!important;/);
-  assert.match(iosBlock, /\.snap-page-pill\s*\{[\s\S]*?backdrop-filter:\s*none\s*!important;[\s\S]*?background:\s*var\(--snap-surface-solid/);
+  assert.match(iosBlock, /\.snap-page-pill\s*\{[\s\S]*?backdrop-filter:\s*none\s*!important;[\s\S]*?background:\s*var\(--snap-l3-glass/);
   // Pill buttons >= 32x32 and tabular-nums
   assert.match(EDITOR_POLISH_STYLE, /\.snap-page-pill\s*\{[\s\S]*?font-variant-numeric:\s*tabular-nums;/);
   assert.match(EDITOR_POLISH_STYLE, /\.snap-page-pill \.snap-page-btn\.is-round\s*\{[\s\S]*?min-width:\s*32px;[\s\S]*?min-height:\s*32px;/);
@@ -37,8 +37,8 @@ test('Task 2: scheme detail User editor exposes save-as-new-version, 返回方�
   const detailActionsSrc = fs.readFileSync('snapshot-detail-actions.js', 'utf8');
   assert.match(subpagesSrc, /id="snap-vs-persona-save-ver-toggle"/);
   assert.match(subpagesSrc, /id="snap-vs-persona-save-ver-confirm"/);
-  assert.match(subpagesSrc, /backLabel:\s*'返回方案'/);
-  assert.match(subpagesSrc, /subtitle:\s*`方案 · \$\{snap\.name\}`/);
+  assert.match(subpagesSrc, /backTitle:\s*'返回方案'/);
+  assert.doesNotMatch(subpagesSrc, /subtitle:\s*`方案 · \$\{snap\.name\}`/);
   assert.match(subpagesSrc, /id="snap-vs-save-btn"[\s\S]*?保存到方案/);
   assert.match(subpagesSrc, /class="snap-vs-manifest-cue"/);
   assert.match(detailActionsSrc, /snap-vs-persona-save-ver-confirm/);

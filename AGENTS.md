@@ -42,4 +42,59 @@
 - 世界书覆盖全局、角色主书与附加书、User 绑定和聊天书。默认只恢复条目开关，始终保留关键词与正文。挂载关系和触发模式分别可选。
 - 预设和正则识别柏宝箱分组与 PT 分组结构。没有有效分组数据时显示平铺列表。
 
-本节冻结副本位于 `docs/用户需求-冻结-v1.md`，由 `tests/agents-contract.test.mjs` 守卫。
+本节冻结副本位于 `docs/用户需求-冻结-v1.md`（§0）与 `docs/用户需求-冻结-v2.md`（完整 v2.3），由 `tests/agents-contract.test.mjs` 守卫。
+
+## §1 工程冻结规范（v2.3）
+
+本节与 `docs/用户需求-冻结-v2.md` 同步冻结，由 `tests/agents-contract.test.mjs` 与 `npm run verify` 自动守卫。
+
+### §1.1 向后兼容红线
+
+- 严禁修改既有持久化标识：IndexedDB 库名 `st_chrono_db`、既有 `extension_settings` 键名、CSS 变量前缀（`--snap-*` / `--chrono-*`）、既有 DOM ID 与入口/模块文件名保持不变。
+- 导入流程必须向后兼容 `.chrono.json` 与 `.curio.json` 扩展名及历史数据结构。
+
+### §1.2 酒馆存储分层铁律与默认值迁移保护
+
+- `extension_settings` 仅保存轻量配置（控制在几 KB 内）；快照正文、历史回滚栈、自定义头像、自定义 CSS 等大体积数据一律走 IndexedDB（`st_chrono_db`）；面板坐标/尺寸/折叠/滚动等 UI 瞬态走 `localStorage`。
+- 严禁写入酒馆原生 `tags` 或 `tag_map`。
+- 默认值迁移必须保护老用户显式选择，不得静默覆盖已有用户配置。
+
+### §1.3 液态玻璃 L0–L3 阶梯与材质纪律
+
+- 浅色外壳与内层卡片建立基于 `#f2f4f8` 体系的 L0–L3 柔和明度阶梯，禁止纯白压纯白与满屏厚阴影，弱化嵌套子卡边框与投影。
+- 质感（液态玻璃 / 柔雾磨砂 / 清透极简 / 实底）与配色完全解耦：切换质感不丢失色板，外观模式 `host` 仅跟随明暗，不覆盖用户默认中性灰或自选色板；「跟随酒馆强调色」仅在色板区显式点选时生效。
+- 单一承载层禁露边：胶囊、按钮、分段项、Toast 仅在单一承载层绘制背景/边框/阴影，外层定位容器显式 `background: transparent; border: none; box-shadow: none;`，杜绝直角底盒露边。
+- 全屏/子页编辑区去框套框；二级弹层与选择器禁止暗色半透明全屏遮罩；列表卡片全端严禁逐张开启 `backdrop-filter` 模糊。
+- `...` 菜单、下拉面板、标签浮层统一采用 L3 高可读磨砂玻璃（浅色 `0.82–0.88` / 深色 `0.86–0.92`）并挂载顶层容器。
+
+### §1.4 吸顶头不透明、特异性对等与 iOS 模糊安全开关
+
+- 所有吸顶头与顶部导航轨在触屏、缩放态、降级无模糊及 iOS 态必须保持 100% 不透明实底；覆写规则的 CSS 选择器特异性必须 `>=` 原规则，并在 `@supports (-webkit-touch-callout: none)` 中同步覆盖同等特异性选择器。
+- iOS 默认保持 `backdrop-filter: none !important` + 实底兜底；在外观设置提供「iOS 实时液态玻璃模糊（实验）」开关（附发热/耗电/白屏风险提示），做到默认安全且不剥夺用户自主权；用户主动开启后仅放行主壳、顶栏与顶层浮层，列表卡片全端仍禁止逐张模糊。
+
+### §1.5 字号阶梯、唯一 iOS 16px、Z-Index 与分端滚动条
+
+- 根样式统一声明 5 档字号阶梯：`--fs-xs: 11px`、`--fs-sm: 12px`、`--fs-base: 13.5px`、`--fs-md: 14.5px`、`--fs-lg: 16px`（数字与计数统一 `font-variant-numeric: tabular-nums`）。
+- 禁止在 JS 模板中写内联 `style="font-size:16px;"`；桌面端输入框保持 `13px–14px`，仅在样式表底部唯一一处 `@supports (-webkit-touch-callout: none)` 块内将表单输入提至 `16px` 防止 iOS 自动缩放。
+- 统一 Z-Index 常数：`--z-base: 1`、`--z-sticky: 10`、`--z-floating: 30`、`--z-popover: 60`、`--z-modal: 90`、`--z-toast: 120`。
+- 滚动条分端处理（严格限定 `.snap-root` 内）：`@media (pointer: coarse)` 隐藏滚动条并保留 `-webkit-overflow-scrolling: touch`；`@media (pointer: fine)` 为长列表与编辑区提供 `4–6px` 极细半透明圆角滑块。
+
+### §1.6 零闪屏刷新、滑动胶囊、容器查询与 Flex 溢出防护
+
+- 切换 Tab、分页或筛选在数据未变化时保持零闪屏局部刷新，禁止整树重绘导致闪烁或滚顶。
+- 模块 Tab 与分段切换统一复用「凹槽轨道 + 滑动指示器」（`transform: translateX` + `prefers-reduced-motion: reduce`），非激活按钮强制 `background: transparent; border-color: transparent; box-shadow: none;`。
+- 面板根部声明 `container-type: inline-size; container-name: panel;`，最小宽兜底 `min(320px, calc(100vw - 16px))`，`@container panel (max-width: 359px)` 下首页 Hero 磁贴自动 1 列全宽；完整适配 iPad 竖屏/横屏双栏解锁与 `visualViewport` 坐标 clamp。
+- Flex 溢出防护：全仓徽章、计数、按钮统一 `flex-shrink: 0; white-space: nowrap;`，标题容器统一 `min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;`。
+
+### §1.7 零废话文案、顶栏 Ghost 按钮、强调色克制与三级反馈
+
+- 坚持零废话文案铁律：移除冗余说明段落、重复副标题与机械引导语；全站子页顶栏统一单行标题 + 左上角纯 `<` 线性图标。
+- 独立顶栏纯图标按钮默认 Ghost 样式（无底、无框、无投影、无竖线），仅在交互/展开态浮现极淡圆底，`pointer: coarse` 下严格 1:1 触屏热区（`>= 36px`）。
+- 强调色克制：单屏最多 1 个主 CTA；常规删除入口默认中性不标红，仅在 hover 或二步确认（`armed`）态标红。
+- 三级反馈机制：实时切换（开关/筛选/排序）静默即时生效；高成本可逆操作提供带 5 秒撤销按钮的全局单例 Toast（仅按钮自身 `pointer-events: auto`）；高危不可逆操作采用原地两步 `armed` 确认，严禁使用 `window.alert` / `window.confirm` / `window.prompt`。
+
+### §1.8 单文件行数上限与公共层修复原则
+
+- 新建文件软上限 400 行、硬上限 600 行；既有超过 600 行的老巨型文件纳入 `tests/agents-contract.test.mjs` 行数棘轮基线，只许越拆越小，禁止继续增长。
+- 所有 UI 与交互修复必须先排查全仓同类组件，从公共样式/组件层统一治理，严禁单处打补丁或写内联布局 `style`。
+

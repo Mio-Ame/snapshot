@@ -3702,7 +3702,7 @@ export function findCharacterByAvatarOrId(chars, target) {
 
 export function getEffectivePageSize(state) {
   const size = Number(state?.store?.settings?.pageSize);
-  return [10, 15, 25, 50].includes(size) ? size : DEFAULT_PAGE_SIZE;
+  return [5, 10, 15, 25, 50].includes(size) ? size : DEFAULT_PAGE_SIZE;
 }
 export function applyFrozenSnapshotOrder(list, ids) {
   if (!Array.isArray(ids)) return list;

@@ -528,11 +528,11 @@ export function bindCardTabEvents(shell, state, services, signal) {
         <div style="padding:10px 14px;display:flex;flex-direction:column;gap:8px;overflow:hidden;flex:1;">
           <label class="snap-field">
             <span>系列名称</span>
-            <input type="text" class="snap-input" id="snap-sl-series-name" style="font-size:16px;" spellcheck="false" value="${escapeHtml(defaultSeries)}" placeholder="留空自动使用「${escapeHtml(defaultSeries)}」" />
+            <input type="text" class="snap-input" id="snap-sl-series-name" spellcheck="false" value="${escapeHtml(defaultSeries)}" placeholder="留空自动使用「${escapeHtml(defaultSeries)}」" />
           </label>
           <div class="snap-input-wrap">
             ${ICONS.search}
-            <input type="text" id="snap-sl-search" style="font-size:16px;" spellcheck="false" placeholder="搜索角色名…" />
+            <input type="text" id="snap-sl-search" spellcheck="false" placeholder="搜索角色名…" />
           </div>
           <div id="snap-sl-list" style="overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:6px;padding-right:2px;"></div>
           <div class="snap-row" style="justify-content:flex-end;gap:8px;padding-top:6px;">
@@ -638,7 +638,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
             <div class="snap-card" data-bsd-group="${g.idx}" style="margin:0;display:flex;flex-direction:column;gap:6px;">
               <div class="snap-row" style="gap:8px;align-items:center;">
                 <input type="checkbox" data-bsd-group-check="${g.idx}" checked aria-label="启用此系列分组" />
-                <input type="text" class="snap-input" data-bsd-group-name="${g.idx}" style="font-size:16px;flex:1;" spellcheck="false" value="${escapeHtml(g.seriesName)}" placeholder="系列名" />
+                <input type="text" class="snap-input" data-bsd-group-name="${g.idx}" style="flex:1;" spellcheck="false" value="${escapeHtml(g.seriesName)}" placeholder="系列名" />
               </div>
               <div class="snap-entry-list">
                 ${g.members.map(m => `

@@ -960,10 +960,10 @@ export const LAYOUT_POLISH_STYLE = `
   .snap-page-pill {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    background: var(--snap-surface-solid, #f7f8fb) !important;
+    background: var(--snap-l3-glass, rgba(255, 255, 255, 0.86)) !important;
   }
   .snap-root.is-dark .snap-page-pill {
-    background: var(--snap-surface-solid, #232730) !important;
+    background: var(--snap-l3-glass, rgba(24, 27, 34, 0.90)) !important;
   }
 }
 
@@ -1032,7 +1032,7 @@ export const LAYOUT_POLISH_STYLE = `
 .snap-vs-save-ver-bar .snap-input {
   flex: 1 1 150px;
   min-width: 0;
-  font-size: 16px;
+  font-size: var(--fs-base, 13.5px);
 }
 
 /* Task 1: Secondary modals/sheets opaque desktop surface (>= 0.96) + zero dark mask + iOS WKWebView 99% solid surface */
@@ -1653,7 +1653,7 @@ export const LAYOUT_POLISH_STYLE = `
   margin-bottom: 2px;
 }
 .snap-live-picker-search input {
-  font-size: 16px;
+  font-size: var(--fs-base, 13.5px);
 }
 .snap-live-theme-grid {
   display: grid;

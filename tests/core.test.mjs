@@ -1380,7 +1380,7 @@ test('drawer UI CSS keeps the scrim transparent and controls precise', () => {
   assert.match(DRAWER_BASE_STYLE, /\.snap-drawer\.is-mobile-sheet/);
   assert.match(DRAWER_BASE_STYLE, /:host \{[^}]*pointer-events: none/);
   assert.match(DRAWER_CONTROL_STYLE, /\.snap-btn\.primary:hover:not\(:disabled\)[\s\S]*?color: var\(--snap-cta-ink\)/);
-  assert.match(DRAWER_CONTROL_STYLE, /\.snap-switch \{[\s\S]*?width: 36px;[\s\S]*?height: 20px;/);
+  assert.match(DRAWER_CONTROL_STYLE, /\.snap-switch \{[\s\S]*?width: 38px;[\s\S]*?height: 22px;/);
   assert.match(moreButtonRule, /width: 30px;[\s\S]*?height: 30px/);
   assert.match(moreButtonRule, /justify-content: center/);
   assert.match(DRAWER_BASE_STYLE, /\*::-webkit-scrollbar \{ width: 5px; height: 5px;/);

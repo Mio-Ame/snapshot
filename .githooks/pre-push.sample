@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+# 安装方式：cp .githooks/pre-push.sample .git/hooks/pre-push && chmod +x .git/hooks/pre-push
+set -e
+echo "[Curio pre-push] Running npm run verify..."
+npm run verify

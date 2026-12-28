@@ -377,7 +377,7 @@ export function createDefaultSkinSettings() {
     radiusStyle: 'rounded',
     fontStyle: 'mixed',
     brandIconId: DEFAULT_BRAND_ICON_ID,
-    useAmbientEngine: false,
+    useAmbientEngine: false, iosLiveBlur: false, followHostAccent: false,
     panelColor: def.panelColor,
     inkColor: def.inkColor,
     accentColor: def.accentColor,
@@ -411,7 +411,7 @@ export function sanitizeSkinSettings(raw) {
   base.radiusStyle = RADIUS_STYLE_IDS.includes(raw.radiusStyle) ? raw.radiusStyle : 'rounded';
   base.fontStyle = FONT_STYLE_IDS.includes(raw.fontStyle) ? raw.fontStyle : 'mixed';
   base.brandIconId = normalizeBrandIconId(raw.brandIconId);
-  base.useAmbientEngine = !!raw.useAmbientEngine;
+  base.useAmbientEngine = !!raw.useAmbientEngine; base.iosLiveBlur = !!raw.iosLiveBlur; base.followHostAccent = !!raw.followHostAccent;
   const legacyBlueAccents = new Set(['#2f6fed', '#0284c7', '#7ca2ff', '#2563eb']);
   const legacyDefaultCandidates = {
     liquid: [
@@ -488,7 +488,7 @@ export function applyPresetToSkin(currentSkin, presetId) {
     appearanceMode: preset.isDark ? 'dark' : 'light',
     texture: preset.id === 'frost' ? 'frost' : 'liquid',
     ambientColor: preset.id === 'warm' ? '#9c7e63' : '#4e6882',
-    useAmbientEngine: false,
+    useAmbientEngine: false, iosLiveBlur: false, followHostAccent: false,
     panelColor: preset.panelColor,
     inkColor: preset.inkColor,
     accentColor: preset.accentColor,
@@ -586,7 +586,7 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
     isDark = useHost
       ? (typeof hostSample?.isDark === 'boolean' ? hostSample.isDark : false)
       : skin.appearanceMode === 'dark';
-    const seedHex = skin.ambientColor;
+    const seedHex = skin.followHostAccent ? normalizeHexColor(hostSample?.accentColor, '#4e6882') : skin.ambientColor;
     const derived = deriveAmbientPalette(seedHex, { isDark, texture: tex.id });
     panelHex = derived.panelHex;
     solidHex = derived.solidHex;
@@ -754,14 +754,14 @@ export function buildSkinCssVars(skinSettings, hostSample = null) {
 export function applySkinToShadow(rootEl, customStyleEl, skinSettings, bgObjectUrl = '') {
   if (!rootEl) return null;
   const skin = sanitizeSkinSettings(skinSettings);
-  const sample = (skin.appearanceMode === 'host' || skin.preset === 'host') ? readHostThemeSample() : null;
+  const sample = (skin.appearanceMode === 'host' || skin.preset === 'host' || skin.followHostAccent) ? readHostThemeSample() : null;
   const resolved = buildSkinCssVars(skin, sample);
 
   rootEl.setAttribute('data-snap-theme', resolved.theme);
   rootEl.setAttribute('data-snap-font', resolved.fontStyle);
   rootEl.classList.toggle('is-no-blur', skin.blur <= 0);
   rootEl.classList.toggle('is-dark', resolved.theme === 'dark');
-  rootEl.classList.toggle('is-solid-texture', skin.texture === 'solid');
+  rootEl.classList.toggle('is-solid-texture', skin.texture === 'solid'); rootEl.classList.toggle('is-ios-live-blur', !!skin.iosLiveBlur);
   Object.entries(resolved.vars).forEach(([k, v]) => {
     rootEl.style.setProperty(k, v);
   });

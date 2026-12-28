@@ -229,7 +229,9 @@ test('Task 2 & Audit: inline preset dropdown with 当前使用 badge, iOS WKWebV
   assert.match(migSrc, /\.snap-toolbar\.is-picker-open\s*\{\s*z-index:\s*var\(--z-popover,\s*60\);/);
   assert.match(migSrc, /\.snap-wb-picker-anchor\.is-picker-open\s*\{\s*z-index:\s*var\(--z-popover,\s*60\);/);
   assert.match(migSrc, /pointer-events:\s*auto;/);
-  assert.match(migSrc, /\.snap-wb-picker-dropdown input\[type="text"\]\s*\{\s*font-size:\s*16px;/);
+  assert.match(migSrc, /\.snap-wb-picker-dropdown input\[type="text"\]\s*\{\s*font-size:\s*var\(--fs-base,\s*13\.5px\);/);
+  const foundationSrc = readFileSync(new URL('../styles/design-foundation.js', import.meta.url), 'utf8');
+  assert.match(foundationSrc, /@supports \(-webkit-touch-callout: none\)[\s\S]*?font-size:\s*16px !important;/);
   assert.match(migSrc, /@supports \(-webkit-touch-callout: none\)[\s\S]*?\.snap-wb-picker-dropdown,[\s\S]*?backdrop-filter:\s*none !important;[\s\S]*?0\.99/);
   assert.doesNotMatch(migSrc, /:has\(/);
 });

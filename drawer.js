@@ -151,6 +151,7 @@ export function createDrawerShell({
   const elSubBody = shadow.getElementById('snap-sub-body');
   const elSubFoot = shadow.getElementById('snap-sub-foot');
   const elToastStack = shadow.getElementById('snap-toast-stack');
+  const elScrollTopBtn = shadow.getElementById('snap-scroll-top-btn');
   const elOverlayRoot = shadow.getElementById('chrono-overlay-root');
 
   // Stop panel interactions from bubbling to document so SillyTavern native drawers stay open.
@@ -234,14 +235,8 @@ export function createDrawerShell({
   let activeToastKey = '';
 
   function clearActiveToast() {
-    if (activeToastTimer) {
-      window.clearTimeout(activeToastTimer);
-      activeToastTimer = 0;
-    }
-    if (activeToastEl) {
-      try { activeToastEl.remove(); } catch (_) {}
-      activeToastEl = null;
-    }
+    if (activeToastTimer) { window.clearTimeout(activeToastTimer); activeToastTimer = 0; }
+    if (activeToastEl) { try { activeToastEl.remove(); } catch (_) {} activeToastEl = null; }
     activeToastKey = '';
   }
 
@@ -263,43 +258,43 @@ export function createDrawerShell({
     }
   }
 
-  function toast(msg, type = 'info', duration) {
+  function toast(msg, type = 'info', durationOrOpts) {
     if (!elToastStack || !msg) return;
     const text = formatToastMessage(msg, type);
     if (!text) return;
+    const opts = (durationOrOpts && typeof durationOrOpts === 'object') ? durationOrOpts : null;
+    const duration = opts ? opts.duration : durationOrOpts;
+    const onUndo = typeof opts?.onUndo === 'function' ? opts.onUndo : null;
+    const undoLabel = onUndo ? String(opts.undoLabel || '撤销').trim() || '撤销' : '';
     const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
     const isMulti = lines.length > 1;
     const isAlert = type === 'error' || type === 'warning';
-    const defaultMs = isAlert ? 3000 : 1800;
-    const autoMs = (typeof duration === 'number' && Number.isFinite(duration) && duration > 0)
-      ? Math.min(duration, isAlert ? 4000 : 2400)
-      : defaultMs;
-    const key = `${type}::${text}`;
-
-    if (activeToastTimer) {
-      window.clearTimeout(activeToastTimer);
-      activeToastTimer = 0;
-    }
-
-    if (activeToastEl && activeToastEl.isConnected && activeToastEl.parentNode === elToastStack) {
-      if (activeToastKey !== key) {
-        activeToastEl.className = `snap-toast ${type}${isMulti ? ' is-multiline' : ''}`;
-        populateToastContent(activeToastEl, text, lines, isMulti);
-        activeToastKey = key;
+    const defaultMs = onUndo ? 5000 : (isAlert ? 3000 : 1800);
+    const maxMs = onUndo ? 8000 : (isAlert ? 4000 : 2400);
+    const autoMs = (typeof duration === 'number' && Number.isFinite(duration) && duration > 0) ? Math.min(duration, maxMs) : defaultMs;
+    const key = `${type}::${text}::${undoLabel}`;
+    if (activeToastTimer) { window.clearTimeout(activeToastTimer); activeToastTimer = 0; }
+    const renderNode = target => {
+      target.className = `snap-toast ${type}${isMulti ? ' is-multiline' : ''}${onUndo ? ' has-undo' : ''}`;
+      populateToastContent(target, text, lines, isMulti);
+      if (onUndo) {
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'snap-toast-undo-btn'; btn.textContent = undoLabel;
+        let fired = false;
+        btn.addEventListener('click', () => { if (fired) return; fired = true; clearActiveToast(); Promise.resolve(onUndo()).catch(() => {}); });
+        target.appendChild(btn);
       }
+    };
+    if (activeToastEl && activeToastEl.isConnected && activeToastEl.parentNode === elToastStack) {
+      if (activeToastKey !== key || onUndo) { renderNode(activeToastEl); activeToastKey = key; }
     } else {
       elToastStack.innerHTML = '';
       const item = document.createElement('div');
-      item.className = `snap-toast ${type}${isMulti ? ' is-multiline' : ''}`;
-      populateToastContent(item, text, lines, isMulti);
+      renderNode(item);
       elToastStack.appendChild(item);
-      activeToastEl = item;
-      activeToastKey = key;
+      activeToastEl = item; activeToastKey = key;
     }
-
-    activeToastTimer = window.setTimeout(() => {
-      clearActiveToast();
-    }, autoMs);
+    activeToastTimer = window.setTimeout(() => { clearActiveToast(); }, autoMs);
   }
 
   // Two-click confirmation controller (zero native confirm())
@@ -624,6 +619,10 @@ export function createDrawerShell({
   window.visualViewport?.addEventListener('resize', scheduleViewport, { signal });
   window.visualViewport?.addEventListener('scroll', scheduleViewport, { signal });
 
+  const getActiveScroller = () => (elSubpage && !elSubpage.hidden ? elSubBody : (elContentScroll || elBody));
+  const syncScrollTopBtn = () => { const s = getActiveScroller(); elScrollTopBtn?.classList.toggle('is-visible', Boolean(s && s.clientHeight > 0 && s.scrollTop > s.clientHeight)); };
+  [elBody, elContentScroll, elSubBody].forEach(el => el?.addEventListener('scroll', syncScrollTopBtn, { passive: true, signal }));
+  elScrollTopBtn?.addEventListener('click', () => getActiveScroller()?.scrollTo?.({ top: 0, behavior: 'smooth' }), { signal });
   syncViewport();
 
   return {

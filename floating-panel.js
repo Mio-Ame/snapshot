@@ -11,6 +11,8 @@ export const MIN_PANEL_WIDTH = 360;
 export const MIN_PANEL_HEIGHT = 460;
 export const MAX_VIEWPORT_RATIO = 0.9;
 export const MOBILE_BREAKPOINT = 640;
+export const TABLET_MIN_WIDTH = 768;
+export const TABLET_MAX_WIDTH = 1023;
 export const LAUNCHER_MODES = Object.freeze(['edge', 'ball', 'hidden']);
 export const BALL_MIN_SIZE = 36;
 export const BALL_MAX_SIZE = 64;
@@ -29,11 +31,16 @@ export function normalizeBallPosition(raw) {
 
 export function getVisualViewport() {
   const viewport = window.visualViewport;
+  const isTouch = Boolean(
+    window.matchMedia?.('(pointer: coarse)')?.matches
+    || (typeof navigator !== 'undefined' && Number(navigator.maxTouchPoints) > 0)
+  );
   return {
     width: viewport?.width ?? window.innerWidth,
     height: viewport?.height ?? window.innerHeight,
     offsetLeft: viewport?.offsetLeft ?? 0,
     offsetTop: viewport?.offsetTop ?? 0,
+    isTouch,
   };
 }
 
@@ -56,12 +63,33 @@ function getViewportBounds(viewport) {
   return { vw, vh, offsetTop, maxW, maxH };
 }
 
+export function isTabletViewport(viewport) {
+  if (!viewport?.isTouch) return false;
+  const w = Number(viewport?.width || 0);
+  const h = Number(viewport?.height || 0);
+  return w >= TABLET_MIN_WIDTH && w <= 1366 && h >= 500;
+}
+
+export function computeTabletPanelRect(viewport) {
+  const vw = Math.max(320, Math.round(Number(viewport?.width) || 820));
+  const vh = Math.max(360, Math.round(Number(viewport?.height) || 1080));
+  const isLandscape = vw >= vh;
+  const width = isLandscape
+    ? Math.min(720, Math.round(vw * 0.80))
+    : Math.min(580, Math.round(vw * 0.88));
+  const height = isLandscape
+    ? Math.min(760, Math.round(vh * 0.82))
+    : Math.min(780, Math.round(vh * 0.78));
+  return { width, height };
+}
+
 export function computeDefaultPanelRect(viewport, side = 'left') {
   if (isMobileViewport(viewport)) return computeMobilePanelRect(viewport);
   const { vw, vh, offsetTop, maxW, maxH } = getViewportBounds(viewport);
   const isWideDesktop = vw >= DESKTOP_WIDE_BREAKPOINT;
-  const targetW = isWideDesktop ? DEFAULT_PANEL_WIDTH : COMPACT_DESKTOP_WIDTH;
-  const targetH = isWideDesktop ? Math.round(vh * DEFAULT_PANEL_HEIGHT_RATIO) : vh - 28;
+  const tabletSize = isTabletViewport(viewport) ? computeTabletPanelRect(viewport) : null;
+  const targetW = tabletSize ? tabletSize.width : (isWideDesktop ? DEFAULT_PANEL_WIDTH : COMPACT_DESKTOP_WIDTH);
+  const targetH = tabletSize ? tabletSize.height : (isWideDesktop ? Math.round(vh * DEFAULT_PANEL_HEIGHT_RATIO) : vh - 28);
   const width = Math.min(maxW, Math.max(MIN_PANEL_WIDTH, targetW));
   const height = Math.min(maxH, Math.max(MIN_PANEL_HEIGHT, targetH));
   const x = side === 'right' ? Math.max(14, vw - width - 14) : 14;

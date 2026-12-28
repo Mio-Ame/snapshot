@@ -77,17 +77,9 @@ import {
 
 function subHeadHtml(title, rightHtml = '', opts = {}) {
   const isEn = /^(Char|User|API)$/.test(String(title || '').trim());
-  const backLabel = String(opts?.backLabel || '').trim();
-  const subtitle = String(opts?.subtitle || '').trim();
-  const backBtnHtml = backLabel
-    ? `<button type="button" class="snap-sub-back-pill" id="snap-sub-back-btn" title="${escapeHtml(backLabel)}" aria-label="${escapeHtml(backLabel)}">${ICONS.back}<span>${escapeHtml(backLabel)}</span></button>`
-    : `<button type="button" class="snap-icon-btn" id="snap-sub-back-btn" title="返回" aria-label="返回">${ICONS.back}</button>`;
-  const titleHtml = subtitle
-    ? `<div class="snap-sub-head-stack">
-         <div class="snap-sub-title ${isEn ? 'is-serif-en' : ''}" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
-         <div class="snap-sub-subtitle" title="${escapeHtml(subtitle)}">${escapeHtml(subtitle)}</div>
-       </div>`
-    : `<div class="snap-sub-title ${isEn ? 'is-serif-en' : ''}" title="${escapeHtml(title)}">${escapeHtml(title)}</div>`;
+  const backTitle = String(opts?.backTitle || opts?.backLabel || '返回').trim() || '返回';
+  const backBtnHtml = `<button type="button" class="snap-icon-btn" id="snap-sub-back-btn" title="${escapeHtml(backTitle)}" aria-label="${escapeHtml(backTitle)}">${ICONS.back}</button>`;
+  const titleHtml = `<div class="snap-sub-title ${isEn ? 'is-serif-en' : ''}" title="${escapeHtml(title)}">${escapeHtml(title)}</div>`;
   return `
     ${backBtnHtml}
     ${titleHtml}
@@ -268,7 +260,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
         ? tabTitleMap[curTab]
         : snap.name;
   const headOpts = curTab !== 'overview'
-    ? { backLabel: '返回方案', subtitle: `方案 · ${snap.name}` }
+    ? { backTitle: '返回方案' }
     : {};
   shell.elSubHead.innerHTML = subHeadHtml(headerTitle, dirtyBadge, headOpts);
 
@@ -1082,7 +1074,7 @@ function buildSaveSnapshotBookListHtml(state, d) {
           key: `ss-wb-grp::${sec.id}`,
           page: paged.page,
           totalPages: paged.totalPages,
-          totalItems: paged.totalItems,
+          totalItems: paged.totalItems, showPageSize: true,
         }) : ''}
       </div>
       `;
@@ -1582,7 +1574,7 @@ function buildBindSnapshotCharPagerHtml(state, d) {
     key: 'bind-char',
     page: paged.page,
     totalPages: paged.totalPages,
-    totalItems: paged.totalItems,
+    totalItems: paged.totalItems, showPageSize: true,
     pinned: true,
   }) : '';
 }
@@ -2023,21 +2015,20 @@ export function renderAppearanceSubpage(shell, state) {
           </button>
         `).join('')}
       </div>
-      <div class="snap-note" style="margin-top:8px;">磨砂与玻璃模糊会增加设备显存与耗电；如遇卡顿或闪退，可切换「清晰实底」。</div>
+      <div class="snap-setting-row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--snap-line);"><div><div style="font-size:var(--fs-base);font-weight:500;">iOS 实时液态玻璃模糊（实验）</div><div class="snap-setting-desc">iOS 默认关闭防发热、耗电与白屏；开启仅放行主壳/顶栏/浮层，列表卡片始终零模糊。</div></div><button type="button" role="switch" class="snap-switch" id="snap-skin-ios-live-blur" data-skin-ios-blur="1" aria-checked="${skin.iosLiveBlur ? 'true' : 'false'}" aria-label="iOS 实时液态玻璃模糊（实验）"></button></div>
     </div>
 
     <div class="snap-card">
       <div class="snap-section-title">
         <span>氛围色调</span>
-        <span class="snap-badge" id="snap-skin-ambient-label">${escapeHtml(AMBIENT_SWATCHES.find(sw => sw.hex === String(skin.ambientColor || '').toLowerCase())?.label || '自定义')}</span>
+        <span class="snap-badge" id="snap-skin-ambient-label">${escapeHtml(skin.followHostAccent ? '跟随酒馆强调色' : (AMBIENT_SWATCHES.find(sw => sw.hex === String(skin.ambientColor || '').toLowerCase())?.label || '自定义'))}</span>
       </div>
       <div class="snap-swatch-row" role="radiogroup" aria-label="氛围色调">
         ${AMBIENT_SWATCHES.map(sw => `
           <button type="button" class="snap-swatch-dot ${String(skin.ambientColor || '').toLowerCase() === sw.hex ? 'active' : ''}" data-skin-ambient="${sw.hex}" style="--swatch:${sw.hex};--swatch-glow:${sw.glow || sw.hex};" title="${escapeHtml(sw.label)}" aria-label="${escapeHtml(sw.label)}" aria-pressed="${String(skin.ambientColor || '').toLowerCase() === sw.hex}"></button>
         `).join('')}
-        <label class="snap-swatch-dot snap-swatch-custom ${!activeSwatchMatch ? 'active' : ''}" style="--swatch:${escapeHtml(skin.ambientColor || '#4e6e81')};" title="自定义颜色" aria-label="自定义颜色">
-          <input type="color" id="snap-skin-ambient-custom" value="${escapeHtml(skin.ambientColor || '#4e6e81')}" />
-        </label>
+        <label class="snap-swatch-dot snap-swatch-custom ${!skin.followHostAccent && !activeSwatchMatch ? 'active' : ''}" style="--swatch:${escapeHtml(skin.ambientColor || '#4e6e81')};" title="自定义颜色" aria-label="自定义颜色"><input type="color" id="snap-skin-ambient-custom" value="${escapeHtml(skin.ambientColor || '#4e6e81')}" /></label>
+        <button type="button" class="snap-chip ${skin.followHostAccent ? 'active' : ''}" data-skin-follow-host-accent="1" aria-pressed="${skin.followHostAccent ? 'true' : 'false'}">跟随酒馆强调色</button>
       </div>
     </div>
 
@@ -2535,7 +2526,7 @@ export function renderLiveThemeResults(shell, state, d = {}, opts = {}) {
           page: paged.page,
           totalPages: paged.totalPages,
           totalItems: paged.totalItems,
-          pageSize: 24,
+          pageSize: 24, showPageSize: true,
         });
       } else {
         foot.classList.remove('is-pagination-bar');
@@ -2582,7 +2573,7 @@ export function renderLiveThemeResults(shell, state, d = {}, opts = {}) {
         page: paged.page,
         totalPages: paged.totalPages,
         totalItems: paged.totalItems,
-        pageSize: 24,
+        pageSize: 24, showPageSize: true,
       });
     } else {
       foot.classList.remove('is-pagination-bar');
@@ -2722,7 +2713,7 @@ export function renderLiveScriptsResults(shell, state, d = {}, opts = {}) {
         key: 'live-scripts',
         page: paged.page,
         totalPages: paged.totalPages,
-        totalItems: paged.totalItems,
+        totalItems: paged.totalItems, showPageSize: true,
         pinned: true,
       });
     } else {
@@ -2868,7 +2859,7 @@ export function renderHistorySubpage(shell, state, d = {}) {
         key: 'history',
         page: paged.page,
         totalPages: paged.totalPages,
-        totalItems: paged.totalItems,
+        totalItems: paged.totalItems, showPageSize: true,
         pinned: true,
       });
     } else {

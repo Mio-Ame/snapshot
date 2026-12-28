@@ -4,6 +4,25 @@
 export const DEFAULT_PAGE_SIZE = 25;
 export const PAGE_SIZE_OPTIONS = Object.freeze([5, 10, 15, 25, 50]);
 
+const PAGE_SIZE_STORAGE_PREFIX = 'snapshot.page-size.v1.';
+
+export function loadSavedPageSize(key, fallback = DEFAULT_PAGE_SIZE, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+  if (!key || !storage || typeof storage.getItem !== 'function') return normalizePageSize(fallback, DEFAULT_PAGE_SIZE);
+  try {
+    const raw = storage.getItem(PAGE_SIZE_STORAGE_PREFIX + String(key));
+    return raw ? normalizePageSize(raw, fallback) : normalizePageSize(fallback, DEFAULT_PAGE_SIZE);
+  } catch (_) {
+    return normalizePageSize(fallback, DEFAULT_PAGE_SIZE);
+  }
+}
+
+export function savePageSize(key, size, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+  const normalized = normalizePageSize(size, DEFAULT_PAGE_SIZE);
+  if (!key || !storage || typeof storage.setItem !== 'function') return normalized;
+  try { storage.setItem(PAGE_SIZE_STORAGE_PREFIX + String(key), String(normalized)); } catch (_) {}
+  return normalized;
+}
+
 export function normalizePageSize(val, fallback = DEFAULT_PAGE_SIZE) {
   const n = Math.round(Number(val));
   if (n === 12) return 15;

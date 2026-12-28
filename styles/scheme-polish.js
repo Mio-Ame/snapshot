@@ -1219,7 +1219,7 @@ export const SCHEME_POLISH_STYLE = `
 .snap-ls-group-box .snap-switch { flex-shrink:0; }
 .snap-bg-picker-head strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
-.snap-root .snap-local-schemes-overlay :is(input,textarea,select) { font-size:16px !important; }
+.snap-root .snap-local-schemes-overlay :is(input,textarea,select) { font-size: var(--fs-base, 13.5px); }
 .snap-ls-item-actions { flex-wrap:nowrap; }
 .snap-ls-item-main { flex-basis:120px; }
 .snap-ls-combo-editor,.snap-ls-combo-books { display:flex;flex-direction:column;gap:8px;min-width:0;overflow-x:hidden; }
@@ -1237,5 +1237,5 @@ export const SCHEME_POLISH_STYLE = `
 .snap-ls-selection-status { display:flex;align-items:center;flex-wrap:nowrap;gap:5px;width:100%;min-width:0;overflow-x:auto; }
 .snap-ls-combo-fold[aria-expanded="false"] > span:first-child { transform:rotate(-90deg); }
 
-.snap-root :is(#snap-ss-name,#snap-cv-new-name,#snap-char-desc-newver-name,#snap-pv-new-name) { font-size:16px !important; }
+.snap-root :is(#snap-ss-name,#snap-cv-new-name,#snap-char-desc-newver-name,#snap-pv-new-name) { font-size: var(--fs-base, 13.5px); }
 `;

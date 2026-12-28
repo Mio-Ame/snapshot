@@ -1279,16 +1279,11 @@ export function bindDrawerSubpageEvents(shell, state, {
           return;
         }
         const ambBtn = t.closest('[data-skin-ambient]');
-        if (ambBtn) {
-          const skin = sanitizeSkinSettings(state.store.settings.skin);
-          skin.ambientColor = ambBtn.dataset.skinAmbient;
-          skin.useAmbientEngine = true;
-          state.store.settings.skin = skin;
-          persistStore(state.store);
-          applySkinNow();
-          renderSubpage();
-          return;
-        }
+        if (ambBtn) { const skin = sanitizeSkinSettings(state.store.settings.skin); skin.ambientColor = ambBtn.dataset.skinAmbient; skin.followHostAccent = false; skin.useAmbientEngine = true; state.store.settings.skin = skin; persistStore(state.store); applySkinNow(); renderSubpage(); return; }
+        const hostAccBtn = t.closest('[data-skin-follow-host-accent]');
+        if (hostAccBtn) { const skin = sanitizeSkinSettings(state.store.settings.skin); skin.followHostAccent = !skin.followHostAccent; skin.useAmbientEngine = true; state.store.settings.skin = skin; persistStore(state.store); applySkinNow(); renderSubpage(); return; }
+        const iosBlurBtn = t.closest('[data-skin-ios-blur]');
+        if (iosBlurBtn) { const skin = sanitizeSkinSettings(state.store.settings.skin); skin.iosLiveBlur = !skin.iosLiveBlur; state.store.settings.skin = skin; persistStore(state.store); applySkinNow(); renderSubpage(); return; }
         const fontBtn = t.closest('[data-skin-font]');
         if (fontBtn) {
           const skin = sanitizeSkinSettings(state.store.settings.skin);

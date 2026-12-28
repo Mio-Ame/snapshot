@@ -410,7 +410,7 @@ function renderVersionMigrationInner(shell, state, page) {
           `;
         }).join('') || '<p class="snap-note">没有可迁移的方案</p>'}
       </div>
-      ${renderPaginationBar({ key: 'vm', page: affected.page, totalItems: affected.totalItems, totalPages: affected.totalPages })}
+      ${renderPaginationBar({ key: 'vm', page: affected.page, totalItems: affected.totalItems, totalPages: affected.totalPages, showPageSize: true })}
     </section>
     <section class="snap-card snap-migration-step">
       <h3>3. 安全执行</h3>

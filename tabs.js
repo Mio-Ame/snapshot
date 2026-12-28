@@ -155,7 +155,7 @@ function renderPinnedPaginationFooter(shell, pageMeta) {
       page: pageMeta.page,
       totalPages: pageMeta.totalPages,
       totalItems: pageMeta.totalItems,
-      pageSize: pageMeta.pageSize,
+      pageSize: pageMeta.pageSize, showPageSize: true,
       pinned: true,
     })
     : '';

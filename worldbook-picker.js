@@ -324,6 +324,7 @@ export function buildPickerListHtml(state, d, shownSections, org, charNameMap, f
           totalPages: paged.totalPages,
           totalItems: paged.totalItems,
           pageSize,
+          showPageSize: true,
         })}</div>`
         : '';
       bodyHtml = itemsHtml + pagerBar;
