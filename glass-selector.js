@@ -83,6 +83,13 @@ export function createGlassSelector(shell, { signal, getPageSize } = {}) {
         active.page = nextPage;
         renderList({ scrollTop: true });
       },
+      onPageSizeChange: nextSize => {
+        if (!active) return;
+        active.pageSize = nextSize;
+        savePageSize('gs', nextSize);
+        active.page = 1;
+        renderList({ scrollTop: true });
+      },
     });
 
     overlay.addEventListener('click', async ev => {
@@ -131,7 +138,8 @@ export function createGlassSelector(shell, { signal, getPageSize } = {}) {
     });
     if (countEl) countEl.textContent = `${filtered.length}/${active.items.length}`;
 
-    const paged = paginateList(filtered, active.page || 1, getPageSize?.() || active.pageSize || DEFAULT_PAGE_SIZE);
+    const currentPageSize = active.pageSize || getPageSize?.() || DEFAULT_PAGE_SIZE;
+    const paged = paginateList(filtered, active.page || 1, currentPageSize);
     active.page = paged.page;
 
     const emptyRow = active.allowEmpty && !active.query && !active.tag && paged.page === 1 ? `
@@ -176,6 +184,7 @@ export function createGlassSelector(shell, { signal, getPageSize } = {}) {
               ${badges}
               ${item.timeLabel ? `<time class="snap-selector-time">${escapeHtml(item.timeLabel)}</time>` : ''}
             </span>
+            ${item.manifestHtml || ''}
             ${(item.groupLabel || item.subtitle) ? `<span class="snap-selector-meta">${item.groupLabel ? `<span class="snap-selector-group" title="${escapeHtml(item.groupLabel)}">${escapeHtml(item.groupLabel)}</span>` : ''}${item.subtitle ? `<small title="${escapeHtml(item.subtitle)}">${escapeHtml(item.subtitle)}</small>` : ''}</span>` : ''}
             ${tagBadges ? `<span class="snap-selector-tags">${tagBadges}</span>` : ''}
           </span>
@@ -227,7 +236,7 @@ export function createGlassSelector(shell, { signal, getPageSize } = {}) {
       query: '',
       tag: '',
       page: 1,
-      pageSize: getPageSize?.() || getEffectivePageSize(config.state),
+      pageSize: loadSavedPageSize('gs', getPageSize?.() || getEffectivePageSize(config.state)),
     };
 
     el.innerHTML = `

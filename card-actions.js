@@ -26,6 +26,8 @@ import {
 } from './card-tabs.js';
 import { renderHeader } from './tabs.js';
 import { ICONS } from './drawer.js';
+import { openCharColdFullscreenEditor, openCharDescFullscreenEditor, openPersonaDescFullscreenEditor } from './fullscreen-text-editor.js';
+import { buildCharWorldbookSelectorConfig, buildSnapshotSelectorItemsWithManifest, openCharSeriesLinkModalImpl, openTwoCharCompareModal } from './card-series-and-books.js';
 import { createPersonaEditorSubpageData } from './persona-editor-subpage.js';
 import { createPersonaSubpageData } from './persona-create-subpage.js';
 import { deleteTrashAvatar, loadTrashAvatar, saveTrashAvatar } from './persona-trash-assets.js';
@@ -486,122 +488,12 @@ export function bindCardTabEvents(shell, state, services, signal) {
   }
 
   function openCharSeriesLinkModal(charId) {
-    const curChar = (state.characters || []).find(c => c && c.id === charId);
-    if (!curChar) return;
-    const curMeta = state.store.charMeta[charId] || {};
-    const curHint = parseCharacterSeriesHint(curChar.name);
-    const defaultSeries = String(curMeta.series || '').trim() || curHint.baseName || curChar.name;
-    const related = findRelatedCandidatesForChar(charId, state.characters || [], state.store.charMeta || {});
-    const relatedIds = new Set(related.map(r => r.id));
-    const selectedIds = new Set(related.map(r => r.id));
-
-    state.closeSeriesModal?.();
-    const overlay = document.createElement('div');
-    overlay.className = 'snap-greet-zoom-overlay';
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-label', '关联同系列角色卡');
-
-    let unregister;
-    const dismiss = () => {
-      if (state.closeSeriesModal !== dismiss) return;
-      state.closeSeriesModal = undefined;
-      try { unregister?.(); } finally { overlay.remove(); }
-    };
-    state.closeSeriesModal = dismiss;
-    unregister = shell.registerOverlay?.(dismiss);
-
-    const others = (state.characters || [])
-      .filter(c => c && c.id && c.id !== charId)
-      .sort((a, b) => {
-        const ra = relatedIds.has(a.id) ? 0 : 1;
-        const rb = relatedIds.has(b.id) ? 0 : 1;
-        if (ra !== rb) return ra - rb;
-        return String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN');
-      });
-
-    overlay.innerHTML = `
-      <div class="snap-greet-zoom-sheet" style="max-height:82vh;display:flex;flex-direction:column;">
-        <div class="snap-greet-zoom-head">
-          <strong class="snap-greet-zoom-title">关联同系列角色卡</strong>
-          <button type="button" class="snap-icon-btn" data-sl-close="1" aria-label="关闭">${ICONS.close}</button>
-        </div>
-        <div style="padding:10px 14px;display:flex;flex-direction:column;gap:8px;overflow:hidden;flex:1;">
-          <label class="snap-field">
-            <span>系列名称</span>
-            <input type="text" class="snap-input" id="snap-sl-series-name" spellcheck="false" value="${escapeHtml(defaultSeries)}" placeholder="留空自动使用「${escapeHtml(defaultSeries)}」" />
-          </label>
-          <div class="snap-input-wrap">
-            ${ICONS.search}
-            <input type="text" id="snap-sl-search" spellcheck="false" placeholder="搜索角色名…" />
-          </div>
-          <div id="snap-sl-list" style="overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:6px;padding-right:2px;"></div>
-          <div class="snap-row" style="justify-content:flex-end;gap:8px;padding-top:6px;">
-            <button type="button" class="snap-btn compact" data-sl-close="1">取消</button>
-            <button type="button" class="snap-btn compact primary" id="snap-sl-confirm">确认关联</button>
-          </div>
-        </div>
-      </div>
-    `;
-
-    const listEl = overlay.querySelector('#snap-sl-list');
-    let query = '';
-    const renderList = () => {
-      const q = query.trim().toLowerCase();
-      const filtered = q ? others.filter(c => String(c.name || '').toLowerCase().includes(q)) : others;
-      listEl.innerHTML = filtered.length ? filtered.map(c => {
-        const cidEsc = escapeHtml(c.id);
-        const hint = parseCharacterSeriesHint(c.name);
-        const curSer = String(state.store.charMeta?.[c.id]?.series || '').trim();
-        const isRel = relatedIds.has(c.id);
-        return `
-          <label class="snap-entry-row" style="cursor:pointer;gap:8px;">
-            <input type="checkbox" data-sl-check="${cidEsc}" ${selectedIds.has(c.id) ? 'checked' : ''} />
-            <div class="snap-entry-text" style="min-width:0;flex:1;">
-              <div class="snap-entry-name">
-                <span>${escapeHtml(c.name)}</span>
-                ${isRel ? '<span class="snap-badge accent">疑似同系列</span>' : ''}
-                ${hint.detectedLabel ? `<span class="snap-badge">${escapeHtml(hint.detectedLabel)}</span>` : ''}
-                ${curSer ? `<span class="snap-badge">${escapeHtml(curSer)}</span>` : ''}
-              </div>
-            </div>
-          </label>
-        `;
-      }).join('') : '<div class="snap-note" style="padding:8px 4px;">没有匹配的角色卡</div>';
-    };
-    renderList();
-
-    let composing = false;
-    const searchInp = overlay.querySelector('#snap-sl-search');
-    searchInp?.addEventListener('compositionstart', () => { composing = true; }, { signal });
-    searchInp?.addEventListener('compositionend', () => { composing = false; query = searchInp.value || ''; renderList(); }, { signal });
-    searchInp?.addEventListener('input', () => { if (!composing) { query = searchInp.value || ''; renderList(); } }, { signal });
-
-    overlay.addEventListener('change', ev => {
-      const cb = ev.target?.closest?.('[data-sl-check]');
-      if (!cb) return;
-      const id = cb.dataset.slCheck;
-      if (cb.checked) selectedIds.add(id);
-      else selectedIds.delete(id);
-    }, { signal });
-
-    overlay.addEventListener('click', ev => {
-      ev.stopPropagation();
-      const t = ev.target;
-      if (t === overlay || t.closest('[data-sl-close]')) {
-        dismiss();
-        return;
-      }
-      if (t.closest('#snap-sl-confirm')) {
-        const seriesVal = (overlay.querySelector('#snap-sl-series-name')?.value || '').trim() || defaultSeries;
-        const targets = [charId, ...Array.from(selectedIds)];
-        const cnt = applySeriesLinkToChars(targets, seriesVal);
-        dismiss();
-        renderCharTab(shell, state);
-        shell.toast(`已将 ${cnt} 张角色卡归入系列「${seriesVal}」`, 'success');
-      }
-    }, { signal });
-
-    shell.elDrawer?.appendChild?.(overlay);
+    openCharSeriesLinkModalImpl(shell, state, charId, {
+      applySeriesLinkToChars,
+      onDone: () => renderCharTab(shell, state),
+      onCompareChars: (idA, idB) => openTwoCharCompareModal(shell, state, Host, idA, idB),
+      signal,
+    });
   }
 
   function openBatchSeriesDetectModal(candidates) {
@@ -1251,15 +1143,33 @@ export function bindCardTabEvents(shell, state, services, signal) {
         }
         return;
       }
+      const seriesDiffBtn = target.closest('[data-char-series-diff]');
+      if (seriesDiffBtn) {
+        const idA = seriesDiffBtn.dataset.charSeriesDiff;
+        const idB = seriesDiffBtn.dataset.peerId;
+        if (idA && idB) await openTwoCharCompareModal(shell, state, Host, idA, idB);
+        return;
+      }
       const unlinkSeriesBtn = target.closest('[data-char-unlink-series]');
       if (unlinkSeriesBtn) {
         const targetId = unlinkSeriesBtn.dataset.charUnlinkSeries;
         if (targetId && state.store.charMeta[targetId]) {
+          const prevSeries = String(state.store.charMeta[targetId].series || '');
           state.store.charMeta[targetId] = { ...state.store.charMeta[targetId], series: '' };
           persistStore(state.store);
           syncNativePersonaBar?.();
           renderCharTab(shell, state);
-          shell.toast('已移出同系列分组', 'info');
+          shell.toast('已移出同系列分组', 'info', {
+            duration: 5000,
+            actionLabel: '撤销',
+            onAction: () => {
+              if (!prevSeries) return;
+              state.store.charMeta[targetId] = { ...(state.store.charMeta[targetId] || {}), series: prevSeries };
+              persistStore(state.store);
+              syncNativePersonaBar?.();
+              renderCharTab(shell, state);
+            },
+          });
         }
         return;
       }
@@ -1316,6 +1226,25 @@ export function bindCardTabEvents(shell, state, services, signal) {
         persistStore(state.store);
         return;
       }
+      const inlineTagAddBtn = target.closest('[data-char-inline-tag-add]');
+      if (inlineTagAddBtn) {
+        event.stopPropagation();
+        const charId = inlineTagAddBtn.dataset.charInlineTagAdd;
+        const inp = shell.elBody.querySelector(`[data-char-inline-tag-input="${CSS.escape(charId)}"]`);
+        const tagName = String(inp?.value || '').trim().slice(0, 24);
+        if (!tagName) { shell.toast('请输入标签名', 'info'); return; }
+        if (!Array.isArray(state.store.charTags)) state.store.charTags = [];
+        if (!state.store.charTags.includes(tagName)) state.store.charTags.push(tagName);
+        const old = state.store.charMeta[charId] || {};
+        const curTags = Array.isArray(old.tags) ? old.tags : [];
+        if (!curTags.includes(tagName)) state.store.charMeta[charId] = { ...old, tags: [...curTags, tagName] };
+        ensureCharSectionOpen(charId, 'tags');
+        persistStore(state.store);
+        syncNativePersonaBar?.();
+        preserveScrollPosition(inlineTagAddBtn, () => renderCharTab(shell, state), { root: shell.shadow || shell.elBody });
+        shell.toast(`已新建并绑定标签「${tagName}」`, 'success');
+        return;
+      }
       const charTag = target.closest('[data-char-toggle-tag]');
       if (charTag) {
         event.stopPropagation();
@@ -1324,11 +1253,15 @@ export function bindCardTabEvents(shell, state, services, signal) {
         const old = state.store.charMeta[charId] || {};
         const nextTags = toggleTag(old.tags, tag);
         state.store.charMeta[charId] = { ...old, tags: nextTags };
-        ensureCharSectionOpen(charId, 'tags_notes');
+        ensureCharSectionOpen(charId, 'tags');
         persistStore(state.store);
         syncNativePersonaBar?.();
         if (!state.charTagFilter) {
-          charTag.classList.toggle('active', nextTags.includes(tag));
+          const bound = nextTags.includes(tag);
+          charTag.classList.toggle('active', bound);
+          charTag.classList.toggle('is-bound', bound);
+          charTag.classList.toggle('is-unbound', !bound);
+          charTag.setAttribute('aria-pressed', bound ? 'true' : 'false');
         } else {
           preserveScrollPosition(charTag, () => renderCharTab(shell, state), { root: shell.shadow || shell.elBody });
         }
@@ -1384,7 +1317,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         event.stopPropagation();
         const cid = wbBindingBtn.dataset.charWbPrimary || wbBindingBtn.dataset.charWbUnbind || wbBindingBtn.dataset.charWbAdd || wbBindingBtn.dataset.charWbRemove;
         const current = Host.getCharWorldbooksById(cid);
-        const saveBinding = async (kind, book) => {
+        const saveBinding = async (kind, book, { undoPrev = null } = {}) => {
           const request = {};
           if (!bindingGate.acquire(request)) return;
           try {
@@ -1399,22 +1332,34 @@ export function bindCardTabEvents(shell, state, services, signal) {
             if (card?.details && live) card.details = live;
             if (state.charInfo?.id === cid) state.charWorldbooks = Host.getCharWorldbooksById(cid);
             updateCharPreviewZoneInPlace(cid);
-            shell.toast('已更新角色世界书绑定', 'success');
+            if (undoPrev) {
+              shell.toast(kind === 'primary' ? `已解绑主世界书「${undoPrev}」` : `已解绑附加世界书「${undoPrev}」`, 'info', {
+                duration: 5000,
+                actionLabel: '撤销',
+                onAction: () => saveBinding(kind === 'primary' ? 'primary' : 'add', undoPrev),
+              });
+            } else {
+              shell.toast('已更新角色世界书绑定', 'success');
+            }
           } catch (err) {
             shell.toast(`世界书绑定失败：${formatUserError(err)}`, 'error');
           } finally { bindingGate.release(request); }
         };
-        if (wbBindingBtn.dataset.charWbUnbind) await saveBinding('primary', null);
-        else if (wbBindingBtn.dataset.charWbRemove) await saveBinding('remove', wbBindingBtn.dataset.book);
+        if (wbBindingBtn.dataset.charWbUnbind) await saveBinding('primary', null, { undoPrev: current.primary || null });
+        else if (wbBindingBtn.dataset.charWbRemove) await saveBinding('remove', wbBindingBtn.dataset.book, { undoPrev: wbBindingBtn.dataset.book || null });
         else if (glassSelector) {
           const primary = !!wbBindingBtn.dataset.charWbPrimary;
-          const names = Host.listWorldbooks().filter(book => primary || (book !== current.primary && !current.additional.includes(book)));
-          glassSelector.open({
-            title: primary ? '更换角色主世界书' : '添加角色附加世界书',
-            items: names.map(name => ({ id: name, name, title: name })),
-            selectedId: primary ? current.primary || '' : '', showAvatar: false, alwaysSearch: true,
+          const cfg = buildCharWorldbookSelectorConfig({
+            primary,
+            current,
+            worldbooks: Host.listWorldbooks(),
+            characters: state.characters,
+            globalWorldbooks: state.globalWorldbooks || [],
+            pinnedWorldbooks: state.store?.settings?.pinnedWorldbooks || [],
+            organizerSettings: state.wbOrganizerSettings || null,
             onSelect: item => { if (item?.id) return saveBinding(primary ? 'primary' : 'add', item.id); },
           });
+          glassSelector.open(cfg);
         }
         return;
       }
@@ -1426,6 +1371,14 @@ export function bindCardTabEvents(shell, state, services, signal) {
         }
         return;
       }
+      const descFsBtn = target.closest('[data-char-desc-fullscreen]');
+      if (descFsBtn) { event.stopPropagation(); await openCharDescFullscreenEditor(shell, state, Host, descFsBtn.dataset.charDescFullscreen, { needsLazyCharacterFetch, resolveCharacterDescriptionText, updateCharPreviewZoneInPlace, signal }); return; }
+      const coldFsBtn = target.closest('[data-char-cold-fullscreen]');
+      if (coldFsBtn) { event.stopPropagation(); openCharColdFullscreenEditor(shell, state, Host, coldFsBtn.dataset.charColdFullscreen, coldFsBtn.dataset.coldField || 'personality', { signal }); return; }
+      const pDescFsBtn = target.closest('[data-p-desc-fullscreen]');
+      if (pDescFsBtn) { event.stopPropagation(); openPersonaDescFullscreenEditor(shell, state, Host, pDescFsBtn.dataset.pDescFullscreen, { getSelectedPersona, refreshPersonas: services.refreshPersonas, renderUserTab, signal }); return; }
+      const pDiffBtn = target.closest('[data-p-diff]');
+      if (pDiffBtn && typeof services.openPersonaDiff === 'function') { services.openPersonaDiff(pDiffBtn.dataset.pDiff); return; }
       const descEditBtn = target.closest('[data-char-desc-edit]');
       if (descEditBtn) {
         event.stopPropagation();
@@ -1815,8 +1768,8 @@ export function bindCardTabEvents(shell, state, services, signal) {
       if (cvDiff) {
         const charId = cvDiff.dataset.cvDiff;
         const list = state.store.charVersions?.[charId] || [];
-        if (list.length >= 2 && typeof services.openCharDiff === 'function') {
-          services.openCharDiff(charId, list[0].id, list[1].id);
+        if (list.length >= 1 && typeof services.openCharDiff === 'function') {
+          services.openCharDiff(charId, '__live__', list[0].id);
         }
         return;
       }
@@ -1826,7 +1779,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         const currentSnapId = state.store.bindings.characters[charId] || '';
         glassSelector.open({
           title: '选择进卡默认方案',
-          items: buildSnapshotSelectorItems(state.store.snapshots),
+          items: buildSnapshotSelectorItemsWithManifest(state.store.snapshots, state.store, { activeBook: state.activeBook }),
           selectedId: currentSnapId,
           showAvatar: false,
           alwaysSearch: state.store.snapshots.length > 6,

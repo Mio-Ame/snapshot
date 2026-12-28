@@ -65,15 +65,15 @@ test('findRelatedCandidatesForChar finds unlinked peers and excludes same-series
 
 test('Batch 5 UI wiring: series placeholder, per-card linking section, quick-link hint & batch detect entry', () => {
   const tabSrc = readFileSync(new URL('../card-tabs.js', import.meta.url), 'utf8');
+  const seriesSrc = readFileSync(new URL('../card-series-and-books.js', import.meta.url), 'utf8');
   const actSrc = readFileSync(new URL('../card-actions.js', import.meta.url), 'utf8');
 
-  assert.match(tabSrc, /同系列归组（填相同名会把多张卡相邻显示，如：方祁洛）/);
   assert.match(tabSrc, /id="snap-char-detect-series-btn"/);
-  assert.match(tabSrc, /data-char-quick-link=/);
-  assert.match(tabSrc, /data-char-ignore-link=/);
-  assert.match(tabSrc, /data-char-open-series-link=/);
-  assert.match(tabSrc, /data-char-jump-series=/);
-  assert.match(tabSrc, /data-char-unlink-series=/);
+  assert.match(seriesSrc, /data-char-quick-link=/);
+  assert.match(seriesSrc, /data-char-ignore-link=/);
+  assert.match(seriesSrc, /data-char-open-series-link=/);
+  assert.match(seriesSrc, /data-char-jump-series=/);
+  assert.match(seriesSrc, /data-char-unlink-series=/);
 
   assert.match(actSrc, /#snap-char-detect-series-btn/);
   assert.match(actSrc, /openBatchSeriesDetectModal/);

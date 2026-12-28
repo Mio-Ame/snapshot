@@ -255,7 +255,7 @@ export function renderViewSnapshotSubpage(shell, state, d) {
   const headerTitle = curTab === 'charver'
     ? `角色设定 · ${snap.charName || '未指定'}`
     : curTab === 'persona'
-      ? `User 人设 · ${pHeaderName || '未指定'}`
+      ? `${pHeaderName || '未指定'}`
       : (curTab !== 'overview' && tabTitleMap[curTab])
         ? tabTitleMap[curTab]
         : snap.name;
@@ -924,12 +924,14 @@ export function renderViewSnapshotSubpage(shell, state, d) {
 }
 
 export function renderCharDiffSubpage(shell, state, d) {
-  const list = Array.isArray(state.store.charVersions?.[d.charId]) ? state.store.charVersions[d.charId] : [];
-  const left = list.find(v => v.id === d.leftId) || list[0] || null;
-  const right = list.find(v => v.id === d.rightId) || list[1] || left;
+  const saved = Array.isArray(state.store.charVersions?.[d.charId]) ? state.store.charVersions[d.charId] : [];
+  const liveDet = (typeof state.getCharacterDetails === 'function' ? state.getCharacterDetails(d.charId) : Host.getCharacterDetails?.(d.charId)) || {};
+  const list = [{ id: '__live__', name: '当前生效设定', description: liveDet.description || '', personality: liveDet.personality || '', scenario: liveDet.scenario || '', system_prompt: liveDet.system_prompt || '', post_history_instructions: liveDet.post_history_instructions || '' }, ...saved];
+  const left = list.find(v => v.id === d.leftId) || saved[0] || list[0] || null;
+  const right = list.find(v => v.id === d.rightId) || list[0] || left;
   shell.elSubHead.innerHTML = subHeadHtml('角色版本对比');
-  if (!left || !right) {
-    shell.elSubBody.innerHTML = '<div class="snap-empty">至少需要 2 个角色版本才能对比</div>';
+  if (!saved.length || !left || !right) {
+    shell.elSubBody.innerHTML = '<div class="snap-empty">至少需要 1 个历史版本才能对比</div>';
     shell.elSubFoot.hidden = true;
     return;
   }

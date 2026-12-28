@@ -13,6 +13,7 @@ import {
   resolveCharacterDescriptionText,
 } from './core.js';
 import { ICONS } from './drawer.js';
+import { renderCharBoundBooksHtml, renderCharSeriesSectionHtml, renderCharTagsAndNoteSectionsHtml } from './card-series-and-books.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
 import { withPreservedHorizontalScroll, withPreservedScroll } from './scroll-preserve.js';
 import { DEFAULT_PAGE_SIZE, normalizePageSize, paginateList, renderPaginationBar } from './pagination.js';
@@ -259,6 +260,9 @@ export function renderCharPreviewZoneHtml(state, c) {
   const isEditingDesc = state.charDescEditingId === c.id;
   const isSaveNewVerOpen = isEditingDesc && state.charDescSaveNewOpen;
   const draftDesc = isEditingDesc ? (state.charDescDraft ?? descText) : descText;
+  const descBase = state.charDescBaseline ?? descText;
+  const isDescDirty = isEditingDesc && String(draftDesc ?? '') !== String(descBase ?? '');
+  const charVerCount = Array.isArray(state.store?.charVersions?.[c.id]) ? state.store.charVersions[c.id].length : 0;
   const greetMode = state.charGreetingMode?.[c.id] === 'rendered' ? 'rendered' : 'raw';
   const curGreetRaw = greetings[curGreetIdx] || '';
   const curGreetLore = parseGreetingLoreTags(curGreetRaw, curGreetIdx);
@@ -271,26 +275,19 @@ export function renderCharPreviewZoneHtml(state, c) {
     <div class="snap-char-preview-head">
       <span class="snap-char-preview-label">角色描述</span>
       <div class="snap-row snap-char-preview-actions">
-        <button type="button" class="snap-btn compact ${isEditingDesc ? 'active' : ''}" data-char-desc-edit="${cid}" title="编辑角色描述">${ICONS.edit}<span>${isEditingDesc ? '编辑中' : '编辑'}</span></button>
+        ${isEditingDesc ? `
+          <button type="button" class="snap-btn compact" data-char-desc-cancel="${cid}">取消</button>
+          <button type="button" class="snap-btn compact primary" data-char-desc-save="${cid}" ${isDescDirty ? '' : 'hidden'}>保存</button>
+        ` : `
+          <button type="button" class="snap-btn compact" data-char-desc-edit="${cid}" title="编辑角色描述">${ICONS.edit}<span>编辑</span></button>
+        `}
+        ${charVerCount >= 1 ? `<button type="button" class="snap-btn compact" data-cv-diff="${cid}" title="对比角色版本与当前内容">${ICONS.diff}<span>对比</span></button>` : ''}
+        <button type="button" class="snap-icon-btn snap-expand-icon-btn" data-char-desc-fullscreen="${cid}" title="全屏编辑角色描述" aria-label="全屏编辑角色描述">${ICONS.expand}</button>
         <button type="button" class="snap-btn compact ${hasTempCharAvatar ? 'active' : ''}" data-char-temp-avatar="${cid}" title="设置或还原当前角色的临时头像（不覆盖原卡面）">${ICONS.camera}<span>临时头像</span></button>
         ${details?.primaryWorldbook ? `<button type="button" class="snap-btn compact soft" data-char-open-wb="${escapeHtml(details.primaryWorldbook)}" title="查看主世界书：${escapeHtml(details.primaryWorldbook)}">${ICONS.book}<span>主世界书</span></button>` : ''}
       </div>
     </div>
-    <div class="snap-char-books" data-anchor-id="char-books:${cid}">
-      <span class="snap-char-preview-label">绑定世界书</span>
-      <div class="snap-char-book-row">
-        <span class="snap-badge">主书</span>
-        ${boundBooks.primary ? `<button type="button" class="snap-btn compact snap-char-book-name" data-char-open-wb="${escapeHtml(boundBooks.primary)}" title="${escapeHtml(boundBooks.primary)}">${escapeHtml(boundBooks.primary)}</button>` : '<span class="snap-note snap-char-book-name">未绑定</span>'}
-        <button type="button" class="snap-btn compact" data-char-wb-primary="${cid}">更换</button>
-        ${boundBooks.primary ? `<button type="button" class="snap-btn compact" data-char-wb-unbind="${cid}">解绑</button>` : ''}
-      </div>
-      ${boundBooks.additional.map(book => `<div class="snap-char-book-row">
-        <span class="snap-badge">附加</span>
-        <button type="button" class="snap-btn compact snap-char-book-name" data-char-open-wb="${escapeHtml(book)}" title="${escapeHtml(book)}">${escapeHtml(book)}</button>
-        <button type="button" class="snap-icon-btn" data-char-wb-remove="${cid}" data-book="${escapeHtml(book)}" aria-label="移除附加世界书 ${escapeHtml(book)}">${ICONS.close}</button>
-      </div>`).join('')}
-      <button type="button" class="snap-btn compact" data-char-wb-add="${cid}">${ICONS.plus}<span>添加附加书</span></button>
-    </div>
+    ${renderCharBoundBooksHtml(cid, boundBooks)}
     ${isEditingDesc ? `
       <div class="snap-char-desc-edit-wrap">
         <textarea class="snap-textarea snap-char-desc-editor" spellcheck="false" data-char-desc-textarea="${cid}" placeholder="输入角色描述…">${escapeHtml(draftDesc)}</textarea>
@@ -300,17 +297,11 @@ export function renderCharPreviewZoneHtml(state, c) {
             <button type="button" class="snap-btn compact" data-char-desc-newver-cancel="${cid}">取消</button>
             <button type="button" class="snap-btn compact primary" data-char-desc-newver-confirm="${cid}">保存新版本</button>
           </div>
-        ` : (() => {
-          const descBase = state.charDescBaseline ?? descText;
-          const isDescDirty = String(draftDesc ?? '') !== String(descBase ?? '');
-          return `
-          <div class="snap-inline-foot snap-char-desc-edit-foot">
-            <button type="button" class="snap-btn compact" data-char-desc-cancel="${cid}">取消</button>
+        ` : `
+          <div class="snap-inline-foot snap-char-desc-edit-foot" ${isDescDirty ? '' : 'hidden'}>
             <button type="button" class="snap-btn compact soft" data-char-desc-save-new="${cid}" ${isDescDirty ? '' : 'hidden'}>另存为新版本</button>
-            <button type="button" class="snap-btn compact primary" data-char-desc-save="${cid}" ${isDescDirty ? '' : 'hidden'}>保存修改</button>
           </div>
-        `;
-        })()}
+        `}
       </div>
     ` : `
       <pre class="snap-pre snap-char-preview-pre">${isLoading ? '加载中…' : escapeHtml(descText || '暂无角色描述')}</pre>
@@ -322,8 +313,8 @@ export function renderCharPreviewZoneHtml(state, c) {
           <span>性格与场景</span>
         </button>
         <div class="snap-char-fold-body">
-          ${details.personality ? `<div class="snap-char-preview-label">性格</div><pre class="snap-pre snap-char-preview-pre">${escapeHtml(details.personality)}</pre>` : ''}
-          ${details.scenario ? `<div class="snap-char-preview-label">场景</div><pre class="snap-pre snap-char-preview-pre">${escapeHtml(details.scenario)}</pre>` : ''}
+          ${details.personality ? `<div class="snap-char-preview-head"><span class="snap-char-preview-label">性格</span><button type="button" class="snap-icon-btn snap-expand-icon-btn" data-char-cold-fullscreen="${cid}" data-cold-field="personality" title="全屏查看性格" aria-label="全屏查看性格">${ICONS.expand}</button></div><pre class="snap-pre snap-char-preview-pre">${escapeHtml(details.personality)}</pre>` : ''}
+          ${details.scenario ? `<div class="snap-char-preview-head"><span class="snap-char-preview-label">场景</span><button type="button" class="snap-icon-btn snap-expand-icon-btn" data-char-cold-fullscreen="${cid}" data-cold-field="scenario" title="全屏查看场景" aria-label="全屏查看场景">${ICONS.expand}</button></div><pre class="snap-pre snap-char-preview-pre">${escapeHtml(details.scenario)}</pre>` : ''}
         </div>
       </div>
     ` : ''}
@@ -334,7 +325,7 @@ export function renderCharPreviewZoneHtml(state, c) {
           <span>作者备注</span>
         </button>
         <div class="snap-char-fold-body">
-          <pre class="snap-pre snap-char-preview-pre">${escapeHtml(details.creatorNotes)}</pre>
+          <div class="snap-char-preview-head"><span class="snap-char-preview-label">作者备注</span><button type="button" class="snap-icon-btn snap-expand-icon-btn" data-char-cold-fullscreen="${cid}" data-cold-field="creatorNotes" title="全屏查看作者备注" aria-label="全屏查看作者备注">${ICONS.expand}</button></div><pre class="snap-pre snap-char-preview-pre">${escapeHtml(details.creatorNotes)}</pre>
         </div>
       </div>
     ` : ''}
@@ -348,7 +339,7 @@ export function renderCharPreviewZoneHtml(state, c) {
                 <button type="button" class="snap-seg-btn ${greetMode === 'raw' ? 'active' : ''}" data-char-greet-mode="${cid}" data-char-greet-mode-val="raw" aria-pressed="${greetMode === 'raw' ? 'true' : 'false'}">原文</button>
                 <button type="button" class="snap-seg-btn ${greetMode === 'rendered' ? 'active' : ''}" data-char-greet-mode="${cid}" data-char-greet-mode-val="rendered" aria-pressed="${greetMode === 'rendered' ? 'true' : 'false'}">渲染</button>
               </div>
-              <button type="button" class="snap-btn compact" data-char-greet-zoom="${cid}" title="放大阅读开场白">${ICONS.expand}<span>放大</span></button>
+              <button type="button" class="snap-icon-btn snap-expand-icon-btn" data-char-greet-zoom="${cid}" title="放大阅读开场白" aria-label="放大阅读开场白">${ICONS.expand}</button>
             </div>
           </div>
           ${greetings.length > 1 ? `
@@ -377,14 +368,12 @@ function renderCharDetailSectionsHtml(shell, state, c) {
   const defaultSnap = c.defaultSnapshotId
     ? state.store.snapshots.find(s => s.id === c.defaultSnapshotId)
     : null;
-  const allTags = Array.isArray(state.store.charTags) ? state.store.charTags : [];
   const charVersions = Array.isArray(state.store.charVersions?.[c.id]) ? state.store.charVersions[c.id] : [];
   const activeCharVerId = state.store.activeCharVersions?.[c.id] || charVersions[0]?.id || '';
   const expandedCvIds = state.expandedCharVerIds instanceof Set ? state.expandedCharVerIds : new Set();
   const isCreatingCv = state.charVerCreatingId === c.id;
   const conflict = state.charVerConflict?.charId === c.id ? state.charVerConflict : null;
   const versionsOpen = isCharSectionOpen(state, c.id, 'versions') || isCreatingCv || !!conflict;
-  const tagsNotesOpen = isCharSectionOpen(state, c.id, 'tags_notes');
 
   return `
     <div class="snap-char-section snap-char-section-first">
@@ -418,7 +407,7 @@ function renderCharDetailSectionsHtml(shell, state, c) {
         <div class="snap-note">为当前角色保存设定改版，不影响开场白、世界书与正则。</div>
         <div class="snap-row">
           <button type="button" class="snap-btn compact soft" data-cv-new="${cid}">${ICONS.plus}<span>新建版本</span></button>
-          <button type="button" class="snap-btn compact" data-cv-diff="${cid}" ${charVersions.length >= 2 ? '' : 'disabled'}>${ICONS.diff}<span>对比版本</span></button>
+          <button type="button" class="snap-btn compact" data-cv-diff="${cid}" ${charVersions.length >= 1 ? '' : 'disabled'}>${ICONS.diff}<span>对比版本</span></button>
           ${state.lastCharOverwriteUndo?.charId === c.id ? `<button type="button" class="snap-btn compact soft" data-cv-undo-overwrite="${cid}" style="margin-left:auto;" title="撤销上次内部版本覆盖">${ICONS.undo}<span>撤销上次覆盖</span></button>` : ''}
         </div>
         ${conflict ? `
@@ -503,92 +492,8 @@ function renderCharDetailSectionsHtml(shell, state, c) {
       </div>
     </div>
 
-    ${(() => {
-      const charMeta = state.store?.charMeta || {};
-      const curSeries = String(c.series || '').trim();
-      const linkedPeers = curSeries
-        ? (state.characters || []).filter(other => other && other.id !== c.id && String(charMeta[other.id]?.series || '').trim() === curSeries)
-        : [];
-      const ignoredSet = state.ignoredSeriesHints?.[c.id] instanceof Set ? state.ignoredSeriesHints[c.id] : new Set();
-      const autoCandidates = findRelatedCandidatesForChar(c.id, state.characters || [], charMeta)
-        .filter(cand => !ignoredSet.has(cand.id));
-      const seriesOpen = isCharSectionOpen(state, c.id, 'series_links') || linkedPeers.length > 0 || autoCandidates.length > 0;
-      const firstCand = autoCandidates[0] || null;
-      return `
-        <div class="snap-char-section snap-char-fold ${seriesOpen ? 'is-open' : ''}" data-char-fold="${cid}::series_links" data-anchor-id="char-fold:${cid}::series_links">
-          <button type="button" class="snap-char-fold-head" data-char-fold-toggle="${cid}::series_links" aria-expanded="${seriesOpen}">
-            <span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span>
-            <span>同系列角色卡${linkedPeers.length ? ` (${linkedPeers.length})` : ''}</span>
-          </button>
-          <div class="snap-char-fold-body">
-            ${autoCandidates.length ? `
-              <div class="snap-strip" style="justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;" data-char-series-hint="${cid}">
-                <span class="snap-note" style="flex:1;min-width:0;">发现 ${autoCandidates.length} 张疑似同系列卡（如：${escapeHtml(firstCand.name)}${firstCand.suggestedLabel ? ` [${escapeHtml(firstCand.suggestedLabel)}]` : ''}）</span>
-                <div class="snap-row" style="gap:5px;flex-shrink:0;">
-                  <button type="button" class="snap-btn compact soft" data-char-quick-link="${cid}">一键关联</button>
-                  <button type="button" class="snap-btn compact" data-char-ignore-link="${cid}">忽略</button>
-                </div>
-              </div>
-            ` : ''}
-            ${linkedPeers.length ? `
-              <div class="snap-entry-list" style="margin-bottom:6px;">
-                ${linkedPeers.map(peer => {
-                  const pid = escapeHtml(peer.id);
-                  const pThumb = peer.avatar ? `/thumbnail?type=avatar&file=${encodeURIComponent(peer.avatar)}` : '';
-                  const pVer = String(charMeta[peer.id]?.versionLabel || '').trim();
-                  return `
-                    <div class="snap-entry-row" data-char-series-peer="${pid}">
-                      <button type="button" class="snap-entry-main" data-char-jump-series="${pid}" style="gap:8px;align-items:center;">
-                        <span style="width:24px;height:24px;flex-shrink:0;overflow:hidden;border-radius:6px;display:inline-flex;">${renderThumbHtml(pThumb, peer.name)}</span>
-                        <span class="snap-entry-name">${escapeHtml(peer.name)}</span>
-                        ${pVer ? `<span class="snap-badge accent">${escapeHtml(pVer)}</span>` : ''}
-                      </button>
-                      <button type="button" class="snap-btn compact" data-char-unlink-series="${pid}" title="将此卡移出当前系列">移出系列</button>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-            ` : ''}
-            <div class="snap-row">
-              <button type="button" class="snap-btn compact soft" data-char-open-series-link="${cid}">${ICONS.plus}<span>关联其他角色卡</span></button>
-            </div>
-          </div>
-        </div>
-      `;
-    })()}
-
-    <div class="snap-char-section snap-char-fold ${tagsNotesOpen ? 'is-open' : ''}" data-char-fold="${cid}::tags_notes" data-anchor-id="char-fold:${cid}::tags_notes">
-      <button type="button" class="snap-char-fold-head" data-char-fold-toggle="${cid}::tags_notes" aria-expanded="${tagsNotesOpen}">
-        <span class="snap-details-chev" aria-hidden="true">${ICONS.chevron}</span>
-        <span>标签与备注</span>
-      </button>
-      <div class="snap-char-fold-body">
-        <input type="text" class="snap-input" spellcheck="false" data-char-series="${cid}" value="${escapeHtml(c.series)}" placeholder="同系列归组（填相同名会把多张卡相邻显示，如：方祁洛）" />
-        ${(() => {
-          const seriesList = Array.from(new Set(
-            Object.values(state.store?.charMeta || {})
-              .map(m => String(m?.series || '').trim())
-              .filter(Boolean),
-          )).sort((a, b) => a.localeCompare(b, 'zh-CN'));
-          if (!seriesList.length) return '';
-          const curSeries = String(c.series || '').trim();
-          return `
-            <div class="snap-chip-strip snap-micro-strip" role="group" aria-label="已有系列">
-              ${seriesList.map(s => `<button type="button" class="snap-chip snap-micro-chip ${curSeries === s ? 'active' : ''}" data-char-pick-series="${escapeHtml(s)}" data-char-id="${cid}">${escapeHtml(s)}</button>`).join('')}
-            </div>
-          `;
-        })()}
-        <input type="text" class="snap-input" spellcheck="false" data-char-note="${cid}" value="${escapeHtml(c.note)}" placeholder="添加备注..." />
-        ${allTags.length ? `
-          <div class="snap-tag-row">
-            ${allTags.map(tg => {
-              const has = c.tags.includes(tg);
-              return `<button type="button" class="snap-chip ${has ? 'active' : ''}" data-char-id="${cid}" data-char-toggle-tag="${escapeHtml(tg)}">${escapeHtml(tg)}</button>`;
-            }).join('')}
-          </div>
-        ` : '<div class="snap-note">点顶部「+ 标签」可新建标签并给角色打标。</div>'}
-      </div>
-    </div>
+    ${renderCharSeriesSectionHtml(state, c, isCharSectionOpen)}
+    ${renderCharTagsAndNoteSectionsHtml(state, c, isCharSectionOpen)}
   `;
 }
 
@@ -937,6 +842,8 @@ export function renderPersonaCardHtml(shell, state, p) {
           <div class="snap-user-meta-bar">
             <span class="snap-user-char-count">${p.title ? `标题: ${escapeHtml(p.title)} · ` : ''}${String(p.description || '').length} 字${p.lorebook ? ` · 世界书: ${escapeHtml(p.lorebook)}` : ''}</span>
             <div class="snap-user-meta-actions">
+              ${pVersions.length >= 1 ? `<button type="button" class="snap-btn compact snap-user-tool-btn" ${p.isActive ? 'id="snap-p-diff-btn"' : `data-p-diff="${aid}"`} title="对比人设版本与当前正文">${ICONS.diff}<span>对比</span></button>` : ''}
+              <button type="button" class="snap-icon-btn snap-expand-icon-btn" data-p-desc-fullscreen="${aid}" title="全屏编辑 User 正文" aria-label="全屏编辑 User 正文">${ICONS.expand}</button>
               <button type="button" class="snap-btn compact snap-user-tool-btn ${state.store?.settings?.tempAvatars?.user?.[p.avatar_id]?.blobKey ? 'active' : ''}" data-p-temp-avatar="${aid}" title="设置或还原当前人设的临时头像（不覆盖原图）">${ICONS.camera}<span>临时头像</span></button>
               <button type="button" class="snap-btn compact soft snap-user-tool-btn" data-p-full-edit="${aid}">${ICONS.edit}<span>完整编辑</span></button>
             </div>

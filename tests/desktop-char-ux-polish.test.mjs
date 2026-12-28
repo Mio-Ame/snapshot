@@ -183,9 +183,9 @@ test('Char/User render pinned pagination, collapsible active card, vertical gree
   assert.match(shell.elBody.innerHTML, /snap-char-greet-head/);
   assert.match(shell.elBody.innerHTML, /data-char-fold="c1::versions"/);
   assert.match(shell.elBody.innerHTML, /snap-char-fold is-open" data-char-fold="c1::versions"/);
-  assert.match(shell.elBody.innerHTML, /标签与备注/);
-  assert.match(shell.elBody.innerHTML, /同系列归组（填相同名会把多张卡相邻显示，如：方祁洛）/);
-  assert.match(shell.elBody.innerHTML, /添加备注\.\.\./);
+  assert.match(shell.elBody.innerHTML, /data-char-fold="c1::tags"/);
+  assert.match(shell.elBody.innerHTML, /data-char-fold="c1::note"/);
+  assert.match(shell.elBody.innerHTML, /添加角色备注…/);
   assert.doesNotMatch(shell.elBody.innerHTML, /版本分组、备注与标签|版本如 v2\/AU/);
   assert.doesNotMatch(shell.elBody.innerHTML, /snap-pagination/);
   // <= 10 items hides pagination footer cleanly

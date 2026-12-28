@@ -11,6 +11,7 @@ import { renderGlassSelectTrigger } from './glass-selector.js';
 import { buildWorldbookSelectorItems } from './selector-model.js';
 import { resolveWorldbookDisplayLabel } from './worldbook-display.js';
 import { openAvatarCropper } from './avatar-cropper.js';
+import { openFullscreenTextEditor } from './fullscreen-text-editor.js';
 
 function revokePreviewUrl(d) {
   if (d?.previewAvatarUrl) {
@@ -129,7 +130,10 @@ export function renderPersonaEditorSubpage(shell, state, d) {
     <div class="snap-card snap-pe-card">
       <div class="snap-section-title">
         <span>人设描述</span>
-        <span class="snap-badge" id="snap-pe-desc-count">${String(d.description || '').length} 字</span>
+        <div class="snap-row" style="gap:6px;align-items:center;">
+          <span class="snap-badge" id="snap-pe-desc-count">${String(d.description || '').length} 字</span>
+          <button type="button" class="snap-expand-icon-btn" id="snap-pe-desc-fullscreen" title="全屏编辑人设描述" aria-label="全屏编辑人设描述">${ICONS.expand}</button>
+        </div>
       </div>
       <textarea class="snap-textarea snap-pe-desc-auto" id="snap-pe-desc" spellcheck="false" placeholder="编写该 User 的外貌、性格、背景等设定…">${escapeHtml(d.description)}</textarea>
     </div>
@@ -302,6 +306,24 @@ export function bindPersonaEditorEvents(shell, state, { persistStore, refreshAll
     const d = shell.getSubpage();
     if (!d || d.type !== 'editPersona') return;
     const t = ev.target;
+
+    if (t.closest('#snap-pe-desc-fullscreen')) {
+      openFullscreenTextEditor(shell, {
+        title: `${d.name || d.avatarId} · 人设描述`,
+        value: d.description || '',
+        placeholder: '编写该 User 的外貌、性格、背景等设定…',
+        signal,
+        onSave: nextVal => {
+          d.description = nextVal;
+          const ta = shell.shadow?.getElementById?.('snap-pe-desc');
+          if (ta) { ta.value = nextVal; autoResizeTextarea(ta); }
+          const cnt = shell.shadow?.getElementById?.('snap-pe-desc-count');
+          if (cnt) cnt.textContent = `${nextVal.length} 字`;
+          syncSaveBtn(d);
+        },
+      });
+      return;
+    }
 
     if (t.closest('#snap-pe-lorebook-btn') && glassSelector) {
       const org = getOrganizerSettings();

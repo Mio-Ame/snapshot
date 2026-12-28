@@ -618,6 +618,7 @@ export function buildWorldbookInlinePanelHtml(e, warnList, uidKey, { draft = nul
         </div>
       </details>
       <div class="snap-inline-foot">
+        <button type="button" class="snap-expand-icon-btn" data-wb-fullscreen="${k}" title="全屏编辑世界书正文" aria-label="全屏编辑世界书正文">${ICONS.expand}</button>
         <button type="button" class="snap-btn compact" data-wb-tall="${k}" aria-pressed="false">加高</button>
         <button type="button" class="snap-btn compact" data-wb-copy="${k}">${ICONS.copy} 复制正文</button>
         <button type="button" class="snap-btn compact" data-wb-dup="${k}">${ICONS.plus} 创建副本</button>
@@ -872,6 +873,7 @@ export function buildPresetInlinePanelHtml(state, p) {
       <input type="text" class="snap-input" spellcheck="false" data-pr-name="${pid}" value="${escapeHtml(cur.name || '')}" ${foreign ? 'readonly' : ''} />
       <textarea class="snap-textarea" spellcheck="false" data-pr-content="${pid}" ${foreign ? 'readonly' : ''}>${escapeHtml(cur.content || '')}</textarea>
       <div class="snap-inline-foot">
+        <button type="button" class="snap-expand-icon-btn" data-pr-fullscreen="${pid}" title="全屏编辑提示词正文" aria-label="全屏编辑提示词正文">${ICONS.expand}</button>
         <button type="button" class="snap-btn compact" data-pr-copy="${pid}">${ICONS.copy}</button>
         ${foreign ? '' : `<button type="button" class="snap-btn compact" data-pr-discard="${pid}" ${dirty ? '' : 'hidden'}>放弃修改</button>`}
         ${foreign ? '' : `<button type="button" class="snap-btn compact soft" data-pr-save="${pid}" ${dirty ? '' : 'hidden'}>保存</button>`}

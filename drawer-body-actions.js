@@ -1,4 +1,4 @@
-import { generateAutoSchemeName } from './local-entry-schemes.js';
+import { generateAutoSchemeName } from './local-entry-schemes.js'; import { openElementFullscreenEditor } from './fullscreen-text-editor.js';
 import { createActionGate } from './action-gate.js';
 import {
   applyPersonaMergeToVersions,
@@ -49,7 +49,6 @@ import { getRegexGroupDefinition } from './regex-groups.js';
 import { isRegexScriptInGroup } from './regex-group-model.js';
 import { computeGreetingLorePatch } from './greeting-lore-scheme.js';
 import { copyTextSafe, escAttr } from './drawer-dom.js';
-
 export function bindDrawerBodyEvents(shell, state, {
   editActivePreset,
   ensureBookEntries,
@@ -67,7 +66,6 @@ export function bindDrawerBodyEvents(shell, state, {
   syncNativePersonaBar,
 }) {
   let wbQuickSwitchSeq = 0;
-
   const syncPresetEntryDirtyUi = pid => {
     if (!pid) return;
     const esc = escAttr(pid);
@@ -137,7 +135,6 @@ export function bindDrawerBodyEvents(shell, state, {
       syncWorldbookEntryDirtyUi(uidKey);
     }
   }, { signal });
-
   shell.elBody.addEventListener('change', ev => {
     const el = ev.target;
     if (el.dataset?.prRole !== undefined) {
@@ -795,6 +792,8 @@ export function bindDrawerBodyEvents(shell, state, {
         if (ta) { const isTall = ta.classList.toggle('is-tall'); wbTall.setAttribute('aria-pressed', isTall ? 'true' : 'false'); wbTall.textContent = isTall ? '还原' : '加高'; }
         return;
       }
+      const wbFs = t.closest('[data-wb-fullscreen]');
+      if (wbFs) { const ta = shell.shadow.querySelector(`[data-wb-content="${escAttr(wbFs.dataset.wbFullscreen)}"]`); const nm = shell.shadow.querySelector(`[data-wb-name="${escAttr(wbFs.dataset.wbFullscreen)}"]`)?.value || '世界书条目'; openElementFullscreenEditor(shell, ta, { title: `编辑 · ${nm}`, signal }); return; }
       if (t.closest('[data-wb-new-cancel]')) { state.wbNewEntryDraft = null; renderWorldbookBody(shell, state, getCachedBookEntries(state.activeBook) || []); return; }
       const jumpToNewWbEntry = async (newUid, msg) => {
         state.expandedWbUids.add(newUid);
@@ -1018,6 +1017,8 @@ export function bindDrawerBodyEvents(shell, state, {
         }
         return;
       }
+      const prFs = t.closest('[data-pr-fullscreen]');
+      if (prFs) { const ta = shell.shadow.querySelector(`[data-pr-content="${escAttr(prFs.dataset.prFullscreen)}"]`); const nm = shell.shadow.querySelector(`[data-pr-name="${escAttr(prFs.dataset.prFullscreen)}"]`)?.value || '预设条目'; openElementFullscreenEditor(shell, ta, { title: `编辑 · ${nm}`, signal }); return; }
       const prCopy = t.closest('[data-pr-copy]');
       if (prCopy) {
         const pid = prCopy.dataset.prCopy;
