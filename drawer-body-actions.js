@@ -10,6 +10,7 @@ import {
   duplicateSnapshot,
   buildPresetRenderNodes,
   escapeHtml,
+  formatActionError,
   formatUserError,
   isPersonaPayloadEqualToLive,
   inspectTagHygiene,
@@ -1202,8 +1203,7 @@ export function bindDrawerBodyEvents(shell, state, {
         }
       }
     } catch (err) {
-      console.error('[Chrono]', err);
-      shell.toast?.(`操作失败：${formatUserError(err, '请稍后重试')}`, 'error');
+      shell.toast?.(formatActionError('执行列表操作', err), 'error');
     } finally { clickGate.release(ev); }
   }, { signal });
 }

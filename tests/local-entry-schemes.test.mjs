@@ -422,8 +422,8 @@ test('Task 1: secondary modals enforce 99% iOS WKWebView solid surface, >=0.96 d
   const { SCHEME_POLISH_STYLE } = await import('../styles/scheme-polish.js');
   const { MIGRATION_POLISH_STYLE } = await import('../styles/migration-polish.js');
 
-  // iOS WKWebView solid surface not gated on .is-solid-texture
-  assert.match(LAYOUT_POLISH_STYLE, /@supports \(-webkit-touch-callout: none\)[\s\S]*?\.snap-root \.snap-local-schemes-sheet,[\s\S]*?\.snap-root \.snap-selector-sheet,[\s\S]*?backdrop-filter: none !important;[\s\S]*?0\.99/);
+  // iOS WKWebView solid surface strictly scoped to .is-solid-texture (glass mode keeps L3 frosted glass)
+  assert.match(LAYOUT_POLISH_STYLE, /@supports \(-webkit-touch-callout: none\)[\s\S]*?\.snap-root\.is-solid-texture \.snap-local-schemes-sheet,[\s\S]*?\.snap-root\.is-solid-texture \.snap-selector-sheet,[\s\S]*?backdrop-filter: none !important;[\s\S]*?--snap-solid/);
   // Desktop >= 0.96 opacity
   assert.match(LAYOUT_POLISH_STYLE, /\.snap-root \.snap-local-schemes-sheet,[\s\S]*?rgba\(250, 251, 254, 0\.96\)/);
   // Zero dark gray/black overlay masks on secondary modals

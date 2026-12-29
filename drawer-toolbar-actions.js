@@ -1,4 +1,6 @@
-import { buildCleanCopyText, formatUserError } from './core.js';
+import { buildCleanCopyText, formatActionError, formatUserError } from './core.js';
+import { WB_SORT_MODES } from './local-entry-schemes.js';
+import { openGlassSelectMenu } from './glass-select-menu.js';
 import { buildPresetSelectorItems } from './selector-model.js';
 import { Host, applyPresetLocalSchemeLive, emitWindowEvent, persistStore } from './api.js';
 import { preserveScrollPosition } from './scroll-preserve.js';
@@ -241,8 +243,7 @@ export function bindDrawerToolbarEvents(shell, state, {
       }
       await handleDashboardAndTokenClick(ev);
     } catch (err) {
-      console.error('[Chrono]', err);
-      shell.toast?.(`操作失败：${formatUserError(err, '请稍后重试')}`, 'error');
+      shell.toast?.(formatActionError('执行当前状态操作', err), 'error');
     }
   }, { signal });
 
@@ -684,6 +685,20 @@ export function bindDrawerToolbarEvents(shell, state, {
         await copyTextSafe(buildCleanCopyText(entries.filter(e => e.enabled)), shell.toast);
         return;
       }
+      const wbSortTrigger = t.closest('[data-wb-sort-trigger]');
+      if (wbSortTrigger) {
+        ev.preventDefault(); ev.stopPropagation();
+        openGlassSelectMenu(wbSortTrigger, {
+          options: WB_SORT_MODES.map(m => ({ value: m.id, label: m.label })), selectedValue: state.store?.settings?.wbSort || 'custom', ariaLabel: '条目排序', align: 'right',
+          onSelect: val => {
+            state.store.settings.wbSort = val || 'custom'; persistStore(state.store); wbSortTrigger.dataset.wbSortVal = state.store.settings.wbSort;
+            const span = wbSortTrigger.querySelector('span'); const found = WB_SORT_MODES.find(m => m.id === state.store.settings.wbSort);
+            if (span && found) span.textContent = found.label;
+            renderWorldbookBody(shell, state, getCachedBookEntries(state.activeBook) || []);
+          },
+        });
+        return;
+      }
       const wbOnlyOnBtn = t.closest('#snap-wb-onlyon-btn');
       if (wbOnlyOnBtn) {
         state.wbOnlyOn = !state.wbOnlyOn;
@@ -863,8 +878,7 @@ export function bindDrawerToolbarEvents(shell, state, {
         preserveScrollPosition(rgOnlyOnBtn, () => renderRegexBody(shell, state), { scrollEl: shell.elBody, root: shell.elBody });
       }
     } catch (err) {
-      console.error('[Chrono]', err);
-      shell.toast?.(`操作失败：${formatUserError(err, '请稍后重试')}`, 'error');
+      shell.toast?.(formatActionError('执行工具栏操作', err), 'error');
     }
   }, { signal });
 }

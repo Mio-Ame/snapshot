@@ -7,6 +7,7 @@ import {
   assignChatBinding,
   computeSuggestedBindMode,
   findCharacterByAvatarOrId,
+  formatActionError,
   formatUserError,
   exportStoreJson,
   nameWithSnapshotRoute,
@@ -1279,8 +1280,6 @@ export function bindDrawerSubpageEvents(shell, state, {
         if (ambBtn) { const skin = sanitizeSkinSettings(state.store.settings.skin); skin.ambientColor = ambBtn.dataset.skinAmbient; skin.followHostAccent = false; skin.useAmbientEngine = true; state.store.settings.skin = skin; persistStore(state.store); applySkinNow(); renderSubpage(); return; }
         const hostAccBtn = t.closest('[data-skin-follow-host-accent]');
         if (hostAccBtn) { const skin = sanitizeSkinSettings(state.store.settings.skin); skin.followHostAccent = !skin.followHostAccent; skin.useAmbientEngine = true; state.store.settings.skin = skin; persistStore(state.store); applySkinNow(); renderSubpage(); return; }
-        const iosBlurBtn = t.closest('[data-skin-ios-blur]');
-        if (iosBlurBtn) { const skin = sanitizeSkinSettings(state.store.settings.skin); skin.iosLiveBlur = !skin.iosLiveBlur; state.store.settings.skin = skin; persistStore(state.store); applySkinNow(); renderSubpage(); return; }
         const fontBtn = t.closest('[data-skin-font]');
         if (fontBtn) {
           const skin = sanitizeSkinSettings(state.store.settings.skin);
@@ -1685,8 +1684,7 @@ export function bindDrawerSubpageEvents(shell, state, {
         }
       }
     } catch (err) {
-      console.error('[Chrono]', err);
-      shell.toast?.(`操作失败：${formatUserError(err, '请稍后重试')}`, 'error');
+      shell.toast?.(formatActionError('执行子页操作', err), 'error');
     } finally { clickGate.release(ev); }
   }, { signal });
 }

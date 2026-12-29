@@ -4,7 +4,7 @@ import { finishCleanup } from './cleanup.js';
 // (Characters, Personas, Worldbooks, Presets, Snapshots).
 // Replaces native <select> dropdowns with IME-safe search, synced tag chips, and avatar cards.
 
-import { escapeHtml } from './core.js';
+import { escapeHtml, formatActionError } from './core.js';
 import { bindImeSearchRoot } from './ime-search.js';
 import { filterSelectorItems } from './selector-model.js';
 import { DEFAULT_PAGE_SIZE, bindPaginationEvents, loadSavedPageSize, paginateList, renderPaginationBar, savePageSize } from './pagination.js';
@@ -118,7 +118,7 @@ export function createGlassSelector(shell, { signal, getPageSize } = {}) {
         try {
           if (item !== undefined) await cb?.(item);
         } catch (err) {
-          shell.toast?.('选择操作失败：' + (err?.message || '请稍后重试'), 'error');
+          shell.toast?.(formatActionError('选择条目', err), 'error');
         }
       }
     }, { signal });

@@ -1,13 +1,13 @@
 import { createActionGate } from './action-gate.js';
 import { Host, persistStore, runWithConcurrency } from './api.js';
-import { buildPresetRenderNodes, escapeHtml, formatTimeShort, formatUserError, normalizeText } from './core.js';
+import { buildPresetRenderNodes, escapeHtml, formatActionError, formatTimeShort, formatUserError, normalizeText } from './core.js';
 import { ICONS } from './drawer.js';
 import { loadMediaBlob } from './skin.js';
 import { renderGlassSelectTrigger } from './glass-selector.js';
 import { buildCharacterSelectorItems, buildPresetSelectorItems } from './selector-model.js';
 import { withPreservedScroll } from './scroll-preserve.js';
 import { bindImeSearchRoot } from './ime-search.js';
-import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar, bindPaginationEvents } from './pagination.js';
+import { DEFAULT_PAGE_SIZE, bindPaginationEvents, loadSavedPageSize, paginateList, renderPaginationBar } from './pagination.js';
 import {
   applyMigration,
   buildCharacterMigrationSummary,
@@ -59,7 +59,8 @@ function preview(state, page, { apply = false, inspectId = page.inspectSnapshotI
   const oldPrimaryWorldbook = sourceChar?.primaryWorldbook || '';
   const affected = migrationSnapshots(state.store, page.mode, page.source, { oldPrimaryWorldbook });
   const selected = affected.filter(snap => !page.excluded.has(snap.id));
-  const pageItems = paginateList(affected, page.affectedPage || 1, state.store.settings?.pageSize || DEFAULT_PAGE_SIZE);
+  const vmPageSize = page.affectedPageSize || loadSavedPageSize('vm', state.store.settings?.pageSize || DEFAULT_PAGE_SIZE);
+  const pageItems = paginateList(affected, page.affectedPage || 1, vmPageSize);
   const toSummarize = apply ? selected : (inspectId ? affected.filter(snap => snap.id === inspectId) : pageItems.items);
   const target = targets.has(page.target) ? page.target : '';
   const destinationPreset = !character && target ? Host.getPresetByNameNormalized(target, { disk: true }) : null;
@@ -410,7 +411,7 @@ function renderVersionMigrationInner(shell, state, page) {
           `;
         }).join('') || '<p class="snap-note">没有可迁移的方案</p>'}
       </div>
-      ${renderPaginationBar({ key: 'vm', page: affected.page, totalItems: affected.totalItems, totalPages: affected.totalPages, showPageSize: true })}
+      ${renderPaginationBar({ key: 'vm', page: affected.page, totalItems: affected.totalItems, totalPages: affected.totalPages, pageSize: page.affectedPageSize || loadSavedPageSize('vm', state.store.settings?.pageSize || DEFAULT_PAGE_SIZE), showPageSize: true })}
     </section>
     <section class="snap-card snap-migration-step">
       <h3>3. 安全执行</h3>
@@ -475,14 +476,9 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
   }
 
   bindPaginationEvents(shell.elSubpage, {
-    key: 'vm',
-    signal,
-    onPageChange: next => {
-      const page = shell.getSubpage();
-      if (page?.type !== 'versionMigration') return;
-      page.affectedPage = next;
-      renderVersionMigration(shell, state, page);
-    },
+    key: 'vm', signal,
+    onPageChange: next => { const p = shell.getSubpage(); if (p?.type === 'versionMigration') { p.affectedPage = next; renderVersionMigration(shell, state, p); } },
+    onPageSizeChange: nextSize => { const p = shell.getSubpage(); if (p?.type === 'versionMigration') { p.affectedPageSize = nextSize; p.affectedPage = 1; renderVersionMigration(shell, state, p); } },
   });
 
   bindImeSearchRoot(shell.elSubpage, {
@@ -808,8 +804,7 @@ export function bindVersionMigrationEvents(shell, state, { renderHome, glassSele
     } else return;
     renderVersionMigration(shell, state, page);
     } catch (err) {
-      console.error('[Chrono]', err);
-      shell.toast?.(`操作失败：${formatUserError(err, '请稍后重试')}`, 'error');
+      shell.toast?.(formatActionError('执行版本迁移操作', err), 'error');
     } finally { migrationGate.release(event); }
   }, { signal });
 }

@@ -64,7 +64,7 @@ import { BALL_MAX_SIZE, BALL_MIN_SIZE, normalizeBallSize, normalizeLauncherMode 
 import { renderGlassSelectTrigger } from './glass-selector.js';
 import { buildCharacterSelectorItems, filterSelectorItems } from './selector-model.js';
 import { renderTokenCardContent } from './dashboard.js';
-import { DEFAULT_PAGE_SIZE, paginateList, renderPaginationBar } from './pagination.js';
+import { DEFAULT_PAGE_SIZE, loadSavedPageSize, paginateList, renderPaginationBar } from './pagination.js';
 import { centerActiveHorizontalTab, withPreservedScroll } from './scroll-preserve.js';
 import { diffCharVersionFields, normalizeSnapshotCharVersion, resolveSnapshotCharVersion } from './char-versions.js';
 import { formatChatTimestampShort } from './chat-preview.js';
@@ -2021,13 +2021,7 @@ export function renderAppearanceSubpage(shell, state) {
           </button>
         `).join('')}
       </div>
-      <div class="snap-setting-row is-ios-blur-row">
-        <div class="snap-setting-main">
-          <div class="snap-setting-title">iOS 实时液态玻璃模糊（实验）</div>
-          <div class="snap-setting-desc">iOS 默认关闭防发热、耗电与白屏；开启仅放行主壳/顶栏/浮层，列表卡片始终零模糊。</div>
-        </div>
-        <button type="button" role="switch" class="snap-switch" id="snap-skin-ios-live-blur" data-skin-ios-blur="1" aria-checked="${skin.iosLiveBlur ? 'true' : 'false'}" aria-label="iOS 实时液态玻璃模糊（实验）"></button>
-      </div>
+      <p class="snap-note snap-texture-hint">移动端若卡顿可切清晰实底</p>
     </div>
 
     <div class="snap-card">

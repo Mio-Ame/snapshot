@@ -101,10 +101,9 @@ test('pageSize persists in store and pinned pagination renders 10/15/25/50 contr
   assert.match(barHtml, /snap-pagination is-pinned/);
   assert.match(barHtml, /snap-page-pill/);
   assert.match(barHtml, /data-page-size-select="char"/);
+  assert.match(barHtml, /data-page-size-cur="10"/);
+  assert.match(barHtml, /snap-page-size-btn/);
   assert.match(barHtml, /10\/页/);
-  assert.match(barHtml, /15\/页/);
-  assert.match(barHtml, /25\/页/);
-  assert.match(barHtml, /50\/页/);
 });
 
 test('character description fallback and lazy fetch detection handle stub host entries', () => {

@@ -9,6 +9,7 @@ import {
   buildPresetRenderNodes,
   computeEffectivePresetEnabledCount,
   escapeHtml,
+  formatActionError,
   formatTimeShort,
   inspectTagHygiene,
   normalizeText,
@@ -122,7 +123,7 @@ export function renderHeader(shell, state) {
   if (shell.elToolbar && state.tab !== 'user') shell.elToolbar.hidden = false;
   shell.elDrawerMain?.setAttribute?.('data-tab', state.tab || 'snapshots');
   shell.elHeader.innerHTML = `
-    ${onHome ? '' : `<button type="button" class="snap-dashboard-back" data-dashboard-back title="${userSubTitle ? '返回 User 列表' : '返回首页'}">${ICONS.back}<span>返回</span></button>`}
+    ${onHome ? '' : `<button type="button" class="snap-icon-btn snap-dashboard-back" data-dashboard-back title="${userSubTitle ? '返回 User 列表' : '返回首页'}" aria-label="${userSubTitle ? '返回 User 列表' : '返回首页'}">${ICONS.back}</button>`}
     <div class="snap-brand ${onHome ? 'snap-brand-home' : ''}">
       ${onHome ? `
         ${showCat ? `<img class="snap-header-cat" data-brand-icon-id="${escapeHtml(effectiveIconId)}" data-brand-key="${escapeHtml(brandKey)}" data-cat-accent="${escapeHtml(brandKey)}" src="${escapeHtml(catSrc)}" alt="" aria-hidden="true" draggable="false" />` : ''}
@@ -214,7 +215,14 @@ export function renderFooter(shell, state) {
 // =========================
 
 export function renderSnapshotsBody(shell, state) {
-  withPreservedScroll(shell.elContentScroll || shell.elBody, () => renderSnapshotsBodyInner(shell, state));
+  if (state.tab !== 'snapshots' || state.homeSegment === 'status') return;
+  try {
+    withPreservedScroll(shell.elContentScroll || shell.elBody, () => renderSnapshotsBodyInner(shell, state));
+  } catch (err) {
+    state._snapsPageMeta = null;
+    shell.elBody.innerHTML = `<div class="snap-empty"><span>${escapeHtml(formatActionError('加载方案列表', err))}</span></div>`;
+    if (state.tab === 'snapshots') renderPinnedPaginationFooter(shell, null);
+  }
 }
 
 function renderSnapshotsBodyInner(shell, state) {
@@ -279,7 +287,7 @@ function renderSnapshotsBodyInner(shell, state) {
   if (!filtered.length) {
     html += `
       <div class="snap-empty">
-        <span>${snaps.length ? '没有匹配的方案' : '暂无方案，点击上方「+ 保存」记录当前配置'}</span>
+        <span>${snaps.length ? '未找到匹配的方案' : '暂无方案，点击右上角「+ 保存」创建第一个方案'}</span>
       </div>
     `;
     state._snapsPageMeta = null;
@@ -825,9 +833,7 @@ export function renderWorldbookTab(shell, state, entries = []) {
         ${ICONS.search}
         <input type="text" id="snap-wb-search" spellcheck="false" placeholder="搜索条目标题或正文…" value="${escapeHtml(state.wbEntrySearch)}" />
       </div>
-      <select class="snap-select snap-wb-sort-select" id="snap-wb-sort" aria-label="条目排序" title="世界书条目排序">
-        ${WB_SORT_MODES.map(m => `<option value="${m.id}" ${wbSort === m.id ? 'selected' : ''}>${m.label}</option>`).join('')}
-      </select>
+      <button type="button" class="snap-wb-sort-btn snap-wb-sort-select" id="snap-wb-sort" data-wb-sort-trigger="1" data-wb-sort-val="${escapeHtml(wbSort)}" aria-haspopup="listbox" aria-expanded="false" aria-label="条目排序" title="世界书条目排序"><span>${escapeHtml((WB_SORT_MODES.find(m => m.id === wbSort) || WB_SORT_MODES[0]).label)}</span><svg class="snap-wb-sort-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button>
       <button type="button" class="snap-chip snap-tb-filter-chip ${state.wbOnlyOn ? 'active' : ''}" id="snap-wb-onlyon-btn" title="仅显示已开启条目">${state.wbOnlyOn ? `已开 ${onCount}` : '只看已开'}</button>
     </div>
   `;

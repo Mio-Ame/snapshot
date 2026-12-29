@@ -3,7 +3,7 @@ import { recordEntityRecent, toggleEntityFavorite } from './batch6-picker-helper
 import { createActionGate } from './action-gate.js';
 import { applyGreetingLoreSchemeLive, formatGreetingForPreview } from './api.js';
 import { buildGreetingLoreIndex, computeGreetingLorePatch } from './greeting-lore-scheme.js';
-import { applyBatchTagsToMeta, escapeHtml, formatUserError, needsLazyCharacterFetch, resolveCharacterDescriptionText, resolveMergeGroupForKeeper, sanitizeTagList, uid } from './core.js';
+import { applyBatchTagsToMeta, escapeHtml, formatActionError, formatUserError, needsLazyCharacterFetch, resolveCharacterDescriptionText, resolveMergeGroupForKeeper, sanitizeTagList, uid } from './core.js';
 import { formatGreetingPreviewSync, buildGreetingCacheKey } from './greeting-preview.js';
 import {
   createCharVersionEntry,
@@ -2017,7 +2017,7 @@ export function bindCardTabEvents(shell, state, services, signal) {
         return;
       }
     } catch (error) {
-      shell.toast(formatUserError(error, '操作失败，请稍后重试'), 'error');
+      shell.toast(formatActionError('执行角色卡操作', error), 'error');
     } finally { cardGate.release(event); }
   }, { signal });
 

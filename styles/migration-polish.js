@@ -128,17 +128,11 @@ export const MIGRATION_POLISH_STYLE = `
   font-size: var(--fs-base, 13.5px);
 }
 @supports (-webkit-touch-callout: none) {
-  .snap-wb-picker-dropdown,
-  .snap-pr-picker-dropdown {
+  .snap-root.is-solid-texture .snap-wb-picker-dropdown,
+  .snap-root.is-solid-texture .snap-pr-picker-dropdown {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    background: rgba(248, 249, 252, 0.99) !important;
-  }
-  .snap-root.is-dark .snap-wb-picker-dropdown,
-  .snap-root.is-dark .snap-pr-picker-dropdown {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    background: rgba(22, 24, 31, 0.99) !important;
+    background: var(--snap-solid, #f2f4f8) !important;
   }
 }
 .snap-pr-trigger-meta {

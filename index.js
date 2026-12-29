@@ -9,6 +9,7 @@ import {
   clampHandleY,
   createPresetDirtyTracker,
   escapeHtml,
+  formatActionError,
   formatUserError,
   markStoreOnWorldbookDeleted,
   migrateStoreOnWorldbookRename,
@@ -950,67 +951,29 @@ function initExtension() {
     },
   });
 
-  bindPaginationEvents(shell.elBody, {
-    signal: ac.signal,
-    onPageChange: (nextPage, key) => {
-      if (key === 'snaps') {
-        state.snapPage = nextPage;
-        renderSnapshotsBody(shell, state);
-        shell.elBody.scrollTop = 0;
-      } else if (key === 'char') {
-        state.charPage = nextPage;
-        renderCharTab(shell, state);
-        shell.elBody.scrollTop = 0;
-      } else if (key === 'user') {
-        state.userPage = nextPage;
-        renderUserTab(shell, state);
-        shell.elBody.scrollTop = 0;
-      } else if (key === 'wbEntries') {
-        state.wbEntryPage = nextPage;
-        renderWorldbookBody(shell, state, getCachedBookEntries(state.activeBook) || []);
-        shell.elBody.scrollTop = 0;
-      }
-    },
-  });
-
-  bindPaginationEvents(shell.elFooter, {
-    signal: ac.signal,
-    onPageChange: (nextPage, key) => {
-      if (key === 'snaps') {
-        state.snapPage = nextPage;
-        renderSnapshotsBody(shell, state);
-        if (shell.elContentScroll) shell.elContentScroll.scrollTop = 0;
-        shell.elBody.scrollTop = 0;
-      } else if (key === 'wbEntries') {
-        state.wbEntryPage = nextPage;
-        renderWorldbookBody(shell, state, getCachedBookEntries(state.activeBook) || []);
-        shell.elBody.scrollTop = 0;
-      } else if (key === 'char') {
-        state.charPage = nextPage;
-        renderCharTab(shell, state);
-        shell.elBody.scrollTop = 0;
-      } else if (key === 'user') {
-        state.userPage = nextPage;
-        renderUserTab(shell, state);
-        shell.elBody.scrollTop = 0;
-      }
-    },
-    onPageSizeChange: (nextSize, key) => {
-      popoverManager.closeAll();
-      if (key !== 'char' && key !== 'user') return;
-      if (key === 'user') {
-        state.store.settings.userPageSize = nextSize;
-        state.userPage = 1;
-      } else {
-        state.store.settings.pageSize = nextSize;
-        state.charPage = 1;
-      }
-      persistStore(state.store);
-      if (state.tab === 'char') renderCharTab(shell, state);
-      else if (state.tab === 'user') renderUserTab(shell, state);
-      shell.elBody.scrollTop = 0;
-    },
-  });
+  const onMainPageChange = (nextPage, key) => {
+    if (key === 'snaps') { state.snapPage = nextPage; renderSnapshotsBody(shell, state); if (shell.elContentScroll) shell.elContentScroll.scrollTop = 0; }
+    else if (key === 'char') { state.charPage = nextPage; renderCharTab(shell, state); }
+    else if (key === 'user') { state.userPage = nextPage; renderUserTab(shell, state); }
+    else if (key === 'wbEntries') { state.wbEntryPage = nextPage; renderWorldbookBody(shell, state, getCachedBookEntries(state.activeBook) || []); }
+    else return;
+    shell.elBody.scrollTop = 0;
+  };
+  const onMainPageSizeChange = (nextSize, key) => {
+    popoverManager.closeAll();
+    if (key === 'user') { state.store.settings.userPageSize = nextSize; state.userPage = 1; }
+    else if (key === 'char' || key === 'snaps') { state.store.settings.pageSize = nextSize; if (key === 'char') state.charPage = 1; else state.snapPage = 1; }
+    else if (key === 'wbEntries') { state.wbEntryPage = 1; }
+    else return;
+    persistStore(state.store);
+    if (state.tab === 'char') renderCharTab(shell, state);
+    else if (state.tab === 'user') renderUserTab(shell, state);
+    else if (state.tab === 'snapshots') renderSnapshotsBody(shell, state);
+    else if (state.tab === 'worldbook') renderWorldbookBody(shell, state, getCachedBookEntries(state.activeBook) || []);
+    shell.elBody.scrollTop = 0;
+  };
+  bindPaginationEvents(shell.elBody, { signal: ac.signal, onPageChange: onMainPageChange, onPageSizeChange: onMainPageSizeChange });
+  bindPaginationEvents(shell.elFooter, { signal: ac.signal, onPageChange: onMainPageChange, onPageSizeChange: onMainPageSizeChange });
 
   function setHomeGroupPopoverOpen(open) {
     try {
@@ -1105,6 +1068,7 @@ function initExtension() {
       if (t.closest('#snap-pr-picker-dropdown')) { ev.stopPropagation(); handlePresetPickerDropdownClick(t, shell, state, { setPresetPickerOpen, syncPresetViewData, renderPresetTab, renderFooter }); return; }
       if (t.closest('[data-action="close-wb-picker"]')) { ev.preventDefault(); ev.stopPropagation(); setWorldbookPickerOpen(false); return; }
       if (t.closest('#snap-wb-picker-dropdown')) {
+        if (t.closest('[data-page-nav], [data-page-jump], [data-page-size-select], [data-page-size-val]')) return;
         ev.stopPropagation();
         const favorite = t.closest('[data-bp-favorite]');
         if (favorite) { const name = favorite.dataset.bpFavorite; const pins = state.store.settings.pinnedWorldbooks; const idx = pins.indexOf(name); if (idx >= 0) pins.splice(idx, 1); else pins.push(name); persistStore(state.store); renderInlineWorldbookPickerList(shell, state); return; }
@@ -1136,6 +1100,23 @@ function initExtension() {
         renderSnapshotsBody(shell, state); shell.elBody.scrollTop = 0;
       }
     }, { signal: ac.signal });
+    bindPaginationEvents(shell.elOverlayRoot, {
+      signal: ac.signal,
+      onPageChange: (nextPage, key) => {
+        if (!key.startsWith('bp-grp::')) return;
+        const gid = key.slice('bp-grp::'.length);
+        const session = ensureWbPickerSession(state);
+        session.groupPages = { ...(session.groupPages || {}), [gid]: nextPage };
+        renderInlineWorldbookPickerList(shell, state);
+      },
+      onPageSizeChange: (_nextSize, key) => {
+        if (!key.startsWith('bp-grp::')) return;
+        const gid = key.slice('bp-grp::'.length);
+        const session = ensureWbPickerSession(state);
+        session.groupPages = { ...(session.groupPages || {}), [gid]: 1 };
+        renderInlineWorldbookPickerList(shell, state);
+      },
+    });
     bindImeSearchRoot(shell.elOverlayRoot, {
       debounceMs: 120, signal: ac.signal,
       matchInput: el => el?.id === 'snap-group-pop-search' || el?.id === 'snap-bp-inline-search' || el?.id === 'snap-pr-inline-search',
@@ -1224,6 +1205,15 @@ function initExtension() {
         renderHistorySubpage(shell, state, d);
         shell.elSubBody.scrollTop = 0;
       }
+    },
+    onPageSizeChange: (_nextSize, key) => {
+      const d = shell.getSubpage();
+      if (!d) return;
+      if (key.startsWith('bp-grp::') && d.type === 'bookPicker') { const gid = key.slice('bp-grp::'.length); const session = ensureWbPickerSession(state); d.groupPages = { ...(d.groupPages || {}), [gid]: 1 }; session.groupPages[gid] = 1; renderWorldbookPickerList(shell, state, d); }
+      else if (key === 'live-theme' && d.type === 'liveTheme') { d.themePage = 1; renderLiveThemeResults(shell, state, d, { resetScroll: true }); }
+      else if (key === 'live-bg' && d.type === 'liveTheme') { d.bgPage = 1; renderLiveThemeResults(shell, state, d, { resetScroll: true }); }
+      else if (key === 'live-scripts' && d.type === 'liveScripts') { d.page = 1; renderLiveScriptsResults(shell, state, d, { resetScroll: true }); }
+      else if (key === 'history' && d.type === 'history') { d.page = 1; renderHistorySubpage(shell, state, d); }
     },
   });
 
@@ -1632,9 +1622,10 @@ function initExtension() {
       }, { reset: isSubpageSwitch });
     } catch (err) {
       console.error('[Chrono] renderSubpage failed:', d?.type, err);
-      shell.toast?.(`页面渲染失败：${formatUserError(err, '请稍后重试')}`, 'error');
+      const msg = formatActionError('页面渲染', err);
+      shell.toast?.(msg, 'error');
       shell.elSubHead.innerHTML = `<button type="button" class="snap-icon-btn" id="snap-sub-back-btn" aria-label="返回">${ICONS.back}</button><div class="snap-sub-title">页面加载出错</div><button type="button" class="snap-icon-btn" id="snap-sub-close-btn" title="关闭窗口" aria-label="关闭窗口">${ICONS.close}</button>`;
-      shell.elSubBody.innerHTML = `<div class="snap-card"><p class="snap-note" style="margin:0;">${escapeHtml(formatUserError(err, '请稍后重试'))}</p></div>`;
+      shell.elSubBody.innerHTML = `<div class="snap-card"><p class="snap-note">${escapeHtml(msg)}</p></div>`;
       shell.elSubFoot.innerHTML = `<button type="button" class="snap-btn" id="snap-sub-cancel-btn">返回</button>`;
     }
   }
@@ -1803,8 +1794,7 @@ function initExtension() {
       }
     }
     } catch (err) {
-      console.error('[Chrono]', err);
-      shell.toast?.(`操作失败：${formatUserError(err, '请稍后重试')}`, 'error');
+      shell.toast?.(formatActionError('执行顶栏操作', err), 'error');
     }
   }, { signal: ac.signal });
 

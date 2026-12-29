@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { formatUserError } from '../core.js';
+import { formatActionError, formatUserError } from '../core.js';
 import { createAvatarOverlayController } from '../avatar-wardrobe.js';
 
-test('formatUserError strips raw WebKit / JS runtime errors while keeping Chinese messages', () => {
-  assert.equal(formatUserError(new TypeError('Load failed')), '网络或酒馆接口连接异常，请稍后重试');
-  assert.equal(formatUserError(new Error('QuotaExceededError: storage full')), '本地存储空间不足，请清理旧缓存后重试');
-  assert.equal(formatUserError(new Error('Cannot read properties of undefined (reading foo)'), '默认提示'), '默认提示');
+test('formatUserError & formatActionError surface concrete readable causes without swallowing errors', () => {
+  assert.match(formatUserError(new TypeError('Load failed')), /网络或酒馆接口连接异常/);
+  assert.match(formatUserError(new Error('QuotaExceededError: storage full')), /本地存储空间不足/);
+  assert.match(formatUserError(new Error('Cannot read properties of undefined (reading foo)'), '默认提示'), /Cannot read properties of undefined/);
   assert.equal(formatUserError(new Error('未找到目标角色卡')), '未找到目标角色卡');
   assert.equal(formatUserError(null, '自定义兜底'), '自定义兜底');
+  assert.match(formatActionError('加载方案列表', new Error('IDB transaction aborted')), /^加载方案列表失败：/);
 });
 
 test('chrono-db.js recovers from iOS WebKit closed connection and uses atomic coalesced writes', () => {

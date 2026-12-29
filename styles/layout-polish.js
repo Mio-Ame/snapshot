@@ -570,31 +570,20 @@ export const LAYOUT_POLISH_STYLE = `
 }
 @media (max-width: 768px), (hover: none) and (pointer: coarse) {
   .snap-root.is-solid-texture .snap-drawer,
-  .snap-root .snap-ss-wb-list .snap-group-head,
-  .snap-root .snap-bp-list .snap-bp-section-title,
-  .snap-root .snap-ss-wb-entry-wrap.is-expanded > .snap-ss-wb-row,
-  .snap-root .snap-vd-overlay,
-  .snap-root .snap-vd-sheet,
-  .snap-root .snap-vd-dir-pop,
-  .snap-root .snap-greet-zoom-overlay,
-  .snap-root .snap-greet-zoom-sheet,
-  .snap-root .snap-bg-picker-overlay,
-  .snap-root .snap-bg-picker-sheet,
-  .snap-root .snap-cropper-overlay.is-darkroom,
   .snap-root.is-solid-texture .snap-qs-panel,
-  .snap-root .snap-qs-undo-bar,
-  .snap-root .snap-tag-create-pop,
-  .snap-root .snap-batch-tag-pop,
-  .snap-root .snap-more-menu,
-  .snap-root .snap-toast,
-  .snap-root .snap-group-popover,
-  .snap-root .snap-group-popover.is-inline,
-  .snap-root .snap-token-bar,
-  .snap-root .snap-page-pill,
+  .snap-root.is-solid-texture .snap-vd-sheet,
+  .snap-root.is-solid-texture .snap-greet-zoom-sheet,
+  .snap-root.is-solid-texture .snap-bg-picker-sheet,
+  .snap-root.is-solid-texture .snap-local-schemes-sheet,
+  .snap-root.is-solid-texture .snap-tp-sheet,
+  .snap-root.is-solid-texture .snap-more-menu,
+  .snap-root.is-solid-texture .snap-toast,
+  .snap-root.is-solid-texture .snap-page-pill,
+  .snap-root .snap-vd-overlay,
+  .snap-root .snap-greet-zoom-overlay,
+  .snap-root .snap-bg-picker-overlay,
   .snap-root .snap-local-schemes-overlay,
-  .snap-root .snap-local-schemes-sheet,
   .snap-root .snap-theme-picker-overlay,
-  .snap-root .snap-tp-sheet,
   .snap-root .snap-selector-overlay {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
@@ -957,13 +946,10 @@ export const LAYOUT_POLISH_STYLE = `
   .snap-root.is-dark .snap-selector-foot {
     background: transparent !important;
   }
-  .snap-page-pill {
+  .snap-root.is-solid-texture .snap-page-pill {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    background: var(--snap-l3-glass, rgba(255, 255, 255, 0.86)) !important;
-  }
-  .snap-root.is-dark .snap-page-pill {
-    background: var(--snap-l3-glass, rgba(24, 27, 34, 0.90)) !important;
+    background: var(--snap-solid, #edf0f5) !important;
   }
 }
 
@@ -1069,45 +1055,24 @@ export const LAYOUT_POLISH_STYLE = `
   filter: saturate(0.45);
 }
 @supports (-webkit-touch-callout: none) {
-  .snap-root .snap-local-schemes-sheet,
-  .snap-root .snap-bg-picker-sheet,
-  .snap-root .snap-vd-sheet,
-  .snap-root .snap-greet-zoom-sheet,
-  .snap-root .snap-tp-sheet,
-  .snap-root .snap-selector-sheet,
-  .snap-root .snap-temp-avatar-sheet,
-  .snap-root .snap-vm-inspector-sheet,
-  .snap-root .snap-ss-avatar-sheet,
-  .snap-root .snap-cropper-sheet,
-  .snap-root .snap-more-menu,
-  .snap-root .snap-group-popover,
-  .snap-root .snap-tag-create-pop,
-  .snap-root .snap-batch-tag-pop,
-  .snap-root .snap-vd-dir-pop {
+  .snap-root.is-solid-texture .snap-local-schemes-sheet,
+  .snap-root.is-solid-texture .snap-bg-picker-sheet,
+  .snap-root.is-solid-texture .snap-vd-sheet,
+  .snap-root.is-solid-texture .snap-greet-zoom-sheet,
+  .snap-root.is-solid-texture .snap-tp-sheet,
+  .snap-root.is-solid-texture .snap-selector-sheet,
+  .snap-root.is-solid-texture .snap-temp-avatar-sheet,
+  .snap-root.is-solid-texture .snap-vm-inspector-sheet,
+  .snap-root.is-solid-texture .snap-ss-avatar-sheet,
+  .snap-root.is-solid-texture .snap-cropper-sheet,
+  .snap-root.is-solid-texture .snap-more-menu,
+  .snap-root.is-solid-texture .snap-group-popover,
+  .snap-root.is-solid-texture .snap-tag-create-pop,
+  .snap-root.is-solid-texture .snap-batch-tag-pop,
+  .snap-root.is-solid-texture .snap-vd-dir-pop {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    background-color: rgba(242, 244, 248, 0.99) !important;
     background-color: var(--snap-solid, #edf0f5) !important;
-    background-image: none !important;
-  }
-  .snap-root.is-dark .snap-local-schemes-sheet,
-  .snap-root.is-dark .snap-bg-picker-sheet,
-  .snap-root.is-dark .snap-vd-sheet,
-  .snap-root.is-dark .snap-greet-zoom-sheet,
-  .snap-root.is-dark .snap-tp-sheet,
-  .snap-root.is-dark .snap-selector-sheet,
-  .snap-root.is-dark .snap-temp-avatar-sheet,
-  .snap-root.is-dark .snap-vm-inspector-sheet,
-  .snap-root.is-dark .snap-ss-avatar-sheet,
-  .snap-root.is-dark .snap-cropper-sheet,
-  .snap-root.is-dark .snap-more-menu,
-  .snap-root.is-dark .snap-group-popover,
-  .snap-root.is-dark .snap-tag-create-pop,
-  .snap-root.is-dark .snap-batch-tag-pop,
-  .snap-root.is-dark .snap-vd-dir-pop {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    background-color: rgba(22, 24, 31, 0.99) !important;
     background-image: none !important;
   }
 }
@@ -1860,14 +1825,11 @@ export const LAYOUT_POLISH_STYLE = `
   max-width: min(340px, calc(100vw - 40px)) !important;
 }
 @supports (-webkit-touch-callout: none) {
-  .snap-root .snap-toast {
+  .snap-root.is-solid-texture .snap-toast {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background-color: var(--snap-solid, #f2f4f8) !important;
     background-image: none !important;
-  }
-  .snap-root.is-dark .snap-toast {
-    background-color: #1c202a !important;
   }
 }
 `;

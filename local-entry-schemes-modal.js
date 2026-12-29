@@ -13,7 +13,7 @@ import {
 // In-drawer Liquid Glass modal for Worldbook & Preset「条目方案」(IDB-only) and Preset「另存为」.
 // All scheme data is persisted strictly in IndexedDB (st_chrono_db), never in extension_settings.
 
-import { escapeHtml, formatTimeShort, formatUserError } from './core.js';
+import { escapeHtml, formatActionError, formatTimeShort, formatUserError } from './core.js';
 import { ICONS } from './drawer.js';
 import {
   Host,
@@ -108,7 +108,7 @@ function bindSchemeClick(overlay, shell, handler) {
     if (pending) { if(ev.target.closest?.('#snap-ls-close-btn')) { await handler(ev); return; } ev.preventDefault(); ev.stopPropagation(); return; }
     pending = true;
     try { await handler(ev); }
-    catch (err) { shell.toast(formatUserError(err, '操作失败，请重试'), 'error'); }
+    catch (err) { shell.toast(formatActionError('执行条目方案操作', err), 'error'); }
     finally { pending = false; }
   });
 }

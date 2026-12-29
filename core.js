@@ -3665,20 +3665,21 @@ export function sortSnapshots(list, { sortBy = 'updatedAt', pinnedFirst = true, 
   return copy;
 }
 
-export function formatUserError(err, fallback = '操作失败，请稍后重试') {
-  const raw = typeof err === 'string'
-    ? err.trim()
-    : String(err?.message || '').trim();
+export function formatUserError(err, fallback = '未知错误') {
+  const rawMsg = typeof err === 'string' ? err.trim() : String(err?.message || err?.reason?.message || '').trim();
+  const errName = (err && typeof err === 'object' && err.name && err.name !== 'Error') ? String(err.name).trim() : '';
+  const raw = rawMsg || errName;
   if (!raw) return fallback;
-  // Filter raw WebKit / JS runtime / DOMException strings from reaching user toasts.
-  if (/(?:TypeError|ReferenceError|SyntaxError|RangeError|DOMException|InvalidStateError|AbortError|NotAllowedError|NetworkError|Load failed|Failed to fetch|undefined is not|null is not|Cannot read prop|QuotaExceededError)/i.test(raw)) {
-    if (/QuotaExceededError/i.test(raw)) return '本地存储空间不足，请清理旧缓存后重试';
-    if (/Load failed|Failed to fetch|NetworkError|AbortError/i.test(raw)) return '网络或酒馆接口连接异常，请稍后重试';
-    return fallback;
-  }
-  // Keep concise user-facing Chinese messages (or explicit HTTP status messages).
-  if (/[\u4e00-\u9fff]/.test(raw) && raw.length <= 120) return raw;
-  return fallback;
+  if (/QuotaExceededError/i.test(raw) || /QuotaExceededError/i.test(errName)) return '本地存储空间不足，请清理旧缓存后重试';
+  if (/Load failed|Failed to fetch|NetworkError|AbortError/i.test(raw)) return `网络或酒馆接口连接异常（${raw.slice(0, 48)}）`;
+  const clean = raw.split(/\r?\n/)[0].replace(/\s+/g, ' ').trim();
+  const withName = (errName && !clean.startsWith(errName)) ? `${errName}: ${clean}` : clean;
+  return withName.length > 96 ? `${withName.slice(0, 95)}…` : withName;
+}
+export function formatActionError(actionLabel, err) {
+  const label = String(actionLabel || '执行操作').trim().replace(/失败[：:]?$/, '');
+  if (typeof console !== 'undefined' && typeof console.error === 'function') console.error('[Curio]', label, err);
+  return `${label}失败：${formatUserError(err, '未知错误')}`;
 }
 
 export function findCharacterByAvatarOrId(chars, target) {

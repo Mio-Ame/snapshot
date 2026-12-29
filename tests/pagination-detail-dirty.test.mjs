@@ -26,7 +26,7 @@ test('Task 1: bottom pagination outer bar is transparent with 1px divider, compa
   // iOS WKWebView: outer bar stays transparent while pill gets solid surface without blur
   const iosBlock = LAYOUT_POLISH_STYLE.match(/@supports \(-webkit-touch-callout: none\) \{[\s\S]*?\n\}/)?.[0] || '';
   assert.match(iosBlock, /\.snap-footer\.is-pagination-bar,[\s\S]*?\.snap-selector-foot\s*\{[\s\S]*?background:\s*transparent\s*!important;/);
-  assert.match(iosBlock, /\.snap-page-pill\s*\{[\s\S]*?backdrop-filter:\s*none\s*!important;[\s\S]*?background:\s*var\(--snap-l3-glass/);
+  assert.match(iosBlock, /\.snap-root\.is-solid-texture \.snap-page-pill\s*\{[\s\S]*?backdrop-filter:\s*none\s*!important;/);
   // Pill buttons >= 32x32 and tabular-nums
   assert.match(EDITOR_POLISH_STYLE, /\.snap-page-pill\s*\{[\s\S]*?font-variant-numeric:\s*tabular-nums;/);
   assert.match(EDITOR_POLISH_STYLE, /\.snap-page-pill \.snap-page-btn\.is-round\s*\{[\s\S]*?min-width:\s*32px;[\s\S]*?min-height:\s*32px;/);

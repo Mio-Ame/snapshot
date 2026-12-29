@@ -273,11 +273,12 @@ export function renderCharPreviewZoneHtml(state, c) {
     ? (state.charGreetingRenderedCache?.[greetCacheKey] || formatGreetingPreviewSync(curGreetRaw, { charName: c.name, userName: greetUserName }))
     : '';
   return `
+    ${renderCharBoundBooksHtml(cid, boundBooks)}
     <div class="snap-char-preview-head">
       <span class="snap-char-preview-label">角色描述</span>
       <div class="snap-row snap-char-preview-actions">
         ${isEditingDesc ? `
-          <button type="button" class="snap-btn compact" data-char-desc-cancel="${cid}">取消</button>
+          <button type="button" class="snap-btn compact snap-char-desc-cancel-btn" data-char-desc-cancel="${cid}">取消</button>
           <button type="button" class="snap-btn compact primary" data-char-desc-save="${cid}" ${isDescDirty ? '' : 'hidden'}>保存</button>
         ` : `
           <button type="button" class="snap-btn compact" data-char-desc-edit="${cid}" title="编辑角色描述">${ICONS.edit}<span>编辑</span></button>
@@ -285,10 +286,8 @@ export function renderCharPreviewZoneHtml(state, c) {
         ${charVerCount >= 1 ? `<button type="button" class="snap-btn compact" data-cv-diff="${cid}" title="对比角色版本与当前内容">${ICONS.diff}<span>对比</span></button>` : ''}
         <button type="button" class="snap-icon-btn snap-expand-icon-btn" data-char-desc-fullscreen="${cid}" title="全屏编辑角色描述" aria-label="全屏编辑角色描述">${ICONS.expand}</button>
         <button type="button" class="snap-btn compact ${hasTempCharAvatar ? 'active' : ''}" data-char-temp-avatar="${cid}" title="设置或还原当前角色的临时头像（不覆盖原卡面）">${ICONS.camera}<span>临时头像</span></button>
-        ${details?.primaryWorldbook ? `<button type="button" class="snap-btn compact soft" data-char-open-wb="${escapeHtml(details.primaryWorldbook)}" title="查看主世界书：${escapeHtml(details.primaryWorldbook)}">${ICONS.book}<span>主世界书</span></button>` : ''}
       </div>
     </div>
-    ${renderCharBoundBooksHtml(cid, boundBooks)}
     ${isEditingDesc ? `
       <div class="snap-char-desc-edit-wrap">
         <textarea class="snap-textarea snap-char-desc-editor" spellcheck="false" data-char-desc-textarea="${cid}" placeholder="输入角色描述…">${escapeHtml(draftDesc)}</textarea>

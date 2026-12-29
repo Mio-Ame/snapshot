@@ -122,20 +122,7 @@ export const DESIGN_FOUNDATION_STYLE = `
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
-@media (pointer: coarse) {
-  .snap-root .snap-head,
-  .snap-root .snap-sub-head,
-  .snap-root .snap-tabs,
-  .snap-root .snap-sub-tabs,
-  .snap-root .snap-sticky-head,
-  .snap-root.is-dark .snap-head,
-  .snap-root.is-dark .snap-sub-head,
-  .snap-root.is-dark .snap-tabs,
-  .snap-root.is-dark .snap-sub-tabs,
-  .snap-root.is-dark .snap-sticky-head {
-    background: var(--snap-sticky-solid) !important;
-  }
-}
+
 
 /* ── 3. Split Scrollbars (strictly scoped inside .snap-root) ── */
 @media (pointer: coarse) {
@@ -208,15 +195,6 @@ export const DESIGN_FOUNDATION_STYLE = `
   background: #ffffff;
 }
 
-.snap-setting-row.is-ios-blur-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--snap-line);
-}
 .snap-setting-main {
   min-width: 0;
   flex: 1 1 auto;
@@ -443,44 +421,10 @@ export const DESIGN_FOUNDATION_STYLE = `
   background: rgba(var(--chrono-accent-rgb, 78, 110, 129), 0.28);
 }
 
-/* ── 7. iOS Safe Default + Opt-In Live Blur + Single Global iOS 16px Input Guard ── */
+/* ── 7. Single Global iOS 16px Textarea Guard (excludes compact <select> & toolbar search) ── */
 @supports (-webkit-touch-callout: none) {
-  .snap-root:not(.is-ios-live-blur) .snap-drawer,
-  .snap-root:not(.is-ios-live-blur) .snap-head,
-  .snap-root:not(.is-ios-live-blur) .snap-sub-head,
-  .snap-root:not(.is-ios-live-blur) .snap-more-menu,
-  .snap-root:not(.is-ios-live-blur) .snap-popover,
-  .snap-root:not(.is-ios-live-blur) .snap-page-pill,
-  .snap-root:not(.is-ios-live-blur) .snap-qs-panel {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
-  .snap-root .snap-head,
-  .snap-root .snap-sub-head,
-  .snap-root .snap-tabs,
-  .snap-root .snap-sub-tabs,
-  .snap-root .snap-sticky-head,
-  .snap-root.is-dark .snap-head,
-  .snap-root.is-dark .snap-sub-head,
-  .snap-root.is-dark .snap-tabs,
-  .snap-root.is-dark .snap-sub-tabs,
-  .snap-root.is-dark .snap-sticky-head {
-    background: var(--snap-sticky-solid) !important;
-  }
-  .snap-root.is-ios-live-blur .snap-drawer {
-    backdrop-filter: blur(var(--snap-blur, 28px)) saturate(175%) !important;
-    -webkit-backdrop-filter: blur(var(--snap-blur, 28px)) saturate(175%) !important;
-  }
-  .snap-root.is-ios-live-blur .snap-more-menu,
-  .snap-root.is-ios-live-blur .snap-popover,
-  .snap-root.is-ios-live-blur .snap-page-pill,
-  .snap-root.is-ios-live-blur .snap-qs-panel {
-    backdrop-filter: blur(24px) saturate(175%) !important;
-    -webkit-backdrop-filter: blur(24px) saturate(175%) !important;
-  }
-  /* Single canonical iOS anti-zoom 16px rule for form inputs */
-  .snap-root :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), textarea, select) {
-    font-size: 16px !important;
+  .snap-root :is(textarea, .snap-input:not(.snap-tb-search-input)) {
+    font-size: 16px;
   }
 }
 
@@ -494,32 +438,7 @@ export const DESIGN_FOUNDATION_STYLE = `
   z-index: var(--z-popover);
   background: var(--snap-l3-glass);
 }
-.snap-root .snap-bp-list .snap-bp-section-title,
-.snap-root .snap-ss-wb-list .snap-group-head,
-.snap-root.is-dark .snap-bp-list .snap-bp-section-title,
-.snap-root.is-dark .snap-ss-wb-list .snap-group-head,
-.snap-root.is-no-blur .snap-bp-list .snap-bp-section-title,
-.snap-root.is-no-blur .snap-ss-wb-list .snap-group-head {
-  background: var(--snap-sticky-solid) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-@media (pointer: coarse) {
-  .snap-root .snap-bp-list .snap-bp-section-title,
-  .snap-root .snap-ss-wb-list .snap-group-head,
-  .snap-root.is-dark .snap-bp-list .snap-bp-section-title,
-  .snap-root.is-dark .snap-ss-wb-list .snap-group-head {
-    background: var(--snap-sticky-solid) !important;
-  }
-}
-@supports (-webkit-touch-callout: none) {
-  .snap-root .snap-bp-list .snap-bp-section-title,
-  .snap-root .snap-ss-wb-list .snap-group-head,
-  .snap-root.is-dark .snap-bp-list .snap-bp-section-title,
-  .snap-root.is-dark .snap-ss-wb-list .snap-group-head {
-    background: var(--snap-sticky-solid) !important;
-  }
-}
+
 .snap-inline-panel.is-new-draft {
   margin-bottom: 10px;
 }

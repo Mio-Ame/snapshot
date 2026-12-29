@@ -348,18 +348,11 @@ export const BATCH5_EDITOR_CARD_POLISH_CSS = `
   }
 
   /* =========================================================
-     7. iOS & Degraded Solid Fallback for Fullscreen Editor
+     7. Solid Texture Fallback for Fullscreen Editor
      ========================================================= */
-  @supports (-webkit-touch-callout: none) {
-    .snap-root:not(.is-ios-blur-enabled) .snap-fte-sheet {
-      backdrop-filter: none !important;
-      -webkit-backdrop-filter: none !important;
-      background: rgba(246, 248, 251, 0.99);
-    }
-    .snap-root.is-dark:not(.is-ios-blur-enabled) .snap-fte-sheet {
-      backdrop-filter: none !important;
-      -webkit-backdrop-filter: none !important;
-      background: rgba(24, 28, 38, 0.99);
-    }
+  .snap-root.is-solid-texture .snap-fte-sheet {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: var(--snap-solid, #f6f8fb);
   }
 `;

@@ -227,3 +227,41 @@ test('Batch 3 contract guards: wbo_favorites_store filtered globally, deleteWorl
   assert.ok(tabsSrc.includes('复制正文') && tabsSrc.includes('创建副本') && tabsSrc.includes('删除条目'), 'tabs.js single-entry actions must distinguish 复制正文 / 创建副本 / 删除条目');
   assert.ok(tabsSrc.includes('全开筛选结果') && tabsSrc.includes('全关筛选结果'), 'tabs.js must offer filtered batch toggle buttons');
 });
+
+test('iOS 17-item polish contract guards: texture-unified blur, transparent errors, single-layer toast, overlay pagination, pure back icon, and Char detail order', () => {
+  const skinSrc = readFileSync(path.join(ROOT, 'skin.js'), 'utf8');
+  const subpagesSrc = readFileSync(path.join(ROOT, 'subpages.js'), 'utf8');
+  const subActionsSrc = readFileSync(path.join(ROOT, 'drawer-subpage-actions.js'), 'utf8');
+  assert.ok(!subpagesSrc.includes('data-skin-ios-blur'), 'subpages.js must remove standalone iOS blur toggle');
+  assert.ok(!subActionsSrc.includes('data-skin-ios-blur'), 'drawer-subpage-actions.js must remove standalone iOS blur toggle handler');
+  assert.ok(!skinSrc.includes('is-ios-live-blur'), 'skin.js must not gate iOS glass on is-ios-live-blur');
+
+  const styleSrc = readFileSync(path.join(ROOT, 'chrono-polish-style.js'), 'utf8');
+  assert.ok(styleSrc.includes('BATCH2_HOME_POLISH_STYLE'), 'chrono-polish-style.js must include BATCH2_HOME_POLISH_STYLE');
+  assert.ok(styleSrc.includes('IOS_POLISH_FIX_STYLE'), 'chrono-polish-style.js must include IOS_POLISH_FIX_STYLE');
+
+  const iosFixSrc = readFileSync(path.join(ROOT, 'styles/ios-polish-fix.js'), 'utf8');
+  assert.match(iosFixSrc, /\.snap-toast-stack\s*\{[\s\S]*?background:\s*transparent\s*!important;[\s\S]*?box-shadow:\s*none\s*!important;/);
+  assert.match(iosFixSrc, /\.snap-page-pill\s*\{[\s\S]*?pointer-events:\s*auto\s*!important;/);
+  assert.match(iosFixSrc, /\.snap-btn\.snap-char-book-name\s*\{[\s\S]*?text-align:\s*left\s*!important;/);
+
+  const indexSrc = readFileSync(path.join(ROOT, 'index.js'), 'utf8');
+  assert.match(indexSrc, /bindPaginationEvents\(shell\.elOverlayRoot,/);
+
+  const tabsSrc = readFileSync(path.join(ROOT, 'tabs.js'), 'utf8');
+  assert.ok(!tabsSrc.includes('<span>返回</span>'), 'tabs.js must use pure < icon for back button without 返回 text');
+  assert.ok(tabsSrc.includes('data-wb-sort-trigger="1"'), 'tabs.js must use custom glass trigger for #snap-wb-sort');
+  assert.ok(tabsSrc.includes('暂无方案，点击右上角「+ 保存」创建第一个方案'), 'tabs.js must render scheme empty state guidance');
+
+  const cardTabsSrc = readFileSync(path.join(ROOT, 'card-tabs.js'), 'utf8');
+  const booksPos = cardTabsSrc.indexOf('${renderCharBoundBooksHtml(cid, boundBooks)}');
+  const descPos = cardTabsSrc.indexOf('<span class="snap-char-preview-label">角色描述</span>');
+  assert.ok(booksPos > 0 && descPos > booksPos, 'card-tabs.js must render 绑定世界书 above 角色描述');
+  assert.ok(!cardTabsSrc.includes('<span>主世界书</span>'), 'card-tabs.js must remove duplicate 主世界书 button from 角色描述 header');
+
+  // Ensure no runtime JS file swallows errors with vague 操作失败：请稍后重试
+  for (const rel of ['index.js', 'drawer-body-actions.js', 'drawer-subpage-actions.js', 'drawer-toolbar-actions.js', 'card-actions.js', 'local-entry-schemes-modal.js', 'glass-selector.js', 'version-migration-view.js']) {
+    const src = readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.ok(!src.includes('操作失败：请稍后重试') && !src.includes('操作失败，请稍后重试'), `${rel} must not use vague 操作失败：请稍后重试`);
+  }
+});

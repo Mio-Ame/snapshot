@@ -70,13 +70,13 @@ export function renderCharBoundBooksHtml(cid, boundBooks) {
       <span class="snap-char-preview-label">绑定世界书</span>
       <div class="snap-char-book-row">
         <span class="snap-badge">主书</span>
-        ${primary ? `<button type="button" class="snap-btn compact snap-char-book-name" data-char-open-wb="${escapeHtml(primary)}" title="${escapeHtml(primary)}">${escapeHtml(primary)}</button>` : '<span class="snap-note snap-char-book-name">未绑定</span>'}
+        ${primary ? `<button type="button" class="snap-btn compact snap-char-book-name" data-char-open-wb="${escapeHtml(primary)}" title="点击跳转到世界书：${escapeHtml(primary)}"><span class="snap-char-book-name-text">${escapeHtml(primary)}</span><span class="snap-char-book-jump-ico" aria-hidden="true">${ICONS.chevronRight || ICONS.chevron}</span></button>` : '<span class="snap-note snap-char-book-name">未绑定</span>'}
         <button type="button" class="snap-btn compact" data-char-wb-primary="${safeCid}">更换</button>
         ${primary ? `<button type="button" class="snap-btn compact" data-char-wb-unbind="${safeCid}">解绑</button>` : ''}
       </div>
       ${additional.map(book => `<div class="snap-char-book-row">
         <span class="snap-badge">附加</span>
-        <button type="button" class="snap-btn compact snap-char-book-name" data-char-open-wb="${escapeHtml(book)}" title="${escapeHtml(book)}">${escapeHtml(book)}</button>
+        <button type="button" class="snap-btn compact snap-char-book-name" data-char-open-wb="${escapeHtml(book)}" title="点击跳转到世界书：${escapeHtml(book)}"><span class="snap-char-book-name-text">${escapeHtml(book)}</span><span class="snap-char-book-jump-ico" aria-hidden="true">${ICONS.chevronRight || ICONS.chevron}</span></button>
         <button type="button" class="snap-btn compact" data-char-wb-remove="${safeCid}" data-book="${escapeHtml(book)}" aria-label="解绑附加世界书 ${escapeHtml(book)}">解绑</button>
       </div>`).join('')}
       <button type="button" class="snap-btn compact" data-char-wb-add="${safeCid}">${ICONS.plus}<span>添加附加书</span></button>

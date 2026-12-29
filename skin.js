@@ -761,7 +761,7 @@ export function applySkinToShadow(rootEl, customStyleEl, skinSettings, bgObjectU
   rootEl.setAttribute('data-snap-font', resolved.fontStyle);
   rootEl.classList.toggle('is-no-blur', skin.blur <= 0);
   rootEl.classList.toggle('is-dark', resolved.theme === 'dark');
-  rootEl.classList.toggle('is-solid-texture', skin.texture === 'solid'); rootEl.classList.toggle('is-ios-live-blur', !!skin.iosLiveBlur);
+  rootEl.classList.toggle('is-solid-texture', skin.texture === 'solid');
   Object.entries(resolved.vars).forEach(([k, v]) => {
     rootEl.style.setProperty(k, v);
   });

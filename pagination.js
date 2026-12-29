@@ -1,6 +1,8 @@
 // Pure pagination helpers and minimal glass pagination bar for 时匣 · Chrono.
 // Used across all long lists & selectors exceeding 24 items.
 
+import { openGlassSelectMenu } from './glass-select-menu.js';
+
 export const DEFAULT_PAGE_SIZE = 25;
 export const PAGE_SIZE_OPTIONS = Object.freeze([5, 10, 15, 25, 50]);
 
@@ -71,11 +73,10 @@ export function renderPaginationBar({
   const safeKey = String(key || '').replace(/"/g, '&quot;');
   const sizeHtml = showPageSize ? `
     <span class="snap-page-pill-sep" aria-hidden="true"></span>
-    <label class="snap-page-size-select-wrap" aria-label="每页显示条数">
-      <select class="snap-select snap-page-size-select" data-page-size-select="${safeKey}">
-        ${PAGE_SIZE_OPTIONS.map(n => `<option value="${n}" ${curSize === n ? 'selected' : ''}>${n}/页</option>`).join('')}
-      </select>
-    </label>
+    <button type="button" class="snap-page-size-btn snap-page-size-select" data-page-size-select="${safeKey}" data-page-size-cur="${curSize}" aria-haspopup="listbox" aria-expanded="false" aria-label="每页显示条数" title="每页显示条数">
+      <span class="snap-page-size-label">${curSize}/页</span>
+      <svg class="snap-page-size-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
   ` : '';
   return `
     <nav class="snap-pagination ${pinned ? 'is-pinned' : ''}" aria-label="分页导航" data-page-bar="${safeKey}">
@@ -104,6 +105,25 @@ export function bindPaginationEvents(container, { key, onPageChange, onPageSizeC
 
   container.addEventListener('click', ev => {
     const t = ev.target;
+    const sizeTrigger = t?.closest?.('button[data-page-size-select]');
+    if (sizeTrigger && matchKey(sizeTrigger.dataset.pageSizeSelect)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const barKey = sizeTrigger.dataset.pageSizeSelect;
+      const curVal = String(sizeTrigger.dataset.pageSizeCur || DEFAULT_PAGE_SIZE);
+      openGlassSelectMenu(sizeTrigger, {
+        options: PAGE_SIZE_OPTIONS.map(n => ({ value: String(n), label: `${n}/页` })),
+        selectedValue: curVal,
+        ariaLabel: '每页显示条数',
+        align: 'right',
+        onSelect: val => {
+          const nextSize = normalizePageSize(val);
+          savePageSize(barKey, nextSize);
+          onPageSizeChange?.(nextSize, barKey);
+        },
+      });
+      return;
+    }
     const sizeBtn = t?.closest?.('[data-page-size-val]');
     if (sizeBtn && matchKey(sizeBtn.dataset.pageSizeKey)) {
       const nextSize = normalizePageSize(sizeBtn.dataset.pageSizeVal);
